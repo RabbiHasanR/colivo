@@ -1084,6 +1084,56 @@ def test_the_same_payment_id_with_another_method_is_refused(
     assert len(session.exec(select(Entry)).all()) == 1
 
 
+@pytest.mark.parametrize(
+    ("fund", "changes", "message"),
+    [
+        ("home", {"paid_for": None}, "A payment into the home fund needs a purpose."),
+        (
+            "home",
+            {"method": None, "transaction_ref": None},
+            "A payment into the home fund needs a method.",
+        ),
+        (
+            "grocery",
+            {"paid_for": "rent"},
+            "Money put into the grocery fund has no purpose.",
+        ),
+    ],
+    ids=[
+        "home fund without a purpose",
+        "home fund without a method",
+        "grocery fund with a purpose",
+    ],
+)
+def test_payment_purpose_and_method_rules_by_fund(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    fund: str,
+    changes: dict[str, Any],
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf pays Hijam into the home fund with no purpose or no method,
+          or into the grocery fund naming a purpose
+    WHEN  he reports it
+    THEN  it is refused with 400 saying what is wrong, and nothing is saved
+    """
+    receipt = a_receipt(session, flat.maruf)
+    data = (
+        rent(receipt, funds, flat.hijam, **changes)
+        if fund == "home"
+        else money_in(receipt, funds, flat.hijam, **changes)
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.exec(select(Entry)).all() == []
+
+
 def test_a_confirmed_home_fund_payment_counts_in_the_holders_cash(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:

@@ -43,6 +43,8 @@ from app.modules.ledger.constants import (
     GROCERY_FUND_LOW,
     HAND_TO_YOURSELF,
     ID_USED,
+    METHOD_NEEDED,
+    NO_PURPOSE,
     NOT_A_GIVER,
     NOT_A_HOLDER,
     NOT_CONFIRMER,
@@ -55,6 +57,7 @@ from app.modules.ledger.constants import (
     NOT_YOUR_DELETE,
     NOT_YOUR_EDIT,
     OWN_ENTRY,
+    PURPOSE_NEEDED,
     RECEIPT_USED,
     SEND_MORE_THAN_HELD,
     STILL_HOLDS,
@@ -67,6 +70,8 @@ from app.modules.ledger.models import (
     Fund,
     FundKeeper,
     FundKind,
+    PaidFor,
+    PaymentMethod,
     SharedFrom,
 )
 from app.modules.ledger.schemas import (
@@ -1003,6 +1008,30 @@ def check_entry_date(
         raise HTTPException(400, BEFORE_FIRST_MONTH.format(what=what, first=first))
 
 
+def check_payment(
+    fund_kind: FundKind, paid_for: PaidFor | None, method: PaymentMethod | None
+) -> None:
+    """Refuse a payment in that says the wrong things for its fund (B3).
+
+    Money paid into the home fund says what it is for and how it was paid;
+    money put into the grocery fund has no purpose.
+
+    Args:
+        fund_kind: The fund the money goes into.
+        paid_for: What it is for, if said.
+        method: How it was paid, if said.
+
+    Raises:
+        HTTPException: 400 when a purpose or method is missing or out of place.
+    """
+    if fund_kind == FundKind.HOME and paid_for is None:
+        raise HTTPException(400, PURPOSE_NEEDED)
+    if fund_kind == FundKind.HOME and method is None:
+        raise HTTPException(400, METHOD_NEEDED)
+    if fund_kind == FundKind.GROCERY and paid_for is not None:
+        raise HTTPException(400, NO_PURPOSE)
+
+
 def record_fund_in(
     session: Session, recorder: Membership, data: FundInIn, now: datetime
 ) -> tuple[SavedEntryOut, bool]:
@@ -1022,6 +1051,7 @@ def record_fund_in(
         The saved entry, and True when it was saved now, False for a retry.
     """
     fund = get_fund(session, recorder.home_id, data.fund_id)
+    check_payment(fund.kind, data.paid_for, data.method)
     # Two sends of one save wait for each other on the giver's row (NFR-08).
     giver = get_member(
         session, recorder.home_id, data.member_id or recorder.id, lock=True

@@ -18,6 +18,8 @@ from app.modules.ledger.models import (
     Fund,
     FundKeeper,
     FundKind,
+    PaidFor,
+    PaymentMethod,
     RejectReason,
 )
 from tests.conftest import TEST_NOW, a_file
@@ -92,6 +94,34 @@ def test_entry_checks_refuse_impossible_rows(
 ) -> None:
     """
     GIVEN Maruf's waiting ৳450 grocery entry, with one thing made impossible
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    session.add(grocery_row(session, flat.maruf, **changes))
+
+    with pytest.raises(IntegrityError, match=check):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("changes", "check"),
+    [
+        ({"paid_for": PaidFor.RENT}, "ck_entry_paid_for_kind"),
+        ({"method": PaymentMethod.BKASH}, "ck_entry_method_kind"),
+        ({"transaction_ref": "8K2Q91"}, "ck_entry_transaction_method"),
+    ],
+    ids=[
+        "groceries with a purpose",
+        "groceries with a method",
+        "a transaction ID without a method",
+    ],
+)
+def test_the_database_refuses_payment_fields_on_other_kinds(
+    session: Session, flat: Flat, changes: dict[str, Any], check: str
+) -> None:
+    """
+    GIVEN Maruf's waiting ৳450 grocery entry, given a payment's purpose, a
+          method, or a transaction ID with no method
     WHEN  it is saved
     THEN  the database refuses it, naming the rule broken
     """

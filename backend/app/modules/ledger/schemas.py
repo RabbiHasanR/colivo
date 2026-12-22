@@ -14,6 +14,7 @@ from app.modules.ledger.constants import (
     ITEMS_MAX,
     NOTE_MAX,
     TRANSACTION_REF_MAX,
+    TRANSACTION_WITHOUT_METHOD,
 )
 from app.modules.ledger.models import (
     DeleteReason,
@@ -152,6 +153,13 @@ class FundInIn(BaseModel):
     # How it was paid, and a bKash, Nagad or bank transaction ID (FR-16).
     method: PaymentMethod | None = None
     transaction_ref: TransactionRef | None = None
+
+    @model_validator(mode="after")
+    def check_transaction_method(self) -> Self:
+        """Refuse a transaction ID that names no method (B3)."""
+        if self.transaction_ref is not None and self.method is None:
+            raise ValueError(TRANSACTION_WITHOUT_METHOD)
+        return self
 
 
 class GiveIn(BaseModel):

@@ -60,6 +60,11 @@ NOT_A_HOLDER = "{name} doesn't hold the {fund}."
 
 # A payment's transaction ID: 1 to 40 characters (B3).
 TRANSACTION_REF_MAX = 40
+# What money paid into a fund says about itself (B3).
+PURPOSE_NEEDED = "A payment into the home fund needs a purpose."
+METHOD_NEEDED = "A payment into the home fund needs a method."
+NO_PURPOSE = "Money put into the grocery fund has no purpose."
+TRANSACTION_WITHOUT_METHOD = "Say how it was paid to give a transaction ID."
 # Paying a bill past what is left of it (B16, B20).
 MORE_THAN_BILL_LEFT = "Can't pay more than is left of this bill."
 # Bills are paid from the home fund and the payer's pocket (B21).

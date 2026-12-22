@@ -26,10 +26,10 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 
 ### B3 — Purpose and method rules; transaction ID rules
 
-- [x] T3.1 unit — `test_payment_purpose_and_method_rules_by_fund` (parametrized: home fund without purpose, home fund without method, grocery fund with a purpose → 400)
-- [x] T3.2 integration — `POST /api/v1/entries/fund-in` with a transaction ID over 40 characters, or without a method, returns 422
-- [x] T3.3 unit — `test_the_database_refuses_payment_fields_on_other_kinds` (test_models: `paid_for` or `method` on groceries, `transaction_ref` without a method)
-- [x] T3.4 unit — `test_every_check_matches_its_enum` gains `PaidFor` and `PaymentMethod` _(changed test)_
+- [x] T3.1 unit — `test_payment_purpose_and_method_rules_by_fund` (parametrized: home fund without purpose, home fund without method, grocery fund with a purpose → 400) ✅
+- [x] T3.2 integration — `POST /api/v1/entries/fund-in` with a transaction ID over 40 characters, or without a method, returns 422 ✅
+- [x] T3.3 unit — `test_the_database_refuses_payment_fields_on_other_kinds` (test_models: `paid_for` or `method` on groceries, `transaction_ref` without a method) ✅ _(passed on its first run: the CHECKs came with the group's migration in B1; dropping `ck_entry_method_kind` made it fail)_
+- [x] T3.4 unit — `test_every_check_matches_its_enum` gains `PaidFor` and `PaymentMethod` ✅ _(no change needed: it reads every StrEnum column from the models, so it covers both)_
 
 ### B4 — I paid is one page for every purpose
 

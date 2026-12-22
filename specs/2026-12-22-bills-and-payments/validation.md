@@ -25,10 +25,9 @@ another member bought (Phase 4 refused it with 403).
 - B2 — The holder who got it confirms it, or rejects it with a reason. Once
   confirmed it counts in their home fund cash and in the member's **I paid**
   on Home; a waiting or rejected payment counts in neither. [backend] [web]
-- B3 — Money paid into the home fund needs a purpose and money put into the
-  grocery fund has none (400). A payment in needs a method, and a
-  transaction ID is at most 40 characters and only with a method (422).
-  [backend]
+- B3 — Money paid into the home fund needs a purpose and a method, and
+  money put into the grocery fund has no purpose (400). A transaction ID is
+  at most 40 characters and only with a method (422). [backend]
 - B4 — I paid is one page for every purpose: rent, prepaid utilities,
   postpaid utilities, general payment, money put into the grocery fund and
   groceries I bought, the last two with Phase 4's rules. It says who

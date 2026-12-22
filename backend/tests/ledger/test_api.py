@@ -1632,6 +1632,48 @@ def test_rent_paid_into_the_home_fund_answers_201_with_its_purpose_and_method(
     )
 
 
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {
+            "fund": "home",
+            "paid_for": "rent",
+            "method": "bkash",
+            "transaction_ref": "8" * 41,
+        },
+        {"fund": "grocery", "transaction_ref": "8K2Q91"},
+    ],
+    ids=["a 41-character transaction ID", "a transaction ID without a method"],
+)
+def test_a_bad_transaction_id_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    changes: dict[str, str],
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he reports money paid to Hijam with a transaction ID of 41
+          characters, or with a transaction ID but no method
+    THEN  it answers 422, and nothing is saved
+    """
+    fund = funds.home if changes.pop("fund") == "home" else funds.grocery
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.maruf, session, funds, flat.hijam, fund_id=str(fund.id), **changes
+        ),
+    )
+
+    assert response.status_code == 422, response.text
+    assert session.exec(select(Entry)).all() == []
+
+
 @pytest.mark.parametrize("other_homes", ["fund", "holder"])
 def test_rent_paid_to_another_homes_fund_or_holder_answers_404(
     client: TestClient,
