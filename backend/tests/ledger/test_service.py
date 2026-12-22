@@ -1084,6 +1084,56 @@ def test_the_same_payment_id_with_another_method_is_refused(
     assert len(session.exec(select(Entry)).all()) == 1
 
 
+def test_a_confirmed_home_fund_payment_counts_in_the_holders_cash(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf reported ৳3,887.50 rent he paid Hijam
+    WHEN  Hijam confirms it
+    THEN  Hijam holds ৳3,887.50 of the home fund, and nothing of the grocery
+          fund
+    """
+    entry, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        rent(a_receipt(session, flat.maruf), funds, flat.hijam),
+        clock(),
+    )
+
+    confirm(session, flat.hijam, entry.id, clock())
+
+    assert (
+        service.held_cash(session, funds.home.id, flat.hijam.id),
+        service.held_cash(session, funds.grocery.id, flat.hijam.id),
+    ) == (Decimal("3887.50"), Decimal(0))
+
+
+def test_a_confirmed_home_fund_payment_counts_in_the_members_i_paid(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf reported ৳3,887.50 rent he paid Hijam, and Hijam confirmed it
+    WHEN  what Maruf paid in November is added up
+    THEN  he paid ৳3,887.50, all of it to a fund, with nothing waiting
+    """
+    entry, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        rent(a_receipt(session, flat.maruf), funds, flat.hijam),
+        clock(),
+    )
+    confirm(session, flat.hijam, entry.id, clock())
+
+    paid = service.paid_by(session, flat.maruf, date(2026, 11, 1))
+
+    assert (paid.total, paid.fund, paid.pocket, paid.waiting) == (
+        Decimal("3887.50"),
+        Decimal("3887.50"),
+        Decimal("0.00"),
+        Decimal("0.00"),
+    )
+
+
 @pytest.mark.parametrize(
     ("decision", "cash"),
     [
