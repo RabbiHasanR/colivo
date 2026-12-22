@@ -9,12 +9,19 @@ from typing import Annotated, Self
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
 
 from app.modules.accounts.models import Role
-from app.modules.ledger.constants import ITEM_NAME_MAX, ITEMS_MAX, NOTE_MAX
+from app.modules.ledger.constants import (
+    ITEM_NAME_MAX,
+    ITEMS_MAX,
+    NOTE_MAX,
+    TRANSACTION_REF_MAX,
+)
 from app.modules.ledger.models import (
     DeleteReason,
     EntryKind,
     EntryStatus,
     FundKind,
+    PaidFor,
+    PaymentMethod,
     RejectReason,
     SharedFrom,
 )
@@ -26,6 +33,13 @@ Part = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 # Groceries' items, a note or a reject note: 1 to 200 characters, trimmed.
 Note = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NOTE_MAX)
+]
+# A payment's transaction ID: 1 to 40 characters, trimmed (B3).
+TransactionRef = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=TRANSACTION_REF_MAX
+    ),
 ]
 # A grocery item's name: 1 to 100 characters, trimmed.
 ItemName = Annotated[
@@ -133,6 +147,11 @@ class FundInIn(BaseModel):
     occurred_on: date
     amount: Amount
     receipt_id: uuid.UUID
+    # What money paid into the home fund is for; none for the grocery fund.
+    paid_for: PaidFor | None = None
+    # How it was paid, and a bKash, Nagad or bank transaction ID (FR-16).
+    method: PaymentMethod | None = None
+    transaction_ref: TransactionRef | None = None
 
 
 class GiveIn(BaseModel):
@@ -337,6 +356,10 @@ class EntryOut(BaseModel):
     # Why it was deleted, and a note (B42).
     delete_reason: DeleteReason | None
     delete_note: str | None
+    # A payment into a fund: what for, how, and its transaction ID (B1).
+    paid_for: PaidFor | None
+    method: PaymentMethod | None
+    transaction_ref: str | None
     # Whose turn it is to confirm money given, put in or handed over (B67);
     # none for groceries and once decided.
     waiting_for: MemberRef | None

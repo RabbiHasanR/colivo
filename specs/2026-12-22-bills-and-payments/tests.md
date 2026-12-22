@@ -7,11 +7,12 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 
 ### B1 — A member reports a payment into the home fund; it waits for the holder named
 
-- [x] T1.1 unit — `test_a_members_rent_payment_waits_for_the_home_fund_holder_named`
-- [x] T1.2 integration — `POST /api/v1/entries/fund-in` with the home fund, purpose, method and transaction ID returns 201, waiting, with `paid_for`, `method`, `transaction_ref`
-- [x] T1.3 integration — `POST /api/v1/entries/fund-in` naming another home's fund or holder returns 404
-- [x] T1.4 unit — `test_a_payment_to_someone_who_doesnt_hold_the_home_fund_is_refused`
-- [x] T1.5 unit — `test_the_same_payment_id_with_another_method_is_refused` (409; same id and values answers the saved one)
+- [x] T1.1 unit — `test_a_members_rent_payment_waits_for_the_home_fund_holder_named` ✅
+- [x] T1.2 integration — `POST /api/v1/entries/fund-in` with the home fund, purpose, method and transaction ID returns 201, waiting, with `paid_for`, `method`, `transaction_ref` ✅
+- [x] T1.3 integration — `POST /api/v1/entries/fund-in` naming another home's fund or holder returns 404 ✅
+- [x] T1.4 unit — `test_a_payment_to_someone_who_doesnt_hold_the_home_fund_is_refused` ✅
+- [x] T1.5 unit — `test_the_same_payment_id_with_another_method_is_refused` (409; same id and values answers the saved one) ✅
+- Changed: Phase 4's `test_money_put_in_the_home_fund_is_refused` is removed; B1 reverses its rule, and T3.1 refuses a home fund payment without a purpose or method instead.
 - [x] T1.6 web integration — payment-form: Rent, amount, bKash, transaction ID, a holder and a receipt are sent; the line says "Hijam confirms it"
 - [x] T1.7 web integration — payment-form shows the server's 400 refusal
 

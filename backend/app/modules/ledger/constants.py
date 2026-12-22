@@ -53,8 +53,6 @@ ENTRY_NOT_FOUND = "Entry not found."
 # Home's Your entries: my entries rejected or deleted this many days back (B44).
 ENTRY_UPDATES_DAYS = 30
 FUND_NOT_FOUND = "Fund not found."
-# Phase 5 lets money be put into the home fund too.
-GROCERY_FUND_ONLY = "Money is put into the grocery fund."
 # {fund}: "grocery fund" or "home fund".
 NOT_A_HOLDER = "{name} doesn't hold the {fund}."
 

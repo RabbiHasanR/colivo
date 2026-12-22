@@ -41,7 +41,6 @@ from app.modules.ledger.constants import (
     GIVEN_FROM_GROCERY_FUND,
     GROCERIES_ONLY,
     GROCERY_FUND_LOW,
-    GROCERY_FUND_ONLY,
     HAND_TO_YOURSELF,
     ID_USED,
     NOT_A_GIVER,
@@ -1023,8 +1022,6 @@ def record_fund_in(
         The saved entry, and True when it was saved now, False for a retry.
     """
     fund = get_fund(session, recorder.home_id, data.fund_id)
-    if fund.kind != FundKind.GROCERY:
-        raise HTTPException(400, GROCERY_FUND_ONLY)
     # Two sends of one save wait for each other on the giver's row (NFR-08).
     giver = get_member(
         session, recorder.home_id, data.member_id or recorder.id, lock=True
@@ -1044,6 +1041,9 @@ def record_fund_in(
             occurred_on=data.occurred_on,
             amount=data.amount,
             receipt_id=data.receipt_id,
+            paid_for=data.paid_for,
+            method=data.method,
+            transaction_ref=data.transaction_ref,
         ):
             raise HTTPException(409, ID_USED)
         out = entry_out(session, saved, recorder)
@@ -1069,6 +1069,9 @@ def record_fund_in(
         member_id=giver.id,
         holder_id=holder.id,
         receipt_id=data.receipt_id,
+        paid_for=data.paid_for,
+        method=data.method,
+        transaction_ref=data.transaction_ref,
         # The holder who got it confirms it; recording it themselves is that.
         status=EntryStatus.CONFIRMED
         if holder.id == recorder.id
@@ -1633,6 +1636,9 @@ def entries_out(
             reject_note=entry.reject_note,
             delete_reason=entry.delete_reason,
             delete_note=entry.delete_note,
+            paid_for=entry.paid_for,
+            method=entry.method,
+            transaction_ref=entry.transaction_ref,
             waiting_for=turn_of(entry),
             can_confirm=entry.status == EntryStatus.WAITING
             and is_confirmer(entry, viewer),

@@ -21,7 +21,7 @@ from sqlalchemy import (
 from sqlmodel import Field
 
 from app.core.models import AppendOnlyBase, TableBase, check_in, short_text_check
-from app.modules.ledger.constants import ITEM_NAME_MAX, NOTE_MAX
+from app.modules.ledger.constants import ITEM_NAME_MAX, NOTE_MAX, TRANSACTION_REF_MAX
 
 
 class FundKind(StrEnum):
@@ -127,6 +127,24 @@ class DeleteReason(StrEnum):
     OTHER = "other"
 
 
+class PaidFor(StrEnum):
+    """What a payment into the home fund is for (FR-75, FR-16)."""
+
+    RENT = "rent"
+    PREPAID = "prepaid"
+    POSTPAID = "postpaid"
+    GENERAL = "general"
+
+
+class PaymentMethod(StrEnum):
+    """How money was paid to a holder (FR-16)."""
+
+    CASH = "cash"
+    BKASH = "bkash"
+    NAGAD = "nagad"
+    BANK = "bank"
+
+
 class Entry(TableBase, table=True):
     """One movement of money: the ledger's header row.
 
@@ -142,6 +160,8 @@ class Entry(TableBase, table=True):
         check_in("reject_reason", RejectReason),
         check_in("shared_from", SharedFrom),
         check_in("delete_reason", DeleteReason),
+        check_in("paid_for", PaidFor),
+        check_in("method", PaymentMethod),
         CheckConstraint("amount > 0", name="amount"),
         CheckConstraint(
             "pocket_part >= 0 AND pocket_part <= amount", name="pocket_part"
@@ -149,6 +169,15 @@ class Entry(TableBase, table=True):
         short_text_check("note", optional=True, max_length=NOTE_MAX),
         short_text_check("reject_note", optional=True, max_length=NOTE_MAX),
         short_text_check("delete_note", optional=True, max_length=NOTE_MAX),
+        short_text_check(
+            "transaction_ref", optional=True, max_length=TRANSACTION_REF_MAX
+        ),
+        # A payment's purpose and method are on money paid to a holder (B3).
+        CheckConstraint("paid_for IS NULL OR kind = 'fund_in'", name="paid_for_kind"),
+        CheckConstraint("method IS NULL OR kind = 'fund_in'", name="method_kind"),
+        CheckConstraint(
+            "transaction_ref IS NULL OR method IS NOT NULL", name="transaction_method"
+        ),
         # A shared part says whose cash paid it; none means all pocket.
         CheckConstraint(
             "(shared_from IS NULL) = (pocket_part = amount)", name="shared"
@@ -258,6 +287,11 @@ class Entry(TableBase, table=True):
     # and decided_at.
     delete_reason: DeleteReason | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     delete_note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # What money paid into the home fund is for; none for the grocery fund.
+    paid_for: PaidFor | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # How it was paid, and the transaction ID of a bKash, Nagad or bank payment.
+    method: PaymentMethod | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    transaction_ref: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
 
 
 class EntryItem(AppendOnlyBase, table=True):

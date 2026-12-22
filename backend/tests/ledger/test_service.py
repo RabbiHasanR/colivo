@@ -980,6 +980,110 @@ def test_money_put_in_waits_for_the_holder_named(
     assert (entry.shared_from, entry.shared_part) == (None, Decimal(0))
 
 
+def rent(
+    receipt: Attachment, funds: Funds, holder: Membership, **changes: Any
+) -> FundInIn:
+    """৳3,887.50 of rent paid today by bKash (TrxID 8K2Q91) into the home fund,
+    received by ``holder``, with changes."""
+    fields: dict[str, Any] = {
+        "fund_id": funds.home.id,
+        "amount": Decimal("3887.50"),
+        "paid_for": "rent",
+        "method": "bkash",
+        "transaction_ref": "8K2Q91",
+    }
+    return money_in(receipt, funds, holder, **(fields | changes))
+
+
+def test_a_members_rent_payment_waits_for_the_home_fund_holder_named(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf (member) paid Hijam (manager) ৳3,887.50 of rent by bKash
+    WHEN  he reports it with the receipt and the transaction ID, naming Hijam
+    THEN  it waits for Hijam: money paid into the home fund for rent, by
+          bKash, TrxID 8K2Q91, credited to Maruf in full
+    """
+    entry, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        rent(a_receipt(session, flat.maruf), funds, flat.hijam),
+        clock(),
+    )
+
+    assert (entry.kind, entry.status, entry.fund) == (
+        EntryKind.FUND_IN,
+        EntryStatus.WAITING,
+        FundKind.HOME,
+    )
+    assert entry.holder == MemberRef(id=flat.hijam.id, name="Hijam Shusil")
+    assert (entry.paid_for, entry.method, entry.transaction_ref) == (
+        "rent",
+        "bkash",
+        "8K2Q91",
+    )
+    assert (entry.amount, entry.pocket_part) == (
+        Decimal("3887.50"),
+        Decimal("3887.50"),
+    )
+
+
+def test_a_payment_to_someone_who_doesnt_hold_the_home_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil is a member who keeps only the grocery fund
+    WHEN  Maruf reports rent he paid Shusil
+    THEN  it is refused with 400 "Shusil doesn't hold the home fund.", and
+          nothing is saved
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000333")
+    service.set_keepers(
+        session,
+        flat.rabbi,
+        funds.grocery.id,
+        KeepersIn(membership_ids=[shusil.id]),
+        clock(),
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(
+            session,
+            flat.maruf,
+            rent(a_receipt(session, flat.maruf), funds, shusil),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Shusil doesn't hold the home fund.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_the_same_payment_id_with_another_method_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf saved rent he paid Hijam by bKash, and the answer was lost
+    WHEN  the same id is sent again, once as it was and once by cash
+    THEN  the first answers the saved payment; the second is refused with
+          409, and one payment is saved
+    """
+    data = rent(a_receipt(session, flat.maruf), funds, flat.hijam)
+    saved, _ = service.record_fund_in(session, flat.maruf, data, clock())
+
+    again, created = service.record_fund_in(session, flat.maruf, data, clock())
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(
+            session, flat.maruf, data.model_copy(update={"method": "cash"}), clock()
+        )
+
+    assert (again.id, created) == (saved.id, False)
+    assert refused.value.status_code == 409
+    assert len(session.exec(select(Entry)).all()) == 1
+
+
 @pytest.mark.parametrize(
     ("decision", "cash"),
     [
@@ -1019,29 +1123,6 @@ def test_money_put_in_counts_in_the_holders_cash_only_once_confirmed(
         service.withdraw_entry(session, flat.maruf, entry.id, clock())
 
     assert service.held_cash(session, funds.grocery.id, flat.hijam.id) == cash
-
-
-def test_money_put_in_the_home_fund_is_refused(
-    session: Session, flat: Flat, funds: Funds, clock: MovableClock
-) -> None:
-    """
-    GIVEN Maruf gave ৳2,000 to Hijam
-    WHEN  he records it as money put in the home fund
-    THEN  it is refused with 400 "Money is put into the grocery fund.", and
-          nothing is saved
-    """
-    data = money_in(
-        a_receipt(session, flat.maruf), funds, flat.hijam, fund_id=funds.home.id
-    )
-
-    with pytest.raises(HTTPException) as refused:
-        service.record_fund_in(session, flat.maruf, data, clock())
-
-    assert (refused.value.status_code, refused.value.detail) == (
-        400,
-        "Money is put into the grocery fund.",
-    )
-    assert session.exec(select(Entry)).all() == []
 
 
 @pytest.mark.parametrize(

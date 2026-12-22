@@ -1537,10 +1537,6 @@ def fund_in_body(
     } | changes
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a member pays rent to a home fund holder who confirms it",
-)
 def test_a_member_pays_rent_to_a_home_fund_holder_who_confirms_it(
     client: TestClient,
     session: Session,
@@ -1593,6 +1589,92 @@ def test_a_member_pays_rent_to_a_home_fund_holder_who_confirms_it(
     log_in_member(client, redis_client, clock, flat.maruf)
     summary = client.get("/api/v1/home/summary").json()["data"]
     assert summary["i_paid"]["total"] == "3887.50"
+
+
+def test_rent_paid_into_the_home_fund_answers_201_with_its_purpose_and_method(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he sends POST /api/v1/entries/fund-in for rent he paid Hijam into
+          the home fund, by bKash, TrxID 8K2Q91
+    THEN  it answers 201 with the waiting entry: home fund, Rent, bKash,
+          TrxID 8K2Q91
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.maruf,
+            session,
+            funds,
+            flat.hijam,
+            fund_id=str(funds.home.id),
+            paid_for="rent",
+            method="bkash",
+            transaction_ref="8K2Q91",
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (entry["status"], entry["fund"]) == ("waiting", "home")
+    assert (entry["paid_for"], entry["method"], entry["transaction_ref"]) == (
+        "rent",
+        "bkash",
+        "8K2Q91",
+    )
+
+
+@pytest.mark.parametrize("other_homes", ["fund", "holder"])
+def test_rent_paid_to_another_homes_fund_or_holder_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort", which has its own home fund
+    WHEN  Maruf reports rent paid into Old Fort's home fund, or to Karim
+    THEN  it answers 404, Karim's name is never shown, and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_fort_home = session.exec(
+        select(Fund).where(Fund.home_id == karim.home_id, Fund.kind == FundKind.HOME)
+    ).one()
+    changes = {
+        "fund": {"fund_id": str(old_fort_home.id), "holder_id": str(flat.hijam.id)},
+        "holder": {"fund_id": str(funds.home.id), "holder_id": str(karim.id)},
+    }[other_homes]
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.maruf,
+            session,
+            funds,
+            flat.hijam,
+            paid_for="rent",
+            method="cash",
+            **changes,
+        ),
+    )
+
+    assert response.status_code == 404
+    assert "Karim" not in response.text
+    assert session.exec(select(Entry)).all() == []
 
 
 def test_a_members_money_put_in_answers_201_waiting_and_his_to_withdraw(
