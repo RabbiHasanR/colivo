@@ -35,3 +35,11 @@ export function purposeText(entry: {
   if (entry.paid_for) return paidForText(entry.paid_for);
   return entry.kind === 'fund_in' ? GROCERY_FUND_WORDS : GROCERIES_WORDS;
 }
+
+/** Record a payment's categories, in the design's order (WebPayments.html). */
+export const CATEGORIES = [
+  { value: 'general', label: 'General' },
+  { value: 'rent', label: 'Rent' },
+  { value: 'prepaid', label: 'Prepaid utility' },
+  { value: 'postpaid', label: 'Postpaid utility' },
+] as const;

@@ -144,6 +144,13 @@ export default class FundsPage extends Component {
           data-test-give-for-groceries
         >Give for groceries</LinkTo>
       {{/if}}
+      {{#if this.session.isOwnerOrManager}}
+        <LinkTo
+          @route="authenticated.expenses.payments"
+          class={{buttonClasses "outline"}}
+          data-test-record-payment
+        >Record payment</LinkTo>
+      {{/if}}
       {{#if this.grocery}}
         <Button
           @variant="secondary"

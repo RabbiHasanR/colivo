@@ -2,6 +2,7 @@ import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
+import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type { EntriesMonth } from '../../services/entries';
@@ -12,8 +13,9 @@ import Card from '../ui/card';
 import FormDialog from '../ui/form-dialog';
 
 /**
- * Home's Quick actions (colivo-design/web/WebManagerHome.html): only Add
- * groceries in Phase 4, opening the Expenses form in a dialog (B43).
+ * Home's Quick actions (colivo-design/web/WebManagerHome.html): Add
+ * groceries, opening the Expenses form in a dialog (B43), and for the owner
+ * and managers Record payment (Phase 5 B6).
  */
 export default class QuickActions extends Component {
   @service declare entries: EntriesService;
@@ -50,6 +52,13 @@ export default class QuickActions extends Component {
           data-test-quick-add-groceries
           {{on "click" this.open}}
         >Add groceries</button>
+        {{#if this.session.isOwnerOrManager}}
+          <LinkTo
+            @route="authenticated.expenses.payments"
+            class="inline-flex min-h-11 items-center justify-center rounded-field bg-primary-tint px-2 text-[13px] font-semibold text-primary"
+            data-test-quick-record-payment
+          >Record payment</LinkTo>
+        {{/if}}
       </div>
     </Card>
     {{#if this.adding}}
