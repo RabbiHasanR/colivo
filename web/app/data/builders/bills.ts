@@ -43,7 +43,26 @@ export function getBillsToPay(month?: string) {
   };
 }
 
+/**
+ * One bill with its payments and history, for its page (B18). Always read
+ * from the API, as anyone may pay toward it at any time.
+ */
+export function getBill(id: string) {
+  const read = readRequest(`bills/${id}`, BILL);
+  return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
+}
+
 /** Add a bill not paid yet (B10): the answer is cached as a bill. */
 export function addBill(fields: BillFields) {
   return saveRequest('POST', 'bills', fields, BILL);
+}
+
+/** Change a bill's amount, due date or note, with why (B18). */
+export function editBill(id: string, fields: BillEditFields) {
+  return saveRequest('PUT', `bills/${id}`, fields, BILL);
+}
+
+/** Remove a bill nothing was paid toward, with why (B18). */
+export function removeBill(id: string, fields: BillRemoveFields) {
+  return saveRequest('POST', `bills/${id}/remove`, fields, BILL);
 }

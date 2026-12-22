@@ -138,3 +138,23 @@ export function payBillApi(
     return answer({ funds: null, spendable_by: null, ...saved(fields) }, 201);
   });
 }
+
+/** `PUT /bills/:id` answering `saved(fields)`; each body goes in `sent`. */
+export function editBillApi(
+  saved: (fields: BillEditFields) => Bill,
+  sent: BillEditFields[] = [],
+) {
+  return http.put('*/api/v1/bills/:id', async ({ request }) => {
+    const fields = (await request.json()) as BillEditFields;
+    sent.push(fields);
+    return answer(saved(fields));
+  });
+}
+
+/** `POST /bills/:id/remove` answering `removed`; each body goes in `sent`. */
+export function removeBillApi(removed: Bill, sent: BillRemoveFields[] = []) {
+  return http.post('*/api/v1/bills/:id/remove', async ({ request }) => {
+    sent.push((await request.json()) as BillRemoveFields);
+    return answer(removed);
+  });
+}

@@ -163,8 +163,8 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 - [x] T18.3 unit — `test_a_bill_is_removed_only_while_nothing_is_paid_or_waiting_on_it` (400 with one waiting; removed with its history; removed again → 409) ✅
 - [x] T18.4 integration — `PUT /api/v1/bills/{id}`: a removed bill returns 409; another home's returns 404; amount 0 returns 422 (parametrized) ✅
 - [x] T18.5 integration — `GET /api/v1/bills/{id}` returns the bill with its payments and history; another home's returns 404 ✅
-- [x] T18.6 web integration — the bill page shows its payments and history; Edit sends amount, due date, note and why
-- [x] T18.7 web integration — Remove sends why and goes back to Expenses → Bills; a refusal shows in the dialog
+- [x] T18.6 web integration — the bill page shows its payments and history; Edit sends amount, due date, note and why ✅
+- [x] T18.7 web integration — Remove sends why and goes back to Expenses → Bills; a refusal shows in the dialog ✅
 
 ### B19 — A bill above ৳0 on a month's 1st; a bill paid names its bill and has a receipt; only bills have Paid to
 

@@ -202,6 +202,7 @@ const STATUS_WORDS: Record<string, string> = {
   rejected: 'Rejected',
   withdrawn: 'Withdrawn',
   deleted: 'Deleted',
+  removed: 'Removed',
 };
 
 /**
@@ -393,6 +394,8 @@ const FIELD_WORDS: Record<string, string> = {
   method: 'Method',
   transaction_ref: 'Transaction ID',
   holder: 'Who got the money',
+  due_on: 'Due date',
+  note: 'Note',
 };
 
 /** Paid from as rows say it: "My pocket", "Grocery fund + pocket" (B6). */
@@ -411,7 +414,7 @@ function valueText(field: string, value: ChangeValue, mine: boolean): string {
       .map((line) => `${line.name} ${formatTaka(line.price)}`)
       .join(', ');
   }
-  if (field === 'occurred_on') return dayMonth(value);
+  if (field === 'occurred_on' || field === 'due_on') return dayMonth(value);
   if (field === 'amount' || field === 'shared_part') return formatTaka(value);
   if (field === 'paid_from') return paidFromWords(value, mine);
   if (field === 'paid_for') return paidForText(value);

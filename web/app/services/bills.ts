@@ -2,10 +2,16 @@ import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
   addBill,
+  editBill,
+  getBill,
   getBills,
   getBillsToPay,
+  removeBill,
   type Bill,
+  type BillEditFields,
   type BillFields,
+  type BillPage,
+  type BillRemoveFields,
   type BillsMonth,
   type BillsToPay,
 } from '../data/builders/bills';
@@ -16,7 +22,10 @@ import type Store from './store';
 // For components, which don't import the data layer.
 export type {
   Bill,
+  BillEditFields,
   BillFields,
+  BillPage,
+  BillRemoveFields,
   BillsMonth,
   BillsToPay,
   ToPayLine,
@@ -32,6 +41,9 @@ export default class BillsService extends Service {
 
   /** The month asked for when `month` was read: none for this month. */
   private asked: string | undefined;
+
+  /** The bill on its page, with its payments and history (B18). */
+  @tracked opened: BillPage | null = null;
 
   /** Bills to pay on screen (B13); none once it closes. */
   @tracked toPay: BillsToPay | null = null;
@@ -60,6 +72,24 @@ export default class BillsService extends Service {
   async openMonth(month?: string): Promise<void> {
     if (this.month && this.asked === month) return;
     await this.readMonth(month);
+  }
+
+  /** Open a bill on its page (B18). */
+  async open(id: string): Promise<void> {
+    const { content } = await this.store.request<Doc<BillPage>>(getBill(id));
+    this.opened = { ...content.data };
+  }
+
+  /** Change a bill (B18): its page, with its new history, is read again. */
+  async edit(id: string, fields: BillEditFields): Promise<void> {
+    await this.store.request<Doc<Bill>>(editBill(id, fields));
+    await Promise.all([this.changed(), this.open(id)]);
+  }
+
+  /** Remove a bill (B18): it leaves the month and Bills to pay. */
+  async remove(id: string, fields: BillRemoveFields): Promise<void> {
+    await this.store.request<Doc<Bill>>(removeBill(id, fields));
+    await this.changed();
   }
 
   /** Add a bill not paid yet (B10): what it changes is read again. */
