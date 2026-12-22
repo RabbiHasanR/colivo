@@ -73,6 +73,25 @@ export const schemas = [
     paid_to: true,
     removable: true,
   }),
+  // A bill the home owes (Phase 5, group 3); on its page with its payments
+  // and history.
+  resource<Schemas['BillPageOut']>('bill', {
+    bill_category: true,
+    month: true,
+    amount: true,
+    due_on: true,
+    note: true,
+    paid_to: true,
+    paid: true,
+    waiting: true,
+    left: true,
+    status: true,
+    created_by: true,
+    removed_at: true,
+    can_edit: true,
+    payments: true,
+    history: true,
+  }),
   // Owners and managers get everything; members the public fields.
   resource<Schemas['HomeDetailsOut'] & Schemas['HomeDetailsPublicOut']>(
     'home',

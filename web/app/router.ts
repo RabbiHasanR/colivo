@@ -24,6 +24,9 @@ Router.map(function () {
       this.route('handover');
       // Record a payment (Phase 5): the owner and managers only.
       this.route('payments', { path: '/payments/new' });
+      // The month's bills, and a bill the home owes on its page (Phase 5).
+      this.route('bills');
+      this.route('bill', { path: '/bills/:bill_id' });
       // One entry, with its history (group 9).
       this.route('entry', { path: '/entries/:entry_id' });
     });

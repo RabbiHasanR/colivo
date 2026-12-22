@@ -38,3 +38,19 @@ export function paidToText(
   if (paidTo.left) return `${paidTo.name} (left)`;
   return paidTo.phone ? `${paidTo.name} · ${paidTo.phone}` : paidTo.name;
 }
+
+const STATUSES: Record<string, string> = {
+  not_paid: 'Not paid',
+  part_paid: 'Part paid',
+  paid: 'Paid',
+};
+
+/** How much of a bill the home owes is paid: Not paid, Part paid or Paid. */
+export function billStatusText(status: string): string {
+  return STATUSES[status] ?? status;
+}
+
+/** How much of a bill the home owes is paid: "Paid ৳1,000 of ৳2,500". */
+export function billPaidText(bill: { paid: string; amount: string }): string {
+  return `Paid ${formatTaka(bill.paid)} of ${formatTaka(bill.amount)}`;
+}
