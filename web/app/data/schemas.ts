@@ -203,6 +203,10 @@ export const schemas = [
     paid_for: true,
     method: true,
     transaction_ref: true,
+    // A bill paid: which bill, the owed bill it pays and whom (Phase 5).
+    bill_category: true,
+    bill: true,
+    paid_to: true,
     waiting_for: true,
     can_confirm: true,
     can_withdraw: true,

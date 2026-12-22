@@ -12,6 +12,7 @@ export function homeSummary(fields: Partial<HomeSummary> = {}): HomeSummary {
     billable_meals: '0',
     groceries: '0.00',
     i_paid: { total: '0.00', fund: '0.00', pocket: '0.00', waiting: '0.00' },
+    bills_to_pay: '0.00',
     ...fields,
   };
 }
