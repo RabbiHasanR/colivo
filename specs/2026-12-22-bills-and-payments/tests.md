@@ -78,3 +78,124 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 ### B9 — Removing a holder is refused while a payment waits for them
 
 - [x] T9.1 unit — `test_a_holder_with_a_home_fund_payment_waiting_cant_be_removed` _(pins Phase 4's check: expected to pass once B1 exists)_ ✅
+
+## Group 3 — Bills and Bills to pay
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_bill_added_unpaid_is_marked_paid_from_the_home_fund` (the owner adds Cook ৳2,500 for this month; Bills to pay lists it; Hijam, a manager holding home fund cash, pays ৳2,500 toward it; `GET /bills` shows it Paid; Bills to pay no longer lists it, and Already paid shows Hijam)
+Web acceptance: `web/tests/acceptance/bills-to-pay-test.ts` › the owner adds the cook's bill on Expenses → Bills and a home fund holder marks it paid on Bills to pay
+
+Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bill categories) to `bill-category`, so `bill` means a bill the home owes (sketch choice 1).
+
+### B10 — The owner or a manager adds a bill not paid yet; it shows on Bills to pay
+
+- [x] T10.1 unit — `test_the_owner_adds_a_bill_not_paid_yet_and_its_history_keeps_it` (left = amount, Not paid; a `create` row under `entity = bill`)
+- [x] T10.2 integration — `POST /api/v1/bills` returns 201 `BillOut`; the same id with the same values again returns 200 and saves nothing new
+- [x] T10.3 integration — `POST /api/v1/bills` with an id already used with other values returns 409
+- [x] T10.4 unit — `test_a_bill_for_an_archived_category_or_a_month_out_of_range_is_refused` (parametrized: archived category, before the first month, after next month → 400)
+- [x] T10.5 integration — `POST /api/v1/bills` naming another home's bill category returns 404
+- [x] T10.6 web integration — add-bill, Not paid yet: Bill, Month, Amount, Due date and Note are sent; no receipt or Paid to is asked
+- [x] T10.7 web integration — add-bill shows the server's 400 refusal
+
+### B11 — A bill paid on the spot: by a member's pocket, or a holder's home fund cash with or without their pocket
+
+- [x] T11.1 unit — `test_the_owner_records_a_bill_a_member_paid_from_their_pocket_saved_confirmed_and_credited` (pocket part = amount; Paid to = the category's contact when none is sent)
+- [x] T11.2 unit — `test_a_bill_paid_from_a_holders_home_fund_cash_and_pocket_takes_the_shared_part_from_their_cash`
+- [x] T11.3 unit — `test_a_bill_paid_keeps_the_paid_to_sent_and_refuses_a_contact_who_left` (400)
+- [x] T11.4 integration — `POST /api/v1/entries/bills` returns 201 `SavedEntryOut` with `bill_category`, `paid_to` and the home fund in `funds`
+- [x] T11.5 unit — `test_the_same_bill_payment_id_with_another_amount_is_refused` (409; the same values answer the saved entry)
+- [x] T11.6 integration — `POST /api/v1/entries/bills` naming another home's category, member, contact or receipt returns 404 (parametrized)
+- [x] T11.7 unit — `test_a_bill_payment_keeps_the_rules_of_an_entry` (parametrized → 400: a payer who doesn't hold the home fund paying from it, a payer who left, a date after today, a used receipt)
+- [x] T11.8 web integration — add-bill, A member: the member, date, amount, what it was, Paid to (starting on the category's contact) and the receipt are sent from the pocket
+- [x] T11.9 web integration — add-bill, The home fund: only home fund holders are offered as payer; with my pocket, the shared part is sent
+
+### B12 — Expenses → Bills: owed bills with paid, waiting, left and status; bills paid on the spot; the month's total
+
+- [x] T12.1 unit — `test_a_months_bills_show_what_is_paid_waiting_and_left` (৳2,500 with ৳1,000 confirmed and ৳500 waiting → Part paid, left ৳1,000; one paid in full → Paid; one untouched → Not paid; removed bills and other months' bills left out)
+- [x] T12.2 unit — `test_the_months_bills_total_is_owed_bills_and_confirmed_bills_paid_on_the_spot` (a payment toward an owed bill isn't added again)
+- [x] T12.3 integration — `GET /api/v1/bills?month=` returns 200 `{bills, total}`; a month the page doesn't offer returns 400
+- [x] T12.4 integration — `GET /api/v1/entries` lists a bill paid with `bill_category`, `bill` and `paid_to`
+- [x] T12.5 web unit — `billStatusText` in `utils/bills.ts` (Not paid, Part paid, Paid)
+- [x] T12.6 web integration — bills-tab: an owed bill reads "Paid ৳1,000 of ৳2,500" with Part paid and Payment waiting; a bill paid on the spot shows its status; the month's total from the server
+- [x] T12.7 web integration — bills-tab: an owed bill's row opens its bill page; a bill paid on the spot opens its entry page
+
+### B13 — Bills to pay: what is left this month, earlier months, totals by class, already paid
+
+- [x] T13.1 unit — `test_bills_to_pay_lists_the_months_bills_with_something_left` (class, due date, Paid to's name and primary phone, left; paid bills left out)
+- [x] T13.2 unit — `test_bills_to_pay_lists_earlier_months_unpaid_bills_by_month`
+- [x] T13.3 unit — `test_bills_to_pay_totals_each_class_and_all_of_them`
+- [x] T13.4 unit — `test_bills_to_pay_lists_the_months_bill_payments_with_who_paid`
+- [x] T13.5 integration — `GET /api/v1/bills/to-pay?month=` returns 200 with `lines`, `earlier`, `by_class`, `total`, `free_to_spend`, `short_by`, `already_paid`, `can_pay`; another home's bills are never listed
+- [x] T13.6 web integration — bills-to-pay-page: Whom we owe (bill, class tag, due, "To Rahima Begum · 01911-223344", amount), From September, the class totals with Household only above ৳0, and Already paid
+- [x] T13.7 web integration — the nav lists Bills to pay after I paid for every role; Home's Quick actions has Bills to pay
+- [x] T13.8 integration — `GET /api/v1/home/summary` carries this month's total to pay, and Home's Bills to pay card shows it _(added at Gate 2: the card showed Phase 2's "৳0 · Add bills in settings" placeholder)_
+
+### B14 — Worked-out Landlord rent and estimate lines, tagged Estimated, until a bill of that kind is entered or paid
+
+- [x] T14.1 unit — `test_landlord_rent_shows_from_the_homes_rent_until_a_rent_bill_is_entered_or_paid` (parametrized: nothing → a line at the home's rent, estimated; a bill row → gone; a bill paid → gone)
+- [x] T14.2 unit — `test_a_default_estimate_shows_until_a_bill_of_that_kind_is_entered_or_paid` (archived categories and "Actual only" have no line)
+- [x] T14.3 web integration — an estimated line is tagged Estimated
+
+### B15 — Free to spend and Short by
+
+- [x] T15.1 unit — `test_free_to_spend_is_every_holders_home_fund_cash_and_short_by_the_rest` (two holders; short when the bills are more, none when not)
+- [x] T15.2 web integration — Short by "৳1,461" with "Bills to pay ৳3,081, free to spend ৳1,620."; no Short by card when not short
+
+### B16 — Mark paid from held cash: capped, Paid to named; staff confirmed, a fund keeper's waits with its cash held
+
+- [x] T16.1 unit — `test_the_owner_marks_a_bill_paid_from_held_cash_saved_confirmed` (the bill's left drops; Paid at ৳0 left)
+- [x] T16.2 unit — `test_a_fund_keepers_bill_payment_waits_for_the_owner_or_a_manager_with_its_cash_held` (their cash drops at once; a reject gives it back)
+- [x] T16.3 integration — `POST /api/v1/entries/{id}/confirm` on a fund keeper's bill payment by that fund keeper returns 403; by the owner returns 200
+- [x] T16.4 unit — `test_paying_more_than_is_left_of_the_bill_or_than_is_held_is_refused` (parametrized → 400: more than left, more than held, a removed bill)
+- [x] T16.5 unit — `test_a_bill_paid_from_held_cash_shows_in_the_home_funds_spent`
+- [x] T16.6 web integration — mark-paid-dialog: amount (starting on what is left), date, Paid to (starting on the line's contact) and receipt are sent with `bill_id` from the home fund; Bills to pay shows the new answer
+- [x] T16.7 web integration — mark-paid-dialog shows the server's 400 refusal
+- [x] T16.8 web integration — Needs you names a fund keeper's bill payment: "Hijam paid ৳1,000 · Cook", with Confirm and Reject
+
+### B17 — Mark paid on a worked-out line asks the actual amount first
+
+- [x] T17.1 web integration — Mark paid on Landlord rent asks the actual amount, sends `POST /bills` with it, then `POST /entries/bills` with that bill's id
+- No backend test: it is two existing endpoints (sketch choice 5), covered by B10 and B16.
+
+### B18 — Edit and remove a bill, never below what is paid or waiting; both kept in its history
+
+- [x] T18.1 unit — `test_the_owner_changes_a_bills_amount_due_date_and_note_and_the_history_keeps_both`
+- [x] T18.2 unit — `test_a_bill_cant_go_below_what_is_paid_or_waiting_on_it` (400; a waiting payment counts)
+- [x] T18.3 unit — `test_a_bill_is_removed_only_while_nothing_is_paid_or_waiting_on_it` (400 with one waiting; removed with its history; removed again → 409)
+- [x] T18.4 integration — `PUT /api/v1/bills/{id}`: a removed bill returns 409; another home's returns 404; amount 0 returns 422 (parametrized)
+- [x] T18.5 integration — `GET /api/v1/bills/{id}` returns the bill with its payments and history; another home's returns 404
+- [x] T18.6 web integration — the bill page shows its payments and history; Edit sends amount, due date, note and why
+- [x] T18.7 web integration — Remove sends why and goes back to Expenses → Bills; a refusal shows in the dialog
+
+### B19 — A bill above ৳0 on a month's 1st; a bill paid names its bill and has a receipt; only bills have Paid to
+
+- [x] T19.1 integration — `POST /api/v1/bills` returns 422 for amount 0, a month not a 1st, a note over 200 (parametrized)
+- [x] T19.2 integration — `POST /api/v1/entries/bills` returns 422 for both `bill_id` and `bill_category_id`, neither, or no note without `bill_id` (parametrized)
+- [x] T19.3 unit — `test_the_database_refuses_bill_fields_on_other_kinds` (test_models: a bill without its category or receipt, or with a holder; `bill_id` on groceries; Paid to on money put in)
+- [x] T19.4 unit — `test_the_database_refuses_a_bill_of_zero_or_a_month_not_a_first` (test_models)
+- [x] T19.5 unit — `test_every_check_matches_its_enum` covers `EntryKind.BILL` and `ChangeEntity.BILL` _(expected to pass unchanged: it reads every StrEnum column)_
+
+### B20 — Two payments of one bill at once can't pay more than is left
+
+- [x] T20.1 unit — `test_two_payments_of_one_bill_at_once_cannot_pay_more_than_is_left` (two threads, as Phase 4's cap test)
+
+### B21 — Bills only from the home fund and the pocket; members read-only
+
+- [x] T21.1 unit — `test_a_bill_paid_from_the_grocery_fund_is_refused` (400)
+- [x] T21.2 integration — a member adding, changing or removing a bill, or recording a bill payment, returns 403 (parametrized; the last one changes in group 4, B25)
+- [x] T21.3 web integration — a member sees Expenses → Bills, the bill page and Bills to pay without Add a bill, Edit, Remove or Mark paid
+
+### B22 — October 2026: Rabbi's I paid is ৳11,410.00
+
+- [x] T22.1 unit — `test_october_2026_rabbis_i_paid_matches_the_spreadsheet` (৳3,690 groceries from his pocket, the ৳1,050 internet bill from his pocket, ৳6,670 rent → total 11,410.00, pocket 4,740.00, fund 6,670.00)
+
+### Not selected
+
+- [ ] T16.9 web integration — Mark paid shows the cash I hold _(not selected: the backend refuses more than held (T16.4), and the design shows no cash line)_
+- [ ] T11.10 web integration — add-bill's refusal on a paid bill _(not selected: the same form and error line as T10.7)_
+
+### Tests that change (approved at Gate 2)
+
+- The rename: Phase 2 web tests that import `services/bills` or `builders/bills`, or name the `'bill'` resource, take the new names; no assertion changes.
+- `app-shell-test.gts`: the nav lists Bills to pay after I paid.
+- `quick-actions-test.gts`: Bills to pay for every role.
+- Tests listing Expenses' tabs gain Bills; tests pinning `EntryOut`'s fields gain `bill_category`, `bill` and `paid_to`.
