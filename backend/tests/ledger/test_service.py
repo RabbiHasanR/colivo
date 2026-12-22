@@ -11,11 +11,11 @@ from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipStatus, Role
-from app.modules.bills.models import Bill, BillCategory, BillClass
+from app.modules.bills.models import Bill, BillCategory, BillClass, StartingBill
 from app.modules.contacts.models import HomeContactKind
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
-from app.modules.homes.models import Home
+from app.modules.homes.models import Home, HomeRent
 from app.modules.ledger import service
 from app.modules.ledger.models import (
     DeleteReason,
@@ -6498,3 +6498,107 @@ def test_bills_to_pay_lists_the_months_bill_payments_with_who_paid(
         ("Hijam Shusil", Decimal("1050.00")),
         ("Rabbi Hasan", Decimal("1000.00")),
     ]
+
+
+@pytest.mark.parametrize("entered", ["nothing", "a bill", "a bill paid"])
+def test_landlord_rent_shows_from_the_homes_rent_until_a_rent_bill_is_entered_or_paid(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, entered: str
+) -> None:
+    """
+    GIVEN Our Flat's rent is ৳15,645 a month, paid to the landlord, Mr
+          Karim; November has nothing of Landlord rent, or its bill, or a
+          bill paid on the spot
+    WHEN  November's Bills to pay is read
+    THEN  with nothing entered it shows Landlord rent at ৳15,645, Estimated,
+          to Mr Karim; once a bill of it is entered or paid, no such line
+    """
+    landlord = a_contact(session, flat.home_id, "Mr Karim", HomeContactKind.LANDLORD)
+    rent_bill = a_category(
+        session,
+        flat.home_id,
+        "Landlord rent",
+        BillClass.RENT,
+        starting=StartingBill.LANDLORD_RENT,
+        paid_to_contact_id=landlord.id,
+    )
+    session.add(
+        HomeRent(
+            home_id=flat.home_id, starts_on=date(2026, 11, 1), amount=Decimal(15645)
+        )
+    )
+    session.flush()
+    if entered == "a bill":
+        service.add_bill(
+            session, flat.rabbi, bill_in(rent_bill, amount=Decimal(15645)), clock()
+        )
+    if entered == "a bill paid":
+        service.record_bill_payment(
+            session,
+            flat.rabbi,
+            bill_paid(
+                a_receipt(session, flat.rabbi),
+                rent_bill,
+                amount=Decimal(15645),
+                note="November rent",
+            ),
+            clock(),
+        )
+
+    to_pay = service.bills_to_pay(session, flat.maruf, date(2026, 11, 1), clock())
+
+    worked_out = [
+        (line.bill_category.name, line.amount, line.paid_to and line.paid_to.name)
+        for line in to_pay.lines
+        if line.estimated
+    ]
+    expected = [("Landlord rent", Decimal(15645), "Mr Karim")]
+    assert worked_out == (expected if entered == "nothing" else [])
+
+
+@pytest.mark.parametrize("entered", ["nothing", "a bill", "a bill paid"])
+def test_a_default_estimate_shows_until_a_bill_of_that_kind_is_entered_or_paid(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, entered: str
+) -> None:
+    """
+    GIVEN Internet with a default estimate of ৳1,050; Gas, archived, with
+          ৳500; and Cook, "Actual only"; November has nothing of Internet,
+          or its bill, or a bill of it paid on the spot
+    WHEN  November's Bills to pay is read
+    THEN  with nothing entered only Internet shows, at ৳1,050, Estimated;
+          once a bill of it is entered or paid, no estimated line
+    """
+    internet = a_category(
+        session,
+        flat.home_id,
+        "Internet",
+        BillClass.PREPAID,
+        default_estimate=Decimal(1050),
+    )
+    a_category(
+        session,
+        flat.home_id,
+        "Gas",
+        default_estimate=Decimal(500),
+        archived_at=clock(),
+    )
+    a_category(session, flat.home_id, "Cook")
+    if entered == "a bill":
+        service.add_bill(
+            session, flat.rabbi, bill_in(internet, amount=Decimal(1100)), clock()
+        )
+    if entered == "a bill paid":
+        service.record_bill_payment(
+            session,
+            flat.rabbi,
+            bill_paid(a_receipt(session, flat.rabbi), internet, amount=Decimal(1100)),
+            clock(),
+        )
+
+    to_pay = service.bills_to_pay(session, flat.maruf, date(2026, 11, 1), clock())
+
+    estimated = [
+        (line.bill_category.name, line.amount)
+        for line in to_pay.lines
+        if line.estimated
+    ]
+    assert estimated == ([("Internet", Decimal(1050))] if entered == "nothing" else [])

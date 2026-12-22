@@ -18,12 +18,13 @@ from starlette.exceptions import HTTPException
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Role
 from app.modules.bills import service as bills_service
-from app.modules.bills.models import Bill, BillCategory, BillClass
+from app.modules.bills.models import Bill, BillCategory, BillClass, StartingBill
 from app.modules.contacts.models import Contact
 from app.modules.files.models import Attachment, AttachmentPurpose
 from app.modules.files.service import file_url, is_receipt, ready_attachment
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
+from app.modules.homes import service as homes_service
 from app.modules.homes.dates import (
     check_month,
     home_today,
@@ -3212,6 +3213,71 @@ def left_to_pay(
     ]
 
 
+def worked_out(
+    session: Session, home_id: uuid.UUID, month: date, bills: Sequence[Bill]
+) -> list[ToPayLine]:
+    """Bills to pay's Estimated lines: what the month owes with nothing entered (B14).
+
+    Landlord rent at the home's rent, and each other bill at its default
+    estimate, while the month has no bill of it nor a bill of it paid.
+    Archived bills and "Actual only" ones have none. Not stored.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        month: The 1st of the month.
+        bills: The month's bills the home owes.
+
+    Returns:
+        The worked-out lines, tagged estimated.
+    """
+    paid_on_the_spot = set(
+        session.exec(
+            select(Entry.bill_category_id).where(
+                Entry.home_id == home_id,
+                Entry.kind == EntryKind.BILL,
+                col(Entry.bill_id).is_(None),
+                col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+                Entry.occurred_on >= month,
+                Entry.occurred_on < next_month_start(month),
+            )
+        ).all()
+    )
+    entered = paid_on_the_spot | {bill.bill_category_id for bill in bills}
+    rent = homes_service.home_rent_for(session, home_id, month)
+    lines = []
+    for category in session.exec(
+        select(BillCategory)
+        .where(
+            BillCategory.home_id == home_id,
+            col(BillCategory.archived_at).is_(None),
+            col(BillCategory.id).not_in(entered),
+        )
+        .order_by(col(BillCategory.name))
+    ):
+        if category.starting == StartingBill.LANDLORD_RENT:
+            amount = rent.amount if rent else None
+        else:
+            amount = category.default_estimate
+        if not amount:
+            continue
+        lines.append(
+            ToPayLine(
+                bill_id=None,
+                bill_category=BillCategoryRef(
+                    id=category.id, name=category.name, bill_class=category.bill_class
+                ),
+                month=month,
+                due_on=None,
+                note=None,
+                paid_to=bills_service.paid_to_out(session, category.paid_to_contact_id),
+                amount=amount,
+                estimated=True,
+            )
+        )
+    return lines
+
+
 def bills_of(session: Session, home_id: uuid.UUID, month: date) -> Sequence[Bill]:
     """A month's bills the home owes, not removed, in the order added (B12, B13).
 
@@ -3281,7 +3347,11 @@ def bills_to_pay(
     """
     home = session.get_one(Home, viewer.home_id)
     months = check_month(home.first_month, home_today(session, home.id, now), month)
-    lines = left_to_pay(session, viewer, bills_of(session, home.id, month))
+    bills = bills_of(session, home.id, month)
+    lines = [
+        *left_to_pay(session, viewer, bills),
+        *worked_out(session, home.id, month, bills),
+    ]
     earlier_bills = session.exec(
         select(Bill)
         .where(

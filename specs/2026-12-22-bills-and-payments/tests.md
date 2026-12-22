@@ -131,8 +131,8 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 
 ### B14 — Worked-out Landlord rent and estimate lines, tagged Estimated, until a bill of that kind is entered or paid
 
-- [x] T14.1 unit — `test_landlord_rent_shows_from_the_homes_rent_until_a_rent_bill_is_entered_or_paid` (parametrized: nothing → a line at the home's rent, estimated; a bill row → gone; a bill paid → gone)
-- [x] T14.2 unit — `test_a_default_estimate_shows_until_a_bill_of_that_kind_is_entered_or_paid` (archived categories and "Actual only" have no line)
+- [x] T14.1 unit — `test_landlord_rent_shows_from_the_homes_rent_until_a_rent_bill_is_entered_or_paid` (parametrized: nothing → a line at the home's rent, estimated; a bill row → gone; a bill paid → gone) ✅
+- [x] T14.2 unit — `test_a_default_estimate_shows_until_a_bill_of_that_kind_is_entered_or_paid` (archived categories and "Actual only" have no line) ✅
 - [x] T14.3 web integration — an estimated line is tagged Estimated
 
 ### B15 — Free to spend and Short by
