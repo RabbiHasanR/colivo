@@ -23,6 +23,8 @@ export type FundInFields = Schemas['FundInIn'];
 /** Why an entry is rejected, and an optional note (B3). */
 export type RejectFields = Schemas['RejectIn'];
 export type RejectReason = Schemas['RejectReason'];
+export type PaidFor = Schemas['PaidFor'];
+export type PaymentMethod = Schemas['PaymentMethod'];
 /** Grocery money a holder gives a shopper, as the form sends it (B25). */
 export type GiveFields = Schemas['GiveIn'];
 /** A shopper's leftover handed back to a holder (B28). */

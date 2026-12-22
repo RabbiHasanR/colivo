@@ -13,8 +13,8 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 - [x] T1.4 unit — `test_a_payment_to_someone_who_doesnt_hold_the_home_fund_is_refused` ✅
 - [x] T1.5 unit — `test_the_same_payment_id_with_another_method_is_refused` (409; same id and values answers the saved one) ✅
 - Changed: Phase 4's `test_money_put_in_the_home_fund_is_refused` is removed; B1 reverses its rule, and T3.1 refuses a home fund payment without a purpose or method instead.
-- [x] T1.6 web integration — payment-form: Rent, amount, bKash, transaction ID, a holder and a receipt are sent; the line says "Hijam confirms it"
-- [x] T1.7 web integration — payment-form shows the server's 400 refusal
+- [x] T1.6 web integration — payment-form: Rent, amount, bKash, transaction ID, a holder and a receipt are sent; the line says "Hijam confirms it" ✅
+- [x] T1.7 web integration — payment-form shows the server's 400 refusal ✅ _(passed on its first run: the refusal handling came with T1.6's form; taking out the error line made it fail)_
 
 ### B2 — The holder confirms or rejects it; confirmed, it counts in their cash and the member's I paid
 

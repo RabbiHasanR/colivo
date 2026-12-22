@@ -43,6 +43,8 @@ export type {
   GroceryEditFields,
   GroceryFields,
   HandoverFields,
+  PaidFor,
+  PaymentMethod,
   RejectFields,
   RejectReason,
 } from '../data/builders/entries';
