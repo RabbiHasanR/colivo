@@ -302,6 +302,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     try {
       if (entry) {
         await this.entries.edit(entry.id, {
+          kind: 'grocery',
           ...fields,
           reason: this.reason || null,
         });

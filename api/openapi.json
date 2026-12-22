@@ -5922,9 +5922,9 @@
         "tags": [
           "Ledger"
         ],
-        "summary": "Edit Groceries",
-        "description": "Edit waiting groceries; they still wait (B41).\n\nWho may edit them is checked in the service: it depends on the entry.",
-        "operationId": "edit_groceries_api_v1_entries__entry_id__put",
+        "summary": "Edit Entry",
+        "description": "Edit waiting groceries or money put in; they still wait (B41, B8).\n\nWho may edit them is checked in the service: it depends on the entry.",
+        "operationId": "edit_entry_api_v1_entries__entry_id__put",
         "parameters": [
           {
             "name": "entry_id",
@@ -5959,7 +5959,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GroceryEditIn"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/GroceryEditIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FundInEditIn"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "grocery": "#/components/schemas/GroceryEditIn",
+                    "fund_in": "#/components/schemas/FundInEditIn"
+                  }
+                },
+                "title": "Data"
               }
             }
           }
@@ -7985,10 +8000,14 @@
           "lines",
           "receipt",
           "paid_from",
-          "shared_part"
+          "shared_part",
+          "paid_for",
+          "method",
+          "transaction_ref",
+          "holder"
         ],
         "title": "EntryField",
-        "description": "A field of groceries an edit can change (B41)."
+        "description": "A field of groceries or of money put in an edit can change (B41, B8)."
       },
       "EntryKind": {
         "type": "string",
@@ -8187,6 +8206,37 @@
             ],
             "title": "Delete Note"
           },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
           "waiting_for": {
             "anyOf": [
               {
@@ -8297,6 +8347,9 @@
           "reject_note",
           "delete_reason",
           "delete_note",
+          "paid_for",
+          "method",
+          "transaction_ref",
           "waiting_for",
           "can_confirm",
           "can_withdraw",
@@ -8337,8 +8390,155 @@
         "title": "FundHolderOut",
         "description": "Someone who holds the home fund, for its card on Home (B58)."
       },
+      "FundInEditIn": {
+        "properties": {
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
+          "kind": {
+            "type": "string",
+            "const": "fund_in",
+            "title": "Kind"
+          },
+          "holder_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Holder Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurred_on",
+          "amount",
+          "receipt_id",
+          "kind",
+          "holder_id"
+        ],
+        "title": "FundInEditIn",
+        "description": "Waiting money put in as edited: whose money it is never changes (B8)."
+      },
       "FundInIn": {
         "properties": {
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -8372,37 +8572,15 @@
               }
             ],
             "title": "Holder Id"
-          },
-          "occurred_on": {
-            "type": "string",
-            "format": "date",
-            "title": "Occurred On"
-          },
-          "amount": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Amount"
-          },
-          "receipt_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Receipt Id"
           }
         },
         "type": "object",
         "required": [
-          "id",
-          "fund_id",
           "occurred_on",
           "amount",
-          "receipt_id"
+          "receipt_id",
+          "id",
+          "fund_id"
         ],
         "title": "FundInIn",
         "description": "Money a member put into a fund, received by a holder (FR-68)."
@@ -8806,6 +8984,11 @@
             ],
             "title": "Shared Part"
           },
+          "kind": {
+            "type": "string",
+            "const": "grocery",
+            "title": "Kind"
+          },
           "reason": {
             "anyOf": [
               {
@@ -8824,7 +9007,8 @@
         "required": [
           "occurred_on",
           "receipt_id",
-          "paid_from"
+          "paid_from",
+          "kind"
         ],
         "title": "GroceryEditIn",
         "description": "Waiting groceries as edited: the buyer never changes (B41, FR-103)."
@@ -11471,6 +11655,17 @@
         "title": "NewMealSessionIn",
         "description": "A session the owner or a manager adds on Home rules (B50)."
       },
+      "PaidFor": {
+        "type": "string",
+        "enum": [
+          "rent",
+          "prepaid",
+          "postpaid",
+          "general"
+        ],
+        "title": "PaidFor",
+        "description": "What a payment into the home fund is for (FR-75, FR-16)."
+      },
       "PaidFrom": {
         "type": "string",
         "enum": [
@@ -11510,6 +11705,17 @@
         ],
         "title": "PaidOut",
         "description": "What a member paid for the home in a month: their own money (B58)."
+      },
+      "PaymentMethod": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "bkash",
+          "nagad",
+          "bank"
+        ],
+        "title": "PaymentMethod",
+        "description": "How money was paid to a holder (FR-16)."
       },
       "PhotoIn": {
         "properties": {
@@ -12536,6 +12742,37 @@
             ],
             "title": "Delete Note"
           },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
           "waiting_for": {
             "anyOf": [
               {
@@ -12674,6 +12911,9 @@
           "reject_note",
           "delete_reason",
           "delete_note",
+          "paid_for",
+          "method",
+          "transaction_ref",
           "waiting_for",
           "can_confirm",
           "can_withdraw",

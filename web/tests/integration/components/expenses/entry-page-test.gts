@@ -317,6 +317,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
 
     assert.deepEqual(sent, [
       {
+        kind: 'grocery',
         occurred_on: '2026-12-12',
         amount: '450',
         items: 'Potatoes, onions, eggs',

@@ -63,7 +63,7 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 - [x] T8.8 unit — `test_a_payment_edit_keeps_the_rules_of_a_new_one` (a holder who doesn't hold the fund, a date after today, a used receipt, no purpose → 400) ✅ _(added while building: without it an edit could get around B1's and B3's rules)_
 - Changed: Phase 4's groceries edits send `kind: "grocery"` now that the `PUT` body is a tagged union: the `edited()` helper in `test_service.py` and five `PUT` bodies in `test_api.py`, nothing else.
 - [x] T8.6 web integration — entry page: Edit on a waiting payment opens the payment form filled in and saves it
-- [x] T8.7 web integration — add-groceries' edit sends `kind: 'grocery'` _(changed test: Phase 4's edit test)_
+- [x] T8.7 web integration — add-groceries' edit sends `kind: 'grocery'` _(changed test: Phase 4's edit test, `entry-page-test.gts` › Edit opens the form filled from the entry and sends the changes with why)_ ✅ _(built with the contract: the new types need it)_
 
 ### B9 — Removing a holder is refused while a payment waits for them
 

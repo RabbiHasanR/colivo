@@ -1721,12 +1721,12 @@ export interface paths {
          */
         get: operations["read_entry_api_v1_entries__entry_id__get"];
         /**
-         * Edit Groceries
-         * @description Edit waiting groceries; they still wait (B41).
+         * Edit Entry
+         * @description Edit waiting groceries or money put in; they still wait (B41, B8).
          *
          *     Who may edit them is checked in the service: it depends on the entry.
          */
-        put: operations["edit_groceries_api_v1_entries__entry_id__put"];
+        put: operations["edit_entry_api_v1_entries__entry_id__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2519,10 +2519,10 @@ export interface components {
         };
         /**
          * EntryField
-         * @description A field of groceries an edit can change (B41).
+         * @description A field of groceries or of money put in an edit can change (B41, B8).
          * @enum {string}
          */
-        EntryField: "occurred_on" | "amount" | "items" | "lines" | "receipt" | "paid_from" | "shared_part";
+        EntryField: "occurred_on" | "amount" | "items" | "lines" | "receipt" | "paid_from" | "shared_part" | "paid_for" | "method" | "transaction_ref" | "holder";
         /**
          * EntryKind
          * @description What an entry records.
@@ -2589,6 +2589,10 @@ export interface components {
             delete_reason: components["schemas"]["DeleteReason"] | null;
             /** Delete Note */
             delete_note: string | null;
+            paid_for: components["schemas"]["PaidFor"] | null;
+            method: components["schemas"]["PaymentMethod"] | null;
+            /** Transaction Ref */
+            transaction_ref: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
@@ -2625,10 +2629,60 @@ export interface components {
             cash: string;
         };
         /**
+         * FundInEditIn
+         * @description Waiting money put in as edited: whose money it is never changes (B8).
+         */
+        FundInEditIn: {
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            paid_for?: components["schemas"]["PaidFor"] | null;
+            method?: components["schemas"]["PaymentMethod"] | null;
+            /** Transaction Ref */
+            transaction_ref?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "fund_in";
+            /**
+             * Holder Id
+             * Format: uuid
+             */
+            holder_id: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
          * FundInIn
          * @description Money a member put into a fund, received by a holder (FR-68).
          */
         FundInIn: {
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            paid_for?: components["schemas"]["PaidFor"] | null;
+            method?: components["schemas"]["PaymentMethod"] | null;
+            /** Transaction Ref */
+            transaction_ref?: string | null;
             /**
              * Id
              * Format: uuid
@@ -2643,18 +2697,6 @@ export interface components {
             member_id?: string | null;
             /** Holder Id */
             holder_id?: string | null;
-            /**
-             * Occurred On
-             * Format: date
-             */
-            occurred_on: string;
-            /** Amount */
-            amount: number | string;
-            /**
-             * Receipt Id
-             * Format: uuid
-             */
-            receipt_id: string;
         };
         /**
          * FundKind
@@ -2845,6 +2887,11 @@ export interface components {
             with_pocket: boolean;
             /** Shared Part */
             shared_part?: number | string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "grocery";
             /** Reason */
             reason?: string | null;
         };
@@ -3906,6 +3953,12 @@ export interface components {
             closes_at: string;
         };
         /**
+         * PaidFor
+         * @description What a payment into the home fund is for (FR-75, FR-16).
+         * @enum {string}
+         */
+        PaidFor: "rent" | "prepaid" | "postpaid" | "general";
+        /**
          * PaidFrom
          * @description Where groceries were paid from.
          * @enum {string}
@@ -3925,6 +3978,12 @@ export interface components {
             /** Waiting */
             waiting: string;
         };
+        /**
+         * PaymentMethod
+         * @description How money was paid to a holder (FR-16).
+         * @enum {string}
+         */
+        PaymentMethod: "cash" | "bkash" | "nagad" | "bank";
         /**
          * PhotoIn
          * @description Set a photo (a finished upload), or remove it with null.
@@ -4368,6 +4427,10 @@ export interface components {
             delete_reason: components["schemas"]["DeleteReason"] | null;
             /** Delete Note */
             delete_note: string | null;
+            paid_for: components["schemas"]["PaidFor"] | null;
+            method: components["schemas"]["PaymentMethod"] | null;
+            /** Transaction Ref */
+            transaction_ref: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
@@ -8654,7 +8717,7 @@ export interface operations {
             };
         };
     };
-    edit_groceries_api_v1_entries__entry_id__put: {
+    edit_entry_api_v1_entries__entry_id__put: {
         parameters: {
             query?: never;
             header?: {
@@ -8667,7 +8730,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GroceryEditIn"];
+                "application/json": components["schemas"]["GroceryEditIn"] | components["schemas"]["FundInEditIn"];
             };
         };
         responses: {

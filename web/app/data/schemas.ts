@@ -199,6 +199,10 @@ export const schemas = [
     decided_at: true,
     reject_reason: true,
     reject_note: true,
+    // A payment into a fund: what for, how, its transaction ID (Phase 5).
+    paid_for: true,
+    method: true,
+    transaction_ref: true,
     waiting_for: true,
     can_confirm: true,
     can_withdraw: true,

@@ -58,6 +58,9 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     reject_note: null,
     delete_reason: null,
     delete_note: null,
+    paid_for: null,
+    method: null,
+    transaction_ref: null,
     waiting_for: null,
     can_confirm: false,
     can_withdraw: false,
@@ -218,6 +221,7 @@ export function groceryEdit(
   fields: Partial<GroceryEditFields> = {},
 ): GroceryEditFields {
   return {
+    kind: 'grocery',
     occurred_on: '2026-12-12',
     amount: '450',
     items: 'Potatoes, onions, eggs',
