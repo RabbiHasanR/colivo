@@ -31,6 +31,7 @@ from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock, a_file, new_member, upload
 from tests.ledger.conftest import Funds, a_category, a_contact
+from tests.ledger.test_service import cooks_bill, shusil_keeps_the_home_fund, toward
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import log_in_member
 
@@ -4027,3 +4028,33 @@ def test_a_bill_paid_naming_another_homes_records_is_404(
 
     assert response.status_code == 404, response.text
     assert session.exec(select(Entry)).all() == []
+
+
+def test_a_fund_keepers_bill_payment_is_confirmed_by_the_owner_not_by_them(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Shusil keeps the home fund and paid ৳1,000 of the cook's bill from
+          the cash he holds: it waits
+    WHEN  Shusil confirms it, then Rabbi (owner) does
+    THEN  Shusil's answers 403 and Rabbi's 200, confirmed
+    """
+    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
+    bill_id = cooks_bill(session, flat, clock)
+    entry, _ = ledger.record_bill_payment(
+        session, shusil, toward(session, shusil, bill_id, "1000"), clock()
+    )
+
+    log_in_member(client, redis_client, clock, shusil)
+    by_shusil = confirm(client, str(entry.id))
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    by_rabbi = confirm(client, str(entry.id))
+
+    assert by_shusil.status_code == 403, by_shusil.text
+    assert by_rabbi.status_code == 200, by_rabbi.text
+    assert by_rabbi.json()["data"]["status"] == "confirmed"

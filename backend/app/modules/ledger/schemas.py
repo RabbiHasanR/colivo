@@ -553,7 +553,8 @@ class FundOut(BaseModel):
     # The month's money put in, latest first; the total counts confirmed ones.
     put_in: list[EntryOut]
     put_in_total: Decimal
-    # The month's groceries paid from it, latest first, and its share of them.
+    # The month's groceries and bills paid from it, latest first, and its
+    # share of them.
     spent: list[EntryOut]
     spent_total: Decimal
     # The grocery fund's holders hold under ৳500 (FR-70).

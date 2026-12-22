@@ -11,7 +11,7 @@ from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipStatus, Role
-from app.modules.bills.models import BillCategory, BillClass
+from app.modules.bills.models import Bill, BillCategory, BillClass
 from app.modules.contacts.models import HomeContactKind
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
@@ -5803,3 +5803,178 @@ def test_a_bill_payment_keeps_the_rules_of_an_entry(
         )
 
     assert (refused.value.status_code, refused.value.detail) == (400, message)
+
+
+def cooks_bill(session: Session, flat: Flat, clock: MovableClock) -> uuid.UUID:
+    """Rabbi added the cook's ৳2,500 for November, paid to Rahima Begum."""
+    rahima = a_contact(session, flat.home_id)
+    cook = a_category(session, flat.home_id, paid_to_contact_id=rahima.id)
+    bill, _ = service.add_bill(session, flat.rabbi, bill_in(cook), clock())
+    return bill.id
+
+
+def toward(
+    session: Session, payer: Membership, bill_id: uuid.UUID, amount: str
+) -> BillPaymentIn:
+    """``amount`` paid today toward a bill from the home fund cash ``payer`` holds."""
+    return BillPaymentIn(
+        id=uuid.uuid7(),
+        occurred_on=TODAY,
+        amount=Decimal(amount),
+        bill_id=bill_id,
+        receipt_id=a_receipt(session, payer).id,
+        paid_from=PaidFrom.HOME_FUND,
+    )
+
+
+def test_the_owner_marks_a_bill_paid_from_held_cash_saved_confirmed(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳3,000 of the home fund and added the cook's
+          ৳2,500 for November, paid to Rahima Begum
+    WHEN  he pays ৳1,000 of it from that cash, then the ৳1,500 left
+    THEN  each is saved confirmed and paid to Rahima Begum; after the first
+          the bill is Part paid with ৳1,500 left, after the second Paid
+          with nothing left, and Rabbi holds ৳500
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+
+    first, _ = service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, bill_id, "1000"), clock()
+    )
+    part = service.bill_out(session, session.get_one(Bill, bill_id), flat.rabbi)
+    service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, bill_id, "1500"), clock()
+    )
+    paid = service.bill_out(session, session.get_one(Bill, bill_id), flat.rabbi)
+
+    assert first.status == EntryStatus.CONFIRMED
+    assert first.bill is not None and first.bill.id == bill_id
+    assert first.paid_to is not None and first.paid_to.name == "Rahima Begum"
+    assert (part.status, part.left) == (BillStatus.PART_PAID, Decimal("1500.00"))
+    assert (paid.status, paid.left) == (BillStatus.PAID, Decimal("0.00"))
+    assert service.held_cash(session, funds.home.id, flat.rabbi.id) == Decimal("500.00")
+
+
+def shusil_keeps_the_home_fund(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> Membership:
+    """Shusil (member) keeps the home fund and holds ৳2,000 of it."""
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.home.id, shusil)
+    holds_home_fund(session, funds, shusil, "2000", clock)
+    return shusil
+
+
+def test_a_fund_keepers_bill_payment_waits_for_staff_with_its_cash_held(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the home fund and holds ৳2,000 of it; Rabbi added
+          the cook's ৳2,500 for November
+    WHEN  Shusil pays ৳1,000 of it from that cash, and Rabbi (owner)
+          rejects it
+    THEN  it waits for the owner or a manager, not Shusil, with ৳1,000 of
+          the bill waiting and Shusil holding ৳1,000; once rejected he
+          holds ৳2,000 again
+    """
+    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
+    bill_id = cooks_bill(session, flat, clock)
+
+    entry, _ = service.record_bill_payment(
+        session, shusil, toward(session, shusil, bill_id, "1000"), clock()
+    )
+    waiting = service.bill_out(session, session.get_one(Bill, bill_id), flat.rabbi)
+    held_while_waiting = service.held_cash(session, funds.home.id, shusil.id)
+    service.reject_entry(
+        session,
+        flat.rabbi,
+        entry.id,
+        RejectIn(reason=RejectReason.RECEIPT_UNCLEAR),
+        clock(),
+    )
+
+    assert (entry.status, entry.waiting_for, entry.can_confirm) == (
+        EntryStatus.WAITING,
+        None,
+        False,
+    )
+    assert (
+        service.entry_out(session, session.get_one(Entry, entry.id), flat.hijam).status
+        == EntryStatus.REJECTED
+    )
+    assert (waiting.waiting, held_while_waiting) == (
+        Decimal("1000.00"),
+        Decimal("1000.00"),
+    )
+    assert service.held_cash(session, funds.home.id, shusil.id) == Decimal("2000.00")
+
+
+@pytest.mark.parametrize(
+    ("case", "amount", "message"),
+    [
+        ("more than left", "2600", "Can't pay more than is left of this bill."),
+        ("more than held", "2000", "Can't save: not enough money."),
+        ("removed", "500", "This bill was removed."),
+    ],
+)
+def test_paying_more_than_is_left_of_the_bill_or_than_is_held_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    amount: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Rabbi holds ৳3,000 of the home fund (৳1,500 for the case of more
+          than held); the cook's ৳2,500 for November is added
+    WHEN  he pays more than the bill, more than he holds, or toward the bill
+          once it was removed
+    THEN  it is refused (400) with why, and nothing is paid
+    """
+    holds_home_fund(
+        session,
+        funds,
+        flat.rabbi,
+        "1500" if case == "more than held" else "3000",
+        clock,
+    )
+    bill_id = cooks_bill(session, flat, clock)
+    if case == "removed":
+        bill = session.get_one(Bill, bill_id)
+        bill.removed_at = clock()
+        session.add(bill)
+        session.flush()
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_bill_payment(
+            session, flat.rabbi, toward(session, flat.rabbi, bill_id, amount), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+
+
+def test_a_bill_paid_from_held_cash_shows_in_the_home_funds_spent(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳3,000 of the home fund
+    WHEN  he pays ৳1,000 of the cook's bill from it
+    THEN  the home fund's November spends list it, ৳1,000 in all
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    paid, _ = service.record_bill_payment(
+        session,
+        flat.rabbi,
+        toward(session, flat.rabbi, cooks_bill(session, flat, clock), "1000"),
+        clock(),
+    )
+
+    [_, home_fund] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert [entry.id for entry in home_fund.spent] == [paid.id]
+    assert home_fund.spent_total == Decimal("1000.00")

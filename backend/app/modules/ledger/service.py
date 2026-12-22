@@ -38,6 +38,7 @@ from app.modules.ledger.constants import (
     BILL_AFTER_NEXT_MONTH,
     BILL_BEFORE_FIRST_MONTH,
     BILL_NOT_FOUND,
+    BILL_REMOVED,
     CATEGORY_REMOVED,
     ENTRY_EDITED,
     ENTRY_NOT_FOUND,
@@ -51,6 +52,7 @@ from app.modules.ledger.constants import (
     HAND_TO_YOURSELF,
     ID_USED,
     METHOD_NEEDED,
+    MORE_THAN_BILL_LEFT,
     NO_PURPOSE,
     NOT_A_GIVER,
     NOT_A_HOLDER,
@@ -119,6 +121,8 @@ from app.modules.ledger.schemas import (
     SpendFields,
 )
 
+# Entries any owner or manager confirms, never their sender (FR-75).
+STAFF_CONFIRMS = (EntryKind.GROCERY, EntryKind.BILL)
 # Entries someone else may record in my name, which my updates tell me of
 # (B50); and the decisions that take an entry away, which they show (B44).
 RECORDED_FOR_YOU = (EntryKind.GROCERY, EntryKind.FUND_IN)
@@ -225,7 +229,8 @@ def funds_out(
         spent = [
             entry
             for entry in moved
-            if entry.kind == EntryKind.GROCERY and entry.shared_from == SharedFrom.HELD
+            if entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
+            and entry.shared_from == SharedFrom.HELD
         ]
         holders = [
             holder_out(fund.id, holder, held, moves, members)
@@ -2276,9 +2281,9 @@ def check_confirmer(session: Session, entry: Entry, decider: Membership) -> None
 
     Raises:
         HTTPException: 403 for anyone but the one it waits for; for
-            groceries, for a member and for its sender.
+            groceries and bills paid, for a member and for its sender.
     """
-    if entry.kind != EntryKind.GROCERY:
+    if entry.kind not in STAFF_CONFIRMS:
         if decider.id != waits_for(entry):
             turn = session.get_one(Membership, waits_for(entry))
             refusal = NOT_THEIRS if member_confirms_first(entry) else NOT_RECEIVER
@@ -2490,7 +2495,8 @@ def waits_for(entry: Entry) -> uuid.UUID | None:
     Returns:
         The shopper given money (B65); the member whose money someone else
         put in, until they confirm it (B68); else the holder who gets the
-        money; none for groceries, which any owner or manager confirms.
+        money; none for groceries and bills paid, which any owner or
+        manager confirms.
     """
     if entry.kind == EntryKind.GIVE or member_confirms_first(entry):
         return entry.member_id
@@ -2520,8 +2526,8 @@ def member_confirms_first(entry: Entry) -> bool:
 def is_confirmer(entry: Entry, viewer: Membership) -> bool:
     """Whether FR-75 lets ``viewer`` confirm or reject ``entry``.
 
-    Money given, put in or handed over: the one it waits for. Groceries: the
-    owner or a manager, never the one who sent them.
+    Money given, put in or handed over: the one it waits for. Groceries and
+    bills paid: the owner or a manager, never the one who sent them.
 
     Args:
         entry: The entry.
@@ -2530,7 +2536,7 @@ def is_confirmer(entry: Entry, viewer: Membership) -> bool:
     Returns:
         True when they may.
     """
-    if entry.kind != EntryKind.GROCERY:
+    if entry.kind not in STAFF_CONFIRMS:
         return viewer.id == waits_for(entry)
     return viewer.role in STAFF and entry.created_by != viewer.id
 
@@ -2707,6 +2713,32 @@ def check_bill_month(
         raise HTTPException(400, BILL_AFTER_NEXT_MONTH.format(last=month_text(last)))
 
 
+def get_bill(
+    session: Session, home_id: uuid.UUID, bill_id: uuid.UUID, *, lock: bool = False
+) -> Bill:
+    """One of the home's bills it owes; another home's is not found.
+
+    Args:
+        session: The database session.
+        home_id: The home asking.
+        bill_id: The bill.
+        lock: Lock its row until the transaction ends (B20).
+
+    Returns:
+        The bill, removed or not.
+
+    Raises:
+        HTTPException: 404, never saying whether another home has it.
+    """
+    query = select(Bill).where(Bill.id == bill_id, Bill.home_id == home_id)
+    if lock:
+        query = query.with_for_update()
+    bill = session.exec(query).first()
+    if bill is None:
+        raise HTTPException(404, BILL_NOT_FOUND)
+    return bill
+
+
 def bill_out(session: Session, bill: Bill, viewer: Membership) -> BillOut:
     """A bill the home owes as ``viewer`` sees it (B12).
 
@@ -2856,8 +2888,18 @@ def record_bill_payment(
         ), False
     if payer.status != MembershipStatus.ACTIVE:
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=payer.name))
-    assert data.bill_category_id is not None
-    category = category_of(session, recorder.home_id, data.bill_category_id)
+    if data.bill_id is not None:
+        # Two payments of one bill take turns on its row (B20).
+        bill = get_bill(session, recorder.home_id, data.bill_id, lock=True)
+        if bill.removed_at is not None:
+            raise HTTPException(400, BILL_REMOVED)
+        paid, waiting = paid_on_bills(session, [bill.id])
+        if data.amount > bill.amount - paid[bill.id] - waiting[bill.id]:
+            raise HTTPException(400, MORE_THAN_BILL_LEFT)
+        category = session.get_one(BillCategory, bill.bill_category_id)
+    else:
+        assert data.bill_category_id is not None
+        category = category_of(session, recorder.home_id, data.bill_category_id)
     bills_service.check_paid_to(session, recorder.home_id, data.paid_to_contact_id)
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "A bill paid")
     ready_attachment(
@@ -2885,9 +2927,10 @@ def record_bill_payment(
         member_id=payer.id,
         note=data.note,
         receipt_id=data.receipt_id,
-        status=EntryStatus.CONFIRMED,
+        status=EntryStatus.CONFIRMED if recorder.role in STAFF else EntryStatus.WAITING,
         created_by=recorder.id,
         bill_category_id=category.id,
+        bill_id=data.bill_id,
         paid_to_contact_id=data.paid_to_contact_id or category.paid_to_contact_id,
     )
     session.add(entry)
