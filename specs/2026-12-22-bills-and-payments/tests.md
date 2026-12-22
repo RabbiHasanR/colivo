@@ -153,7 +153,7 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 
 ### B17 — Mark paid on a worked-out line asks the actual amount first
 
-- [x] T17.1 web integration — Mark paid on Landlord rent asks the actual amount, sends `POST /bills` with it, then `POST /entries/bills` with that bill's id
+- [x] T17.1 web integration — Mark paid on Landlord rent asks the actual amount, sends `POST /bills` with it, then `POST /entries/bills` with that bill's id ✅
 - No backend test: it is two existing endpoints (sketch choice 5), covered by B10 and B16.
 
 ### B18 — Edit and remove a bill, never below what is paid or waiting; both kept in its history

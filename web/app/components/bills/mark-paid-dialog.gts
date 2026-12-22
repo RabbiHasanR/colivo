@@ -4,12 +4,13 @@ import { action } from '@ember/object';
 import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
+import type BillsService from '../../services/bills';
 import type { ToPayLine } from '../../services/bills';
 import type EntriesService from '../../services/entries';
 import { todayIn } from '../../utils/dates';
 import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
-import { amountToType } from '../../utils/money';
+import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import FilePicker from '../files/file-picker';
@@ -39,16 +40,25 @@ interface MarkPaidDialogSignature {
 /**
  * Mark paid (colivo-design/web/WebBillsToPay.html): a home fund holder pays
  * a bill from the cash they hold, up to what is left of it, naming whom it
- * was paid to, with a receipt (B16). The payment keeps its id until it is
- * saved, so a retry saves it once.
+ * was paid to, with a receipt (B16). A worked-out line asks the actual
+ * amount, is added as a bill, then paid (B17). Each keeps its id until it
+ * is saved, so a retry saves it once.
  */
 export default class MarkPaidDialog extends Component<MarkPaidDialogSignature> {
+  @service declare bills: BillsService;
   @service declare entries: EntriesService;
 
   readonly receiptLabel = RECEIPT_LABEL;
 
   @tracked id = newId();
-  @tracked amount = amountToType(this.args.line.amount);
+  /** An estimate isn't what is owed: the actual amount is typed (B17). */
+  @tracked amount = this.args.line.estimated
+    ? ''
+    : amountToType(this.args.line.amount);
+  /** The bill a worked-out line became, once added (B17). */
+  @tracked addedBillId: string | null = null;
+  /** The id a worked-out line is added with, kept for a retry. */
+  readonly newBillId = newId();
   @tracked typedDate: string | null = null;
   @tracked paidTo = this.args.line.paid_to?.id ?? '';
   @tracked receipt: UploadedFile | null = null;
@@ -56,6 +66,16 @@ export default class MarkPaidDialog extends Component<MarkPaidDialogSignature> {
 
   get title(): string {
     return `Mark ${this.args.line.bill_category.name} paid`;
+  }
+
+  /** The bill paid: the line's, or the one it became. */
+  get billId(): string | null {
+    return this.args.line.bill_id ?? this.addedBillId;
+  }
+
+  get amountHint(): string | undefined {
+    const { line } = this.args;
+    return line.estimated ? `Estimated ${formatTaka(line.amount)}` : undefined;
   }
 
   get date(): string {
@@ -105,9 +125,10 @@ export default class MarkPaidDialog extends Component<MarkPaidDialogSignature> {
       : checksRefusal({ receipt_id: [NO_RECEIPT] });
     if (!this.receipt) return;
     try {
+      const billId = this.billId ?? (await this.addBill());
       await this.entries.payBill({
         id: this.id,
-        bill_id: this.args.line.bill_id,
+        bill_id: billId,
         occurred_on: this.date,
         amount: this.amount,
         paid_from: 'home_fund',
@@ -124,6 +145,19 @@ export default class MarkPaidDialog extends Component<MarkPaidDialogSignature> {
     this.args.onClose();
   }
 
+  /** A worked-out line becomes a bill at the actual amount (B17). */
+  private async addBill(): Promise<string> {
+    const { line } = this.args;
+    const added = await this.bills.add({
+      id: this.newBillId,
+      bill_category_id: line.bill_category.id,
+      month: line.month,
+      amount: this.amount,
+    });
+    this.addedBillId = added.id;
+    return added.id;
+  }
+
   <template>
     <FormDialog
       @title={{this.title}}
@@ -133,6 +167,7 @@ export default class MarkPaidDialog extends Component<MarkPaidDialogSignature> {
       <form class="flex flex-col gap-3" {{on "submit" this.submit}}>
         <Field
           @label="Amount (৳)"
+          @hint={{this.amountHint}}
           @errors={{get this.fieldErrors "amount"}}
           as |id|
         >

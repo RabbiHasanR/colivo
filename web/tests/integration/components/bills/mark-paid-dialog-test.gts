@@ -6,7 +6,10 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { paidToRahima } from 'colivo-web/tests/helpers/bill-categories';
 import {
   COOK_BILL_ID,
+  type BillFields,
   type BillPaymentFields,
+  addBillApi,
+  bill,
   billsToPay,
   billsToPayApi,
   payBillApi,
@@ -116,5 +119,75 @@ module('Integration | Component | bills/mark-paid-dialog', function (hooks) {
     await click('[data-test-save-mark-paid]');
 
     assert.dom('[data-test-mark-paid-error]').hasText(refused);
+  });
+
+  test('Mark paid on a worked-out line asks the actual amount, adds the bill, then pays it', async function (assert) {
+    // GIVEN December's Landlord rent is worked out at ৳15,645, Estimated; I
+    //       hold home fund cash
+    // WHEN  I press Mark paid on it, type the actual ৳15,800, add the
+    //       receipt and save
+    // THEN  the amount started empty; POST /bills adds Landlord rent for
+    //       December at 15800, then POST /entries/bills pays that bill
+    const rent = {
+      id: '01a1fd00-0000-7000-8000-0000000000d9',
+      name: 'Landlord rent',
+      bill_class: 'rent' as const,
+    };
+    const added: BillFields[] = [];
+    const paid: BillPaymentFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      billsToPayApi(
+        billsToPay({
+          lines: [
+            toPayLine({
+              bill_id: null,
+              bill_category: rent,
+              due_on: null,
+              note: null,
+              paid_to: null,
+              amount: '15645.00',
+              estimated: true,
+            }),
+          ],
+          can_pay: true,
+        }),
+      ),
+      addBillApi(
+        (fields) => bill({ id: fields.id, bill_category: rent }),
+        added,
+      ),
+      payBillApi(
+        (fields) => entry({ id: fields.id, kind: 'bill', status: 'confirmed' }),
+        paid,
+      ),
+    );
+    await this.owner.lookup('service:bills').readToPay();
+
+    await render(
+      <template><BillsToPayPage @contacts={{contacts}} /></template>,
+    );
+    await click('[data-test-mark-paid="Landlord rent"]');
+    assert.dom('[data-test-mark-paid-amount]').hasValue('');
+    await fillIn('[data-test-mark-paid-amount]', '15800');
+    await triggerEvent(
+      '[data-test-mark-paid-dialog] [data-test-receipt] input',
+      'change',
+      { files: [pngFile('receipt.png')] },
+    );
+    await click('[data-test-save-mark-paid]');
+
+    assert.deepEqual(
+      added.map(({ bill_category_id, month, amount }) => ({
+        bill_category_id,
+        month,
+        amount,
+      })),
+      [{ bill_category_id: rent.id, month: '2026-12-01', amount: '15800' }],
+    );
+    assert.deepEqual(
+      paid.map(({ bill_id, amount }) => ({ bill_id, amount })),
+      [{ bill_id: added[0]?.id, amount: '15800' }],
+    );
   });
 });
