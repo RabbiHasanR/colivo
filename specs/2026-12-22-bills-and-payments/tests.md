@@ -65,4 +65,4 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 
 ### B9 — Removing a holder is refused while a payment waits for them
 
-- [x] T9.1 unit — `test_a_holder_with_a_home_fund_payment_waiting_cant_be_removed` _(pins Phase 4's check: expected to pass once B1 exists)_
+- [x] T9.1 unit — `test_a_holder_with_a_home_fund_payment_waiting_cant_be_removed` _(pins Phase 4's check: expected to pass once B1 exists)_ ✅

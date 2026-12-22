@@ -3402,6 +3402,32 @@ def test_ending_a_keeper_who_still_holds_is_refused(
     assert fund.keepers == []
 
 
+def test_a_holder_with_a_home_fund_payment_waiting_cant_be_removed(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the home fund, and Maruf reported ৳3,887.50 rent he
+          paid her, still waiting for her
+    WHEN  the owner takes her keeping of the home fund away
+    THEN  it is refused with 400 "Shusil still holds ৳3,887.50. They hand it
+          over first.", and her link stays open
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.home.id, shusil)
+    paid = rent(a_receipt(session, flat.maruf), funds, shusil)
+    service.record_fund_in(session, flat.maruf, paid, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.set_keepers(session, flat.rabbi, funds.home.id, keepers(), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Shusil still holds ৳3,887.50. They hand it over first.",
+    )
+    link = session.exec(select(FundKeeper).where(FundKeeper.membership_id == shusil.id))
+    assert link.one().ended_on is None
+
+
 def rabbi_holds_300_of_the_home_fund(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
