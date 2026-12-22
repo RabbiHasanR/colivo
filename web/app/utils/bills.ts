@@ -1,3 +1,4 @@
+import { dayMonth } from './dates';
 import { formatTaka } from './money';
 
 /** A bill's group as the design says it, and its tag's colour. */
@@ -53,4 +54,18 @@ export function billStatusText(status: string): string {
 /** How much of a bill the home owes is paid: "Paid ৳1,000 of ৳2,500". */
 export function billPaidText(bill: { paid: string; amount: string }): string {
   return `Paid ${formatTaka(bill.paid)} of ${formatTaka(bill.amount)}`;
+}
+
+/** A bill's note and due date, as Bills to pay says them: "December salary · 31 Dec". */
+export function dueText(line: {
+  note: string | null;
+  due_on: string | null;
+}): string {
+  const parts = [line.note, line.due_on ? dayMonth(line.due_on) : null];
+  return parts.filter(Boolean).join(' · ') || '—';
+}
+
+/** A class's name in Bills to pay's totals: the "other" class is Household. */
+export function classTotalLabel(billClass: string): string {
+  return billClass === 'other' ? 'Household' : classLabel(billClass);
 }

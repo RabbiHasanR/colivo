@@ -14,8 +14,8 @@ import FormDialog from '../ui/form-dialog';
 
 /**
  * Home's Quick actions (colivo-design/web/WebManagerHome.html): Add
- * groceries, opening the Expenses form in a dialog (B43), and for the owner
- * and managers Record payment (Phase 5 B6).
+ * groceries, opening the Expenses form in a dialog (B43), for the owner
+ * and managers Record payment (Phase 5 B6), and Bills to pay (Phase 5 B13).
  */
 export default class QuickActions extends Component {
   @service declare entries: EntriesService;
@@ -59,6 +59,11 @@ export default class QuickActions extends Component {
             data-test-quick-record-payment
           >Record payment</LinkTo>
         {{/if}}
+        <LinkTo
+          @route="authenticated.bills-to-pay"
+          class="inline-flex min-h-11 items-center justify-center rounded-field bg-primary-tint px-2 text-[13px] font-semibold text-primary"
+          data-test-quick-bills-to-pay
+        >Bills to pay</LinkTo>
       </div>
     </Card>
     {{#if this.adding}}

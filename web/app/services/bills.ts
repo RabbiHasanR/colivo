@@ -3,9 +3,11 @@ import { tracked } from '@glimmer/tracking';
 import {
   addBill,
   getBills,
+  getBillsToPay,
   type Bill,
   type BillFields,
   type BillsMonth,
+  type BillsToPay,
 } from '../data/builders/bills';
 import type { Doc } from '../data/builders/request';
 import type HomeSummaryService from './home-summary';
@@ -31,6 +33,21 @@ export default class BillsService extends Service {
   /** The month asked for when `month` was read: none for this month. */
   private asked: string | undefined;
 
+  /** Bills to pay on screen (B13); none once it closes. */
+  @tracked toPay: BillsToPay | null = null;
+
+  /** The month asked for when `toPay` was read. */
+  private toPayAsked: string | undefined;
+
+  /** Read Bills to pay for a month (its 1st), or this month (B13). */
+  async readToPay(month?: string): Promise<void> {
+    const { content } = await this.store.request<BillsToPay>(
+      getBillsToPay(month),
+    );
+    this.toPayAsked = month;
+    this.toPay = content;
+  }
+
   /** Read a month's bills (its 1st), or this month's (B12). */
   async readMonth(month?: string): Promise<void> {
     const { content } = await this.store.request<Doc<Bill[]>>(getBills(month));
@@ -53,13 +70,15 @@ export default class BillsService extends Service {
   }
 
   /**
-   * A bill or a bill paid changed: the month's bills on screen and Home's
-   * summary, if shown, are read again; the cached months when next shown.
+   * A bill or a bill paid changed: the month's bills, Bills to pay and
+   * Home's summary, where shown, are read again; the cached months when
+   * next shown.
    */
   async changed(): Promise<void> {
     this.store.markStale('bill');
     await Promise.all([
       this.month ? this.readMonth(this.asked) : null,
+      this.toPay ? this.readToPay(this.toPayAsked) : null,
       this.homeSummary.changed(),
     ]);
   }

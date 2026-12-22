@@ -136,4 +136,19 @@ module('Integration | Component | home/quick-actions', function (hooks) {
       .dom('[data-test-groceries-error]')
       .hasText("Groceries can't be dated after today.");
   });
+
+  test('Quick actions has Bills to pay for every role', async function (assert) {
+    // GIVEN the owner, a manager or a member is on Home
+    // WHEN  Quick actions shows
+    // THEN  it links to Bills to pay
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    for (const role of ['owner', 'manager', 'member'] as const) {
+      this.owner.lookup('service:session').me = me(role);
+      await render(<template><QuickActions /></template>);
+
+      assert
+        .dom('[data-test-quick-bills-to-pay]')
+        .hasAttribute('href', '/bills-to-pay', role);
+    }
+  });
 });

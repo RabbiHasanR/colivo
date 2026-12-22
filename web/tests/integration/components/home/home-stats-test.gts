@@ -105,4 +105,17 @@ module('Integration | Component | home/home-stats', function (hooks) {
     ]);
     assert.deepEqual(card('groceries'), ['৳0', 'December 2026']);
   });
+
+  test('Bills to pay shows what the home still owes this month', async function (assert) {
+    // GIVEN the summary says the home still owes ৳2,500 of bills
+    // WHEN  Home shows
+    // THEN  Bills to pay reads ৳2,500, with the month
+    this.owner.lookup('service:home-summary').shown = homeSummary({
+      bills_to_pay: '2500.00',
+    });
+
+    await render(<template><HomeStats @month="December 2026" /></template>);
+
+    assert.deepEqual(card('bills-to-pay'), ['৳2,500', 'December 2026']);
+  });
 });
