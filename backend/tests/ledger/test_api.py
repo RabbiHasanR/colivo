@@ -1719,6 +1719,45 @@ def test_rent_paid_to_another_homes_fund_or_holder_answers_404(
     assert session.exec(select(Entry)).all() == []
 
 
+def test_the_owner_records_rent_for_a_member_received_by_himself_saved_confirmed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner), who holds the home fund, is logged in
+    WHEN  he records ৳3,887.50 rent Maruf paid him in cash
+    THEN  it answers 201, saved confirmed and credited to Maruf
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.rabbi,
+            session,
+            funds,
+            flat.rabbi,
+            fund_id=str(funds.home.id),
+            member_id=str(flat.maruf.id),
+            amount="3887.50",
+            paid_for="rent",
+            method="cash",
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (entry["status"], entry["member"]["name"], entry["paid_for"]) == (
+        "confirmed",
+        "Maruf",
+        "rent",
+    )
+
+
 def test_a_members_money_put_in_answers_201_waiting_and_his_to_withdraw(
     client: TestClient,
     session: Session,

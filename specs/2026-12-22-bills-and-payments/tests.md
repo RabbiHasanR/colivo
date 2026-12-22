@@ -42,7 +42,7 @@ Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent 
 
 ### B6 — The owner or a manager records a payment for any member
 
-- [x] T6.1 integration — the owner records rent for Maruf received by themselves: 201, confirmed, credited to Maruf _(passes once B1 exists: Phase 4's rule)_
+- [x] T6.1 integration — `test_the_owner_records_rent_for_a_member_received_by_himself_saved_confirmed`: the owner records rent for Maruf received by themselves: 201, confirmed, credited to Maruf _(passes once B1 exists: Phase 4's rule)_ ✅
 - [x] T6.2 web integration — record-payment-page: Member, Received by ("Me · saved now", "Hijam Shusil · they confirm"), Category and method are sent for Maruf
 - [x] T6.3 web acceptance — a member opening `/expenses/payments/new` is sent Home; Quick actions has no Record payment for them
 - [ ] T6.4 unit — received by another holder, the member confirms first _(skipped: Phase 4's B68 tests cover it; same code path)_
