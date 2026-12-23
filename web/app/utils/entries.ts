@@ -296,11 +296,19 @@ export function filterEntries<T extends Row>(
   );
 }
 
-/** A row's Paid from, for the person looking (B6, B19). */
+/** A shared source's words; money given for a bill is the home fund's. */
+function sourceWords(source: string, fund: string | null): string {
+  if (source === 'given' && fund === 'home') {
+    return 'Home fund money given';
+  }
+  return SOURCE_WORDS[source] ?? source;
+}
+
+/** A row's Paid from, for the person looking (B6, B19; Phase 5 B24). */
 export function paidFromText(entry: Row, myId: string): string {
   const source = sourceOf(entry);
   if (source === 'pocket') return pocketText(entry.member.id === myId);
-  const words = SOURCE_WORDS[source] ?? source;
+  const words = sourceWords(source, entry.fund);
   return Number(entry.pocket_part) > 0 ? `${words} + pocket` : words;
 }
 
@@ -329,7 +337,7 @@ export function paidParts(
   };
   if (source === 'pocket') return [pocket];
   const shared = {
-    source: SOURCE_WORDS[source] ?? source,
+    source: sourceWords(source, entry.fund),
     amount: entry.shared_part,
   };
   return Number(entry.pocket_part) > 0 ? [shared, pocket] : [shared];
@@ -409,15 +417,19 @@ const FIELD_WORDS: Record<string, string> = {
 };
 
 /** Paid from as rows say it: "My pocket", "Grocery fund + pocket" (B6). */
-function paidFromWords(value: string, mine: boolean): string {
+function paidFromWords(
+  value: string,
+  mine: boolean,
+  fund: string | null,
+): string {
   const [source = '', pocket] = value.split('+');
   if (source === 'pocket') return pocketText(mine);
-  const words = SOURCE_WORDS[source] ?? source;
+  const words = sourceWords(source, fund);
   return pocket ? `${words} + pocket` : words;
 }
 
 /** One side of an edited field, or "—" for none. */
-function valueText(field: string, value: ChangeValue, mine: boolean): string {
+function valueText(field: string, value: ChangeValue): string {
   if (value === null || value.length === 0) return '—';
   if (typeof value !== 'string') {
     return value
@@ -426,7 +438,6 @@ function valueText(field: string, value: ChangeValue, mine: boolean): string {
   }
   if (field === 'occurred_on' || field === 'due_on') return dayMonth(value);
   if (field === 'amount' || field === 'shared_part') return formatTaka(value);
-  if (field === 'paid_from') return paidFromWords(value, mine);
   if (field === 'paid_for') return paidForText(value);
   if (field === 'method') return methodText(value);
   return value;
@@ -436,10 +447,9 @@ function valueText(field: string, value: ChangeValue, mine: boolean): string {
 function itemsSide(
   changes: HistoryRow['changes'],
   side: 'old' | 'new',
-  mine: boolean,
 ): string {
   const values = changes
-    .map((change) => valueText(change.field, change[side], mine))
+    .map((change) => valueText(change.field, change[side]))
     .filter((text) => text !== '—');
   return values.join(', ') || '—';
 }
@@ -448,9 +458,14 @@ function itemsSide(
  * A history row's Change cell (B40): what happened, or for an edit each
  * field "old → new" in the form's order, "Amount ৳1,420 → ৳1,240"; items
  * written out and priced items read as one "Items" change. `mine`: the
- * entry's buyer is the person looking (Paid from's "My pocket").
+ * entry's buyer is the person looking (Paid from's "My pocket"); `fund`:
+ * the entry's, so money given for a bill reads as the home fund's.
  */
-export function historyText(row: HistoryRow, mine: boolean): string {
+export function historyText(
+  row: HistoryRow,
+  mine: boolean,
+  fund: string | null = null,
+): string {
   const edited = row.action === 'edited' || row.action === 'sent_again';
   if (!edited) return ACTION_WORDS[row.action] ?? row.action;
   const isItems = (field: string) => field === 'items' || field === 'lines';
@@ -459,16 +474,17 @@ export function historyText(row: HistoryRow, mine: boolean): string {
   for (const change of row.changes) {
     if (isItems(change.field)) {
       if (change !== items[0]) continue;
-      const before = itemsSide(items, 'old', mine);
-      pieces.push(`Items ${before} → ${itemsSide(items, 'new', mine)}`);
+      const before = itemsSide(items, 'old');
+      pieces.push(`Items ${before} → ${itemsSide(items, 'new')}`);
     } else if (change.field === 'receipt') {
       pieces.push('Receipt replaced');
     } else {
       const words = FIELD_WORDS[change.field] ?? change.field;
-      const before = valueText(change.field, change.old, mine);
-      pieces.push(
-        `${words} ${before} → ${valueText(change.field, change.new, mine)}`,
-      );
+      const side = (value: ChangeValue): string =>
+        change.field === 'paid_from' && typeof value === 'string'
+          ? paidFromWords(value, mine, fund)
+          : valueText(change.field, value);
+      pieces.push(`${words} ${side(change.old)} → ${side(change.new)}`);
     }
   }
   // A rejected entry fixed and sent again says so first (B28).

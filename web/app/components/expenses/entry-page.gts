@@ -135,9 +135,16 @@ export default class EntryPage extends Component {
     return this.session.me?.membership.id ?? '';
   }
 
-  /** A history row's Change cell; "My pocket" when I bought them. */
+  /**
+   * A history row's Change cell; "My pocket" when I bought them, and money
+   * given named by the entry's fund.
+   */
   change = (row: HistoryRow): string =>
-    historyText(row, this.entry?.member.id === this.myId);
+    historyText(
+      row,
+      this.entry?.member.id === this.myId,
+      this.entry?.fund ?? null,
+    );
 
   /** A payment's form needs its fund's holders, read as it opens (B8). */
   @action async edit(open: boolean): Promise<void> {
@@ -329,8 +336,9 @@ export default class EntryPage extends Component {
           <p
             class="flex-[1_1_300px] rounded-field bg-tag-rent px-3.5 py-3 text-sm/normal text-tag-rent-ink"
             data-test-entry-note
-          >Only a waiting entry can be edited. Deleting asks for a reason.
-            Nothing is really erased; it stays in the history.</p>
+          >Only a waiting entry can be edited; a rejected one can be fixed and
+            sent again. Deleting asks for a reason. Nothing is really erased; it
+            stays in the history.</p>
         </div>
       </div>
       {{#if this.editing}}

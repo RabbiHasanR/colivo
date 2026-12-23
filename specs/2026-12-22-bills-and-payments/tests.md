@@ -341,3 +341,11 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 - quick-actions-test: a member gets Bought by, and a member's reads gain `GET members`; any acceptance test counting a member's requests gains `GET members` too.
 - entries-test's `updateText` confirmed case recorded by Shusil stays "Rabbi added groceries for you ৳450" (the recorder decided it). The `updateText` tests pass who is looking (`myId`), which it now needs to tell the sender from the buyer; their texts are unchanged.
 - Setup only, found while building: entry-test's and groceries-test's acceptance tests log Maruf in with Maruf's id, and your-entries-test sets Maruf as who is looking; their GIVEN already said so, and Your entries now reads who is looking.
+
+### Added after group 5 (review fix, 23 Dec)
+
+A bill paid from money given showed "Grocery money given"; it is the home fund's.
+
+- [x] web unit — `paidParts`: a bill paid from home fund money given and the payer's pocket reads "Home fund money given 800.00", "Hijam's pocket 440.00" ✅
+- [x] web unit — `paidFromText` names "Home fund money given" and "Home fund money given + pocket" for a bill paid from it ✅
+- [x] web unit — a bill paid's history reads "Paid from Home fund money given → Home fund money given + pocket" ✅

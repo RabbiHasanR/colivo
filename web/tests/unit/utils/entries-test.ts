@@ -102,6 +102,18 @@ module('Unit | Utils | entries', function () {
       ['Home fund 1240.00'],
     ],
     [
+      "a bill paid from home fund money given and the payer's pocket",
+      {
+        kind: 'bill',
+        member: HIJAM,
+        pocket_part: '440.00',
+        shared_part: '800.00',
+        shared_from: 'given',
+        fund: 'home',
+      },
+      ['Home fund money given 800.00', "Hijam's pocket 440.00"],
+    ],
+    [
       'my pocket alone',
       {
         member: { id: ME_ID, name: 'Rabbi Hasan' },
@@ -126,6 +138,22 @@ module('Unit | Utils | entries', function () {
       );
     });
   }
+
+  test('Paid from names home fund money given for a bill paid from it', function (assert) {
+    // GIVEN Hijam's ৳1,240 bill paid from home fund money given, alone or
+    //       with his pocket
+    // WHEN  its Paid from is shown
+    // THEN  it reads "Home fund money given", or "… + pocket"
+    const given = { kind: 'bill', shared_from: 'given', fund: 'home' } as const;
+    const alone = entry({ ...given, member: HIJAM, pocket_part: '0.00' });
+    const withPocket = entry({ ...given, member: HIJAM, pocket_part: '40.00' });
+
+    assert.strictEqual(paidFromText(alone, ME_ID), 'Home fund money given');
+    assert.strictEqual(
+      paidFromText(withPocket, ME_ID),
+      'Home fund money given + pocket',
+    );
+  });
 
   test('Paid from says "My pocket" for my entries and "Their pocket" for others\'', function (assert) {
     // GIVEN my groceries and Maruf's, both from the buyer's pocket
@@ -449,6 +477,22 @@ module('Unit | Utils | entries', function () {
       assert.strictEqual(historyReason(row), reason);
     });
   }
+
+  test("a bill paid's history names home fund money given", function (assert) {
+    // GIVEN a bill paid's edit from money given to money given + pocket
+    // WHEN  its Change is written, the entry being the home fund's
+    // THEN  it reads "Paid from Home fund money given → Home fund money
+    //       given + pocket"
+    const row = historyRow({
+      action: 'edited',
+      changes: [{ field: 'paid_from', old: 'given', new: 'given+pocket' }],
+    });
+
+    assert.strictEqual(
+      historyText(row, true, 'home'),
+      'Paid from Home fund money given → Home fund money given + pocket',
+    );
+  });
 
   test("an entry's Paid from, as the edit form starts it", function (assert) {
     // GIVEN ৳450 of groceries paid from each place
