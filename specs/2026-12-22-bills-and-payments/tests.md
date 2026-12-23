@@ -268,3 +268,71 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 - `test_api.py`'s pin of a bill paid's `bill` gains `name` and `due_on` (done with B23); no test pinned `ShopperOut`'s fields, so none changed for `bill`.
 - `i-paid-page-test.gts` (T4.1) lists A bill I paid.
 - `expenses-test.ts`' request count for Give money: unchanged after all; its user holds only the grocery fund, so Give money doesn't read Bills to pay.
+
+## Group 5 — Fix and resend, groceries for another member
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_rejected_payment_is_fixed_and_sent_again` (Hijam pays Rabbi ৳3,887.50 rent; Rabbi rejects it as Amount doesn't match; Hijam's `PUT` with ৳4,000 and a new receipt answers 200, waiting; Rabbi confirms it and his home fund cash grows ৳4,000; the history reads created, rejected (Amount doesn't match), sent again, confirmed)
+Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes a rejected payment and sends it again (the entry page of Hijam's rejected rent shows Fix and send again; he changes the amount, adds a new receipt and presses Send again; the page reads Waiting and its history shows Rejected and Sent again)
+
+### B28 — The sender fixes rejected groceries, a payment in or a bill paid and sends it again with a new receipt; it waits again and the history keeps the rejection
+
+- [x] T28.1 unit — `test_a_rejected_entry_sent_again_waits_again_and_its_history_keeps_the_rejection` (parametrized: groceries, payment in, bill paid; waiting with `decided_by`, `decided_at`, `reject_reason` and `reject_note` empty; the last two history rows are rejected, with its reason, and sent again, with what changed)
+- [x] T28.2 unit — `test_rejected_fund_groceries_sent_again_hold_the_cash_again` (Shusil's ৳800 of grocery fund groceries is rejected and he has ৳500 left since: sending ৳800 again → 400, ৳500 holds it again; a rejected entry gives nothing back to the cap)
+- [x] T28.3 unit — `test_a_rejected_entry_offers_edit_to_its_sender_only` (`can_edit` true for the sender, false for the owner and a manager)
+- [x] T28.4 unit — `test_the_sender_withdraws_their_rejected_entry` (`can_withdraw` true; withdrawn, reject fields cleared, the history keeps the rejection)
+- [x] T28.5 unit — `test_the_sender_edits_a_waiting_bill_paid_and_the_history_keeps_both` (amount and Paid from change; the bill stays)
+- [x] T28.6 unit — `test_a_bill_paid_edit_keeps_the_rules_of_a_new_one` (parametrized → 400: more than the bill has left, not counting this entry; more than the money given)
+- [x] T28.7 unit — `test_a_waiting_bill_paid_offers_edit_to_its_sender_the_owner_and_managers`
+- [x] T28.8 integration — `PUT /api/v1/entries/{id}` with `kind: bill` returns 200, waiting, with the history
+- [ ] T28.9 integration — `PUT` 422 for a bill body _(not selected: Pydantic; the PUT 422 test exists)_
+- [x] T28.10 web integration — entry page, my rejected groceries: Fix and send again, not Edit; it opens Add groceries with the receipt empty ("+ New receipt (required)"), Send again disabled until a receipt is added; it sends `PUT` with the new `receipt_id` and the page reads Waiting
+- [x] T28.11 web integration — entry page, my rejected bill paid: Fix and send again opens the I paid a bill form with the bill fixed and sends `PUT` with `kind: bill`
+- [x] T28.12 web integration — the entry page of a bill paid reads "Bill entry" and names the bill (Cook) and Paid to
+- [x] T28.13 web unit — `historyText`: a sent-again row reads "Sent again · Receipt replaced · Amount ৳450 → ৳400"
+- [ ] T28.14 web — Withdraw on a rejected entry _(not selected: the button follows `can_withdraw`, covered by Phase 4's entry-actions tests; T28.4 sets the flag)_
+
+### B29 — Sending again with the old receipt is refused (400); only the sender can (403)
+
+- [x] T29.1 unit — `test_sending_a_rejected_entry_again_with_its_old_receipt_is_refused` (400 "Add a new receipt to send it again.")
+- [x] T29.2 unit — `test_only_its_sender_sends_a_rejected_entry_again` (parametrized, the owner and a manager → 403 "Only its sender sends an entry again.")
+- [ ] T29.3 integration — another home's rejected entry → 404 _(not selected: Phase 4's 404 test covers `PUT`)_
+
+### B30 — The reject dialog says the sender can fix it and send it again
+
+- [x] T30.1 web integration — the reject dialog for groceries, a payment in and a bill paid reads "Nothing is counted. Maruf sees your reason and can fix it and send it again." _(entry-actions-test's line changes; Needs you's give and hand-back lines keep theirs)_
+
+### B31 — A member records groceries another current member bought, from the buyer's pocket; the owner or a manager confirms them
+
+- [x] T31.1 unit — `test_a_member_records_groceries_another_member_bought_from_their_pocket` (waiting, buyer Hijam, recorded by Maruf; Rabbi confirms them and they count in Hijam's I paid)
+- [x] T31.2 unit — `test_the_buyer_cannot_confirm_groceries_recorded_for_them` (Hijam → 403) _(may pass on its first run: Phase 4's `check_confirmer`)_
+- [x] T31.3 integration — `POST /api/v1/entries/groceries` by a member naming Hijam, from the pocket, returns 201, waiting, `member` Hijam _(replaces Phase 4's 403 test)_
+- [x] T31.4 web integration — add-groceries, a member: Bought by shows, me first; choosing Hijam leaves Paid from with only "Their pocket"; `member_id` and `pocket` are sent
+- [x] T31.5 web integration — Needs you, groceries a member recorded for someone else: "Hijam Shusil · ৳450 · Rice, oil · added by Maruf"
+- [ ] T31.6 unit — naming someone who left → 400 _(not selected: Phase 4's staff check covers it; same code path)_
+
+### B32 — Groceries for another member can't come from a fund or money given (400)
+
+- [x] T32.1 unit — `test_groceries_a_member_records_for_someone_else_come_from_their_pocket_only` (parametrized → 400 "Groceries for someone else are paid from their pocket.": grocery fund, home fund, money given)
+- [ ] T32.2 unit — staff still choose a fund _(not selected: Phase 4's tests pin it)_
+
+### B33 — The buyer sees them on Your entries; the buyer and the sender see them once decided
+
+- [x] T33.1 unit — `test_the_sender_sees_groceries_they_recorded_for_someone_else_once_decided` (parametrized: confirmed, rejected; the confirmed row is new, the rejected one already shows)
+- [x] T33.2 unit — `test_the_buyer_sees_groceries_recorded_for_them_once_by_its_latest_change` (one row per entry, waiting then confirmed, sorted by when it was decided)
+- [x] T33.3 web unit — `updateText`: the sender's "Rabbi confirmed your groceries for Hijam ৳450" and "Rabbi rejected your groceries for Hijam ৳450 · Amount doesn't match"; the buyer's, decided by someone other than the recorder, "Rabbi confirmed groceries Maruf added for you ৳450" and its rejected line
+
+### Choices (approved at Gate 2)
+
+- The resend is a history action of its own, `sent_again`, with its changes.
+- A bill paid's edit keeps its bill; amount, date, Paid from, note, Paid to and receipt change.
+- The buyer's decided wording shows only when someone other than the recorder decided it.
+- The entry page names a bill paid ("Bill entry", the bill, Paid to), laid out as WebEntryHistory.
+
+### Tests that change (approved at Gate 2)
+
+- Phase 4's `test_a_member_recording_groceries_for_someone_else_answers_403` is removed; T31.3 replaces it.
+- `test_editing_an_entry_not_waiting_or_not_groceries_is_refused` loses its `rejected` case (T28.1 covers it).
+- entry-actions-test's reject line reads "…and can fix it and send it again."
+- add-groceries-test's "a member's form has no Bought by…" becomes T31.4.
+- quick-actions-test: a member gets Bought by, and a member's reads gain `GET members`; any acceptance test counting a member's requests gains `GET members` too.
+- entries-test's `updateText` confirmed case recorded by Shusil stays "Rabbi added groceries for you ৳450" (the recorder decided it).
