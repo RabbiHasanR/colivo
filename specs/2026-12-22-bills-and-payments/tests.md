@@ -221,6 +221,7 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 - [x] T23.12 web acceptance — a home fund keeper who doesn't keep the grocery fund opens Give money and sees only To pay a bill ✅ _(beside Phase 4's "a member who holds no fund … lands on the Funds tab", unchanged)_
 - [x] T23.13 web integration — Bills to pay: Give to a member on a bill's line for a holder opens Give money with that bill chosen; none on Estimated lines; none for members ✅
 - [x] T23.14 web integration — Needs you names money given for a bill: "Rabbi Hasan gave you ৳1,500 · Cook", with Confirm and Reject ✅ _(a give's reject reads Not received, as Phase 4's)_
+- [x] T23.15 web integration — To pay a bill says "Maruf confirms it before they can spend it." under its button ✅ _(added in the design match: requirements.md → Screens lists it, and the card lacked it)_
 
 ### B24 — The member reports the bill paid from money given, the pocket or both; it waits for the owner or a manager
 

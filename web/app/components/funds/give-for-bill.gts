@@ -73,10 +73,10 @@ export default class GiveForBill extends Component<GiveForBillSignature> {
    * "you hold ৳3,120, free to spend ৳1,620". Until Phase 7 sets deposits
    * aside, what I hold is never more than is free to spend.
    */
-  get upToNote(): string {
+  get upToLabel(): string {
     const held = formatTaka(heldBy(this.fund, this.myId)?.cash ?? '0');
     const free = formatTaka(this.bills.toPay?.free_to_spend ?? '0');
-    return `you hold ${held}, free to spend ${free}`;
+    return `You can give up to · you hold ${held}, free to spend ${free}`;
   }
 
   /** The bills to pay of this month and earlier ones. */
@@ -114,6 +114,11 @@ export default class GiveForBill extends Component<GiveForBillSignature> {
   get member(): string | undefined {
     const member = this.args.members?.find((each) => each.id === this.memberId);
     return member && firstName(member.name);
+  }
+
+  /** The give stays with me, locked, until they confirm it (B23). */
+  get whoConfirms(): string {
+    return `${this.member ?? 'The member'} confirms it before they can spend it.`;
   }
 
   /** "Maruf gets ৳1,500 for Cook. When they pay, the bill is marked paid." */
@@ -189,9 +194,9 @@ export default class GiveForBill extends Component<GiveForBillSignature> {
         <Stack>
           <div class="flex flex-wrap gap-3">
             <StatCard
-              @label="You can give up to"
+              @label={{this.upToLabel}}
               @value={{this.upTo}}
-              @note={{this.upToNote}}
+              @note=""
               data-test-bill-cash-you-hold
             />
           </div>
@@ -254,6 +259,10 @@ export default class GiveForBill extends Component<GiveForBillSignature> {
               data-test-save-give-bill
             >{{this.giveLabel}}</Button>
           </div>
+          <p
+            class="text-[13px] text-muted"
+            data-test-give-bill-who-confirms
+          >{{this.whoConfirms}}</p>
         </Stack>
       </form>
     </Card>

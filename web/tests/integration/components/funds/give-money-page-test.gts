@@ -545,4 +545,31 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
       .includesText('৳3,120')
       .includesText('you hold ৳3,120, free to spend ৳3,120');
   });
+  test('To pay a bill says who confirms the money before they can spend it', async function (assert) {
+    // GIVEN Rabbi (owner) holds ৳3,120 of the home fund
+    // WHEN  To pay a bill shows, and he chooses Maruf
+    // THEN  it says the member confirms it before they can spend it, then
+    //       names Maruf
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:funds').shown = [
+      funds[0]!,
+      homeFund({ holders: [holder(owner, '3120.00', 'owner')] }),
+    ];
+    this.owner.lookup('service:bills').toPay = billsToPay({
+      lines: [toPayLine()],
+      can_pay: true,
+    });
+    await render(
+      <template><GiveMoneyPage @members={{members}} @now={{now}} /></template>,
+    );
+
+    assert
+      .dom('[data-test-give-bill-who-confirms]')
+      .hasText('The member confirms it before they can spend it.');
+    await fillIn('[data-test-give-bill-member]', MARUF.id);
+
+    assert
+      .dom('[data-test-give-bill-who-confirms]')
+      .hasText('Maruf confirms it before they can spend it.');
+  });
 });
