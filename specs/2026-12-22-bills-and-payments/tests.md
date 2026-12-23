@@ -322,7 +322,7 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 
 - [x] T33.1 unit — `test_the_sender_sees_groceries_they_recorded_for_someone_else_once_decided` (parametrized: confirmed, rejected; the confirmed row is new, the rejected one already shows) ✅
 - [x] T33.2 unit — `test_the_buyer_sees_groceries_recorded_for_them_once_by_its_latest_change` (one row per entry, waiting then confirmed, sorted by when it was decided) ✅ _(the buyer is Shusil, a member: a manager's own groceries save confirmed)_
-- [x] T33.3 web unit — `updateText`: the sender's "Rabbi confirmed your groceries for Hijam ৳450" and "Rabbi rejected your groceries for Hijam ৳450 · Amount doesn't match"; the buyer's, decided by someone other than the recorder, "Rabbi confirmed groceries Maruf added for you ৳450" and its rejected line
+- [x] T33.3 web unit — `updateText`: the sender's "Rabbi confirmed your groceries for Hijam ৳450" and "Rabbi rejected your groceries for Hijam ৳450 · Amount doesn't match"; the buyer's, decided by someone other than the recorder, "Rabbi confirmed groceries Maruf added for you ৳450" and its rejected line ✅
 
 ### Choices (approved at Gate 2)
 
@@ -339,4 +339,5 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 - needs-you-test's "lists my money someone else recorded…" reject line reads the same _(found while building: Gate 2 took it for a hand-back, but it is a payment in, which its sender can fix)_
 - add-groceries-test's "a member's form has no Bought by…" becomes T31.4.
 - quick-actions-test: a member gets Bought by, and a member's reads gain `GET members`; any acceptance test counting a member's requests gains `GET members` too.
-- entries-test's `updateText` confirmed case recorded by Shusil stays "Rabbi added groceries for you ৳450" (the recorder decided it).
+- entries-test's `updateText` confirmed case recorded by Shusil stays "Rabbi added groceries for you ৳450" (the recorder decided it). The `updateText` tests pass who is looking (`myId`), which it now needs to tell the sender from the buyer; their texts are unchanged.
+- Setup only, found while building: entry-test's and groceries-test's acceptance tests log Maruf in with Maruf's id, and your-entries-test sets Maruf as who is looking; their GIVEN already said so, and Your entries now reads who is looking.

@@ -491,7 +491,9 @@ export function historyReason(row: HistoryRow): string {
 /**
  * What someone else did with my entry, as Home's Your entries says it: "Hijam
  * rejected your groceries ৳450 · Receipt not clear" (B44), or, while it
- * waits or counts, who recorded it for me (B50).
+ * waits or counts, who recorded it for me (B50). Groceries recorded for
+ * someone else, once decided, say whom they were for to their sender and
+ * who added them to their buyer (Phase 5 B33).
  */
 export function updateText(
   entry: Decided & {
@@ -499,17 +501,32 @@ export function updateText(
     amount: string;
     shared_from: string | null;
     fund: string | null;
+    member: { id: string; name: string };
     created_by: string;
     decided_by: string | null;
   },
+  myId: string,
 ): string {
-  if (entry.status === 'waiting' || entry.status === 'confirmed') {
-    return recordedText(entry);
-  }
-  const verb = entry.status === 'deleted' ? 'deleted' : 'rejected';
-  const what = `your ${updateWords(entry)} ${formatTaka(entry.amount)}`;
+  const amount = formatTaka(entry.amount);
   const who = firstName(entry.decided_by ?? '');
-  return [`${who} ${verb} ${what}`, reasonLabel(entry)]
+  const groceries = entry.kind === 'grocery';
+  const decidedByAnother =
+    entry.decided_by !== null && entry.decided_by !== entry.created_by;
+  let what: string;
+  if (groceries && entry.member.id !== myId) {
+    what = `your groceries for ${firstName(entry.member.name)} ${amount}`;
+  } else if (
+    groceries &&
+    entry.created_by !== entry.member.name &&
+    decidedByAnother
+  ) {
+    what = `groceries ${firstName(entry.created_by)} added for you ${amount}`;
+  } else if (entry.status === 'waiting' || entry.status === 'confirmed') {
+    return recordedText(entry);
+  } else {
+    what = `your ${updateWords(entry)} ${amount}`;
+  }
+  return [`${who} ${entry.status} ${what}`, reasonLabel(entry)]
     .filter(Boolean)
     .join(' · ');
 }

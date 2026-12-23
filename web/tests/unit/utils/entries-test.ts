@@ -23,6 +23,7 @@ import {
 } from 'colivo-web/tests/helpers/entries';
 
 const MARUF_ID = '01a1fd00-0000-7000-8000-0000000003b1';
+const SHUSIL_ID = '01a1fd00-0000-7000-8000-0000000003b3';
 
 module('Unit | Utils | entries', function () {
   // Rabbi's (mine) confirmed, Maruf's waiting, and Hijam's paid from
@@ -554,7 +555,7 @@ module('Unit | Utils | entries', function () {
     ];
 
     for (const { entry: each, text } of cases) {
-      assert.strictEqual(updateText(each), text, text);
+      assert.strictEqual(updateText(each, MARUF_ID), text, text);
     }
   });
 
@@ -581,7 +582,54 @@ module('Unit | Utils | entries', function () {
     ]);
 
     for (const { entry: each, text } of cases) {
-      assert.strictEqual(updateText(each), text, `${each.status}: ${text}`);
+      assert.strictEqual(
+        updateText(each, MARUF_ID),
+        text,
+        `${each.status}: ${text}`,
+      );
+    }
+  });
+
+  test('updateText says what became of groceries recorded for someone else', function (assert) {
+    // GIVEN groceries Maruf recorded for Hijam, and groceries Maruf recorded
+    //       for Shusil, confirmed or rejected by Rabbi
+    // WHEN  Home's Your entries writes them for Maruf (the sender) and for
+    //       Shusil (the buyer)
+    // THEN  Maruf reads whom they were for; Shusil reads who added them; a
+    //       rejection gives its reason
+    const decided = (status: 'confirmed' | 'rejected', member = HIJAM) =>
+      entry({
+        member,
+        status,
+        decided_by: 'Rabbi Hasan',
+        reject_reason: status === 'rejected' ? 'amount_mismatch' : null,
+      });
+    const shusil = { id: SHUSIL_ID, name: 'Shusil' };
+    const cases = [
+      {
+        entry: decided('confirmed'),
+        me: MARUF_ID,
+        text: 'Rabbi confirmed your groceries for Hijam ৳450',
+      },
+      {
+        entry: decided('rejected'),
+        me: MARUF_ID,
+        text: "Rabbi rejected your groceries for Hijam ৳450 · Amount doesn't match",
+      },
+      {
+        entry: decided('confirmed', shusil),
+        me: SHUSIL_ID,
+        text: 'Rabbi confirmed groceries Maruf added for you ৳450',
+      },
+      {
+        entry: decided('rejected', shusil),
+        me: SHUSIL_ID,
+        text: "Rabbi rejected groceries Maruf added for you ৳450 · Amount doesn't match",
+      },
+    ];
+
+    for (const { entry: each, me, text } of cases) {
+      assert.strictEqual(updateText(each, me), text, text);
     }
   });
 });

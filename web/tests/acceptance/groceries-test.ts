@@ -24,6 +24,7 @@ import {
   entryUpdatesApi,
   saveGroceriesApi,
   waitingEntriesApi,
+  MARUF,
 } from 'colivo-web/tests/helpers/entries';
 
 module('Acceptance | groceries', function (hooks) {
@@ -298,7 +299,7 @@ module('Acceptance | groceries', function (hooks) {
     const sent: GroceryFields[] = [];
     worker.use(
       log.handler,
-      loggedInAs('member'),
+      loggedInAs('member', { id: MARUF.id }),
       ...uploadsApi(),
       entriesApi(),
       saveGroceriesApi(

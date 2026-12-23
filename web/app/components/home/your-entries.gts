@@ -3,6 +3,7 @@ import { service } from '@ember/service';
 import { LinkTo } from '@ember/routing';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
+import type SessionService from '../../services/session';
 import { updateText } from '../../utils/entries';
 import { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
@@ -24,6 +25,11 @@ const noteOf = (entry: Entry): string | null =>
  */
 export default class YourEntries extends Component {
   @service declare entries: EntriesService;
+  @service declare session: SessionService;
+
+  get myId(): string {
+    return this.session.me?.membership.id ?? '';
+  }
 
   <template>
     {{#if this.entries.updates.length}}
@@ -39,7 +45,7 @@ export default class YourEntries extends Component {
             data-test-entry-update={{entry.id}}
           >
             <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span class="text-sm">{{updateText entry}}</span>
+              <span class="text-sm">{{updateText entry this.myId}}</span>
               {{#let (noteOf entry) as |note|}}
                 {{#if note}}
                   <span

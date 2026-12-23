@@ -16,6 +16,7 @@ import {
   entryApi,
   entryUpdatesApi,
   historyRow,
+  MARUF,
 } from 'colivo-web/tests/helpers/entries';
 
 module('Acceptance | entry page', function (hooks) {
@@ -131,7 +132,7 @@ module('Acceptance | entry page', function (hooks) {
     });
     const photo = 'data:image/jpeg;base64,';
     worker.use(
-      loggedInAs('member'),
+      loggedInAs('member', { id: MARUF.id }),
       entryUpdatesApi([added]),
       entryApi({
         ...added,
