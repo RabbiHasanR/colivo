@@ -1,6 +1,12 @@
 import { module, test } from 'qunit';
 import { http, HttpResponse } from 'msw';
-import { click, fillIn, triggerEvent, visit } from '@ember/test-helpers';
+import {
+  click,
+  currentURL,
+  fillIn,
+  triggerEvent,
+  visit,
+} from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
@@ -14,6 +20,7 @@ import {
   ENTRY_ID,
   HIJAM,
   entry,
+  entryApi,
   returnEntry,
   saveReturnApi,
   waitingEntriesApi,
@@ -135,4 +142,18 @@ module('Acceptance | return or exchange', function (hooks) {
       assert.dom('[data-test-entry-returned]').hasText('Returned ৳450');
     },
   );
+
+  test("an entry that can't be returned sends its return page back to the entry", async function (assert) {
+    // GIVEN Maruf's waiting ৳450 of groceries, which can't be returned
+    // WHEN  its return page is visited
+    // THEN  the entry's page opens instead
+    worker.use(
+      loggedInAs('member'),
+      entryApi(entry({ status: 'waiting', can_return: false, history: [] })),
+    );
+
+    await visit(`/expenses/entries/${ENTRY_ID}/return`);
+
+    assert.strictEqual(currentURL(), `/expenses/entries/${ENTRY_ID}`);
+  });
 });

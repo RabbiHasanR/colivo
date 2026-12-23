@@ -7,7 +7,7 @@ import { ApiError } from '../../../utils/api-error';
 /**
  * An entry's return or exchange (Phase 5, B34), on the entry as the API
  * says it is now: what is left of it to return. One the API doesn't find
- * lands on Expenses.
+ * lands on Expenses; one that can't be returned, on its page.
  */
 export default class AuthenticatedExpensesReturnRoute extends Route {
   @service declare entries: EntriesService;
@@ -19,6 +19,12 @@ export default class AuthenticatedExpensesReturnRoute extends Route {
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 404) throw error;
       this.router.replaceWith('authenticated.expenses');
+      return;
+    }
+    // Not confirmed groceries or a bill paid on the spot, all returned, or
+    // not mine to return (B38): its page instead.
+    if (!this.entries.opened?.can_return) {
+      this.router.replaceWith('authenticated.expenses.entry', entry_id);
     }
   }
 
