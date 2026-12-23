@@ -349,3 +349,81 @@ A bill paid from money given showed "Grocery money given"; it is the home fund's
 - [x] web unit — `paidParts`: a bill paid from home fund money given and the payer's pocket reads "Home fund money given 800.00", "Hijam's pocket 440.00" ✅
 - [x] web unit — `paidFromText` names "Home fund money given" and "Home fund money given + pocket" for a bill paid from it ✅
 - [x] web unit — a bill paid's history reads "Paid from Home fund money given → Home fund money given + pocket" ✅
+
+## Group 6 — Return or exchange
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part` (Hijam pays a ৳800 Household bill on the spot, wire, ৳300 from home fund money given + ৳500 pocket; Rabbi confirms it. Hijam `POST`s a return: returned ৳800, took a plug ৳350 with its receipt, reason Wrong item → 201, waiting, `amount` ৳450. Rabbi confirms it: the entry's `money_back` is ৳450, the month's bills total counts ৳350 for it, Hijam's I paid pocket goes ৳500 → ৳50, his money given left is unchanged)
+Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire for a plug and the owner confirms it (on Hijam's confirmed wire entry he presses Return or exchange, sets ৳800 returned, turns on I took something else, Plug, 2-pin ৳350 with its receipt, sees Money back ৳450, adds the slip and sends; the entry page lists the return Waiting; as Rabbi, Needs you reads "Hijam Shusil returned ৳800 of a bill · ৳450 back", he confirms, and the entry page reads "Returned ৳450")
+
+### B34 — The payer, the owner or a manager records a return or exchange on confirmed groceries or a confirmed bill paid on the spot; it waits for the owner or a manager, or is saved confirmed when they record it
+
+- [x] T34.1 unit — `test_a_members_return_waits_and_mirrors_its_entry` (Maruf's ৳450 grocery fund groceries, returned ৳200, nothing taken → waiting, kind return, `original_id`, `member_id` Maruf, `amount` 200, returned, taken, reason and receipt saved)
+- [x] T34.2 unit — `test_a_return_the_owner_or_a_manager_records_is_saved_confirmed` (parametrized: the owner on Maruf's entry; a manager on their own)
+- [x] T34.3 unit — `test_only_the_payer_the_owner_or_a_manager_records_a_return` (a fund keeper or another member → 403; the sender of groceries recorded for someone else is not the payer)
+- [x] T34.4 unit — `test_the_owner_or_a_manager_confirms_a_return_never_its_sender` (member → 403, sender → 403, owner confirms)
+- [x] T34.5 unit — `test_a_return_is_dated_from_its_entrys_day_to_today` (parametrized → 400: before the original's day, after today)
+- [x] T34.6 unit — `test_a_return_needs_unused_receipts` (parametrized → 400: the slip already a receipt, the taken receipt already used, the same file for both)
+- [x] T34.7 unit — `test_a_returns_taken_receipt_is_a_receipt_everyone_sees` (`is_receipt` is true for a `taken_receipt_id`)
+- [x] T34.8 unit — `test_the_same_return_sent_twice_is_saved_once` (same id and details → the saved one; other details → 409)
+- [x] T34.9 integration — `POST /api/v1/entries/{id}/returns` returns 201 with the return's fields; sent again, 200
+- [x] T34.10 integration — `POST …/returns` on another home's entry, or naming another home's receipt, returns 404
+- [x] T34.11 integration — `POST …/returns` with taken above 0 and no taken receipt or note returns 422 (the endpoint's one 422)
+- [x] T34.12 model — `test_return_checks_refuse_impossible_rows` (parametrized, one per new CHECK: a return without `original_id`, `returned`, `taken` or `return_reason`; `returned` ≤ 0; `taken` < 0; `amount ≠ returned − taken`; taken without a taken receipt and the reverse; return fields on groceries; a return with a holder; ৳0 on another kind)
+- [x] T34.13 model — `test_a_taken_receipt_is_used_once` (`uq_entry_taken_receipt_id`)
+- [x] T34.14 web integration — return page as a member: "Up to ৳800 left on this entry", the original entry card, the shop-credit note; the date, Value returned stepper (typed), the I took something else switch showing What you took, Its price and "+ Receipt for what you took (required)", reasons Not needed, Wrong item, Damaged, Other, the slip; sends `POST` with the fields and opens the entry page; the button reads Send for confirmation with the footnote
+- [x] T34.15 web integration — the return page as the owner reads "Save return" and has no footnote
+- [x] T34.16 web integration — a return's entry page: eyebrow "Return", a link to its entry, Value returned, Taken instead (Plug, 2-pin ৳350), Money back ৳450, Reason, both receipts; Confirm and Reject for the owner
+- [x] T34.17 web integration — Needs you lists a waiting return: "Hijam Shusil returned ৳800 of a bill · ৳450 back"
+- [x] T34.18 web unit — `updateText`: a rejected return reads "Rabbi rejected your return ৳450 · Amount doesn't match"
+- [ ] T34.19 integration — 403 through the API _(not selected: T34.3 at service level; the router only passes the member)_
+- [ ] T34.20 web — Withdraw on a return _(not selected: follows `can_withdraw`, Phase 4's tests)_
+
+### B35 — A return can't be more than is left after earlier returns, waiting ones included, even two at once; what is taken can't be more than what is returned, and needs its own receipt
+
+- [x] T35.1 unit — `test_a_return_can_be_no_more_than_is_left_of_its_entry` (parametrized on ৳800 with an earlier ৳500 return: waiting → ৳301 400, ৳300 passes; confirmed → same; rejected → ৳800 passes)
+- [x] T35.2 unit — `test_taking_more_than_was_returned_is_refused` (400)
+- [x] T35.3 unit — `test_an_entrys_page_says_what_is_left_to_return` (`left_to_return` and `returns`, latest first, every status)
+- [x] T35.4 unit, slow — `test_two_returns_sent_at_once_cant_return_more_than_is_left` (two sessions, ৳500 each on ৳800: one passes, one 400; the lock on the original row, as Phase 4's concurrent spend test)
+- [x] T35.5 web integration — return page blocks sending: Value returned above what is left → "Only ৳800 is left on this entry, so you can't return more than that."; price above the value returned → "What you took costs more than you returned. Add the extra as a new entry."; both read "Can't send: check the amounts", disabled
+- [x] T35.6 web integration — a 400 from the API shows on the return page under the form
+- [ ] T35.7 web — Money back display _(not selected: the one agreed display, shown ৳450 in T34.14; no logic branches on it)_
+
+### B36 — A confirmed return lowers what its entry counts by the money back, in the cost per meal or the bills total, and the entry shows "Returned ৳450"; a waiting or rejected one changes nothing
+
+- [x] T36.1 unit — `test_confirmed_returns_lower_the_months_groceries` (৳800 groceries, a ৳450-back return: waiting → 800, confirmed → 350, rejected → 800; counted in the original's month though recorded in the next)
+- [x] T36.2 unit — `test_confirmed_returns_lower_the_months_bills_total` (bills paid on the spot less money back; waiting not)
+- [x] T36.3 unit (meals) — `test_meal_month_cost_per_meal_counts_groceries_less_their_returns`
+- [x] T36.4 unit — `test_an_entry_says_the_money_back_of_its_confirmed_returns` (`money_back` in `GET /entries` lists; a waiting return doesn't count; no query per entry, as B62's query count)
+- [x] T36.5 unit — `test_groceries_with_a_return_cant_be_deleted` (409; `can_delete` false)
+- [x] T36.6 web integration — entry page: "Returned ৳450", the Returns list with each return (status, "৳450 back") linking to it; Return or exchange shows only with `can_return`
+- [x] T36.7 web integration — a Groceries row and a Bills row (paid on the spot) show "Returned ৳450"; ৳0 money back shows nothing
+
+### B37 — Money back lowers the payer's pocket part first; any shared part comes back to the cash it came from, and money given goes back to a holder as a hand-back
+
+- [x] T37.1 unit — `test_money_back_lowers_the_pocket_part_first` (parametrized on ৳300 money given + ৳500 pocket: back ৳450 → pocket part 450, no shared; back ৳650 → pocket 500, shared 150, given)
+- [x] T37.2 unit — `test_a_confirmed_returns_shared_part_goes_back_to_its_cash` (parametrized: held home fund cash → the holder's cash +150; money given → given left +150 and a hand-back of it is allowed; waiting → nothing moves)
+- [x] T37.3 unit — `test_i_paid_counts_the_pocket_less_confirmed_returns` (`paid_by` pocket 500 → 50; a waiting return changes neither pocket nor waiting)
+- [x] T37.4 unit — `test_an_earlier_returns_pocket_part_is_used_before_the_next` (two returns, ৳400 then ৳300 back on a ৳500 pocket part: the second takes pocket 100, shared 200)
+- [x] T37.5 unit — `test_an_entrys_page_says_how_much_of_its_pocket_part_is_left` (`pocket_left`, for the return page's hint)
+- [x] T37.6 web integration — the return page's hint by money back against `pocket_left`: "The money back comes out of your pocket part first…" or "Your pocket part is used up, so the rest of the money back belongs to the home fund. It shows as money with you until you hand it back to a holder of that fund."
+
+### B38 — Returns aren't offered, and are refused (400), on unconfirmed entries, payments toward a bill, money put in, money given, handovers and refunds
+
+- [x] T38.1 unit — `test_a_return_on_anything_but_confirmed_groceries_or_a_bill_paid_on_the_spot_is_refused` (parametrized → 400: waiting, rejected or deleted groceries; a payment toward a bill; money put in; money given; a handover; a return; refunds come in group 8)
+- [x] T38.2 unit — `test_can_return_is_offered_only_where_a_return_is_allowed` (true for the payer, owner, manager on confirmed groceries with something left; false for another member, with nothing left, on a payment toward a bill)
+- [x] T38.3 web — the return route sends back to the entry page when `can_return` is false
+- [ ] T38.4 web — no button on these kinds _(not selected: follows `can_return`, T36.6; set by T38.2)_
+
+### Choices (approved at the sketch)
+
+- A return counts in its original's month.
+- A rejected return isn't sent again: withdraw it or record a new one.
+- Groceries with a waiting or confirmed return can't be deleted.
+- "Returned ৳X" shows only when money back is above ৳0.
+- The Funds page lists stay as they are.
+- Your entries shows a return only when someone rejected it.
+- The return page's hints have no worked-out amounts (`pocket_left`); the button reads Send for confirmation for a member, Save return for the owner or a manager.
+
+### Tests that change
+
+- None expected. `test_every_check_matches_its_enum` picks up `return` and `ReturnReason` by itself.
