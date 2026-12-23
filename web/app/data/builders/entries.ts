@@ -34,6 +34,9 @@ export type GiveFields = Schemas['GiveIn'];
 export type HandoverFields = Schemas['HandoverIn'];
 /** A bill paid, on the spot or toward a bill the home owes (Phase 5, B11). */
 export type BillPaymentFields = Schemas['BillPaymentIn'];
+/** A return or exchange on a confirmed entry (Phase 5, B34). */
+export type ReturnFields = Schemas['ReturnIn'];
+export type ReturnReason = Schemas['ReturnReason'];
 
 const ENTRY: Records = { resource: 'entry' };
 
@@ -66,6 +69,11 @@ export function saveGive(fields: GiveFields) {
 /** Record a bill paid (Phase 5, B11, B16): the answer is cached as an entry. */
 export function saveBillPayment(fields: BillPaymentFields) {
   return saveRequest('POST', 'entries/bills', fields, ENTRY);
+}
+
+/** Record a return on an entry (Phase 5, B34): cached as an entry. */
+export function saveReturn(entryId: string, fields: ReturnFields) {
+  return saveRequest('POST', `entries/${entryId}/returns`, fields, ENTRY);
 }
 
 /** Hand money back (B28): the answer is cached as an entry. */

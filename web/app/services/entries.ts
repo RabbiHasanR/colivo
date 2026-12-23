@@ -14,6 +14,7 @@ import {
   saveGive,
   saveGroceries,
   saveHandover,
+  saveReturn,
   withdrawEntry,
   type BillPaymentFields,
   type EntriesMonth,
@@ -27,6 +28,7 @@ import {
   type GroceryFields,
   type HandoverFields,
   type RejectFields,
+  type ReturnFields,
   type SavedEntry,
 } from '../data/builders/entries';
 import type { Doc } from '../data/builders/request';
@@ -55,6 +57,8 @@ export type {
   PaymentMethod,
   RejectFields,
   RejectReason,
+  ReturnFields,
+  ReturnReason,
 } from '../data/builders/entries';
 
 /** Money recorded in the home (Phase 4): groceries in group 2. */
@@ -325,6 +329,21 @@ export default class EntriesService extends Service {
     const saved = content.data;
     await Promise.all([this.fundsChanged(saved), this.bills.changed()]);
     this.showSaved(saved);
+    return saved;
+  }
+
+  /**
+   * Record a return on an entry (Phase 5, B34): the entry's page reads it
+   * again. Saved confirmed (by the owner or a manager), it lowers its
+   * entry's month at once.
+   */
+  async recordReturn(entryId: string, fields: ReturnFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      saveReturn(entryId, fields),
+    );
+    const saved = content.data;
+    await this.fundsChanged(saved);
+    if (saved.status === 'confirmed') this.totalsChanged();
     return saved;
   }
 

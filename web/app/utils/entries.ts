@@ -136,9 +136,15 @@ export function waitingText(entry: {
   paid_for?: string | null;
   bill_category?: { name: string } | null;
   bill?: { name: string } | null;
+  original_kind?: string | null;
+  returned?: string | null;
 }): string {
   const { name } = entry.member;
   const amount = formatTaka(entry.amount);
+  if (entry.kind === 'return') {
+    const of = entry.original_kind === 'bill' ? 'a bill' : 'groceries';
+    return `${name} returned ${formatTaka(entry.returned ?? '0')} of ${of} · ${amount} back`;
+  }
   if (waitsForItsMember(entry)) {
     return `${entry.created_by} recorded ${amount} you put in the ${fundWords(entry.fund)}`;
   }
@@ -360,14 +366,32 @@ const PRICE = /^(\d+)(?:\.(\d{1,2}))?$/;
  */
 export function linesSum(prices: readonly string[]): string {
   let paisa = 0;
-  for (const price of prices) {
-    const match = PRICE.exec(price.trim());
-    if (match) {
-      paisa += Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
-    }
-  }
-  const taka = Math.floor(paisa / 100);
-  return `${taka}.${String(paisa % 100).padStart(2, '0')}`;
+  for (const price of prices) paisa += paisaOf(price);
+  return takaOf(paisa);
+}
+
+/** An amount as typed, in whole paisa; what isn't an amount counts as 0. */
+function paisaOf(typed: string): number {
+  const match = PRICE.exec(typed.trim());
+  if (!match) return 0;
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+}
+
+/** Whole paisa as the API writes taka: "450.00", "-50.00". */
+function takaOf(paisa: number): string {
+  const sign = paisa < 0 ? '-' : '';
+  const whole = Math.abs(paisa);
+  const rest = String(whole % 100).padStart(2, '0');
+  return `${sign}${Math.floor(whole / 100)}.${rest}`;
+}
+
+/**
+ * A return's money back as it is typed, for showing (Phase 5, B34): the
+ * value returned less what was taken instead, as the API works it out
+ * again. In whole paisa, never floats.
+ */
+export function moneyBack(returned: string, taken: string): string {
+  return takaOf(paisaOf(returned) - paisaOf(taken));
 }
 
 /** An entry's items: written out, or its priced items' names (B39). */
@@ -569,6 +593,7 @@ function recordedText(entry: {
 function updateWords(entry: { kind: string; shared_from: string | null }) {
   if (entry.kind === 'fund_in') return 'money put in';
   if (entry.kind === 'give') return 'money given';
+  if (entry.kind === 'return') return 'return';
   if (entry.kind === 'handover' && entry.shared_from === 'given') {
     return 'hand-back';
   }
@@ -588,3 +613,16 @@ export const NEW_RECEIPT_LABEL = '+ New receipt (required)';
 
 /** The button of an entry's form when it is sent again. */
 export const SEND_AGAIN = 'Send again';
+
+/** A return's reasons, in the design's order (WebReturn.html; Phase 5, B34). */
+export const RETURN_REASONS = [
+  { value: 'not_needed', label: 'Not needed' },
+  { value: 'wrong_item', label: 'Wrong item' },
+  { value: 'damaged', label: 'Damaged' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+/** A return's reason in words: "Wrong item". */
+export function returnReasonText(reason: string): string {
+  return RETURN_REASONS.find((each) => each.value === reason)?.label ?? reason;
+}

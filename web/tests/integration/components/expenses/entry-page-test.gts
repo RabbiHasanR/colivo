@@ -11,8 +11,10 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { pngFile, uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
 import {
+  ENTRY_ID,
   HIJAM,
   ME_ID,
+  RETURN_ID,
   RECEIPT_ID,
   type EditFields,
   type FundInEditFields,
@@ -20,6 +22,7 @@ import {
   editEntryApi,
   entry,
   historyRow,
+  returnEntry,
 } from 'colivo-web/tests/helpers/entries';
 import {
   fundsApi,
@@ -599,5 +602,55 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       },
     ]);
     assert.dom('[data-test-payment-form]').doesNotExist();
+  });
+
+  test('a return shows what went back, what was taken, both receipts and its entry', async function (assert) {
+    // GIVEN Maruf's waiting return on 14 Dec: ৳800 of wire back, a ৳350
+    //       plug taken instead, Wrong item, with the slip and the plug's
+    //       receipt; I am the owner
+    // WHEN  I open it and open each receipt
+    // THEN  it reads "Return · December" with ৳450, lists Value returned
+    //       ৳800, Taken instead Plug, 2-pin ৳350, Money back ৳450 and
+    //       Reason Wrong item, links to its entry, opens both receipts, and
+    //       offers Confirm and Reject
+    worker.use(...uploadsApi());
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:entries').opened = returnEntry({
+      status: 'waiting',
+      can_confirm: true,
+      history: [],
+    });
+    const tab = { location: { href: '' } };
+    const opened: string[] = [];
+    const realOpen = window.open.bind(window);
+    window.open = (() => tab) as unknown as typeof window.open;
+
+    await render(<template><EntryPage /></template>);
+    try {
+      await click('[data-test-open-receipt]');
+      opened.push(tab.location.href);
+      await click('[data-test-open-taken-receipt]');
+      opened.push(tab.location.href);
+    } finally {
+      window.open = realOpen;
+    }
+
+    assert.dom('[data-test-entry-eyebrow]').hasText('Return · December');
+    assert.dom('[data-test-entry-amount]').hasText('৳450');
+    assert.deepEqual(texts('[data-test-entry-return-fact]'), [
+      'Value returned ৳800',
+      'Taken instead Plug, 2-pin ৳350',
+      'Money back ৳450',
+      'Reason Wrong item',
+    ]);
+    assert
+      .dom('[data-test-return-of]')
+      .hasAttribute('href', `/expenses/entries/${ENTRY_ID}`);
+    assert.deepEqual(opened, [
+      viewUrl('01a1fd00-0000-7000-8000-0000000f0e01'),
+      viewUrl('01a1fd00-0000-7000-8000-0000000f0e02'),
+    ]);
+    assert.dom(`[data-test-confirm-entry="${RETURN_ID}"]`).exists();
+    assert.dom(`[data-test-reject-entry="${RETURN_ID}"]`).exists();
   });
 });

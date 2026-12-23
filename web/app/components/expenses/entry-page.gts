@@ -20,6 +20,7 @@ import {
   paidFromText,
   paidParts,
   type PaidPart,
+  returnReasonText,
   sendsAgain,
 } from '../../utils/entries';
 import { fundOf } from '../../utils/funds';
@@ -90,6 +91,11 @@ export default class EntryPage extends Component {
     return this.entry?.kind === 'bill';
   }
 
+  /** A return or exchange on an entry (Phase 5 B34). */
+  get isReturn(): boolean {
+    return this.entry?.kind === 'return';
+  }
+
   /** "Grocery entry · October", "Payment · December", "Bill entry · …". */
   get eyebrow(): string {
     const date = this.entry?.occurred_on ?? '';
@@ -97,7 +103,9 @@ export default class EntryPage extends Component {
       ? 'Payment'
       : this.isBill
         ? 'Bill entry'
-        : 'Grocery entry';
+        : this.isReturn
+          ? 'Return'
+          : 'Grocery entry';
     return date ? `${what} · ${monthName(monthOf(date))}` : '';
   }
 
@@ -106,6 +114,7 @@ export default class EntryPage extends Component {
     const entry = this.entry;
     if (!entry) return '';
     if (this.isPayment || this.isBill) return purposeText(entry);
+    if (this.isReturn) return 'Return or exchange';
     return itemsText(entry);
   }
 
@@ -118,6 +127,9 @@ export default class EntryPage extends Component {
     const entry = this.entry;
     if (!entry) return '';
     if (this.isPayment) return paymentFactsText(entry);
+    if (this.isReturn) {
+      return `${formatDate(entry.occurred_on)} · returned by ${firstName(entry.member.name)}`;
+    }
     const paidFrom = paidFromText(entry, this.myId).toLowerCase();
     const who = firstName(entry.member.name);
     const to = entry.paid_to ? ` to ${firstName(entry.paid_to.name)}` : '';
@@ -127,12 +139,37 @@ export default class EntryPage extends Component {
 
   /** What each source paid of groceries (B57); a payment has no parts. */
   get paid(): PaidPart[] {
-    if (!this.entry || this.isPayment) return [];
+    if (!this.entry || this.isPayment || this.isReturn) return [];
     return paidParts(this.entry, this.myId);
+  }
+
+  /** A return's Value returned, Taken instead, Money back and Reason. */
+  get returnFacts(): Array<{ label: string; value: string }> {
+    const entry = this.entry;
+    if (!entry || !this.isReturn) return [];
+    const taken = entry.taken ?? '0';
+    return [
+      { label: 'Value returned', value: formatTaka(entry.returned ?? '0') },
+      ...(Number(taken) > 0
+        ? [
+            {
+              label: 'Taken instead',
+              value: `${entry.note ?? ''} ${formatTaka(taken)}`,
+            },
+          ]
+        : []),
+      { label: 'Money back', value: formatTaka(entry.amount) },
+      { label: 'Reason', value: returnReasonText(entry.return_reason ?? '') },
+    ];
   }
 
   get myId(): string {
     return this.session.me?.membership.id ?? '';
+  }
+
+  /** The entry a return is on. */
+  get originalId(): string {
+    return this.entry?.original_id ?? '';
   }
 
   /**
@@ -253,6 +290,37 @@ export default class EntryPage extends Component {
                       </li>
                     {{/each}}
                   </ul>
+                  {{#if this.isReturn}}
+                    <ul class="flex flex-col text-sm tabular-nums">
+                      {{#each this.returnFacts as |fact|}}
+                        <li
+                          class="flex justify-between gap-3 border-t border-divider py-1.5"
+                          data-test-entry-return-fact
+                        >
+                          <span class="text-ink-soft">{{fact.label}}</span>
+                          <span>{{fact.value}}</span>
+                        </li>
+                      {{/each}}
+                    </ul>
+                    <p class="text-sm">
+                      <LinkTo
+                        @route="authenticated.expenses.entry"
+                        @model={{this.originalId}}
+                        class="inline-flex min-h-touch items-center text-primary hover:text-primary-hover"
+                        data-test-return-of
+                      >Open the entry it returns ›</LinkTo>
+                    </p>
+                    {{#if this.entry.taken_receipt_id}}
+                      <Button
+                        @variant="outline"
+                        data-test-open-taken-receipt
+                        {{on
+                          "click"
+                          (fn this.openReceipt this.entry.taken_receipt_id)
+                        }}
+                      >Open receipt for what was taken</Button>
+                    {{/if}}
+                  {{/if}}
                   {{#if this.entry.lines.length}}
                     <ul class="flex flex-col text-sm tabular-nums">
                       {{#each this.entry.lines as |line|}}

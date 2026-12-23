@@ -33,6 +33,8 @@ Router.map(function () {
       this.route('bill', { path: '/bills/:bill_id' });
       // One entry, with its history (group 9).
       this.route('entry', { path: '/entries/:entry_id' });
+      // Its return or exchange (Phase 5, group 6).
+      this.route('return', { path: '/entries/:entry_id/return' });
     });
     // The list, and a member's own page (group 17).
     this.route('members', function () {

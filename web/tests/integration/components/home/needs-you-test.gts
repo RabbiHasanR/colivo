@@ -8,10 +8,12 @@ import {
   EDITED_SINCE,
   ENTRY_ID,
   HIJAM,
+  RETURN_ID,
   type ConfirmFields,
   decideEntryApi,
   editedSinceApi,
   entry,
+  returnEntry,
 } from 'colivo-web/tests/helpers/entries';
 import { MARUF, SHUSIL, keeper } from 'colivo-web/tests/helpers/funds';
 import NeedsYou from 'colivo-web/components/home/needs-you';
@@ -434,5 +436,25 @@ module('Integration | Component | home/needs-you', function (hooks) {
       .includesText('Hijam Shusil paid ৳1,000 · Cook');
     assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).hasText('Confirm');
     assert.dom(`[data-test-reject-entry="${ENTRY_ID}"]`).hasText('Reject');
+  });
+
+  test('lists a waiting return by what went back and the money back', async function (assert) {
+    // GIVEN Hijam gave back ৳800 of a bill he paid, ৳450 of it as money
+    //       back; the owner is looking
+    // WHEN  the owner sees Needs you
+    // THEN  it reads "Hijam Shusil returned ৳800 of a bill · ৳450 back"
+    this.owner.lookup('service:entries').waiting = [
+      returnEntry({
+        member: HIJAM,
+        original_kind: 'bill',
+        status: 'waiting',
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${RETURN_ID}"]`)
+      .includesText('Hijam Shusil returned ৳800 of a bill · ৳450 back');
   });
 });

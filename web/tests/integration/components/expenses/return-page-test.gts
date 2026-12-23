@@ -1,0 +1,128 @@
+import { module, test } from 'qunit';
+import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
+import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { me } from 'colivo-web/tests/helpers/accounts';
+import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
+import {
+  type Entry,
+  type ReturnFields,
+  MARUF,
+  entry,
+  returnEntry,
+  saveReturnApi,
+} from 'colivo-web/tests/helpers/entries';
+import ReturnPage from 'colivo-web/components/expenses/return-page';
+
+/** Maruf's confirmed ৳800 of wire on 12 Dec: ৳300 money given, ৳500 his. */
+function wire(fields: Partial<Entry> = {}): Entry {
+  return entry({
+    amount: '800.00',
+    pocket_part: '500.00',
+    shared_part: '300.00',
+    shared_from: 'given',
+    fund: 'grocery',
+    note: 'Wire, 10 m',
+    status: 'confirmed',
+    decided_by: 'Rabbi Hasan',
+    can_return: true,
+    returns: [],
+    left_to_return: '800.00',
+    pocket_left: '500.00',
+    ...fields,
+  });
+}
+
+const NOW = new Date('2026-12-14T06:00:00Z');
+
+module('Integration | Component | expenses/return-page', function (hooks) {
+  setupRenderingTest(hooks);
+  setupMsw(hooks);
+
+  test('a member returns wire for a plug and sends it for confirmation', async function (assert) {
+    // GIVEN Maruf's confirmed ৳800 of wire, all of it left to return
+    // WHEN  he gives back ৳800, took a ৳350 plug with its receipt, picks
+    //       Wrong item, adds the slip and presses Send for confirmation
+    // THEN  the page says what is left and shows the wire and the shop
+    //       credit note; one return is sent with what he typed, dated
+    //       today, and the page hands the saved return on
+    const sent: ReturnFields[] = [];
+    const handed: string[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveReturnApi((fields) => returnEntry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('member', { id: MARUF.id });
+    this.owner.lookup('service:entries').opened = wire();
+    const saved = (each: Entry) => handed.push(each.kind);
+
+    await render(
+      <template><ReturnPage @now={{NOW}} @onSaved={{saved}} /></template>,
+    );
+    await fillIn('[data-test-return-returned]', '800');
+    await click('[data-test-return-took]');
+    await fillIn('[data-test-return-what]', 'Plug, 2-pin');
+    await fillIn('[data-test-return-taken]', '350');
+    await triggerEvent('[data-test-return-taken-receipt] input', 'change', {
+      files: [pngFile('plug.png')],
+    });
+    await click('[data-test-return-reason="wrong_item"]');
+    await triggerEvent('[data-test-return-slip] input', 'change', {
+      files: [pngFile('slip.png')],
+    });
+    assert
+      .dom('[data-test-return-left]')
+      .hasText('Up to ৳800 left on this entry');
+    assert.dom('[data-test-return-original]').includesText('Wire, 10 m');
+    assert.dom('[data-test-return-original]').includesText('৳800');
+    assert
+      .dom('[data-test-return-credit]')
+      .includesText('Shop kept the money as credit?');
+    assert.dom('[data-test-return-money-back]').hasText('৳450');
+    assert.dom('[data-test-save-return]').hasText('Send for confirmation');
+    assert
+      .dom('[data-test-return-footnote]')
+      .hasText(
+        'A manager or the owner confirms it. Nothing changes until then, and the original entry stays in its history.',
+      );
+    await click('[data-test-save-return]');
+
+    const [body] = sent;
+    assert.strictEqual(sent.length, 1);
+    assert.deepEqual(
+      {
+        occurred_on: body?.occurred_on,
+        returned: body?.returned,
+        taken: body?.taken,
+        note: body?.note,
+        reason: body?.reason,
+      },
+      {
+        occurred_on: '2026-12-14',
+        returned: '800',
+        taken: '350',
+        note: 'Plug, 2-pin',
+        reason: 'wrong_item',
+      },
+    );
+    assert.ok(body?.taken_receipt_id, 'the receipt for what was taken');
+    assert.ok(body?.receipt_id, 'the slip');
+    assert.notEqual(body?.taken_receipt_id, body?.receipt_id);
+    assert.deepEqual(handed, ['return']);
+  });
+
+  test('the owner saves a return with no footnote', async function (assert) {
+    // GIVEN Maruf's confirmed wire, and I am the owner
+    // WHEN  I open its return page
+    // THEN  the button reads Save return, with no footnote: it is saved
+    //       confirmed
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:entries').opened = wire();
+    const saved = () => undefined;
+
+    await render(<template><ReturnPage @onSaved={{saved}} /></template>);
+
+    assert.dom('[data-test-save-return]').hasText('Save return');
+    assert.dom('[data-test-return-footnote]').doesNotExist();
+  });
+});

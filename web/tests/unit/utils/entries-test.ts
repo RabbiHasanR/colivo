@@ -603,6 +603,29 @@ module('Unit | Utils | entries', function () {
     }
   });
 
+  test('updateText says who rejected my return, its money back and why', function (assert) {
+    // GIVEN my return of wire, ৳450 back, rejected by Rabbi: the amount
+    //       doesn't match
+    // WHEN  Home's Your entries writes it
+    // THEN  it reads "Rabbi rejected your return ৳450 · Amount doesn't
+    //       match"
+    const rejected = entry({
+      kind: 'return',
+      original_id: '01a1fd00-0000-7000-8000-0000000e0001',
+      original_kind: 'grocery',
+      returned: '800.00',
+      taken: '350.00',
+      status: 'rejected',
+      decided_by: 'Rabbi Hasan',
+      reject_reason: 'amount_mismatch',
+    });
+
+    assert.strictEqual(
+      updateText(rejected, MARUF_ID),
+      "Rabbi rejected your return ৳450 · Amount doesn't match",
+    );
+  });
+
   test('updateText says who recorded groceries or money put in for me', function (assert) {
     // GIVEN groceries Rabbi recorded as bought by me, and money put in
     //       Shusil recorded as mine, waiting or confirmed
