@@ -313,7 +313,8 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 
 ### B32 — Groceries for another member can't come from a fund or money given (400)
 
-- [x] T32.1 unit — `test_groceries_a_member_records_for_someone_else_come_from_their_pocket_only` (parametrized → 400 "Groceries for someone else are paid from their pocket.": grocery fund, home fund, money given)
+- [x] T32.1 unit — `test_groceries_a_member_records_for_someone_else_come_from_their_pocket_only` (parametrized → 400 "Groceries for someone else are paid from their pocket.": grocery fund, home fund, money given) ✅
+- [x] T32.3 unit — `test_editing_groceries_a_member_recorded_for_someone_else_keeps_their_pocket` ✅ _(added while building: an edit could move them onto the buyer's fund cash)_
 - [ ] T32.2 unit — staff still choose a fund _(not selected: Phase 4's tests pin it)_
 
 ### B33 — The buyer sees them on Your entries; the buyer and the sender see them once decided

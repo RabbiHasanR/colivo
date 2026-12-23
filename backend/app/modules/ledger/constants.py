@@ -37,6 +37,7 @@ RECEIPT_USED = "That receipt is already on another entry."
 AFTER_TODAY = "{what} can't be dated after today."
 BEFORE_FIRST_MONTH = "{what} can be recorded from {first}."
 ID_USED = "That entry was already saved with other details."
+POCKET_FOR_OTHERS = "Groceries for someone else are paid from their pocket."
 NOT_CONFIRMER = "Only the owner or a manager confirms this."
 NOT_RECEIVER = "Only {name}, who got the money, confirms this."
 # Money someone else put in for them: they confirm before the holder (B68).

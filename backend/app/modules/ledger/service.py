@@ -78,6 +78,7 @@ from app.modules.ledger.constants import (
     NOT_YOUR_EDIT,
     NOTHING_LEFT_OF_BILL,
     OWN_ENTRY,
+    POCKET_FOR_OTHERS,
     PURPOSE_NEEDED,
     RECEIPT_USED,
     SEND_MORE_THAN_HELD,
@@ -741,9 +742,10 @@ def set_keepers(
 def record_groceries(
     session: Session, recorder: Membership, data: GroceryIn, now: datetime
 ) -> tuple[SavedEntryOut, bool]:
-    """Record groceries someone bought, all from their own pocket (B1, B2).
+    """Record groceries someone bought (B1, B2; Phase 5 B31, B32).
 
-    A member's entry waits for the owner or a manager; the owner's and a
+    A member's entry waits for the owner or a manager; a member records
+    another member's from that member's pocket only. The owner's and a
     manager's, for themselves or anyone, are saved confirmed (FR-75). The
     same save sent again answers the saved entry (B9).
 
@@ -757,7 +759,8 @@ def record_groceries(
         The saved entry, and True when it was saved now, False for a retry.
 
     Raises:
-        HTTPException: 400 for a member who left, a day after today or before
+        HTTPException: 400 for a member who left, a member's groceries for
+            someone else not from their pocket, a day after today or before
             the first month, or a receipt not uploaded, for something else
             or already used; 404 for another home's member or receipt; 409
             for an id saved with other details.
@@ -787,13 +790,16 @@ def record_groceries(
         out = entry_out(session, saved, recorder)
         out = with_month_total(session, recorder.home_id, out)
         return saved_out(session, saved, out, recorder), False
+    staff = recorder.role in STAFF
+    # A member records another's groceries from that member's pocket only (B32).
+    if buyer.id != recorder.id and not staff and data.paid_from != PaidFrom.POCKET:
+        raise HTTPException(400, POCKET_FOR_OTHERS)
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "Groceries")
     ready_attachment(
         session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
     )
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
-    staff = recorder.role in STAFF
     shared, fund_id, source = spend(
         session, recorder.home_id, buyer.id, data, None, FundKind.GROCERY
     )
@@ -862,6 +868,10 @@ def edit_groceries(
     buyer = get_member(session, editor.home_id, entry.member_id, lock=True)
     if buyer.status != MembershipStatus.ACTIVE:
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=buyer.name))
+    # As when saved: a member's for someone else, from their pocket (B32).
+    others = buyer.id != editor.id and editor.role not in STAFF
+    if others and data.paid_from != PaidFrom.POCKET:
+        raise HTTPException(400, POCKET_FOR_OTHERS)
     check_entry_date(session, editor.home_id, data.occurred_on, now, "Groceries")
     if data.receipt_id != entry.receipt_id:
         ready_attachment(

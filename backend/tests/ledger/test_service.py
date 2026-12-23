@@ -7536,3 +7536,67 @@ def test_the_buyer_cannot_confirm_groceries_recorded_for_them(
         "Only the owner or a manager confirms this.",
     )
     assert session.get_one(Entry, saved.id).status == EntryStatus.WAITING
+
+
+@pytest.mark.parametrize(
+    "paid_from", [PaidFrom.GROCERY_FUND, PaidFrom.HOME_FUND, PaidFrom.GIVEN]
+)
+def test_groceries_a_member_records_for_someone_else_come_from_their_pocket_only(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    paid_from: PaidFrom,
+) -> None:
+    """
+    GIVEN Hijam keeps the grocery fund and holds ৳1,000 of it, holds ৳1,000
+          of the home fund, and has ৳500 of grocery money Rabbi gave him
+    WHEN  Maruf (member) records ৳450 of groceries Hijam bought, paid from
+          the grocery fund, the home fund or the money given
+    THEN  it is refused with 400 "Groceries for someone else are paid from
+          their pocket.", and nothing of Hijam's is spent
+    """
+    keeps(session, funds.grocery.id, flat.hijam)
+    holding(session, funds, flat.hijam, "1000", clock)
+    holds_home_fund(session, funds, flat.hijam, "1000", clock)
+    holding(session, funds, flat.rabbi, "2000", clock)
+    give_confirmed(session, flat.rabbi, give(funds, flat.hijam), clock())
+    receipt = a_receipt(session, flat.maruf)
+    data = groceries(receipt, member_id=flat.hijam.id, paid_from=paid_from)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Groceries for someone else are paid from their pocket.",
+    )
+    assert session.get(Entry, data.id) is None
+
+
+def test_editing_groceries_a_member_recorded_for_someone_else_keeps_their_pocket(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam keeps the grocery fund and holds ৳1,000 of it; Maruf
+          (member) recorded ৳450 of groceries Hijam bought, from his pocket
+    WHEN  Maruf edits them to be paid from the grocery fund
+    THEN  it is refused with 400 "Groceries for someone else are paid from
+          their pocket.", and they are still from Hijam's pocket
+    """
+    keeps(session, funds.grocery.id, flat.hijam)
+    holding(session, funds, flat.hijam, "1000", clock)
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt, member_id=flat.hijam.id), clock()
+    )
+    data = edited(receipt.id, paid_from=PaidFrom.GROCERY_FUND)
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_groceries(session, flat.maruf, saved.id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Groceries for someone else are paid from their pocket.",
+    )
+    assert session.get_one(Entry, saved.id).shared_from is None
