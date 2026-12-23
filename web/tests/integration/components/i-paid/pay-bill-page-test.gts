@@ -267,4 +267,55 @@ module('Integration | Component | i-paid/pay-bill-page', function (hooks) {
     assert.dom('[data-test-pay-bill-choice]').hasValue(COOK_BILL_ID);
     assert.dom('[data-test-pay-bill-amount]').hasValue('1600');
   });
+
+  test('a member reports a bill paid on the spot: what it was and whom it was paid to', async function (assert) {
+    // GIVEN Maruf has no money given; the cook's bill is paid to Rahima
+    // WHEN  he picks "Cook · Paid on the spot", types "Eid bonus" in What
+    //       was it?, keeps Paid to, types ৳500, adds a receipt and sends it
+    // THEN  Paid to starts on Rahima; one bill paid is sent for the cook's
+    //       category, today, ৳500, from his pocket, with what it was and
+    //       whom it was paid to
+    const sent: BillPaymentFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
+    );
+    const cook = categories[0]!;
+    await render(
+      <template>
+        <PayBillPage
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @now={{now}}
+        />
+      </template>,
+    );
+
+    assert.dom('[data-test-pay-bill-note]').doesNotExist();
+    await fillIn('[data-test-pay-bill-choice]', cook.id);
+    assert
+      .dom(`[data-test-pay-bill-choice] option[value="${cook.id}"]`)
+      .hasText('Cook · Paid on the spot');
+    assert.dom('[data-test-pay-bill-paid-to]').hasValue(paidToRahima.id);
+    await fillIn('[data-test-pay-bill-note]', 'Eid bonus');
+    await fillIn('[data-test-pay-bill-amount]', '500');
+    await triggerEvent('[data-test-pay-bill-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-pay-bill]');
+
+    assert.strictEqual(sent.length, 1);
+    const { id, receipt_id, ...fields } = sent[0]!;
+    assert.ok(id, 'a new id');
+    assert.ok(receipt_id, 'the receipt');
+    assert.deepEqual(fields, {
+      bill_category_id: cook.id,
+      note: 'Eid bonus',
+      paid_to_contact_id: paidToRahima.id,
+      occurred_on: '2026-12-12',
+      amount: '500',
+      paid_from: 'pocket',
+      with_pocket: false,
+    });
+  });
 });

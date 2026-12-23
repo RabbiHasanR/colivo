@@ -8,7 +8,7 @@ import type BillsService from '../../services/bills';
 import type { ToPayLine } from '../../services/bills';
 import type { BillCategory } from '../../services/bill-categories';
 import type EntriesService from '../../services/entries';
-import type { Entry } from '../../services/entries';
+import type { BillPaymentFields, Entry } from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
@@ -61,9 +61,10 @@ interface PayBillPageSignature {
 
 /**
  * I paid a bill (colivo-design/web/WebPayBill.html): a member reports a bill
- * they paid, toward one of the bills to pay, from the home fund money given
- * to them, their pocket or both, in one entry with one receipt (B24). It
- * waits for the owner or a manager. Each keeps its id until it is saved,
+ * they paid, toward one of the bills to pay or on the spot under a bill
+ * category, from the home fund money given to them, their pocket or both,
+ * in one entry with one receipt (B24, B25). It waits for the owner or a
+ * manager. Each keeps its id until it is saved,
  * so a retry saves it once.
  */
 export default class PayBillPage extends Component<PayBillPageSignature> {
@@ -77,6 +78,8 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
   @tracked id = newId();
   @tracked choice = this.args.billId ?? '';
   @tracked chosenFrom: From | null = null;
+  @tracked note = '';
+  @tracked chosenPaidTo: string | null = null;
   @tracked amount = '';
   @tracked typedDate: string | null = null;
   @tracked receipt: UploadedFile | null = null;
@@ -95,11 +98,46 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
         value: line.bill_id ?? '',
         label: billChoiceText(line, month),
       })),
+      ...(this.args.categories ?? []).map((category) => ({
+        value: category.id,
+        label: `${category.name} · Paid on the spot`,
+      })),
     ];
   }
 
   get line(): ToPayLine | undefined {
     return this.billLines.find((each) => each.bill_id === this.choice);
+  }
+
+  /** The bill category of a bill paid on the spot (B25). */
+  get category(): BillCategory | undefined {
+    if (this.line) return undefined;
+    return this.args.categories?.find((each) => each.id === this.choice);
+  }
+
+  /** Whom a bill paid on the spot was paid to: its category's at first. */
+  get paidTo(): string {
+    return this.chosenPaidTo ?? this.category?.paid_to?.id ?? '';
+  }
+
+  get paidToOptions(): SelectOption[] {
+    return [
+      { value: '', label: 'Choose who got it' },
+      ...(this.args.contacts ?? []).map(({ id, name }) => ({
+        value: id,
+        label: name,
+      })),
+    ];
+  }
+
+  /** What a bill paid names: its bill, or on the spot its category. */
+  get paysFor(): Partial<BillPaymentFields> {
+    if (!this.category) return { bill_id: this.choice };
+    return {
+      bill_category_id: this.category.id,
+      note: this.note,
+      paid_to_contact_id: this.paidTo || null,
+    };
   }
 
   /** The home fund money given to me that I can still spend. */
@@ -168,6 +206,15 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
 
   @action choose(value: string): void {
     this.choice = value;
+    this.chosenPaidTo = null;
+  }
+
+  @action setNote(value: string): void {
+    this.note = value;
+  }
+
+  @action choosePaidTo(value: string): void {
+    this.chosenPaidTo = value;
   }
 
   @action chooseFrom(value: From): void {
@@ -198,7 +245,7 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
     try {
       saved = await this.entries.payBill({
         id: this.id,
-        bill_id: this.choice,
+        ...this.paysFor,
         occurred_on: this.date,
         amount: this.amount,
         paid_from: this.from === 'pocket' ? 'pocket' : 'given',
@@ -215,6 +262,7 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
     // Saved: the next bill paid is another one.
     this.id = newId();
     this.amount = '';
+    this.note = '';
     this.receipt = null;
     this.args.onSaved?.(saved);
   }
@@ -236,6 +284,35 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
             data-test-pay-bill-choice
           />
         </Field>
+        {{#if this.category}}
+          <Field
+            @label="What was it?"
+            @errors={{get this.fieldErrors "note"}}
+            data-test-field="note"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              @value={{this.note}}
+              @onInput={{this.setNote}}
+              data-test-pay-bill-note
+            />
+          </Field>
+          <Field
+            @label="Paid to"
+            @errors={{get this.fieldErrors "paid_to_contact_id"}}
+            data-test-field="paid_to_contact_id"
+            as |id|
+          >
+            <Select
+              id={{id}}
+              @options={{this.paidToOptions}}
+              @value={{this.paidTo}}
+              @onChange={{this.choosePaidTo}}
+              data-test-pay-bill-paid-to
+            />
+          </Field>
+        {{/if}}
         {{#if this.dueLine}}
           <p class="text-[13px] text-muted" data-test-pay-bill-due>
             {{this.dueLine}}

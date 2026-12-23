@@ -242,7 +242,7 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 ### B25 — A member reports a bill paid on the spot; it waits and never counts toward the cost per meal
 
 - [x] T25.1 unit — `test_a_members_bill_paid_on_the_spot_waits_and_never_counts_in_the_cost_per_meal` (bulbs ৳300, Household, from his pocket; confirmed, the cost per meal is unchanged) _(expected to pass once B24 lets members pay)_ ✅ _(counting bills in the groceries total made it fail)_
-- [x] T25.2 web integration — pay-bill-page, a category paid on the spot: What was it? and Paid to (starting on the category's contact) are sent with `bill_category_id`, `note` and `paid_to_contact_id` from the pocket
+- [x] T25.2 web integration — pay-bill-page, a category paid on the spot: What was it? and Paid to (starting on the category's contact) are sent with `bill_category_id`, `note` and `paid_to_contact_id` from the pocket ✅
 - [ ] T25.3 integration — `POST /api/v1/entries/bills` 422 _(not selected: T19.2 covers the body)_
 
 ### B26 — Money given for a bill that is left over is handed back to a home fund holder
