@@ -3,6 +3,7 @@ import { findAll, render, settled } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
+  COOK_BILL_ID,
   billsToPay,
   billsToPayApi,
   toPayLine,
@@ -209,5 +210,41 @@ module('Integration | Component | bills/bills-to-pay-page', function (hooks) {
     await settled();
 
     assert.dom('[data-test-short-by]').doesNotExist();
+  });
+
+  test('Give to a member opens Give money with the bill chosen, for a holder and a bill entered', async function (assert) {
+    // GIVEN December's Bills to pay has the cook's ৳2,500 entered and
+    //       Landlord rent worked out
+    // WHEN  it shows to a home fund holder, then to a member
+    // THEN  for the holder, Cook's Give to a member links to
+    //       /expenses/give?bill=<the cook's bill>, and Landlord rent has
+    //       none; for the member, there is none
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const lines = [
+      toPayLine(),
+      toPayLine({
+        bill_id: null,
+        bill_category: {
+          id: '01a1fd00-0000-7000-8000-0000000000d9',
+          name: 'Landlord rent',
+          bill_class: 'rent',
+        },
+        amount: '15645.00',
+        estimated: true,
+      }),
+    ];
+    worker.use(billsToPayApi(billsToPay({ lines, can_pay: true })));
+    await this.owner.lookup('service:bills').readToPay();
+    await render(<template><BillsToPayPage /></template>);
+
+    assert
+      .dom('[data-test-give-to-member="Cook"]')
+      .hasAttribute('href', `/expenses/give?bill=${COOK_BILL_ID}`);
+    assert.dom('[data-test-give-to-member="Landlord rent"]').doesNotExist();
+
+    worker.use(billsToPayApi(billsToPay({ lines, can_pay: false })));
+    await this.owner.lookup('service:bills').readToPay();
+    await settled();
+    assert.dom('[data-test-give-to-member]').doesNotExist();
   });
 });

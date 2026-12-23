@@ -215,12 +215,12 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 - [x] T23.6 integration — `POST /api/v1/entries/give` naming another home's bill returns 404 ✅ _(passed on its first run: T23.2's bill check reads the home; taking the home out of `get_bill` made it fail)_
 - [x] T23.7 unit — `test_the_database_lets_only_bills_and_gives_name_a_bill` (test_models: a give with a bill is saved; money put in or a handover with a bill is refused) ✅ _(passed on its first run: the migration came with T23.1; without it the give was refused)_
 - [ ] T23.8 integration — `POST /api/v1/entries/give` 422 _(not selected: Phase 4's give 422 test covers the body; `bill_id` is a plain UUID)_
-- [x] T23.9 web integration — give-money-page, To pay a bill: Which bill lists this month's bills and earlier months' bills to pay; choosing Cook starts Amount at ৳1,500; Who will pay lists the current members but me; fund, bill, member and amount are sent; the hint reads "Maruf gets ৳1,500 for Cook. When they pay, the bill is marked paid."
-- [x] T23.10 web integration — the To pay a bill card shows the server's 400 refusal
-- [x] T23.11 web integration — give-money-page shows the groceries card only to grocery fund holders and the bill card only to home fund holders; "You can give up to" with "you hold …, free to spend …"
-- [x] T23.12 web acceptance — a home fund keeper who doesn't keep the grocery fund opens Give money and sees only To pay a bill _(beside Phase 4's "a member who holds no fund … lands on the Funds tab", unchanged)_
-- [x] T23.13 web integration — Bills to pay: Give to a member on a bill's line for a holder opens Give money with that bill chosen; none on Estimated lines; none for members
-- [x] T23.14 web integration — Needs you names money given for a bill: "Rabbi Hasan gave you ৳1,500 · Cook", with Confirm and Reject
+- [x] T23.9 web integration — give-money-page, To pay a bill: Which bill lists this month's bills and earlier months' bills to pay; choosing Cook starts Amount at ৳1,500; Who will pay lists the current members but me; fund, bill, member and amount are sent; the hint reads "Maruf gets ৳1,500 for Cook. When they pay, the bill is marked paid." ✅
+- [x] T23.10 web integration — the To pay a bill card shows the server's 400 refusal ✅ _(passed on its first run: the refusal came with T23.9's form; taking out the error line made it fail)_
+- [x] T23.11 web integration — give-money-page shows the groceries card only to grocery fund holders and the bill card only to home fund holders; "You can give up to" with "you hold …, free to spend …" ✅ _(two tests: the cards by holder, and the figure)_
+- [x] T23.12 web acceptance — a home fund keeper who doesn't keep the grocery fund opens Give money and sees only To pay a bill ✅ _(beside Phase 4's "a member who holds no fund … lands on the Funds tab", unchanged)_
+- [x] T23.13 web integration — Bills to pay: Give to a member on a bill's line for a holder opens Give money with that bill chosen; none on Estimated lines; none for members ✅
+- [x] T23.14 web integration — Needs you names money given for a bill: "Rabbi Hasan gave you ৳1,500 · Cook", with Confirm and Reject ✅ _(a give's reject reads Not received, as Phase 4's)_
 
 ### B24 — The member reports the bill paid from money given, the pocket or both; it waits for the owner or a manager
 
@@ -263,4 +263,4 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 - T21.2's `pay` case: a member records a bill **someone else** paid → 403 (members now pay their own). Done with B24; the router refuses it, as for groceries.
 - `test_api.py`'s pin of a bill paid's `bill` gains `name` and `due_on` (done with B23); no test pinned `ShopperOut`'s fields, so none changed for `bill`.
 - `i-paid-page-test.gts` (T4.1) lists A bill I paid.
-- `expenses-test.ts`' request count for Give money gains `GET bills/to-pay`.
+- `expenses-test.ts`' request count for Give money: unchanged after all; its user holds only the grocery fund, so Give money doesn't read Bills to pay.

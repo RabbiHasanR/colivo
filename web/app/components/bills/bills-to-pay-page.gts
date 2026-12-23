@@ -1,8 +1,9 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
-import { fn } from '@ember/helper';
+import { fn, hash } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
+import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
@@ -12,7 +13,7 @@ import { classLabel, classTone, classTotalLabel } from '../../utils/bills';
 import { formatTaka } from '../../utils/money';
 import { formatMonth, monthName } from '../../utils/months';
 import { firstName } from '../../utils/names';
-import Button from '../ui/button';
+import Button, { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import Select, { type SelectOption } from '../ui/select';
@@ -154,11 +155,21 @@ export default class BillsToPayPage extends Component<BillsToPayPageSignature> {
                   {{#each this.toPay.lines as |line|}}
                     <ToPayRow @line={{line}}>
                       {{#if this.toPay.can_pay}}
-                        <Button
-                          @variant="secondary"
-                          data-test-mark-paid={{line.bill_category.name}}
-                          {{on "click" (fn this.markPaid line)}}
-                        >Mark paid</Button>
+                        <span class="flex flex-wrap justify-end gap-2">
+                          <Button
+                            @variant="secondary"
+                            data-test-mark-paid={{line.bill_category.name}}
+                            {{on "click" (fn this.markPaid line)}}
+                          >Mark paid</Button>
+                          {{#if line.bill_id}}
+                            <LinkTo
+                              @route="authenticated.expenses.give"
+                              @query={{hash bill=line.bill_id}}
+                              class={{buttonClasses "secondary"}}
+                              data-test-give-to-member={{line.bill_category.name}}
+                            >Give to a member</LinkTo>
+                          {{/if}}
+                        </span>
                       {{/if}}
                     </ToPayRow>
                   {{/each}}
@@ -190,11 +201,21 @@ export default class BillsToPayPage extends Component<BillsToPayPageSignature> {
                     {{#each earlier.lines as |line|}}
                       <ToPayRow @line={{line}}>
                         {{#if this.toPay.can_pay}}
-                          <Button
-                            @variant="secondary"
-                            data-test-mark-paid={{line.bill_category.name}}
-                            {{on "click" (fn this.markPaid line)}}
-                          >Mark paid</Button>
+                          <span class="flex flex-wrap justify-end gap-2">
+                            <Button
+                              @variant="secondary"
+                              data-test-mark-paid={{line.bill_category.name}}
+                              {{on "click" (fn this.markPaid line)}}
+                            >Mark paid</Button>
+                            {{#if line.bill_id}}
+                              <LinkTo
+                                @route="authenticated.expenses.give"
+                                @query={{hash bill=line.bill_id}}
+                                class={{buttonClasses "secondary"}}
+                                data-test-give-to-member={{line.bill_category.name}}
+                              >Give to a member</LinkTo>
+                            {{/if}}
+                          </span>
                         {{/if}}
                       </ToPayRow>
                     {{/each}}

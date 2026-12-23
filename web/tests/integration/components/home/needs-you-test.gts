@@ -251,6 +251,44 @@ module('Integration | Component | home/needs-you', function (hooks) {
     assert.dom('[data-test-away-request]').doesNotExist();
   });
 
+  test('names the bill money given to me is for', async function (assert) {
+    // GIVEN Rabbi Hasan gave Maruf ৳1,500 of the home fund for the cook's
+    //       bill; Maruf is looking
+    // WHEN  he sees Needs you
+    // THEN  it reads "Rabbi Hasan gave you ৳1,500 · Cook", with Confirm and
+    //       Not received
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'give',
+        amount: '1500.00',
+        pocket_part: '0.00',
+        shared_from: 'held',
+        fund: 'home',
+        holder: { id: 'rabbi', name: 'Rabbi Hasan' },
+        note: null,
+        created_by: 'Rabbi Hasan',
+        waiting_for: MARUF,
+        can_confirm: true,
+        bill: {
+          id: 'cook-bill',
+          name: 'Cook',
+          month: '2026-12-01',
+          due_on: '2026-12-31',
+          note: 'December salary',
+        },
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Rabbi Hasan gave you ৳1,500 · Cook');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).hasText('Confirm');
+    assert
+      .dom(`[data-test-reject-entry="${ENTRY_ID}"]`)
+      .hasText('Not received');
+  });
+
   test('lists money given to me, with Confirm and Not received, which names the giver', async function (assert) {
     // GIVEN Hijam Shusil gave Maruf ৳500 for groceries; Maruf is looking
     // WHEN  he sees Needs you and presses Not received on it

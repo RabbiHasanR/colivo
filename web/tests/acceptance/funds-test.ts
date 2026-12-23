@@ -32,6 +32,7 @@ import {
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import { DEFAULT_TIME_ZONE, thisMonthLabel } from 'colivo-web/utils/months';
+import { billsToPay, billsToPayApi } from 'colivo-web/tests/helpers/bills';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   membersApi,
@@ -680,6 +681,33 @@ module('Acceptance | funds', function (hooks) {
 
     assert.strictEqual(currentURL(), '/expenses/funds');
     assert.dom('[data-test-give-for-groceries]').doesNotExist();
+  });
+
+  test('a home fund keeper opens Give money and sees only To pay a bill', async function (assert) {
+    // GIVEN Maruf, a member, keeps the home fund and holds ৳1,000 of it; he
+    //       doesn't keep the grocery fund
+    // WHEN  he opens /expenses/give
+    // THEN  he stays on Give money, with To pay a bill and no For groceries
+    worker.use(
+      loggedInAs('member', { id: MARUF.id, name: 'Maruf' }),
+      entriesApi(),
+      billsToPayApi(billsToPay({ can_pay: true })),
+      ...fundsApi([
+        groceryFund({ holders: [holder(owner, '0.00', 'owner')] }),
+        homeFund({
+          keepers: [keeper(MARUF)],
+          holders: [holder(owner, '0.00', 'owner'), holder(MARUF, '1000.00')],
+        }),
+      ]),
+    );
+
+    await visit('/expenses/give');
+
+    assert.strictEqual(currentURL(), '/expenses/give');
+    assert.dom('[data-test-give-for-bill]').exists();
+    assert
+      .dom('[aria-label="For groceries · from the grocery fund"]')
+      .doesNotExist();
   });
 
   test('a member who holds no fund opening Hand over cash lands on the Funds tab', async function (assert) {
