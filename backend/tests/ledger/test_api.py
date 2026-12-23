@@ -4752,10 +4752,6 @@ def return_body(
     } | changes
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a return or exchange lowers its entry and the pocket part",
-)
 def test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part(
     client: TestClient,
     session: Session,

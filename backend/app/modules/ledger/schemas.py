@@ -504,6 +504,9 @@ class EntryOut(BaseModel):
     # none in lists and for other kinds.
     returns: list[EntryOut] | None = None
     left_to_return: Decimal | None = None
+    # What of its pocket part its returns haven't given back, so the return
+    # page says where money back goes (B37).
+    pocket_left: Decimal | None = None
 
 
 class EntriesOut(BaseModel):

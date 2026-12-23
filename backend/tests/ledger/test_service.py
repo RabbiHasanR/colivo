@@ -8321,3 +8321,182 @@ def test_groceries_with_a_return_cant_be_deleted(
         409,
         "Groceries with a return can't be deleted.",
     )
+
+
+def marufs_split_wire(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> uuid.UUID:
+    """Rabbi gave Maruf ৳300 of the grocery fund, and Maruf bought ৳800 of
+    wire with it and ৳500 of his pocket, which Rabbi confirmed; its id."""
+    holding(session, funds, flat.rabbi, "2000", clock)
+    give_confirmed(
+        session, flat.rabbi, give(funds, flat.maruf, amount=Decimal(300)), clock()
+    )
+    return marufs_confirmed(
+        session, flat, clock, paid_from=PaidFrom.GIVEN, with_pocket=True
+    )
+
+
+@pytest.mark.parametrize(
+    ("taken", "pocket", "shared"),
+    [("350", "450.00", "0.00"), ("150", "500.00", "150.00")],
+    ids=["৳450 back", "৳650 back"],
+)
+def test_money_back_lowers_the_pocket_part_first(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    taken: str,
+    pocket: str,
+    shared: str,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire: ৳300 of grocery money Rabbi gave
+          him and ৳500 of his pocket
+    WHEN  he returns all of it for a ৳350 plug, or a ৳150 one
+    THEN  ৳450 back is all his pocket's; of ৳650 back, ৳500 is his pocket's
+          and ৳150 the money given's
+    """
+    wire_id = marufs_split_wire(session, flat, funds, clock)
+    data = a_plug_for(session, flat.maruf, taken=Decimal(taken))
+
+    saved, _ = service.record_return(session, flat.maruf, wire_id, data, clock())
+
+    assert (saved.pocket_part, saved.shared_part) == (Decimal(pocket), Decimal(shared))
+    if saved.shared_part:
+        assert (saved.shared_from, saved.fund) == (SharedFrom.GIVEN, FundKind.GROCERY)
+
+
+@pytest.mark.parametrize(
+    ("whose", "decision", "cash"),
+    [
+        ("Rabbi's held", "confirmed", "1850.00"),
+        ("Maruf's given", "confirmed", "150.00"),
+        ("Maruf's given", "waiting", "0.00"),
+    ],
+)
+def test_a_confirmed_returns_shared_part_goes_back_to_its_cash(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    whose: str,
+    decision: str,
+    cash: str,
+) -> None:
+    """
+    GIVEN ৳800 of wire, ৳300 of it from the grocery fund and ৳500 from the
+          pocket: Rabbi's (owner) from the ৳2,000 he holds, saved
+          confirmed; or Maruf's from ৳300 Rabbi gave him, confirmed
+    WHEN  its buyer returns all of it for a ৳150 plug, ৳650 back, and the
+          return is confirmed, or waits
+    THEN  once confirmed the ৳150 shared part is back in that cash: Rabbi
+          holds ৳1,850, or Maruf has ৳150 of money given to hand back; a
+          waiting return moves nothing
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    if whose == "Rabbi's held":
+        buyer = flat.rabbi
+        wire, _ = service.record_groceries(
+            session,
+            flat.rabbi,
+            groceries(
+                a_receipt(session, flat.rabbi),
+                amount=Decimal(800),
+                paid_from=PaidFrom.GROCERY_FUND,
+                with_pocket=True,
+                shared_part=Decimal(300),
+            ),
+            clock(),
+        )
+        wire_id = wire.id
+    else:
+        given = give(funds, flat.maruf, amount=Decimal(300))
+        give_confirmed(session, flat.rabbi, given, clock())
+        buyer = flat.maruf
+        wire_id = marufs_confirmed(
+            session, flat, clock, paid_from=PaidFrom.GIVEN, with_pocket=True
+        )
+    data = a_plug_for(session, buyer, taken=Decimal(150))
+
+    service.record_return(session, buyer, wire_id, data, clock())
+    if decision == "confirmed" and buyer == flat.maruf:
+        confirm(session, flat.rabbi, data.id, clock())
+
+    if whose == "Rabbi's held":
+        assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == Decimal(
+            cash
+        )
+    else:
+        assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == Decimal(
+            cash
+        )
+
+
+@pytest.mark.parametrize(
+    ("decision", "pocket"), [("confirmed", "50.00"), ("waiting", "500.00")]
+)
+def test_i_paid_counts_the_pocket_less_confirmed_returns(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decision: str,
+    pocket: str,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, ৳300 of grocery money given and
+          ৳500 of his pocket, returned for a ৳350 plug, ৳450 back; the
+          return is confirmed, or waits
+    WHEN  his I paid for November is worked out
+    THEN  a confirmed return leaves ৳50 of his pocket; a waiting one leaves
+          ৳500, and nothing waiting
+    """
+    wire_id = marufs_split_wire(session, flat, funds, clock)
+    data = a_plug_for(session, flat.maruf)
+    service.record_return(session, flat.maruf, wire_id, data, clock())
+    if decision == "confirmed":
+        confirm(session, flat.rabbi, data.id, clock())
+
+    paid = service.paid_by(session, flat.maruf, date(2026, 11, 1))
+
+    assert (paid.pocket, paid.waiting) == (Decimal(pocket), Decimal("0.00"))
+
+
+def test_an_earlier_returns_pocket_part_is_used_before_the_next(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, ৳300 of grocery money given and
+          ৳500 of his pocket, with a waiting return of ৳400, all his pocket's
+    WHEN  he returns ৳300 more
+    THEN  ৳100 of it is his pocket's, the rest of it, and ৳200 the money
+          given's
+    """
+    wire_id = marufs_split_wire(session, flat, funds, clock)
+    first = a_return(session, flat.maruf, returned=Decimal(400))
+    service.record_return(session, flat.maruf, wire_id, first, clock())
+    data = a_return(session, flat.maruf, returned=Decimal(300))
+
+    saved, _ = service.record_return(session, flat.maruf, wire_id, data, clock())
+
+    assert (saved.pocket_part, saved.shared_part) == (Decimal(100), Decimal(200))
+
+
+def test_an_entrys_page_says_how_much_of_its_pocket_part_is_left(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, ৳300 of grocery money given and
+          ৳500 of his pocket, with a waiting return of ৳400
+    WHEN  he opens the wire's page
+    THEN  ৳100 of its pocket part is left
+    """
+    wire_id = marufs_split_wire(session, flat, funds, clock)
+    data = a_return(session, flat.maruf, returned=Decimal(400))
+    service.record_return(session, flat.maruf, wire_id, data, clock())
+
+    page = service.read_entry(session, flat.maruf, wire_id)
+
+    assert page.pocket_left == Decimal("100.00")

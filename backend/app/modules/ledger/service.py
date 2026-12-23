@@ -397,8 +397,9 @@ def paid_by(session: Session, member: Membership, month: date) -> PaidOut:
     """What a member paid for the home in a month, for Home's I paid (B58).
 
     Their own money (BR-6): what they put in a fund, and the pocket part of
-    the groceries and bills they paid (B22). What they paid with a fund's
-    cash isn't in it: that money was counted when it was put in.
+    the groceries and bills they paid (B22), less what their confirmed
+    returns gave back to it. What they paid with a fund's cash isn't in it:
+    that money was counted when it was put in.
 
     Args:
         session: The database session.
@@ -427,6 +428,21 @@ def paid_by(session: Session, member: Membership, month: date) -> PaidOut:
             fund += entry.pocket_part
         else:
             pocket += entry.pocket_part
+    # Confirmed returns give back their pocket part, in their entry's month
+    # (Phase 5, B37).
+    original = aliased(Entry)
+    back = session.exec(
+        select(func.sum(Entry.pocket_part))
+        .join(original, col(Entry.original_id) == original.id)
+        .where(
+            Entry.member_id == member.id,
+            Entry.kind == EntryKind.RETURN,
+            Entry.status == EntryStatus.CONFIRMED,
+            original.occurred_on >= month,
+            original.occurred_on < next_month_start(month),
+        )
+    ).one()
+    pocket -= back or Decimal(0)
     return PaidOut(total=fund + pocket, fund=fund, pocket=pocket, waiting=waiting)
 
 
@@ -1443,6 +1459,8 @@ def spent_by_member(
 ) -> Cash:
     """What members spent on groceries and bills, or handed over, from funds.
 
+    Less the shared part of their confirmed returns (Phase 5, B37).
+
     Args:
         session: The database session.
         fund_ids: The funds.
@@ -1468,9 +1486,31 @@ def spent_by_member(
         )
         .group_by(col(Entry.fund_id), col(Entry.member_id))
     )
+    # A confirmed return's shared part is back in the cash that paid it
+    # (Phase 5, B37); a waiting one moves nothing.
+    back = (
+        select(
+            Entry.fund_id,
+            Entry.member_id,
+            func.sum(Entry.amount - Entry.pocket_part),
+        )
+        .where(
+            col(Entry.fund_id).in_(fund_ids),
+            Entry.kind == EntryKind.RETURN,
+            Entry.shared_from == source,
+            Entry.status == EntryStatus.CONFIRMED,
+        )
+        .group_by(col(Entry.fund_id), col(Entry.member_id))
+    )
     if member_id is not None:
         query = query.where(Entry.member_id == member_id)
-    return {(fund, member): amount for fund, member, amount in session.exec(query)}
+        back = back.where(Entry.member_id == member_id)
+    spent = no_cash()
+    for fund, member, amount in session.exec(query):
+        spent[fund, member] += amount
+    for fund, member, amount in session.exec(back):
+        spent[fund, member] -= amount
+    return spent
 
 
 def no_cash() -> Cash:
@@ -2220,6 +2260,7 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
             "receipt_type": receipt and receipt.content_type,
             "returns": returns_of(session, entry, viewer) if returnable else None,
             "left_to_return": left_to_return(session, entry) if returnable else None,
+            "pocket_left": pocket_left(session, entry) if returnable else None,
         }
     )
 
@@ -3883,6 +3924,10 @@ def record_return(
     if data.taken > data.returned:
         raise HTTPException(400, TAKEN_ABOVE_RETURNED)
     money_back = data.returned - data.taken
+    # The pocket gets its money back first; the rest goes back to the cash
+    # that paid the shared part (FR-102).
+    pocket_back = min(money_back, pocket_left(session, original))
+    shared = money_back > pocket_back
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,
@@ -3890,7 +3935,9 @@ def record_return(
         original_id=original.id,
         occurred_on=data.occurred_on,
         amount=money_back,
-        pocket_part=money_back,
+        pocket_part=pocket_back,
+        shared_from=original.shared_from if shared else None,
+        fund_id=original.fund_id if shared else None,
         member_id=original.member_id,
         note=data.note,
         receipt_id=data.receipt_id,
@@ -3911,9 +3958,6 @@ def record_return(
 def left_to_return(session: Session, entry: Entry) -> Decimal:
     """What of an entry can still go back to the shop (Phase 5, B35).
 
-    Its amount less what its waiting and confirmed returns gave back; a
-    rejected or withdrawn return gave back nothing.
-
     Args:
         session: The database session.
         entry: The groceries or bill paid.
@@ -3921,11 +3965,41 @@ def left_to_return(session: Session, entry: Entry) -> Decimal:
     Returns:
         The value left, ৳0 when all of it went back.
     """
-    returned = session.exec(
-        select(func.sum(Entry.returned)).where(
+    returned, _ = returns_so_far(session, entry)
+    return entry.amount - returned
+
+
+def pocket_left(session: Session, entry: Entry) -> Decimal:
+    """What of an entry's pocket part its returns haven't given back (B37).
+
+    Args:
+        session: The database session.
+        entry: The groceries or bill paid.
+
+    Returns:
+        The pocket part left, ৳0 when its returns used it up.
+    """
+    _, pocket_back = returns_so_far(session, entry)
+    return entry.pocket_part - pocket_back
+
+
+def returns_so_far(session: Session, entry: Entry) -> tuple[Decimal, Decimal]:
+    """What an entry's waiting and confirmed returns gave back (B35, B37).
+
+    A rejected or withdrawn return gave back nothing.
+
+    Args:
+        session: The database session.
+        entry: The groceries or bill paid.
+
+    Returns:
+        The value given back to the shop, and the pocket part given back.
+    """
+    returned, pocket_back = session.exec(
+        select(func.sum(Entry.returned), func.sum(Entry.pocket_part)).where(
             Entry.original_id == entry.id,
             Entry.kind == EntryKind.RETURN,
             col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
         )
     ).one()
-    return entry.amount - (returned or Decimal(0))
+    return returned or Decimal(0), pocket_back or Decimal(0)

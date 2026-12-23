@@ -352,7 +352,7 @@ A bill paid from money given showed "Grocery money given"; it is the home fund's
 
 ## Group 6 — Return or exchange
 
-Backend acceptance: `backend/tests/ledger/test_api.py::test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part` (Hijam pays a ৳800 Household bill on the spot, wire, ৳300 from home fund money given + ৳500 pocket; Rabbi confirms it. Hijam `POST`s a return: returned ৳800, took a plug ৳350 with its receipt, reason Wrong item → 201, waiting, `amount` ৳450. Rabbi confirms it: the entry's `money_back` is ৳450, the month's bills total counts ৳350 for it, Hijam's I paid pocket goes ৳500 → ৳50, his money given left is unchanged)
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part` ✅ (passes with B37; Maruf, a member, is the payer, as Hijam is a manager in the test flat) (Hijam pays a ৳800 Household bill on the spot, wire, ৳300 from home fund money given + ৳500 pocket; Rabbi confirms it. Hijam `POST`s a return: returned ৳800, took a plug ৳350 with its receipt, reason Wrong item → 201, waiting, `amount` ৳450. Rabbi confirms it: the entry's `money_back` is ৳450, the month's bills total counts ৳350 for it, Hijam's I paid pocket goes ৳500 → ৳50, his money given left is unchanged)
 Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire for a plug and the owner confirms it (on Hijam's confirmed wire entry he presses Return or exchange, sets ৳800 returned, turns on I took something else, Plug, 2-pin ৳350 with its receipt, sees Money back ৳450, adds the slip and sends; the entry page lists the return Waiting; as Rabbi, Needs you reads "Hijam Shusil returned ৳800 of a bill · ৳450 back", he confirms, and the entry page reads "Returned ৳450")
 
 ### B34 — The payer, the owner or a manager records a return or exchange on confirmed groceries or a confirmed bill paid on the spot; it waits for the owner or a manager, or is saved confirmed when they record it
@@ -400,11 +400,11 @@ Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire 
 
 ### B37 — Money back lowers the payer's pocket part first; any shared part comes back to the cash it came from, and money given goes back to a holder as a hand-back
 
-- [x] T37.1 unit — `test_money_back_lowers_the_pocket_part_first` (parametrized on ৳300 money given + ৳500 pocket: back ৳450 → pocket part 450, no shared; back ৳650 → pocket 500, shared 150, given)
-- [x] T37.2 unit — `test_a_confirmed_returns_shared_part_goes_back_to_its_cash` (parametrized: held home fund cash → the holder's cash +150; money given → given left +150 and a hand-back of it is allowed; waiting → nothing moves)
-- [x] T37.3 unit — `test_i_paid_counts_the_pocket_less_confirmed_returns` (`paid_by` pocket 500 → 50; a waiting return changes neither pocket nor waiting)
-- [x] T37.4 unit — `test_an_earlier_returns_pocket_part_is_used_before_the_next` (two returns, ৳400 then ৳300 back on a ৳500 pocket part: the second takes pocket 100, shared 200)
-- [x] T37.5 unit — `test_an_entrys_page_says_how_much_of_its_pocket_part_is_left` (`pocket_left`, for the return page's hint)
+- [x] T37.1 unit — `test_money_back_lowers_the_pocket_part_first` (parametrized on ৳300 money given + ৳500 pocket: back ৳450 → pocket part 450, no shared; back ৳650 → pocket 500, shared 150, given) ✅
+- [x] T37.2 unit — `test_a_confirmed_returns_shared_part_goes_back_to_its_cash` (parametrized: held home fund cash → the holder's cash +150; money given → given left +150 and a hand-back of it is allowed; waiting → nothing moves) ✅ _(the hand-back itself isn't sent again: it reads the same money given left, Phase 4's cap)_
+- [x] T37.3 unit — `test_i_paid_counts_the_pocket_less_confirmed_returns` (`paid_by` pocket 500 → 50; a waiting return changes neither pocket nor waiting) ✅
+- [x] T37.4 unit — `test_an_earlier_returns_pocket_part_is_used_before_the_next` (two returns, ৳400 then ৳300 back on a ৳500 pocket part: the second takes pocket 100, shared 200) ✅
+- [x] T37.5 unit — `test_an_entrys_page_says_how_much_of_its_pocket_part_is_left` (`pocket_left`, for the return page's hint) ✅
 - [x] T37.6 web integration — the return page's hint by money back against `pocket_left`: "The money back comes out of your pocket part first…" or "Your pocket part is used up, so the rest of the money back belongs to the home fund. It shows as money with you until you hand it back to a holder of that fund."
 
 ### B38 — Returns aren't offered, and are refused (400), on unconfirmed entries, payments toward a bill, money put in, money given, handovers and refunds
