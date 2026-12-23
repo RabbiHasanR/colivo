@@ -8,6 +8,8 @@ const IPaidTemplate: TOC<{ Args: { model: IPaidModel } }> = <template>
     @funds={{@model.funds}}
     @members={{@model.members}}
     @month={{@model.month}}
+    @categories={{@model.categories}}
+    @contacts={{@model.contacts}}
   />
 </template>;
 

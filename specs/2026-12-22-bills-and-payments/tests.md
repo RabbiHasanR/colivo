@@ -230,11 +230,13 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 - [x] T24.4 unit — `test_a_members_bill_payment_counts_once_the_owner_confirms_it` (Cook shows Paid, nothing left) _(expected to pass once T24.1 lets members pay: group 3's rule)_ ✅ _(taking bills out of who staff confirm made it fail)_
 - [x] T24.5 integration — `POST /api/v1/entries/bills` by a member, from money given, returns 201, waiting for the owner or a manager ✅ _(passed on its first run: T24.1 brought it; a 403 for every member made it fail)_
 - [x] T24.12 unit — `test_a_bills_page_lists_its_payments_not_money_given_for_it` ✅ _(added while building: once a give names a bill, the bill page listed it as a payment, and T24.1 showed money given counted as paid on the bill)_
-- [x] T24.6 web integration — pay-bill-page: Cook with "Due 31 Oct · you were given ৳1,500", amount, date, Given money + my pocket and a receipt are sent with `bill_id`, `paid_from: given`, `with_pocket`; "Waits for the owner or a manager."
-- [x] T24.7 web integration — pay-bill-page offers Money given to me and Given money + my pocket only while I have home fund money given; each option says its line ("Paid with the money you were given.", …)
-- [x] T24.8 web integration — pay-bill-page lists earlier months' bills under "From October"
-- [x] T24.9 web integration — pay-bill-page shows the server's 400 refusal
-- [x] T24.10 web integration — I paid lists A bill I paid, which shows the bill form below the picker _(changed test: T4.1 said no A bill I paid)_
+- [x] T24.6 web integration — pay-bill-page: Cook with "Due 31 Oct · you were given ৳1,500", amount, date, Given money + my pocket and a receipt are sent with `bill_id`, `paid_from: given`, `with_pocket`; "Waits for the owner or a manager." ✅
+- [x] T24.7 web integration — pay-bill-page offers Money given to me and Given money + my pocket only while I have home fund money given; each option says its line ("Paid with the money you were given.", …) ✅
+- [x] T24.8 web integration — pay-bill-page lists earlier months' bills under "From October" ✅
+- [x] T24.9 web integration — pay-bill-page shows the server's 400 refusal ✅
+- [x] T24.10 web integration — I paid lists A bill I paid, which shows the bill form below the picker ✅ _(changed test: T4.1 said no A bill I paid)_
+- [x] T24.13 web integration — pay-bill-page says "Saved right away." and Save for the owner or a manager ✅ _(added while building: D's line under the button differs by role)_
+- [x] T24.14 web integration — a bill paid on I paid joins My recent, named by its bill ("12 Dec | Cook | ৳1,600 | Waiting") ✅ _(added while building: My recent listed only payments and groceries)_
 - [ ] T24.11 web integration — a save on `/i-paid/bill` goes to I paid _(not selected: the web acceptance test walks it)_
 
 ### B25 — A member reports a bill paid on the spot; it waits and never counts toward the cost per meal

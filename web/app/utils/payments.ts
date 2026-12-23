@@ -27,15 +27,21 @@ export const GROCERY_FUND_WORDS = 'Put into grocery fund';
 /** I paid's words for groceries I bought (B4). */
 export const GROCERIES_WORDS = 'Groceries I bought';
 
+/** I paid's words for a bill I paid (Phase 5, B24). */
+export const BILL_WORDS = 'A bill I paid';
+
 /**
  * What I paid for, as I paid's purposes and My recent say it: "Rent",
- * "Put into grocery fund", "Groceries I bought" (B4, B5).
+ * "Put into grocery fund", "Groceries I bought" (B4, B5), or a bill paid's
+ * bill, "Cook" (B24).
  */
 export function purposeText(entry: {
   kind: string;
   paid_for?: string | null;
+  bill_category?: { name: string } | null;
 }): string {
   if (entry.paid_for) return paidForText(entry.paid_for);
+  if (entry.kind === 'bill') return entry.bill_category?.name ?? BILL_WORDS;
   return entry.kind === 'fund_in' ? GROCERY_FUND_WORDS : GROCERIES_WORDS;
 }
 

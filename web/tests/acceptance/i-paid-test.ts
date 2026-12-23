@@ -16,6 +16,9 @@ import {
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
+import { billCategoriesApi } from 'colivo-web/tests/helpers/bill-categories';
+import { billsToPayApi } from 'colivo-web/tests/helpers/bills';
+import { contactsApi } from 'colivo-web/tests/helpers/contacts';
 import { owner } from 'colivo-web/tests/helpers/members';
 import {
   HIJAM,
@@ -70,6 +73,9 @@ module('Acceptance | I paid', function (hooks) {
       ...uploadsApi(),
       entriesApi(),
       ...fundsApi(funds),
+      ...billCategoriesApi(),
+      ...contactsApi(),
+      billsToPayApi(),
       saveFundInApi(
         (fields) => ({ ...rent(fields.id), can_withdraw: true }),
         sent,
