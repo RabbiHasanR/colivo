@@ -5562,7 +5562,7 @@
           "Ledger"
         ],
         "summary": "Record Bill Payment",
-        "description": "Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16).",
+        "description": "Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16).\n\nA member records their own; the owner or a manager anyone's (B24).",
         "operationId": "record_bill_payment_api_v1_entries_bills_post",
         "parameters": [
           {
@@ -7907,10 +7907,26 @@
             "format": "uuid",
             "title": "Id"
           },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
           "month": {
             "type": "string",
             "format": "date",
             "title": "Month"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due On"
           },
           "note": {
             "anyOf": [
@@ -7927,11 +7943,13 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "month",
+          "due_on",
           "note"
         ],
         "title": "BillRef",
-        "description": "The bill the home owes that a bill paid pays (B16)."
+        "description": "The bill a bill paid pays, or money given is for (B16, B23)."
       },
       "BillRemoveIn": {
         "properties": {
@@ -9939,6 +9957,18 @@
               }
             ],
             "title": "Amount"
+          },
+          "bill_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Id"
           }
         },
         "type": "object",
@@ -9950,7 +9980,7 @@
           "amount"
         ],
         "title": "GiveIn",
-        "description": "Grocery money a holder gives a shopper, from the cash they hold (FR-69)."
+        "description": "Money a holder gives a member from the cash they hold (FR-69, FR-71).\n\nFrom the grocery fund for groceries; from the home fund for a bill."
       },
       "GridAwayOut": {
         "properties": {
@@ -14361,6 +14391,16 @@
             "type": "string",
             "title": "Name"
           },
+          "bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "given": {
             "type": "string",
             "title": "Given"
@@ -14402,6 +14442,7 @@
         "required": [
           "id",
           "name",
+          "bill",
           "given",
           "given_on",
           "spent",
@@ -14411,7 +14452,7 @@
           "can_spend"
         ],
         "title": "ShopperOut",
-        "description": "Grocery money given to a shopper: the month's and what is left now (B29)."
+        "description": "Money given to a member: the month's and what is left now (B29, B27).\n\nGrocery money from the grocery fund; money for bills from the home fund."
       },
       "SignUpIn": {
         "properties": {

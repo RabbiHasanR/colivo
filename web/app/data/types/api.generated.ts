@@ -1615,6 +1615,8 @@ export interface paths {
         /**
          * Record Bill Payment
          * @description Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16).
+         *
+         *     A member records their own; the owner or a manager anyone's (B24).
          */
         post: operations["record_bill_payment_api_v1_entries_bills_post"];
         delete?: never;
@@ -2338,7 +2340,7 @@ export interface components {
         };
         /**
          * BillRef
-         * @description The bill the home owes that a bill paid pays (B16).
+         * @description The bill a bill paid pays, or money given is for (B16, B23).
          */
         BillRef: {
             /**
@@ -2346,11 +2348,15 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Name */
+            name: string;
             /**
              * Month
              * Format: date
              */
             month: string;
+            /** Due On */
+            due_on: string | null;
             /** Note */
             note: string | null;
         };
@@ -3125,7 +3131,9 @@ export interface components {
         };
         /**
          * GiveIn
-         * @description Grocery money a holder gives a shopper, from the cash they hold (FR-69).
+         * @description Money a holder gives a member from the cash they hold (FR-69, FR-71).
+         *
+         *     From the grocery fund for groceries; from the home fund for a bill.
          */
         GiveIn: {
             /**
@@ -3150,6 +3158,8 @@ export interface components {
             occurred_on: string;
             /** Amount */
             amount: number | string;
+            /** Bill Id */
+            bill_id?: string | null;
         };
         /**
          * GridAwayOut
@@ -4930,7 +4940,9 @@ export interface components {
         SharedFrom: "held" | "given";
         /**
          * ShopperOut
-         * @description Grocery money given to a shopper: the month's and what is left now (B29).
+         * @description Money given to a member: the month's and what is left now (B29, B27).
+         *
+         *     Grocery money from the grocery fund; money for bills from the home fund.
          */
         ShopperOut: {
             /**
@@ -4940,6 +4952,7 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            bill: components["schemas"]["BillRef"] | null;
             /** Given */
             given: string;
             /** Given On */

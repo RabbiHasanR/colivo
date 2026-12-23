@@ -121,6 +121,7 @@ export function shopper(
   return {
     id,
     name,
+    bill: null,
     given,
     given_on: '2026-12-11',
     spent: '0.00',

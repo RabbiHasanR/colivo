@@ -85,7 +85,13 @@ module('Acceptance | bills to pay', function (hooks) {
           amount: '2500.00',
           member: { id: 'rabbi', name: 'Rabbi Hasan' },
           bill_category: COOK,
-          bill: { id: fields.bill_id!, month: '2026-12-01', note: null },
+          bill: {
+            id: fields.bill_id!,
+            name: 'Cook',
+            month: '2026-12-01',
+            due_on: null,
+            note: null,
+          },
           paid_to: { id: paidToRahima.id, name: paidToRahima.name },
           status: 'confirmed',
         });
