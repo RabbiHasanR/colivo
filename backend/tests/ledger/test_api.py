@@ -20,6 +20,7 @@ from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind, RejectR
 from app.modules.ledger.schemas import (
     BillEditIn,
     BillIn,
+    BillPaymentIn,
     BillRemoveIn,
     ConfirmEntryIn,
     FundInIn,
@@ -1809,9 +1810,6 @@ def rent_edit_body(
     } | changes
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: a rejected entry is fixed and sent again"
-)
 def test_a_rejected_payment_is_fixed_and_sent_again(
     client: TestClient,
     session: Session,
@@ -4695,3 +4693,43 @@ def test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest(
     assert [
         (shopper["name"], shopper["left"]) for shopper in home["with_shoppers"]
     ] == [("Maruf", "0.00")]
+
+
+def test_a_bill_paid_edit_answers_200_still_waiting_with_its_history(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf's ৳1,000 paid toward the cook's bill from his pocket waits
+    WHEN  he sends PUT /api/v1/entries/{id} with it as a bill paid of ৳1,200
+    THEN  it answers 200 with it still waiting at ৳1,200, and its history
+          reads edited, created
+    """
+    bill_id = cooks_bill(session, flat, clock)
+    body = bill_paid_body(
+        flat.maruf, session, bill_id=str(bill_id), amount="1000.00", paid_from="pocket"
+    )
+    saved, _ = ledger.record_bill_payment(
+        session, flat.maruf, BillPaymentIn(**body), clock()
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.put(
+        f"/api/v1/entries/{saved.id}",
+        json={
+            "kind": "bill",
+            "occurred_on": TODAY.isoformat(),
+            "amount": "1200.00",
+            "paid_from": "pocket",
+            "receipt_id": body["receipt_id"],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    entry = response.json()["data"]
+    assert (entry["status"], entry["amount"]) == ("waiting", "1200.00")
+    assert [row["action"] for row in entry["history"]] == ["edited", "created"]

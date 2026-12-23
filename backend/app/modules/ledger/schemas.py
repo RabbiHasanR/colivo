@@ -211,10 +211,6 @@ class FundInEditIn(FundInFields):
     reason: Note | None = None
 
 
-# An edit's body: groceries or money put in, told apart by its kind (B41, B8).
-EntryEditIn = Annotated[GroceryEditIn | FundInEditIn, Field(discriminator="kind")]
-
-
 class GiveIn(BaseModel):
     """Money a holder gives a member from the cash they hold (FR-69, FR-71).
 
@@ -316,6 +312,8 @@ class HistoryAction(StrEnum):
 
     CREATED = "created"
     EDITED = "edited"
+    # A rejected entry fixed and sent again by its sender (B28).
+    SENT_AGAIN = "sent_again"
     CONFIRMED = "confirmed"
     REJECTED = "rejected"
     WITHDRAWN = "withdrawn"
@@ -342,6 +340,8 @@ class EntryField(StrEnum):
     METHOD = "method"
     TRANSACTION_REF = "transaction_ref"
     HOLDER = "holder"
+    # A bill paid: whom it was paid to, by name.
+    PAID_TO = "paid_to"
     # A bill the home owes: its due date and note.
     DUE_ON = "due_on"
     NOTE = "note"
@@ -726,6 +726,33 @@ class BillPaymentIn(SpendFields):
         if self.bill_id is None and self.note is None:
             raise ValueError("Say what was paid.")
         return self
+
+
+class BillPaymentEditIn(SpendFields):
+    """A bill paid as edited: its payer and its bill never change (B28)."""
+
+    kind: Literal["bill"]
+    occurred_on: date
+    amount: Amount
+    # What it was, needed on the spot (B19).
+    note: Note | None = None
+    # Whom it was paid to; none means the category's contact (FR-111).
+    paid_to_contact_id: uuid.UUID | None = None
+    receipt_id: uuid.UUID
+    # Why it was edited, for the history.
+    reason: Note | None = None
+
+    @property
+    def total(self) -> Decimal:
+        """The whole amount the split divides."""
+        return self.amount
+
+
+# An edit's body: groceries, money put in or a bill paid, told apart by its
+# kind (B41, B8, B28).
+EntryEditIn = Annotated[
+    GroceryEditIn | FundInEditIn | BillPaymentEditIn, Field(discriminator="kind")
+]
 
 
 class BillPageOut(BillOut):

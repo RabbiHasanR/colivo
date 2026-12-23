@@ -32,11 +32,13 @@ from app.modules.ledger.models import (
 from app.modules.ledger.schemas import (
     BillEditIn,
     BillIn,
+    BillPaymentEditIn,
     BillPaymentIn,
     BillRemoveIn,
     BillStatus,
     ConfirmEntryIn,
     DeleteIn,
+    EntryField,
     EntryOut,
     FundInEditIn,
     FundInIn,
@@ -4153,7 +4155,6 @@ def test_a_member_editing_anothers_entry_is_refused(
     ("case", "message"),
     [
         ("confirmed", "This entry is already confirmed."),
-        ("rejected", "This entry is already rejected."),
         ("withdrawn", "This entry is already withdrawn."),
         ("money put in", "Only groceries can be edited."),
     ],
@@ -4167,9 +4168,9 @@ def test_editing_an_entry_not_waiting_or_not_groceries_is_refused(
     message: str,
 ) -> None:
     """
-    GIVEN Maruf's ৳450 of groceries today, confirmed by Rabbi, rejected by
-          Rabbi or withdrawn by Maruf; or ৳2,000 Maruf put in for Hijam,
-          waiting
+    GIVEN Maruf's ৳450 of groceries today, confirmed by Rabbi or withdrawn
+          by Maruf; or ৳2,000 Maruf put in for Hijam, waiting (a rejected
+          entry is sent again: B28)
     WHEN  Maruf edits it
     THEN  it is refused with 409 and that message
     """
@@ -4184,9 +4185,6 @@ def test_editing_an_entry_not_waiting_or_not_groceries_is_refused(
         )
     if case == "confirmed":
         confirm(session, flat.rabbi, saved.id, clock())
-    if case == "rejected":
-        reason = RejectIn(reason=RejectReason.OTHER)
-        service.reject_entry(session, flat.rabbi, saved.id, reason, clock())
     if case == "withdrawn":
         service.withdraw_entry(session, flat.maruf, saved.id, clock())
 
@@ -7059,3 +7057,381 @@ def test_money_with_members_names_the_bill_money_was_given_for(
     assert maruf.bill is not None
     assert (maruf.name, maruf.bill.id, maruf.bill.name) == ("Maruf", bill_id, "Cook")
     assert (maruf.given, maruf.spent, maruf.left) == (1500, 1000, 500)
+
+
+def bill_paid_edited(
+    receipt_id: uuid.UUID | None, amount: str, **changes: Any
+) -> BillPaymentEditIn:
+    """A bill paid edited into ``amount`` paid today from the money given, with
+    ``receipt_id``, and any field changed."""
+    fields: dict[str, Any] = {
+        "kind": "bill",
+        "occurred_on": TODAY,
+        "amount": Decimal(amount),
+        "receipt_id": receipt_id,
+        "paid_from": PaidFrom.GIVEN,
+    }
+    return BillPaymentEditIn(**(fields | changes))
+
+
+def test_the_sender_edits_a_waiting_bill_paid_and_the_history_keeps_both(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳1,500 of the home fund for the cook's ৳2,500, and
+          Maruf's ৳1,000 paid toward it from that money waits
+    WHEN  he edits it into ৳1,600 from the money given and his pocket, with
+          the same receipt
+    THEN  it still waits on the cook's bill: ৳1,500 from the money given,
+          ৳100 from his pocket; one history row keeps the old and new
+          amount, Paid from and shared part
+    """
+    bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
+    saved, _ = service.record_bill_payment(
+        session,
+        flat.maruf,
+        paid_with_given(session, flat.maruf, bill_id, "1000"),
+        clock(),
+    )
+
+    entry = service.edit_bill_payment(
+        session,
+        flat.maruf,
+        saved.id,
+        bill_paid_edited(saved.receipt_id, "1600", with_pocket=True),
+        clock(),
+    )
+
+    assert entry.bill is not None
+    assert (entry.status, entry.bill.id) == (EntryStatus.WAITING, bill_id)
+    assert (entry.shared_part, entry.pocket_part) == (
+        Decimal("1500.00"),
+        Decimal("100.00"),
+    )
+    changes = session.exec(
+        select(ChangeLog).where(ChangeLog.entity_id == saved.id)
+    ).all()
+    assert [(row.old_values, row.new_values) for row in changes] == [
+        (
+            {"amount": "1000.00", "paid_from": "given", "shared_part": "1000.00"},
+            {
+                "amount": "1600.00",
+                "paid_from": "given+pocket",
+                "shared_part": "1500.00",
+            },
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("more than the bill has left", "Can't pay more than is left of this bill."),
+        ("more than the money given", "Can't save: not enough money."),
+        ("the grocery fund", "Bills are paid from the home fund."),
+        ("a used receipt", "That receipt is already on another entry."),
+    ],
+)
+def test_a_bill_paid_edit_keeps_the_rules_of_a_new_one(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳1,500 of the home fund for the cook's ৳2,500 and
+          paid ৳500 of it himself; Maruf's ৳500 paid from the money given
+          waits
+    WHEN  Maruf edits his into ৳2,100 with his pocket (৳2,000 is left not
+          counting his), ৳1,600 from the money given alone, ৳500 from the
+          grocery fund, or ৳500 with Rabbi's receipt
+    THEN  it is refused with 400 and that message, and it is still ৳500
+    """
+    bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
+    rabbis, _ = service.record_bill_payment(
+        session,
+        flat.rabbi,
+        paid_with_given(session, flat.rabbi, bill_id, "500", paid_from=PaidFrom.POCKET),
+        clock(),
+    )
+    saved, _ = service.record_bill_payment(
+        session,
+        flat.maruf,
+        paid_with_given(session, flat.maruf, bill_id, "500"),
+        clock(),
+    )
+    data = {
+        "more than the bill has left": bill_paid_edited(
+            saved.receipt_id, "2100", with_pocket=True
+        ),
+        "more than the money given": bill_paid_edited(saved.receipt_id, "1600"),
+        "the grocery fund": bill_paid_edited(
+            saved.receipt_id, "500", paid_from=PaidFrom.GROCERY_FUND
+        ),
+        "a used receipt": bill_paid_edited(rabbis.receipt_id, "500"),
+    }[case]
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_bill_payment(session, flat.maruf, saved.id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.get_one(Entry, saved.id).amount == Decimal("500.00")
+
+
+def test_a_waiting_bill_paid_offers_edit_to_its_sender_the_owner_and_managers(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳1,000 paid toward the cook's bill from money given waits
+    WHEN  Maruf (its sender), Rabbi (owner), Hijam (manager) and Shusil
+          (another member) open it
+    THEN  all but Shusil may edit it
+    """
+    bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
+    saved, _ = service.record_bill_payment(
+        session,
+        flat.maruf,
+        paid_with_given(session, flat.maruf, bill_id, "1000"),
+        clock(),
+    )
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000444")
+    entry = session.get_one(Entry, saved.id)
+
+    may_edit = [
+        service.entry_page(session, entry, viewer).can_edit
+        for viewer in (flat.maruf, flat.rabbi, flat.hijam, shusil)
+    ]
+
+    assert may_edit == [True, True, True, False]
+
+
+def maruf_sends(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, kind: str
+) -> SavedEntryOut:
+    """Maruf's waiting groceries (৳450), rent to Rabbi (৳3,887.50) or ৳1,000
+    paid toward the cook's bill, all from his pocket."""
+    receipt = a_receipt(session, flat.maruf)
+    if kind == "groceries":
+        saved, _ = service.record_groceries(
+            session, flat.maruf, groceries(receipt), clock()
+        )
+    elif kind == "payment in":
+        saved, _ = service.record_fund_in(
+            session, flat.maruf, rent(receipt, funds, flat.rabbi), clock()
+        )
+    else:
+        bill_id = cooks_bill(session, flat, clock)
+        paid = paid_with_given(
+            session, flat.maruf, bill_id, "1000", paid_from=PaidFrom.POCKET
+        )
+        saved, _ = service.record_bill_payment(session, flat.maruf, paid, clock())
+    return saved
+
+
+def sent_again(
+    session: Session,
+    sender: Membership,
+    saved: SavedEntryOut,
+    receipt_id: uuid.UUID,
+    clock: MovableClock,
+) -> SavedEntryOut:
+    """``sender`` sends ``saved`` again as it was, with ``receipt_id``."""
+    if saved.kind == EntryKind.GROCERY:
+        return service.edit_groceries(
+            session, sender, saved.id, edited(receipt_id), clock()
+        )
+    if saved.kind == EntryKind.FUND_IN:
+        holder = session.get_one(Membership, saved.holder and saved.holder.id)
+        data = rent_edited(
+            receipt_id,
+            holder,
+            amount=saved.amount,
+            method=saved.method,
+            transaction_ref=saved.transaction_ref,
+        )
+        return service.edit_fund_in(session, sender, saved.id, data, clock())
+    data = bill_paid_edited(receipt_id, f"{saved.amount}", paid_from=PaidFrom.POCKET)
+    return service.edit_bill_payment(session, sender, saved.id, data, clock())
+
+
+@pytest.mark.parametrize("kind", ["groceries", "payment in", "bill paid"])
+def test_a_rejected_entry_sent_again_waits_again_and_its_history_keeps_the_rejection(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, kind: str
+) -> None:
+    """
+    GIVEN Maruf's groceries, rent or bill paid, which Rabbi rejected as
+          "Amount doesn't match" with a note
+    WHEN  Maruf sends it again with a new receipt
+    THEN  it waits again, with no decision or reason on it; its history's
+          latest rows are sent again (receipt replaced), then rejected with
+          the reason and the note
+    """
+    saved = maruf_sends(session, flat, funds, clock, kind)
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH, note="It was ৳400")
+    service.reject_entry(session, flat.rabbi, saved.id, reason, clock())
+    clock.advance(timedelta(minutes=5))
+    receipt = a_receipt(session, flat.maruf)
+
+    entry = sent_again(session, flat.maruf, saved, receipt.id, clock)
+
+    row = session.get_one(Entry, saved.id)
+    assert (row.status, row.decided_by, row.decided_at) == (
+        EntryStatus.WAITING,
+        None,
+        None,
+    )
+    assert (row.reject_reason, row.reject_note) == (None, None)
+    assert entry.history is not None
+    latest, rejected = entry.history[:2]
+    assert (latest.action, [change.field for change in latest.changes]) == (
+        HistoryAction.SENT_AGAIN,
+        [EntryField.RECEIPT],
+    )
+    assert (rejected.action, rejected.reason, rejected.note) == (
+        HistoryAction.REJECTED,
+        RejectReason.AMOUNT_MISMATCH,
+        "It was ৳400",
+    )
+
+
+def test_rejected_fund_groceries_sent_again_hold_the_cash_again(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and held ৳1,000 of it; his ৳800 of
+          groceries from it were rejected, and since then he spent ৳500 of
+          it on groceries still waiting
+    WHEN  he sends the rejected ones again from the grocery fund as ৳800,
+          then as ৳500
+    THEN  ৳800 is refused with 400 "Can't save: not enough money." (a
+          rejected entry has no cash of its own to give back); ৳500 is
+          saved and he holds ৳0
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "1000", clock)
+    from_fund = {"paid_from": PaidFrom.GROCERY_FUND}
+    rejected, _ = service.record_groceries(
+        session,
+        shusil,
+        groceries(a_receipt(session, shusil), amount=Decimal(800), **from_fund),
+        clock(),
+    )
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+    service.reject_entry(session, flat.rabbi, rejected.id, reason, clock())
+    service.record_groceries(
+        session,
+        shusil,
+        groceries(a_receipt(session, shusil), amount=Decimal(500), **from_fund),
+        clock(),
+    )
+    receipt = a_receipt(session, shusil)
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_groceries(
+            session,
+            shusil,
+            rejected.id,
+            edited(receipt.id, amount=Decimal(800), **from_fund),
+            clock(),
+        )
+    service.edit_groceries(
+        session,
+        shusil,
+        rejected.id,
+        edited(receipt.id, amount=Decimal(500), **from_fund),
+        clock(),
+    )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+    assert service.held_cash(session, funds.grocery.id, shusil.id) == 0
+
+
+@pytest.mark.parametrize("kind", ["groceries", "payment in", "bill paid"])
+def test_a_rejected_entry_offers_edit_to_its_sender_only(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, kind: str
+) -> None:
+    """
+    GIVEN Maruf's groceries, rent or bill paid, which Rabbi rejected
+    WHEN  Maruf (its sender), Rabbi (owner) and Hijam (manager) open it
+    THEN  only Maruf may edit it: he fixes it and sends it again
+    """
+    saved = maruf_sends(session, flat, funds, clock, kind)
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+    service.reject_entry(session, flat.rabbi, saved.id, reason, clock())
+    entry = session.get_one(Entry, saved.id)
+
+    may_edit = [
+        service.entry_page(session, entry, viewer).can_edit
+        for viewer in (flat.maruf, flat.rabbi, flat.hijam)
+    ]
+
+    assert may_edit == [True, False, False]
+
+
+def test_a_rejected_entrys_page_offers_what_the_buyer_can_spend_now(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil keeps the grocery fund and held ৳1,000 of it; his ৳800 of
+          groceries from it were rejected, and since then he spent ৳500 of
+          it on groceries still waiting
+    WHEN  he opens the rejected ones
+    THEN  he can spend ৳500 of the grocery fund on them: a rejected entry
+          has no cash of its own to give back
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    holding(session, funds, shusil, "1000", clock)
+    from_fund = {"paid_from": PaidFrom.GROCERY_FUND}
+    rejected, _ = service.record_groceries(
+        session,
+        shusil,
+        groceries(a_receipt(session, shusil), amount=Decimal(800), **from_fund),
+        clock(),
+    )
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+    service.reject_entry(session, flat.rabbi, rejected.id, reason, clock())
+    service.record_groceries(
+        session,
+        shusil,
+        groceries(a_receipt(session, shusil), amount=Decimal(500), **from_fund),
+        clock(),
+    )
+
+    page = service.entry_page(session, session.get_one(Entry, rejected.id), shusil)
+
+    assert page.spendable is not None
+    assert page.spendable.grocery_fund == Decimal("500.00")
+
+
+def test_the_sender_withdraws_their_rejected_entry(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's groceries, which Rabbi rejected as "Amount doesn't match"
+    WHEN  Maruf, who may withdraw them, withdraws them
+    THEN  they are withdrawn, with no reason on them; the history reads
+          withdrawn, rejected (with its reason), created
+    """
+    saved = maruf_sends(session, flat, funds, clock, "groceries")
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+    service.reject_entry(session, flat.rabbi, saved.id, reason, clock())
+    may = service.entry_page(session, session.get_one(Entry, saved.id), flat.maruf)
+
+    entry = service.withdraw_entry(session, flat.maruf, saved.id, clock())
+
+    row = session.get_one(Entry, saved.id)
+    assert may.can_withdraw
+    assert (row.status, row.reject_reason) == (EntryStatus.WITHDRAWN, None)
+    assert entry.history is not None
+    assert [(each.action, each.reason) for each in entry.history] == [
+        (HistoryAction.WITHDRAWN, None),
+        (HistoryAction.REJECTED, RejectReason.AMOUNT_MISMATCH),
+        (HistoryAction.CREATED, None),
+    ]

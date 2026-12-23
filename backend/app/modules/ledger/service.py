@@ -59,8 +59,10 @@ from app.modules.ledger.constants import (
     ID_USED,
     METHOD_NEEDED,
     MORE_THAN_BILL_LEFT,
+    NEW_RECEIPT,
     NO_PURPOSE,
     NOT_A_BILL_GIVER,
+    NOT_A_BILL_PAID,
     NOT_A_GIVER,
     NOT_A_HOLDER,
     NOT_A_PAYMENT,
@@ -69,6 +71,7 @@ from app.modules.ledger.constants import (
     NOT_ENOUGH_MONEY,
     NOT_RECEIVER,
     NOT_SENDER,
+    NOT_SENDER_AGAIN,
     NOT_THEIRS,
     NOT_WAITING,
     NOT_YOUR_DELETE,
@@ -98,6 +101,7 @@ from app.modules.ledger.schemas import (
     BillIn,
     BillOut,
     BillPageOut,
+    BillPaymentEditIn,
     BillPaymentIn,
     BillRef,
     BillRemoveIn,
@@ -851,11 +855,9 @@ def edit_groceries(
             not enough money.
     """
     entry = get_entry(session, editor.home_id, entry_id, lock=True)
-    if entry.created_by != editor.id and editor.role not in STAFF:
-        raise HTTPException(403, NOT_YOUR_EDIT)
     if entry.kind != EntryKind.GROCERY:
         raise HTTPException(409, GROCERIES_ONLY.format(what="edited"))
-    check_waiting(entry)
+    again = check_editable(entry, editor, data.receipt_id)
     # The cap is checked again under the buyer's lock, as when saved (B22).
     buyer = get_member(session, editor.home_id, entry.member_id, lock=True)
     if buyer.status != MembershipStatus.ACTIVE:
@@ -867,10 +869,14 @@ def edit_groceries(
         )
         if is_receipt(session, data.receipt_id):
             raise HTTPException(400, RECEIPT_USED)
+    # A rejected one never counted: no cash of its own to give back.
+    own = None if again else entry
     shared, fund_id, source = spend(
-        session, editor.home_id, buyer.id, data, entry, FundKind.GROCERY
+        session, editor.home_id, buyer.id, data, own, FundKind.GROCERY
     )
     old = edit_values(session, entry, lines_of(session, entry.id))
+    if again:
+        reopen(entry)
     old_fund_id = entry.fund_id
     entry.occurred_on, entry.amount = data.occurred_on, data.total
     entry.pocket_part = data.total - shared
@@ -929,11 +935,9 @@ def edit_fund_in(
             doesn't hold the fund, the date, the receipt.
     """
     entry = get_entry(session, editor.home_id, entry_id, lock=True)
-    if entry.created_by != editor.id and editor.role not in STAFF:
-        raise HTTPException(403, NOT_YOUR_EDIT)
     if entry.kind != EntryKind.FUND_IN:
         raise HTTPException(409, NOT_A_PAYMENT)
-    check_waiting(entry)
+    again = check_editable(entry, editor, data.receipt_id)
     # As when it was saved: its fund's rules, a holder, the date, the receipt.
     fund = session.get_one(Fund, entry.fund_id)
     check_payment(fund.kind, data.paid_for, data.method)
@@ -950,6 +954,8 @@ def edit_fund_in(
         if is_receipt(session, data.receipt_id):
             raise HTTPException(400, RECEIPT_USED)
     old = payment_values(session, entry)
+    if again:
+        reopen(entry)
     entry.occurred_on, entry.amount = data.occurred_on, data.amount
     entry.pocket_part = data.amount
     entry.paid_for, entry.method = data.paid_for, data.method
@@ -991,6 +997,8 @@ def payment_values(session: Session, entry: Entry) -> dict[str, Any]:
     """
     holder = session.get_one(Membership, entry.holder_id)
     return {
+        # A rejected entry sent again changes it (B28).
+        "status": entry.status,
         EntryField.OCCURRED_ON: entry.occurred_on.isoformat(),
         EntryField.AMOUNT: f"{entry.amount:.2f}",
         EntryField.PAID_FOR: entry.paid_for,
@@ -1014,6 +1022,8 @@ def edit_values(session: Session, entry: Entry, lines: list[LineOut]) -> dict[st
         money to the paisa, so ৳500 and ৳500.00 are no change.
     """
     return {
+        # A rejected entry sent again changes it (B28).
+        "status": entry.status,
         EntryField.OCCURRED_ON: entry.occurred_on.isoformat(),
         EntryField.AMOUNT: f"{entry.amount:.2f}",
         EntryField.ITEMS: entry.note,
@@ -1922,8 +1932,10 @@ def entries_out(
             waiting_for=turn_of(entry),
             can_confirm=entry.status == EntryStatus.WAITING
             and is_confirmer(entry, viewer),
+            # A rejected one too, instead of sending it again (B28).
             can_withdraw=(
-                entry.status == EntryStatus.WAITING and entry.created_by == viewer.id
+                entry.status in (EntryStatus.WAITING, EntryStatus.REJECTED)
+                and entry.created_by == viewer.id
             ),
             can_edit=may_edit(entry, viewer),
             can_delete=may_delete(entry, viewer),
@@ -1981,10 +1993,11 @@ def bill_refs(
 
 
 def may_edit(entry: Entry, viewer: Membership) -> bool:
-    """Whether ``viewer`` may edit ``entry`` (B41, FR-103; Phase 5 B8).
+    """Whether ``viewer`` may edit ``entry`` (B41, FR-103; Phase 5 B8, B28).
 
-    Waiting groceries or a waiting payment in, by their sender, the owner
-    or a manager.
+    Waiting groceries, a waiting payment in or a waiting bill paid, by
+    their sender, the owner or a manager; rejected, by their sender, who
+    fixes it and sends it again.
 
     Args:
         entry: The entry.
@@ -1993,10 +2006,12 @@ def may_edit(entry: Entry, viewer: Membership) -> bool:
     Returns:
         True when they may.
     """
-    return (
-        entry.kind in (EntryKind.GROCERY, EntryKind.FUND_IN)
-        and entry.status == EntryStatus.WAITING
-        and (entry.created_by == viewer.id or viewer.role in STAFF)
+    if entry.kind not in (EntryKind.GROCERY, EntryKind.FUND_IN, EntryKind.BILL):
+        return False
+    if entry.status == EntryStatus.REJECTED:
+        return entry.created_by == viewer.id
+    return entry.status == EntryStatus.WAITING and (
+        entry.created_by == viewer.id or viewer.role in STAFF
     )
 
 
@@ -2148,7 +2163,8 @@ def spendable_on(session: Session, entry: Entry) -> SpendableOut:
 
     Args:
         session: The database session.
-        entry: The groceries, whose own shared part counts as not spent.
+        entry: The groceries, whose own shared part counts as not spent
+            while they wait; a rejected one has none to give back (B28).
 
     Returns:
         The grocery fund cash they hold, the money given to them, and the
@@ -2157,10 +2173,11 @@ def spendable_on(session: Session, entry: Entry) -> SpendableOut:
     grocery = fund_by_kind(session, entry.home_id, FundKind.GROCERY).id
     home = fund_by_kind(session, entry.home_id, FundKind.HOME).id
     buyer = entry.member_id
+    own = None if entry.status == EntryStatus.REJECTED else entry
     return SpendableOut(
-        grocery_fund=cash_for(session, grocery, buyer, SharedFrom.HELD, entry),
-        given=cash_for(session, grocery, buyer, SharedFrom.GIVEN, entry),
-        home_fund=cash_for(session, home, buyer, SharedFrom.HELD, entry),
+        grocery_fund=cash_for(session, grocery, buyer, SharedFrom.HELD, own),
+        given=cash_for(session, grocery, buyer, SharedFrom.GIVEN, own),
+        home_fund=cash_for(session, home, buyer, SharedFrom.HELD, own),
     )
 
 
@@ -2210,7 +2227,7 @@ def history_row(session: Session, change: ChangeLog) -> HistoryOut:
         "at": change.created_at,
         "by": session.get_one(Membership, change.changed_by).name,
     }
-    if "status" in new:
+    if new.get("status", EntryStatus.WAITING) != EntryStatus.WAITING:
         return HistoryOut.model_validate(
             row
             | {
@@ -2228,9 +2245,10 @@ def history_row(session: Session, change: ChangeLog) -> HistoryOut:
         for field in EntryField
         if field in new
     ]
+    # A rejected entry sent again waits again (B28).
+    action = HistoryAction.SENT_AGAIN if "status" in new else HistoryAction.EDITED
     return HistoryOut.model_validate(
-        row
-        | {"action": HistoryAction.EDITED, "changes": changes, "note": change.reason}
+        row | {"action": action, "changes": changes, "note": change.reason}
     )
 
 
@@ -2476,6 +2494,50 @@ def check_waiting(entry: Entry) -> None:
         raise HTTPException(409, NOT_WAITING.format(status=entry.status))
 
 
+def check_editable(entry: Entry, editor: Membership, receipt_id: uuid.UUID) -> bool:
+    """Refuse an edit ``editor`` can't make; say whether it sends it again.
+
+    A waiting entry is edited by its sender, the owner or a manager (B41,
+    B8); a rejected one is fixed and sent again by its sender only, with a
+    new receipt (B28, B29).
+
+    Args:
+        entry: The entry.
+        editor: Who edits it.
+        receipt_id: The receipt it is edited with.
+
+    Returns:
+        True for a rejected entry sent again, False for a waiting one.
+
+    Raises:
+        HTTPException: 403 for anyone else; 400 for a rejected entry with its
+            old receipt; 409 for an entry neither waiting nor rejected.
+    """
+    if entry.status == EntryStatus.REJECTED:
+        if entry.created_by != editor.id:
+            raise HTTPException(403, NOT_SENDER_AGAIN)
+        if receipt_id == entry.receipt_id:
+            raise HTTPException(400, NEW_RECEIPT)
+        return True
+    if entry.created_by != editor.id and editor.role not in STAFF:
+        raise HTTPException(403, NOT_YOUR_EDIT)
+    check_waiting(entry)
+    return False
+
+
+def reopen(entry: Entry) -> None:
+    """Make a rejected entry wait again, its decision cleared (B28).
+
+    The rejection stays in its history.
+
+    Args:
+        entry: The rejected entry.
+    """
+    entry.status = EntryStatus.WAITING
+    entry.decided_by, entry.decided_at = None, None
+    entry.reject_reason, entry.reject_note = None, None
+
+
 def decide(
     session: Session,
     entry: Entry,
@@ -2676,7 +2738,9 @@ def is_confirmer(entry: Entry, viewer: Membership) -> bool:
 def withdraw_entry(
     session: Session, sender: Membership, entry_id: uuid.UUID, now: datetime
 ) -> SavedEntryOut:
-    """Take back one's own waiting entry: it leaves every total (B4).
+    """Take back one's own waiting or rejected entry (B4; Phase 5 B28).
+
+    It leaves every total.
 
     Args:
         session: The database session.
@@ -2689,11 +2753,14 @@ def withdraw_entry(
 
     Raises:
         HTTPException: 404 for another home's entry; 403 for anyone but its
-            sender; 409 for an entry no longer waiting.
+            sender; 409 for an entry neither waiting nor rejected.
     """
     entry = get_entry(session, sender.home_id, entry_id, lock=True)
     if entry.created_by != sender.id:
         raise HTTPException(403, NOT_SENDER)
+    if entry.status == EntryStatus.REJECTED:
+        # Withdrawn instead of sent again; the rejection stays in its history.
+        reopen(entry)
     out = decide(session, entry, sender, EntryStatus.WITHDRAWN, now)
     return saved_out(session, entry, out, sender)
 
@@ -3087,6 +3154,115 @@ def record_bill_payment(
     session.commit()
     out = entry_out(session, entry, recorder)
     return saved_out(session, entry, out, recorder), True
+
+
+def edit_bill_payment(
+    session: Session,
+    editor: Membership,
+    entry_id: uuid.UUID,
+    data: BillPaymentEditIn,
+    now: datetime,
+) -> SavedEntryOut:
+    """Edit a waiting bill paid: it still waits (B28, FR-103).
+
+    Its payer and its bill never change. The row is changed in place; the
+    history keeps the old and new values of what changed.
+
+    Args:
+        session: The database session.
+        editor: Its sender, the owner or a manager.
+        entry_id: The entry.
+        data: The bill paid as it is now, and why.
+        now: The current time.
+
+    Returns:
+        The entry, with its history.
+
+    Raises:
+        HTTPException: 404 for another home's entry; 403 for a member
+            editing another's; 409 for anything but a waiting bill paid; 400
+            as when it was saved: the grocery fund, more than is left of the
+            bill or than the payer has, the receipt.
+    """
+    entry = get_entry(session, editor.home_id, entry_id, lock=True)
+    if entry.kind != EntryKind.BILL:
+        raise HTTPException(409, NOT_A_BILL_PAID)
+    again = check_editable(entry, editor, data.receipt_id)
+    # The cap is checked again under the payer's lock, as when saved (B22).
+    payer = get_member(session, editor.home_id, entry.member_id, lock=True)
+    if data.paid_from == PaidFrom.GROCERY_FUND:
+        raise HTTPException(400, BILLS_FROM_HOME_FUND)
+    if entry.bill_id is not None:
+        bill = get_bill(session, editor.home_id, entry.bill_id, lock=True)
+        paid, waiting = paid_on_bills(session, [bill.id])
+        # A waiting one's own amount waits on the bill: left for this edit.
+        own_part = 0 if again else entry.amount
+        left = bill.amount - paid[bill.id] - waiting[bill.id] + own_part
+        if data.amount > left:
+            raise HTTPException(400, MORE_THAN_BILL_LEFT)
+    if data.receipt_id != entry.receipt_id:
+        ready_attachment(
+            session, editor.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
+        )
+        if is_receipt(session, data.receipt_id):
+            raise HTTPException(400, RECEIPT_USED)
+    shared, fund_id, source = spend(
+        session, editor.home_id, payer.id, data, None if again else entry, FundKind.HOME
+    )
+    old = bill_payment_values(session, entry)
+    if again:
+        reopen(entry)
+    entry.occurred_on, entry.amount = data.occurred_on, data.amount
+    entry.pocket_part = data.amount - shared
+    entry.shared_from, entry.fund_id = source, fund_id
+    entry.note, entry.receipt_id = data.note, data.receipt_id
+    if data.paid_to_contact_id is not None:
+        entry.paid_to_contact_id = data.paid_to_contact_id
+    new = bill_payment_values(session, entry)
+    changed = [field for field in new if new[field] != old[field]]
+    if changed:
+        session.add(entry)
+        history.record_change(
+            session,
+            home_id=entry.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.ENTRY,
+            entity_id=entry.id,
+            action=ChangeAction.UPDATE,
+            old_values={field: old[field] for field in changed},
+            new_values={field: new[field] for field in changed},
+            reason=data.reason,
+        )
+    session.commit()
+    out = entry_page(session, entry, editor)
+    return saved_out(session, entry, out, editor)
+
+
+def bill_payment_values(session: Session, entry: Entry) -> dict[str, Any]:
+    """What an edit of a bill paid can change, as its history keeps it (B28).
+
+    Args:
+        session: The database session.
+        entry: The bill paid.
+
+    Returns:
+        Each field an edit can change, by its ``EntryField`` name, as JSON;
+        whom it was paid to by name, as the history shows it.
+    """
+    paid_to = entry.paid_to_contact_id and session.get_one(
+        Contact, entry.paid_to_contact_id
+    )
+    return {
+        # A rejected entry sent again changes it (B28).
+        "status": entry.status,
+        EntryField.OCCURRED_ON: entry.occurred_on.isoformat(),
+        EntryField.AMOUNT: f"{entry.amount:.2f}",
+        EntryField.NOTE: entry.note,
+        EntryField.PAID_TO: paid_to.name if paid_to else None,
+        EntryField.RECEIPT: str(entry.receipt_id),
+        EntryField.PAID_FROM: paid_from_of(session, entry),
+        EntryField.SHARED_PART: f"{entry.amount - entry.pocket_part:.2f}",
+    }
 
 
 def edit_bill(

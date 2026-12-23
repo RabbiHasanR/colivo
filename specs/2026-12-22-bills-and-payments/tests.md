@@ -276,14 +276,15 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 
 ### B28 — The sender fixes rejected groceries, a payment in or a bill paid and sends it again with a new receipt; it waits again and the history keeps the rejection
 
-- [x] T28.1 unit — `test_a_rejected_entry_sent_again_waits_again_and_its_history_keeps_the_rejection` (parametrized: groceries, payment in, bill paid; waiting with `decided_by`, `decided_at`, `reject_reason` and `reject_note` empty; the last two history rows are rejected, with its reason, and sent again, with what changed)
-- [x] T28.2 unit — `test_rejected_fund_groceries_sent_again_hold_the_cash_again` (Shusil's ৳800 of grocery fund groceries is rejected and he has ৳500 left since: sending ৳800 again → 400, ৳500 holds it again; a rejected entry gives nothing back to the cap)
-- [x] T28.3 unit — `test_a_rejected_entry_offers_edit_to_its_sender_only` (`can_edit` true for the sender, false for the owner and a manager)
-- [x] T28.4 unit — `test_the_sender_withdraws_their_rejected_entry` (`can_withdraw` true; withdrawn, reject fields cleared, the history keeps the rejection)
-- [x] T28.5 unit — `test_the_sender_edits_a_waiting_bill_paid_and_the_history_keeps_both` (amount and Paid from change; the bill stays)
-- [x] T28.6 unit — `test_a_bill_paid_edit_keeps_the_rules_of_a_new_one` (parametrized → 400: more than the bill has left, not counting this entry; more than the money given)
-- [x] T28.7 unit — `test_a_waiting_bill_paid_offers_edit_to_its_sender_the_owner_and_managers`
-- [x] T28.8 integration — `PUT /api/v1/entries/{id}` with `kind: bill` returns 200, waiting, with the history
+- [x] T28.1 unit — `test_a_rejected_entry_sent_again_waits_again_and_its_history_keeps_the_rejection` (parametrized: groceries, payment in, bill paid; waiting with `decided_by`, `decided_at`, `reject_reason` and `reject_note` empty; the last two history rows are rejected, with its reason, and sent again, with what changed) ✅
+- [x] T28.2 unit — `test_rejected_fund_groceries_sent_again_hold_the_cash_again` (Shusil's ৳800 of grocery fund groceries is rejected and he has ৳500 left since: sending ৳800 again → 400, ৳500 holds it again; a rejected entry gives nothing back to the cap) ✅ _(the code came with T28.1; spending the entry's own cash again made it fail)_
+- [x] T28.3 unit — `test_a_rejected_entry_offers_edit_to_its_sender_only` (`can_edit` true for the sender, false for the owner and a manager) ✅
+- [x] T28.4 unit — `test_the_sender_withdraws_their_rejected_entry` (`can_withdraw` true; withdrawn, reject fields cleared, the history keeps the rejection) ✅
+- [x] T28.5 unit — `test_the_sender_edits_a_waiting_bill_paid_and_the_history_keeps_both` (amount and Paid from change; the bill stays) ✅
+- [x] T28.6 unit — `test_a_bill_paid_edit_keeps_the_rules_of_a_new_one` (parametrized → 400: more than the bill has left, not counting this entry; more than the money given) ✅ _(with the grocery fund and a used receipt added: the edit keeps all of a new one's rules; the money given case passed on its first run, Phase 4's cap)_
+- [x] T28.7 unit — `test_a_waiting_bill_paid_offers_edit_to_its_sender_the_owner_and_managers` ✅
+- [x] T28.8 integration — `PUT /api/v1/entries/{id}` with `kind: bill` returns 200, waiting, with the history ✅
+- [x] T28.15 unit — `test_a_rejected_entrys_page_offers_what_the_buyer_can_spend_now` ✅ _(added while building: the page counted the rejected entry's own cash as not spent, so Paid from offered too much)_
 - [ ] T28.9 integration — `PUT` 422 for a bill body _(not selected: Pydantic; the PUT 422 test exists)_
 - [x] T28.10 web integration — entry page, my rejected groceries: Fix and send again, not Edit; it opens Add groceries with the receipt empty ("+ New receipt (required)"), Send again disabled until a receipt is added; it sends `PUT` with the new `receipt_id` and the page reads Waiting
 - [x] T28.11 web integration — entry page, my rejected bill paid: Fix and send again opens the I paid a bill form with the bill fixed and sends `PUT` with `kind: bill`

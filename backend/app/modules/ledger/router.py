@@ -24,6 +24,7 @@ from app.modules.ledger.schemas import (
     BillIn,
     BillOut,
     BillPageOut,
+    BillPaymentEditIn,
     BillPaymentIn,
     BillRemoveIn,
     BillsOut,
@@ -192,13 +193,16 @@ def edit_entry(
     session: SessionDep,
     clock: ClockDep,
 ) -> SavedEntryOut:
-    """Edit waiting groceries or money put in; they still wait (B41, B8).
+    """Edit waiting groceries, money put in or a bill paid (B41, B8, B28).
 
     Who may edit them is checked in the service: it depends on the entry.
     """
     if isinstance(data, FundInEditIn):
         edited = service.edit_fund_in(session, membership, entry_id, data, clock())
         set_response_message(request, "Payment saved")
+    elif isinstance(data, BillPaymentEditIn):
+        edited = service.edit_bill_payment(session, membership, entry_id, data, clock())
+        set_response_message(request, "Bill paid saved")
     else:
         edited = service.edit_groceries(session, membership, entry_id, data, clock())
         set_response_message(request, "Groceries saved")

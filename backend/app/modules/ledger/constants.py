@@ -43,11 +43,14 @@ NOT_RECEIVER = "Only {name}, who got the money, confirms this."
 # Money someone else put in for them: they confirm before the holder (B68).
 NOT_THEIRS = "Only {name}, whose money it is, confirms this first."
 NOT_SENDER = "Only its sender withdraws an entry."
+NOT_SENDER_AGAIN = "Only its sender sends an entry again."
+NEW_RECEIPT = "Add a new receipt to send it again."
 # Editing waiting groceries (B41).
 NOT_YOUR_EDIT = "Only its sender, the owner or a manager edits an entry."
 GROCERIES_ONLY = "Only groceries can be {what}."
 # A payment's edit sent for an entry of another kind (B8).
 NOT_A_PAYMENT = "This entry isn't a payment."
+NOT_A_BILL_PAID = "This entry isn't a bill paid."
 # Deleting groceries (B42).
 NOT_YOUR_DELETE = (
     "Only the owner or a manager deletes this; its sender only while it waits."
