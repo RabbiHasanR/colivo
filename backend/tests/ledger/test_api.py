@@ -1109,7 +1109,7 @@ def test_a_save_sent_again_answers_200_with_the_saved_entry(
     assert again.json()["data"] == first.json()["data"]
 
 
-def test_a_member_recording_groceries_for_someone_else_answers_403(
+def test_a_member_records_groceries_another_member_bought_answers_201_waiting(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -1118,9 +1118,9 @@ def test_a_member_recording_groceries_for_someone_else_answers_403(
 ) -> None:
     """
     GIVEN Maruf (member) is logged in
-    WHEN  he records groceries bought by Hijam
-    THEN  it answers 403 "Only the owner or a manager records groceries for
-          someone else.", and nothing is saved
+    WHEN  he records groceries Hijam bought, from Hijam's pocket
+    THEN  it answers 201 with them waiting for the owner or a manager,
+          Hijam's
     """
     log_in_member(client, redis_client, clock, flat.maruf)
 
@@ -1129,11 +1129,9 @@ def test_a_member_recording_groceries_for_someone_else_answers_403(
         json=groceries_body(flat.maruf, session, member_id=str(flat.hijam.id)),
     )
 
-    assert (response.status_code, response.json()["message"]) == (
-        403,
-        "Only the owner or a manager records groceries for someone else.",
-    )
-    assert session.exec(select(Entry)).all() == []
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (entry["status"], entry["member"]["name"]) == ("waiting", "Hijam Shusil")
 
 
 @pytest.mark.parametrize(

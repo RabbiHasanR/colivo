@@ -17,7 +17,6 @@ from app.modules.ledger import service
 from app.modules.ledger.constants import (
     MOVE_FOR_STAFF,
     NOT_YOUR_BILL,
-    NOT_YOUR_GROCERIES,
 )
 from app.modules.ledger.schemas import (
     BillEditIn,
@@ -59,8 +58,6 @@ def record_groceries(
     clock: ClockDep,
 ) -> SavedEntryOut:
     """Record groceries: 201, or 200 with the saved entry for a retry (B1, B9)."""
-    if data.member_id not in (None, membership.id) and membership.role not in STAFF:
-        raise HTTPException(403, NOT_YOUR_GROCERIES)
     entry, saved_now = service.record_groceries(session, membership, data, clock())
     set_response_message(request, "Groceries saved")
     response.status_code = 201 if saved_now else 200

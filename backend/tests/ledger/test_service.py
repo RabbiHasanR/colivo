@@ -7487,3 +7487,52 @@ def test_only_its_sender_sends_a_rejected_entry_again(
         "Only its sender sends an entry again.",
     )
     assert session.get_one(Entry, saved.id).status == EntryStatus.REJECTED
+
+
+def test_a_member_records_groceries_another_member_bought_from_their_pocket(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf and Hijam live in the home
+    WHEN  Maruf (member) records ৳450 of groceries Hijam bought, from Hijam's
+          pocket, and Rabbi (owner) confirms them
+    THEN  they waited for the owner or a manager, Hijam's, recorded by
+          Maruf; confirmed, they count in Hijam's I paid, not Maruf's
+    """
+    receipt = a_receipt(session, flat.maruf)
+
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt, member_id=flat.hijam.id), clock()
+    )
+    confirm(session, flat.rabbi, saved.id, clock())
+
+    assert (saved.status, saved.waiting_for) == (EntryStatus.WAITING, None)
+    assert (saved.member.id, saved.created_by) == (flat.hijam.id, "Maruf")
+    hijams = service.paid_by(session, flat.hijam, date(2026, 11, 1))
+    marufs = service.paid_by(session, flat.maruf, date(2026, 11, 1))
+    assert (hijams.pocket, marufs.pocket) == (Decimal("450.00"), Decimal("0.00"))
+
+
+def test_the_buyer_cannot_confirm_groceries_recorded_for_them(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf (member) recorded ৳450 of groceries Shusil (member) bought
+    WHEN  Shusil confirms them
+    THEN  it is refused with 403 "Only the owner or a manager confirms
+          this.", and they still wait
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt, member_id=shusil.id), clock()
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        confirm(session, shusil, saved.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only the owner or a manager confirms this.",
+    )
+    assert session.get_one(Entry, saved.id).status == EntryStatus.WAITING

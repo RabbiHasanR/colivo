@@ -304,9 +304,9 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 
 ### B31 — A member records groceries another current member bought, from the buyer's pocket; the owner or a manager confirms them
 
-- [x] T31.1 unit — `test_a_member_records_groceries_another_member_bought_from_their_pocket` (waiting, buyer Hijam, recorded by Maruf; Rabbi confirms them and they count in Hijam's I paid)
-- [x] T31.2 unit — `test_the_buyer_cannot_confirm_groceries_recorded_for_them` (Hijam → 403) _(may pass on its first run: Phase 4's `check_confirmer`)_
-- [x] T31.3 integration — `POST /api/v1/entries/groceries` by a member naming Hijam, from the pocket, returns 201, waiting, `member` Hijam _(replaces Phase 4's 403 test)_
+- [x] T31.1 unit — `test_a_member_records_groceries_another_member_bought_from_their_pocket` (waiting, buyer Hijam, recorded by Maruf; Rabbi confirms them and they count in Hijam's I paid) ✅ _(passed on its first run: the service already took any buyer, and the 403 was the router's (T31.3); recording it as the recorder's made it fail)_
+- [x] T31.2 unit — `test_the_buyer_cannot_confirm_groceries_recorded_for_them` (Hijam → 403) _(may pass on its first run: Phase 4's `check_confirmer`)_ ✅ _(passed on its first run: Phase 4's `check_confirmer`; taking out its staff check made it fail)_
+- [x] T31.3 integration — `POST /api/v1/entries/groceries` by a member naming Hijam, from the pocket, returns 201, waiting, `member` Hijam _(replaces Phase 4's 403 test)_ ✅
 - [x] T31.4 web integration — add-groceries, a member: Bought by shows, me first; choosing Hijam leaves Paid from with only "Their pocket"; `member_id` and `pocket` are sent
 - [x] T31.5 web integration — Needs you, groceries a member recorded for someone else: "Hijam Shusil · ৳450 · Rice, oil · added by Maruf"
 - [ ] T31.6 unit — naming someone who left → 400 _(not selected: Phase 4's staff check covers it; same code path)_
