@@ -521,6 +521,28 @@ const ENTRY_PAGE = grocery(
   },
 );
 
+/** Rabbi's groceries, rejected by Hijam as Amount doesn't match (group 5). */
+const REJECTED_ENTRY = {
+  ...ENTRY_PAGE,
+  status: 'rejected',
+  decided_by: 'Hijam Shusil',
+  decided_at: '2026-12-12T16:10:00Z',
+  reject_reason: 'amount_mismatch',
+  reject_note: 'The receipt shows ৳1,200.',
+  can_delete: false,
+  history: [
+    {
+      at: '2026-12-12T16:10:00Z',
+      by: 'Hijam Shusil',
+      action: 'rejected',
+      changes: [],
+      reason: 'amount_mismatch',
+      note: 'The receipt shows ৳1,200.',
+    },
+    ...ENTRY_PAGE.history,
+  ],
+};
+
 const API = {
   // Phase 4: December's groceries, and Maruf's waiting for the owner.
   entries: {
@@ -1687,6 +1709,15 @@ const PAGES = [
     loggedIn: true,
     click: '[data-test-delete-entry]',
   },
+  // Phase 5, group 5: a rejected entry has Fix and send again for its
+  // sender, opening its form with a new receipt required.
+  ...['entry-rejected', 'entry-fix'].map((name) => ({
+    name,
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    ...(name === 'entry-fix' ? { click: '[data-test-fix-entry]' } : {}),
+    api: { 'entries/e1': REJECTED_ENTRY },
+  })),
   // Group 11: a PDF receipt shows as a tile.
   {
     name: 'entry-pdf',
