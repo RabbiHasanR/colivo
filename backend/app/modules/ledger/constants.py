@@ -92,7 +92,5 @@ BILL_REMOVED = "This bill was removed."
 BILL_BELOW_PAID = "This bill can't be less than the ৳{amount} paid or waiting on it."
 BILL_HAS_PAYMENTS = "Something is paid or waiting on this bill; it can't be removed."
 BILL_ALREADY_REMOVED = "This bill is already removed."
-# Until group 4, only the owner, managers and home fund keepers record bills paid.
-NOT_A_BILL_PAYER = (
-    "Only the owner, a manager or a home fund keeper records a bill paid."
-)
+# A member records the bills they paid; the owner or a manager anyone's (B24).
+NOT_YOUR_BILL = "Only the owner or a manager records a bill someone else paid."

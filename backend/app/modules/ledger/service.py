@@ -61,7 +61,6 @@ from app.modules.ledger.constants import (
     MORE_THAN_BILL_LEFT,
     NO_PURPOSE,
     NOT_A_BILL_GIVER,
-    NOT_A_BILL_PAYER,
     NOT_A_GIVER,
     NOT_A_HOLDER,
     NOT_A_PAYMENT,
@@ -756,7 +755,9 @@ def record_groceries(
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
     staff = recorder.role in STAFF
-    shared, fund_id, source = spend(session, recorder.home_id, buyer.id, data, None)
+    shared, fund_id, source = spend(
+        session, recorder.home_id, buyer.id, data, None, FundKind.GROCERY
+    )
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,
@@ -831,7 +832,9 @@ def edit_groceries(
         )
         if is_receipt(session, data.receipt_id):
             raise HTTPException(400, RECEIPT_USED)
-    shared, fund_id, source = spend(session, editor.home_id, buyer.id, data, entry)
+    shared, fund_id, source = spend(
+        session, editor.home_id, buyer.id, data, entry, FundKind.GROCERY
+    )
     old = edit_values(session, entry, lines_of(session, entry.id))
     old_fund_id = entry.fund_id
     entry.occurred_on, entry.amount = data.occurred_on, data.total
@@ -1036,11 +1039,12 @@ def spend(
     buyer_id: uuid.UUID,
     data: SpendFields,
     own: Entry | None,
+    given_from: FundKind,
 ) -> tuple[Decimal, uuid.UUID | None, SharedFrom | None]:
     """What of groceries the buyer's shared cash pays, and from where (B19 to B33).
 
-    Called with the buyer's row locked, so two spends at once take turns
-    (B22).
+    Bills paid share it (Phase 5, B11, B24). Called with the buyer's row
+    locked, so two spends at once take turns (B22).
 
     Args:
         session: The database session.
@@ -1049,6 +1053,8 @@ def spend(
         data: The groceries, with Paid from.
         own: The groceries being edited, whose cash the buyer has back for
             them (B41); none for new ones.
+        given_from: The fund money given for this spend comes from: the
+            grocery fund for groceries, the home fund for bills.
 
     Returns:
         The shared part, its fund and which cash paid it; 0 and none for
@@ -1059,8 +1065,12 @@ def spend(
     """
     if data.paid_from == PaidFrom.POCKET:
         return Decimal(0), None, None
-    kind = FundKind.HOME if data.paid_from == PaidFrom.HOME_FUND else FundKind.GROCERY
-    fund_id = fund_by_kind(session, home_id, kind).id
+    kinds = {
+        PaidFrom.GROCERY_FUND: FundKind.GROCERY,
+        PaidFrom.HOME_FUND: FundKind.HOME,
+        PaidFrom.GIVEN: given_from,
+    }
+    fund_id = fund_by_kind(session, home_id, kinds[data.paid_from]).id
     source = SharedFrom.GIVEN if data.paid_from == PaidFrom.GIVEN else SharedFrom.HELD
     shared = shared_part(cash_for(session, fund_id, buyer_id, source, own), data)
     if not shared:
@@ -2901,6 +2911,8 @@ def paid_on_bills(
 ) -> tuple[dict[uuid.UUID, Decimal], dict[uuid.UUID, Decimal]]:
     """What is paid and what waits on each bill (B12, B16).
 
+    Only bills paid count: money given for a bill pays nothing yet (B23).
+
     Args:
         session: The database session.
         bill_ids: The bills.
@@ -2913,6 +2925,7 @@ def paid_on_bills(
         select(Entry.bill_id, Entry.status, func.sum(Entry.amount))
         .where(
             col(Entry.bill_id).in_(bill_ids),
+            Entry.kind == EntryKind.BILL,
             col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
         )
         .group_by(col(Entry.bill_id), col(Entry.status))
@@ -2945,7 +2958,10 @@ def record_bill_payment(
 ) -> tuple[SavedEntryOut, bool]:
     """Record a bill paid: on the spot, or toward a bill the home owes (B11, B16).
 
-    The owner's and a manager's are saved confirmed (FR-75).
+    Paid from the payer's pocket, the home fund cash they hold or the home
+    fund money given to them, alone or with the pocket (B24). The owner's
+    and a manager's are saved confirmed; anyone else's waits for them
+    (FR-75). Who may name another payer is checked in the router.
 
     Args:
         session: The database session.
@@ -2958,8 +2974,7 @@ def record_bill_payment(
 
     Raises:
         HTTPException: 409 for an id saved with other details; 404 for
-            another home's member, bill, category, contact or receipt; 403
-            for a member, or a fund keeper naming someone else; 400
+            another home's member, bill, category, contact or receipt; 400
             for a payer who left or doesn't hold the home fund, a removed
             bill or category, more than is left of the bill or than the payer
             has, a contact who left, the date or the receipt.
@@ -2988,11 +3003,6 @@ def record_bill_payment(
         ), False
     if payer.status != MembershipStatus.ACTIVE:
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=payer.name))
-    # A home fund keeper records their own; members report theirs in group 4.
-    if recorder.role not in STAFF and (
-        payer.id != recorder.id or not holds_home_fund(session, recorder)
-    ):
-        raise HTTPException(403, NOT_A_BILL_PAYER)
     if data.paid_from == PaidFrom.GROCERY_FUND:
         raise HTTPException(400, BILLS_FROM_HOME_FUND)
     if data.bill_id is not None:
@@ -3017,7 +3027,9 @@ def record_bill_payment(
     if data.paid_from == PaidFrom.HOME_FUND and not holds_home_fund(session, payer):
         home = FUND_WORDS[FundKind.HOME]
         raise HTTPException(400, NOT_A_HOLDER.format(name=payer.name, fund=home))
-    shared, fund_id, source = spend(session, recorder.home_id, payer.id, data, None)
+    shared, fund_id, source = spend(
+        session, recorder.home_id, payer.id, data, None, FundKind.HOME
+    )
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,
@@ -3171,7 +3183,7 @@ def read_bill(session: Session, viewer: Membership, bill_id: uuid.UUID) -> BillP
     bill = get_bill(session, viewer.home_id, bill_id)
     payments = session.exec(
         select(Entry)
-        .where(Entry.bill_id == bill.id)
+        .where(Entry.bill_id == bill.id, Entry.kind == EntryKind.BILL)
         .order_by(col(Entry.occurred_on).desc(), col(Entry.created_at).desc())
     ).all()
     changes = history.changes_of(session, bill.home_id, ChangeEntity.BILL, bill.id)

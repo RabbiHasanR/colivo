@@ -16,6 +16,7 @@ from app.modules.homes.dates import home_today, month_start
 from app.modules.ledger import service
 from app.modules.ledger.constants import (
     MOVE_FOR_STAFF,
+    NOT_YOUR_BILL,
     NOT_YOUR_GROCERIES,
 )
 from app.modules.ledger.schemas import (
@@ -90,7 +91,12 @@ def record_bill_payment(
     session: SessionDep,
     clock: ClockDep,
 ) -> SavedEntryOut:
-    """Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16)."""
+    """Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16).
+
+    A member records their own; the owner or a manager anyone's (B24).
+    """
+    if data.member_id not in (None, membership.id) and membership.role not in STAFF:
+        raise HTTPException(403, NOT_YOUR_BILL)
     entry, saved_now = service.record_bill_payment(session, membership, data, clock())
     set_response_message(request, "Bill paid saved")
     response.status_code = 201 if saved_now else 200

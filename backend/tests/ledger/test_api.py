@@ -4242,9 +4242,9 @@ def test_a_member_adding_changing_removing_or_paying_a_bill_is_403(
     """
     GIVEN the cook's ৳2,500 bill; Maruf is a member and keeps no fund
     WHEN  he adds a bill, changes or removes the cook's, or records a bill
-          he paid from his pocket
-    THEN  it answers 403 and nothing changes (members report bills they paid
-          from group 4)
+          Hijam paid from his pocket
+    THEN  it answers 403 and nothing changes (members record only the bills
+          they paid themselves, B24)
     """
     bill_id = cooks_bill(session, flat, clock)
     cook_id = session.get_one(Bill, bill_id).bill_category_id
@@ -4258,7 +4258,11 @@ def test_a_member_adding_changing_removing_or_paying_a_bill_is_403(
         "pay": lambda: client.post(
             "/api/v1/entries/bills",
             json=bill_paid_body(
-                flat.maruf, session, bill_id=str(bill_id), paid_from="pocket"
+                flat.maruf,
+                session,
+                member_id=str(flat.hijam.id),
+                bill_id=str(bill_id),
+                paid_from="pocket",
             ),
         ),
     }
@@ -4505,10 +4509,60 @@ def test_money_given_for_another_homes_bill_is_404(
     assert session.exec(gives).all() == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: money given for a bill pays it, the pocket the rest (B23, B24)",
-)
+def test_a_members_bill_paid_from_money_given_answers_201_waiting(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳1,500 of the home fund for the cook's ৳2,500,
+          which Maruf confirmed
+    WHEN  Maruf sends POST /api/v1/entries/bills for ৳1,000 toward it from
+          the money given
+    THEN  it answers 201 with the bill paid waiting for the owner or a
+          manager, ৳1,000 from home fund money given
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    give_confirmed(
+        session,
+        flat.rabbi,
+        GiveIn(
+            id=uuid.uuid7(),
+            fund_id=funds.home.id,
+            member_id=flat.maruf.id,
+            occurred_on=TODAY,
+            amount=Decimal(1500),
+            bill_id=bill_id,
+        ),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(
+            flat.maruf,
+            session,
+            bill_id=str(bill_id),
+            amount="1000.00",
+            paid_from="given",
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    paid = response.json()["data"]
+    assert (paid["status"], paid["waiting_for"]) == ("waiting", None)
+    assert (paid["fund"], paid["shared_from"], paid["shared_part"]) == (
+        "home",
+        "given",
+        "1000.00",
+    )
+
+
 def test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest(
     client: TestClient,
     session: Session,

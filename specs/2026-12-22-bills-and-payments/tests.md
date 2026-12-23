@@ -224,11 +224,12 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 
 ### B24 — The member reports the bill paid from money given, the pocket or both; it waits for the owner or a manager
 
-- [x] T24.1 unit — `test_a_member_pays_a_bill_from_money_given_and_their_pocket_in_one_entry` (৳1,600 with ৳1,500 given: shared ৳1,500 from home fund money given, pocket ৳100, waiting; his money given left ৳0)
-- [x] T24.2 unit — `test_paying_more_than_is_left_of_money_given_is_refused` (parametrized → 400: ৳1,600 from the money given alone; with the pocket, a shared part of ৳1,600)
-- [x] T24.3 unit — `test_bill_money_is_the_home_funds_money_given_not_the_grocery_funds` (Maruf has ৳500 of grocery money given only: a bill paid from money given → 400; his groceries paid from it still pass)
-- [x] T24.4 unit — `test_a_members_bill_payment_counts_once_the_owner_confirms_it` (Cook shows Paid, nothing left) _(expected to pass once T24.1 lets members pay: group 3's rule)_
-- [x] T24.5 integration — `POST /api/v1/entries/bills` by a member, from money given, returns 201, waiting for the owner or a manager
+- [x] T24.1 unit — `test_a_member_pays_a_bill_from_money_given_and_their_pocket_in_one_entry` (৳1,600 with ৳1,500 given: shared ৳1,500 from home fund money given, pocket ৳100, waiting; his money given left ৳0) ✅
+- [x] T24.2 unit — `test_paying_more_than_is_left_of_money_given_is_refused` (parametrized → 400: ৳1,600 from the money given alone; with the pocket, a shared part of ৳1,600) ✅ _(passed on its first run: Phase 4's cap on what you hold; taking it out made both fail)_
+- [x] T24.3 unit — `test_bill_money_is_the_home_funds_money_given_not_the_grocery_funds` (Maruf has ৳500 of grocery money given only: a bill paid from money given → 400) ✅ _(passed on its first run: T24.1 brought the home fund's money given; spending grocery money given made it fail. That groceries still spend grocery money given is pinned by Phase 4's tests)_
+- [x] T24.4 unit — `test_a_members_bill_payment_counts_once_the_owner_confirms_it` (Cook shows Paid, nothing left) _(expected to pass once T24.1 lets members pay: group 3's rule)_ ✅ _(taking bills out of who staff confirm made it fail)_
+- [x] T24.5 integration — `POST /api/v1/entries/bills` by a member, from money given, returns 201, waiting for the owner or a manager ✅ _(passed on its first run: T24.1 brought it; a 403 for every member made it fail)_
+- [x] T24.12 unit — `test_a_bills_page_lists_its_payments_not_money_given_for_it` ✅ _(added while building: once a give names a bill, the bill page listed it as a payment, and T24.1 showed money given counted as paid on the bill)_
 - [x] T24.6 web integration — pay-bill-page: Cook with "Due 31 Oct · you were given ৳1,500", amount, date, Given money + my pocket and a receipt are sent with `bill_id`, `paid_from: given`, `with_pocket`; "Waits for the owner or a manager."
 - [x] T24.7 web integration — pay-bill-page offers Money given to me and Given money + my pocket only while I have home fund money given; each option says its line ("Paid with the money you were given.", …)
 - [x] T24.8 web integration — pay-bill-page lists earlier months' bills under "From October"
@@ -259,7 +260,7 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 ### Tests that change (approved at Gate 2)
 
 - Phase 4's `test_a_give_from_the_home_fund_is_refused` is removed: T23.2's "home fund without a bill" case replaces it, with the new message.
-- T21.2's `pay` case: a member records a bill **someone else** paid → 403 (members now pay their own).
+- T21.2's `pay` case: a member records a bill **someone else** paid → 403 (members now pay their own). Done with B24; the router refuses it, as for groceries.
 - `test_api.py`'s pin of a bill paid's `bill` gains `name` and `due_on`; tests pinning `ShopperOut` gain `bill`.
 - `i-paid-page-test.gts` (T4.1) lists A bill I paid.
 - `expenses-test.ts`' request count for Give money gains `GET bills/to-pay`.

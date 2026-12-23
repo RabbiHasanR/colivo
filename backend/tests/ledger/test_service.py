@@ -6811,3 +6811,164 @@ def test_the_same_give_id_for_another_bill_is_refused(
         409,
         "That entry was already saved with other details.",
     )
+
+
+def maruf_given_for_the_cook(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> uuid.UUID:
+    """Rabbi held ৳3,000 of the home fund, added the cook's ৳2,500 for
+    November and gave Maruf ৳1,500 for it, which Maruf confirmed: the bill."""
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    give_confirmed(session, flat.rabbi, for_bill(funds, flat.maruf, bill_id), clock())
+    return bill_id
+
+
+def paid_with_given(
+    session: Session, payer: Membership, bill_id: uuid.UUID, amount: str, **changes: Any
+) -> BillPaymentIn:
+    """``amount`` paid today toward a bill from the money given to ``payer``."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "occurred_on": TODAY,
+        "amount": Decimal(amount),
+        "bill_id": bill_id,
+        "receipt_id": a_receipt(session, payer).id,
+        "paid_from": PaidFrom.GIVEN,
+    }
+    return BillPaymentIn(**(fields | changes))
+
+
+def test_a_member_pays_a_bill_from_money_given_and_their_pocket_in_one_entry(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳1,500 of the home fund for the cook's ৳2,500
+    WHEN  Maruf records ৳1,600 paid toward it from the money given and his
+          pocket
+    THEN  one entry waits for the owner or a manager: ৳1,500 from home fund
+          money given, ৳100 from his pocket; he has ৳0 of it left
+    """
+    bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
+
+    entry, _ = service.record_bill_payment(
+        session,
+        flat.maruf,
+        paid_with_given(session, flat.maruf, bill_id, "1600", with_pocket=True),
+        clock(),
+    )
+
+    assert (entry.status, entry.waiting_for) == (EntryStatus.WAITING, None)
+    assert (entry.fund, entry.shared_from, entry.shared_part, entry.pocket_part) == (
+        FundKind.HOME,
+        SharedFrom.GIVEN,
+        Decimal("1500.00"),
+        Decimal("100.00"),
+    )
+    assert service.given_cash(session, funds.home.id, flat.maruf.id) == 0
+
+
+def test_a_bills_page_lists_its_payments_not_money_given_for_it(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳1,500 of the home fund for the cook's ৳2,500, and
+          Maruf paid ৳1,000 of it from that money
+    WHEN  anyone reads the cook's bill
+    THEN  its payments are Maruf's ৳1,000 only, and ৳1,000 waits on it
+    """
+    bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
+    service.record_bill_payment(
+        session,
+        flat.maruf,
+        paid_with_given(session, flat.maruf, bill_id, "1000"),
+        clock(),
+    )
+
+    bill = service.read_bill(session, flat.maruf, bill_id)
+
+    assert [(each.kind, each.amount) for each in bill.payments] == [
+        (EntryKind.BILL, Decimal("1000.00"))
+    ]
+    assert (bill.paid, bill.waiting) == (0, 1000)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{}, {"with_pocket": True, "shared_part": Decimal(1600)}],
+    ids=["money given alone", "a shared part above it"],
+)
+def test_paying_more_than_is_left_of_money_given_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳1,500 of the home fund for the cook's ৳2,500
+    WHEN  Maruf records ৳1,600 paid toward it all from the money given, or
+          with his pocket but ৳1,600 of it from the money given
+    THEN  it is refused with 400 "Can't save: not enough money.", and he
+          still has ৳1,500 of it
+    """
+    bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
+    data = paid_with_given(session, flat.maruf, bill_id, "1600", **changes)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_bill_payment(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+    assert service.given_cash(session, funds.home.id, flat.maruf.id) == 1500
+
+
+def test_bill_money_is_the_home_funds_money_given_not_the_grocery_funds(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳500 of the grocery fund, which he confirmed, and
+          added the cook's ৳2,500 for November
+    WHEN  Maruf records ৳300 paid toward the cook's bill from money given
+    THEN  it is refused with 400 "Can't save: not enough money.": grocery
+          money doesn't pay bills, and he still has ৳500 of it
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    give_confirmed(session, flat.rabbi, give(funds, flat.maruf), clock())
+    bill_id = cooks_bill(session, flat, clock)
+    data = paid_with_given(session, flat.maruf, bill_id, "300")
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_bill_payment(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+    assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 500
+
+
+def test_a_members_bill_payment_counts_once_the_owner_confirms_it(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳1,500 of the home fund for the cook's ৳2,500, and
+          Maruf recorded ৳2,500 paid toward it: the money given and ৳1,000
+          of his pocket
+    WHEN  Rabbi (owner) confirms it
+    THEN  the cook's bill is Paid with nothing left
+    """
+    bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
+    entry, _ = service.record_bill_payment(
+        session,
+        flat.maruf,
+        paid_with_given(session, flat.maruf, bill_id, "2500", with_pocket=True),
+        clock(),
+    )
+
+    confirm(session, flat.rabbi, entry.id, clock())
+
+    bill = service.bill_out(session, session.get_one(Bill, bill_id), flat.rabbi)
+    assert (bill.status, bill.paid, bill.left) == (BillStatus.PAID, 2500, 0)
