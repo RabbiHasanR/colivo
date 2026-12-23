@@ -5617,6 +5617,77 @@
         }
       }
     },
+    "/api/v1/entries/{entry_id}/returns": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Record Return",
+        "description": "Record a return or exchange: 201, or 200 for a retry (Phase 5, B34).\n\nWho may record it depends on its entry: checked in the service.",
+        "operationId": "record_return_api_v1_entries__entry_id__returns_post",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_SavedEntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/give": {
       "post": {
         "tags": [
@@ -9321,7 +9392,8 @@
           "fund_in",
           "give",
           "handover",
-          "bill"
+          "bill",
+          "return"
         ],
         "title": "EntryKind",
         "description": "What an entry records."
@@ -9573,6 +9645,73 @@
               }
             ]
           },
+          "original_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Id"
+          },
+          "returned": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned"
+          },
+          "taken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken"
+          },
+          "taken_receipt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken Receipt Id"
+          },
+          "return_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReturnReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "money_back": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Back"
+          },
           "waiting_for": {
             "anyOf": [
               {
@@ -9655,6 +9794,47 @@
               }
             ],
             "title": "Receipt Type"
+          },
+          "returns": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EntryOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returns"
+          },
+          "left_to_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left To Return"
+          },
+          "pocket_left": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pocket Left"
+          },
+          "can_return": {
+            "type": "boolean",
+            "title": "Can Return",
+            "default": false
           }
         },
         "type": "object",
@@ -9689,6 +9869,12 @@
           "bill_category",
           "bill",
           "paid_to",
+          "original_id",
+          "returned",
+          "taken",
+          "taken_receipt_id",
+          "return_reason",
+          "money_back",
           "waiting_for",
           "can_confirm",
           "can_withdraw",
@@ -13476,6 +13662,99 @@
         "title": "RequestStatus",
         "description": "Where a change request is: waiting, or decided (B40, B41)."
       },
+      "ReturnIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "returned": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Returned"
+          },
+          "taken": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Taken",
+            "default": "0"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "taken_receipt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken Receipt Id"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReturnReason"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "occurred_on",
+          "returned",
+          "reason",
+          "receipt_id"
+        ],
+        "title": "ReturnIn",
+        "description": "Something bought given back to the shop, perhaps for something else (FR-102)."
+      },
+      "ReturnReason": {
+        "type": "string",
+        "enum": [
+          "not_needed",
+          "wrong_item",
+          "damaged",
+          "other"
+        ],
+        "title": "ReturnReason",
+        "description": "Why something went back to the shop (FR-102)."
+      },
       "Role": {
         "type": "string",
         "enum": [
@@ -14181,6 +14460,73 @@
               }
             ]
           },
+          "original_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Id"
+          },
+          "returned": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned"
+          },
+          "taken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken"
+          },
+          "taken_receipt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken Receipt Id"
+          },
+          "return_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReturnReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "money_back": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Back"
+          },
           "waiting_for": {
             "anyOf": [
               {
@@ -14264,6 +14610,47 @@
             ],
             "title": "Receipt Type"
           },
+          "returns": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EntryOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returns"
+          },
+          "left_to_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left To Return"
+          },
+          "pocket_left": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pocket Left"
+          },
+          "can_return": {
+            "type": "boolean",
+            "title": "Can Return",
+            "default": false
+          },
           "funds": {
             "anyOf": [
               {
@@ -14325,6 +14712,12 @@
           "bill_category",
           "bill",
           "paid_to",
+          "original_id",
+          "returned",
+          "taken",
+          "taken_receipt_id",
+          "return_reason",
+          "money_back",
           "waiting_for",
           "can_confirm",
           "can_withdraw",

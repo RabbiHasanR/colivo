@@ -64,11 +64,18 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     bill_category: null,
     bill: null,
     paid_to: null,
+    original_id: null,
+    returned: null,
+    taken: null,
+    taken_receipt_id: null,
+    return_reason: null,
+    money_back: '0.00',
     waiting_for: null,
     can_confirm: false,
     can_withdraw: false,
     can_edit: false,
     can_delete: false,
+    can_return: false,
     ...fields,
   };
 }

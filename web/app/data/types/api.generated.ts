@@ -1625,6 +1625,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entries/{entry_id}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Return
+         * @description Record a return or exchange: 201, or 200 for a retry (Phase 5, B34).
+         *
+         *     Who may record it depends on its entry: checked in the service.
+         */
+        post: operations["record_return_api_v1_entries__entry_id__returns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entries/give": {
         parameters: {
             query?: never;
@@ -2951,7 +2973,7 @@ export interface components {
          * @description What an entry records.
          * @enum {string}
          */
-        EntryKind: "grocery" | "fund_in" | "give" | "handover" | "bill";
+        EntryKind: "grocery" | "fund_in" | "give" | "handover" | "bill" | "return";
         /**
          * EntryOut
          * @description One entry, as everyone in the home sees it.
@@ -3019,6 +3041,17 @@ export interface components {
             bill_category: components["schemas"]["BillCategoryRef"] | null;
             bill: components["schemas"]["BillRef"] | null;
             paid_to: components["schemas"]["PaidToRef"] | null;
+            /** Original Id */
+            original_id: string | null;
+            /** Returned */
+            returned: string | null;
+            /** Taken */
+            taken: string | null;
+            /** Taken Receipt Id */
+            taken_receipt_id: string | null;
+            return_reason: components["schemas"]["ReturnReason"] | null;
+            /** Money Back */
+            money_back: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
@@ -3037,6 +3070,17 @@ export interface components {
             receipt_url?: string | null;
             /** Receipt Type */
             receipt_type?: string | null;
+            /** Returns */
+            returns?: components["schemas"]["EntryOut"][] | null;
+            /** Left To Return */
+            left_to_return?: string | null;
+            /** Pocket Left */
+            pocket_left?: string | null;
+            /**
+             * Can Return
+             * @default false
+             */
+            can_return: boolean;
         };
         /**
          * EntryStatus
@@ -4622,6 +4666,45 @@ export interface components {
          */
         RequestStatus: "pending" | "approved" | "declined";
         /**
+         * ReturnIn
+         * @description Something bought given back to the shop, perhaps for something else (FR-102).
+         */
+        ReturnIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Returned */
+            returned: number | string;
+            /**
+             * Taken
+             * @default 0
+             */
+            taken: number | string;
+            /** Note */
+            note?: string | null;
+            /** Taken Receipt Id */
+            taken_receipt_id?: string | null;
+            reason: components["schemas"]["ReturnReason"];
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+        };
+        /**
+         * ReturnReason
+         * @description Why something went back to the shop (FR-102).
+         * @enum {string}
+         */
+        ReturnReason: "not_needed" | "wrong_item" | "damaged" | "other";
+        /**
          * Role
          * @description A member's role in their home (specs/data-model.md → Roles).
          * @enum {string}
@@ -4879,6 +4962,17 @@ export interface components {
             bill_category: components["schemas"]["BillCategoryRef"] | null;
             bill: components["schemas"]["BillRef"] | null;
             paid_to: components["schemas"]["PaidToRef"] | null;
+            /** Original Id */
+            original_id: string | null;
+            /** Returned */
+            returned: string | null;
+            /** Taken */
+            taken: string | null;
+            /** Taken Receipt Id */
+            taken_receipt_id: string | null;
+            return_reason: components["schemas"]["ReturnReason"] | null;
+            /** Money Back */
+            money_back: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
@@ -4897,6 +4991,17 @@ export interface components {
             receipt_url?: string | null;
             /** Receipt Type */
             receipt_type?: string | null;
+            /** Returns */
+            returns?: components["schemas"]["EntryOut"][] | null;
+            /** Left To Return */
+            left_to_return?: string | null;
+            /** Pocket Left */
+            pocket_left?: string | null;
+            /**
+             * Can Return
+             * @default false
+             */
+            can_return: boolean;
             /** Funds */
             funds: components["schemas"]["FundOut"][] | null;
             /** Spendable By */
@@ -9048,6 +9153,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BillPaymentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_return_api_v1_entries__entry_id__returns_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnIn"];
             };
         };
         responses: {

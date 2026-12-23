@@ -226,6 +226,14 @@ export const schemas = [
     bill_category: true,
     bill: true,
     paid_to: true,
+    // A return: its entry, what went back, what was taken and why; on
+    // groceries and bills paid, the money back of their returns (Phase 5).
+    original_id: true,
+    returned: true,
+    taken: true,
+    taken_receipt_id: true,
+    return_reason: true,
+    money_back: true,
     waiting_for: true,
     can_confirm: true,
     can_withdraw: true,
@@ -246,6 +254,12 @@ export const schemas = [
     // its answer only (group 14).
     funds: true,
     spendable_by: true,
+    // On its page: its returns, what is left to give back and of its pocket
+    // part, and whether the viewer may record a return (Phase 5).
+    returns: true,
+    left_to_return: true,
+    pocket_left: true,
+    can_return: true,
   }),
   // A fund, its keepers (group 3), its holders' cash and a month's money in
   // and out (group 4), and the money with shoppers (group 5); each member's
