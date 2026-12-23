@@ -2635,7 +2635,8 @@ def entry_updates(
         In the last ``ENTRY_UPDATES_DAYS``: the groceries someone else
         recorded for them and the money put in its holder recorded for them,
         and any of those, or the entries they sent, that someone else
-        rejected or deleted since; the latest first.
+        rejected or deleted since; groceries they recorded for someone else,
+        once someone else confirmed them; the latest first.
     """
     since = now - timedelta(days=ENTRY_UPDATES_DAYS)
     decided = session.exec(
@@ -2648,7 +2649,16 @@ def entry_updates(
                     col(Entry.kind).in_(RECORDED_FOR_YOU),
                 ),
             ),
-            col(Entry.status).in_(GONE),
+            or_(
+                col(Entry.status).in_(GONE),
+                # What they recorded for someone else, once confirmed (B33).
+                and_(
+                    Entry.kind == EntryKind.GROCERY,
+                    Entry.status == EntryStatus.CONFIRMED,
+                    Entry.created_by == viewer.id,
+                    Entry.member_id != viewer.id,
+                ),
+            ),
             Entry.decided_by != viewer.id,
             col(Entry.decided_at) >= since,
         )
@@ -2675,7 +2685,7 @@ def entry_updates(
 
 
 def updated_at(entry: Entry) -> datetime:
-    """When an update happened: its rejection or delete, else its recording.
+    """When an update happened: its decision, else its recording (B33).
 
     Args:
         entry: An entry on someone's updates.
@@ -2683,9 +2693,8 @@ def updated_at(entry: Entry) -> datetime:
     Returns:
         The time to sort it by.
     """
-    when = entry.decided_at if entry.status in GONE else entry.created_at
-    # A saved entry has its recording time, and a rejected or deleted one
-    # its decision's.
+    # Confirmed when saved, by the owner or a manager, it has no decision.
+    when = entry.decided_at or entry.created_at
     assert when is not None
     return when
 

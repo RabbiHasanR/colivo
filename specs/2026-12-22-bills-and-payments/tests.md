@@ -319,8 +319,8 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 
 ### B33 — The buyer sees them on Your entries; the buyer and the sender see them once decided
 
-- [x] T33.1 unit — `test_the_sender_sees_groceries_they_recorded_for_someone_else_once_decided` (parametrized: confirmed, rejected; the confirmed row is new, the rejected one already shows)
-- [x] T33.2 unit — `test_the_buyer_sees_groceries_recorded_for_them_once_by_its_latest_change` (one row per entry, waiting then confirmed, sorted by when it was decided)
+- [x] T33.1 unit — `test_the_sender_sees_groceries_they_recorded_for_someone_else_once_decided` (parametrized: confirmed, rejected; the confirmed row is new, the rejected one already shows) ✅
+- [x] T33.2 unit — `test_the_buyer_sees_groceries_recorded_for_them_once_by_its_latest_change` (one row per entry, waiting then confirmed, sorted by when it was decided) ✅ _(the buyer is Shusil, a member: a manager's own groceries save confirmed)_
 - [x] T33.3 web unit — `updateText`: the sender's "Rabbi confirmed your groceries for Hijam ৳450" and "Rabbi rejected your groceries for Hijam ৳450 · Amount doesn't match"; the buyer's, decided by someone other than the recorder, "Rabbi confirmed groceries Maruf added for you ৳450" and its rejected line
 
 ### Choices (approved at Gate 2)

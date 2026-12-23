@@ -7600,3 +7600,71 @@ def test_editing_groceries_a_member_recorded_for_someone_else_keeps_their_pocket
         "Groceries for someone else are paid from their pocket.",
     )
     assert session.get_one(Entry, saved.id).shared_from is None
+
+
+@pytest.mark.parametrize("decision", ["confirmed", "rejected"])
+def test_the_sender_sees_groceries_they_recorded_for_someone_else_once_decided(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, decision: str
+) -> None:
+    """
+    GIVEN Maruf (member) recorded ৳450 of groceries Hijam bought, and his
+          own groceries
+    WHEN  Rabbi confirms or rejects his own, then Hijam's
+    THEN  Maruf's updates have Hijam's groceries, confirmed or rejected; his
+          own only when rejected
+    """
+    for_hijam, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(a_receipt(session, flat.maruf), member_id=flat.hijam.id),
+        clock(),
+    )
+    own = maruf_waiting(session, flat, clock)
+    clock.advance(timedelta(hours=1))
+    for entry_id in (own, for_hijam.id):
+        clock.advance(timedelta(minutes=1))
+        if decision == "confirmed":
+            confirm(session, flat.rabbi, entry_id, clock())
+        else:
+            reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+            service.reject_entry(session, flat.rabbi, entry_id, reason, clock())
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+
+    expected = [for_hijam.id] if decision == "confirmed" else [for_hijam.id, own]
+    assert [each.id for each in updates] == expected
+
+
+def test_the_buyer_sees_groceries_recorded_for_them_once_by_its_latest_change(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf (member) recorded ৳450 of groceries Shusil (member) bought
+          at 9:00, and Shusil's own groceries were rejected by Rabbi at 10:00
+    WHEN  Rabbi confirms Maruf's for Shusil at 11:00
+    THEN  Shusil's updates list them once, confirmed, first; then his own
+          rejected groceries
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    for_shusil, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(a_receipt(session, flat.maruf), member_id=shusil.id),
+        clock(),
+    )
+    recorded_at(session, for_shusil.id, clock())
+    own, _ = service.record_groceries(
+        session, shusil, groceries(a_receipt(session, shusil)), clock()
+    )
+    clock.advance(timedelta(hours=1))
+    reason = RejectIn(reason=RejectReason.RECEIPT_UNCLEAR)
+    service.reject_entry(session, flat.rabbi, own.id, reason, clock())
+    clock.advance(timedelta(hours=1))
+    confirm(session, flat.rabbi, for_shusil.id, clock())
+
+    updates = service.entry_updates(session, shusil, clock())
+
+    assert [(each.id, each.status) for each in updates] == [
+        (for_shusil.id, EntryStatus.CONFIRMED),
+        (own.id, EntryStatus.REJECTED),
+    ]
