@@ -52,6 +52,27 @@ module('Integration | Component | home/needs-you', function (hooks) {
     assert.dom('[data-test-waiting]').hasText('2');
   });
 
+  test('groceries a member recorded for someone else say who added them', async function (assert) {
+    // GIVEN Maruf recorded ৳450 of "Rice, oil" that Hijam Shusil bought,
+    //       waiting for me
+    // WHEN  Needs you lists them
+    // THEN  the row reads "Hijam Shusil · ৳450 · Rice, oil · added by Maruf"
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        member: HIJAM,
+        note: 'Rice, oil',
+        created_by: 'Maruf',
+        can_confirm: true,
+      }),
+    ];
+
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Hijam Shusil · ৳450 · Rice, oil · added by Maruf');
+  });
+
   test('acceptance: groceries edited since are not confirmed, and the row shows them as they are now', async function (assert) {
     // GIVEN Needs you shows Maruf's ৳450 of groceries, which he has since
     //       edited to ৳5,000

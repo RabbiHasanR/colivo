@@ -19,6 +19,7 @@ import {
   NEW_RECEIPT_LABEL,
   paidFromOptions,
   paidFromValue,
+  pocketText,
   SEND_AGAIN,
   sendsAgain,
   twoPlacesHint,
@@ -149,9 +150,12 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     return this.session.me?.membership.id ?? '';
   }
 
-  /** The owner and managers record groceries for anyone (B2); an edit keeps its buyer (B41). */
+  /**
+   * Anyone records groceries another member bought (B2; Phase 5 B31); an
+   * edit keeps its buyer (B41).
+   */
   get choosesBuyer(): boolean {
-    return this.session.isOwnerOrManager && !this.args.entry;
+    return !this.args.entry;
   }
 
   get boughtBy(): string {
@@ -185,7 +189,12 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   }
 
   get paidFrom(): SelectOption[] {
-    return paidFromOptions(this.boughtBy === this.myId, this.spendable);
+    const mine = this.boughtBy === this.myId;
+    // A member's groceries for someone else are from their pocket (B32).
+    if (!mine && !this.session.isOwnerOrManager) {
+      return [{ value: 'pocket', label: pocketText(false) }];
+    }
+    return paidFromOptions(mine, this.spendable);
   }
 
   /** How to pay from two places, once a "+ pocket" option is offered (B21). */
@@ -330,7 +339,8 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       } else {
         saved = await this.entries.saveGroceries({
           id: this.id,
-          ...(this.choosesBuyer ? { member_id: this.boughtBy } : {}),
+          // None means mine (B2).
+          ...(this.boughtBy !== this.myId ? { member_id: this.boughtBy } : {}),
           ...fields,
         });
       }

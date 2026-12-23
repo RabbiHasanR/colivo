@@ -35,24 +35,45 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test("a member's form has no Bought by and sends groceries from their pocket", async function (assert) {
-    // GIVEN Maruf (a member) is logged in
-    // WHEN  he adds ৳450 of "Potatoes, onions, eggs" bought on 12 Dec, with
-    //       a receipt, and presses Save groceries
-    // THEN  the form has no Bought by and says who confirms it; one save is
-    //       sent with a new id, the date, amount, items, receipt and his pocket
+  test("a member's form has Bought by, me first; another's groceries come from their pocket only", async function (assert) {
+    // GIVEN Maruf (a member) is logged in; Hijam holds ৳1,000 of the grocery
+    //       fund
+    // WHEN  he adds ৳450 of "Potatoes, onions, eggs" bought by Hijam on
+    //       12 Dec, with a receipt, and presses Save groceries
+    // THEN  Bought by lists him first; the form says who confirms it; with
+    //       Hijam chosen, Paid from offers only "Their pocket"; one save is
+    //       sent with a new id, Hijam, the date, amount, items, receipt and
+    //       the pocket
     const sent: GroceryFields[] = [];
     worker.use(
       ...uploadsApi(),
       saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
     );
     this.owner.lookup('service:session').me = me('member');
-    await render(<template><AddGroceries /></template>);
+    const members = [HIJAM, { id: ME_ID, name: 'Maruf' }];
+    const spendableBy = [spends(HIJAM, { grocery_fund: '1000.00' })];
+    await render(
+      <template>
+        <AddGroceries @members={{members}} @spendableBy={{spendableBy}} />
+      </template>,
+    );
 
-    assert.dom('[data-test-groceries-bought-by]').doesNotExist();
+    assert.deepEqual(
+      [
+        ...document.querySelectorAll('[data-test-groceries-bought-by] option'),
+      ].map((option) => option.textContent?.trim()),
+      ['Maruf', 'Hijam Shusil'],
+    );
     assert
       .dom('[data-test-groceries-who-confirms]')
       .hasText('The owner or a manager confirms it before it counts.');
+    await fillIn('[data-test-groceries-bought-by]', HIJAM.id);
+    assert.deepEqual(
+      [
+        ...document.querySelectorAll('[data-test-groceries-paid-from] option'),
+      ].map((option) => option.textContent?.trim()),
+      ['Their pocket'],
+    );
     await fillIn('[data-test-groceries-date]', '2026-12-12');
     await fillIn('[data-test-groceries-amount]', '450');
     await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
@@ -65,6 +86,7 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     const { id, ...fields } = sent[0]!;
     assert.true(UUID.test(id), `${id} is a UUIDv7`);
     assert.deepEqual(fields, {
+      member_id: HIJAM.id,
       occurred_on: '2026-12-12',
       amount: '450',
       items: 'Potatoes, onions, eggs',

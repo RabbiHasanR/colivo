@@ -11,12 +11,11 @@ import type { EntriesMonth } from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type MembersService from '../../services/members';
-import type SessionService from '../../services/session';
 
 export interface IPaidModel {
   /** The home's funds, for who got the money. */
   funds: Fund[];
-  /** Bought by's choices on Groceries I bought: the owner and managers. */
+  /** Bought by's choices on Groceries I bought, for everyone (B31). */
   members: Array<{ id: string; name: string }>;
   /** This month's entries, for My recent and Groceries I bought. */
   month: EntriesMonth;
@@ -38,13 +37,12 @@ export default class AuthenticatedIPaidRoute extends Route {
   @service declare entries: EntriesService;
   @service declare funds: FundsService;
   @service declare members: MembersService;
-  @service declare session: SessionService;
 
   async model(): Promise<IPaidModel> {
     const [funds, month, members, categories, contacts] = await Promise.all([
       this.funds.list(),
       this.entries.thisMonth(),
-      this.session.isOwnerOrManager ? this.members.current() : [],
+      this.members.current(),
       this.billCategories.list(),
       this.contacts.list(),
       this.bills.readToPay(),

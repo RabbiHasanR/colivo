@@ -24,7 +24,7 @@ export default class QuickActions extends Component {
 
   @tracked adding = false;
 
-  /** Bought by's choices: read on opening, for the owner and managers (B2). */
+  /** Bought by's choices: read on opening, for everyone (B2; Phase 5 B31). */
   @tracked buyers: Array<{ id: string; name: string }> = [];
 
   /** What each member can spend, for Paid from: read on opening (B60). */
@@ -33,7 +33,8 @@ export default class QuickActions extends Component {
   @action async open(): Promise<void> {
     [this.spendableBy, this.buyers] = await Promise.all([
       this.entries.spendableBy(),
-      this.session.isOwnerOrManager ? this.members.current() : [],
+      // Anyone records groceries someone else bought (Phase 5 B31).
+      this.members.current(),
     ]);
     this.adding = true;
   }

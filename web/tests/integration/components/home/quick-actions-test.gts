@@ -22,13 +22,13 @@ module('Integration | Component | home/quick-actions', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test('Add groceries opens the form in a dialog; only the owner or a manager chooses who bought them', async function (assert) {
+  test('Add groceries opens the form in a dialog where anyone chooses who bought them', async function (assert) {
     // GIVEN the owner, a manager or a member is on Home
     // WHEN  they press Quick actions → Add groceries
-    // THEN  the Add groceries dialog opens; the owner and a manager get
-    //       Bought by, from the members; a member gets none
+    // THEN  the Add groceries dialog opens with Bought by, from the members
+    //       (Phase 5 B31: a member records groceries someone else bought)
     worker.use(...membersApi([owner, member()]), entriesApi());
-    for (const role of ['owner', 'manager'] as const) {
+    for (const role of ['owner', 'manager', 'member'] as const) {
       this.owner.lookup('service:session').me = me(role);
       await render(<template><QuickActions /></template>);
 
@@ -40,27 +40,20 @@ module('Integration | Component | home/quick-actions', function (hooks) {
         .dom('[data-test-groceries-bought-by]')
         .includesText('Maruf', `${role} chooses from the members`);
     }
-
-    this.owner.lookup('service:session').me = me('member');
-    await render(<template><QuickActions /></template>);
-    await click('[data-test-quick-add-groceries]');
-
-    assert.dom('[data-test-add-groceries-dialog]').exists('member');
-    assert.dom('[data-test-groceries-bought-by]').doesNotExist('member');
   });
 
   const readers = [
     // [who opens Add groceries, what opening it reads]
     ['owner', ['GET entries', 'GET members']],
     ['manager', ['GET entries', 'GET members']],
-    ['member', ['GET entries']],
+    ['member', ['GET entries', 'GET members']],
   ] as const;
   for (const [role, reads] of readers) {
     test(`Add groceries reads what I can spend only when it opens (${role})`, async function (assert) {
       // GIVEN I (${role}) can spend ৳1,550 of the grocery fund
       // WHEN  Home shows Quick actions, then I press Add groceries
       // THEN  nothing is read until then; opening it reads the entries,
-      //       and the members for the owner and managers; Paid from offers
+      //       and the members; Paid from offers
       //       Grocery fund (৳1,550)
       const log = requestLog();
       const mine = me(role);
@@ -108,6 +101,7 @@ module('Integration | Component | home/quick-actions', function (hooks) {
     };
     worker.use(
       ...uploadsApi(),
+      ...membersApi([owner, member()]),
       entriesApi(),
       saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
       mealMonthApi(mealMonth()),

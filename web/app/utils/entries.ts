@@ -168,7 +168,10 @@ export function waitingText(entry: {
   if (entry.kind === 'handover') {
     return `${name} hands over ${amount} of the ${fundWords(entry.fund)}`;
   }
-  return [name, amount, itemsText(entry)].filter(Boolean).join(' · ');
+  // Groceries a member recorded for someone else name who added them (B31).
+  const addedBy =
+    entry.created_by !== name && `added by ${firstName(entry.created_by)}`;
+  return [name, amount, itemsText(entry), addedBy].filter(Boolean).join(' · ');
 }
 
 /** The reasons to reject an entry, in the design's order (FR-91). */
