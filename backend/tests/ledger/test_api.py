@@ -1809,6 +1809,60 @@ def rent_edit_body(
     } | changes
 
 
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: a rejected entry is fixed and sent again"
+)
+def test_a_rejected_payment_is_fixed_and_sent_again(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Hijam's ৳3,887.50 rent he paid Rabbi, which Rabbi rejected as
+          "Amount doesn't match"
+    WHEN  Hijam sends it again as ৳4,000 with a new receipt, and Rabbi
+          confirms it
+    THEN  sending it again answers 200, waiting; once confirmed Rabbi holds
+          ৳4,000 of the home fund, and its history reads created, rejected
+          (amount doesn't match), sent again, confirmed
+    """
+    rent = hijams_rent(session, funds, flat, clock)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    rejected = client.post(
+        f"/api/v1/entries/{rent.id}/reject", json={"reason": "amount_mismatch"}
+    )
+    assert rejected.status_code == 200, rejected.text
+    log_in_member(client, redis_client, clock, flat.hijam)
+    receipt = a_file(session, flat.hijam, purpose=AttachmentPurpose.RECEIPT)
+
+    sent = client.put(
+        f"/api/v1/entries/{rent.id}",
+        json=rent_edit_body(rent, flat.rabbi, receipt_id=str(receipt.id)),
+    )
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["data"]["status"] == "waiting"
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    confirmed = confirm(client, str(rent.id))
+
+    assert confirmed.status_code == 200, confirmed.text
+    home_fund = client.get("/api/v1/funds", params={"month": "2026-11-01"}).json()[
+        "data"
+    ][1]
+    assert {each["name"]: each["cash"] for each in home_fund["holders"]}[
+        "Rabbi Hasan"
+    ] == "4000.00"
+    history = client.get(f"/api/v1/entries/{rent.id}").json()["data"]["history"]
+    assert [(row["action"], row.get("reason")) for row in history] == [
+        ("confirmed", None),
+        ("sent_again", None),
+        ("rejected", "amount_mismatch"),
+        ("created", None),
+    ]
+
+
 @pytest.mark.parametrize(
     ("whose", "status", "message"),
     [
