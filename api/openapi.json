@@ -5984,7 +5984,7 @@
           "Ledger"
         ],
         "summary": "Edit Entry",
-        "description": "Edit waiting groceries or money put in; they still wait (B41, B8).\n\nWho may edit them is checked in the service: it depends on the entry.",
+        "description": "Edit waiting groceries, money put in or a bill paid (B41, B8, B28).\n\nWho may edit them is checked in the service: it depends on the entry.",
         "operationId": "edit_entry_api_v1_entries__entry_id__put",
         "parameters": [
           {
@@ -6026,13 +6026,17 @@
                   },
                   {
                     "$ref": "#/components/schemas/FundInEditIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BillPaymentEditIn"
                   }
                 ],
                 "discriminator": {
                   "propertyName": "kind",
                   "mapping": {
                     "grocery": "#/components/schemas/GroceryEditIn",
-                    "fund_in": "#/components/schemas/FundInEditIn"
+                    "fund_in": "#/components/schemas/FundInEditIn",
+                    "bill": "#/components/schemas/BillPaymentEditIn"
                   }
                 },
                 "title": "Data"
@@ -7775,6 +7779,108 @@
         "title": "BillPaidToOut",
         "description": "Whom a bill is paid to, as Bills to pay shows them (FR-111)."
       },
+      "BillPaymentEditIn": {
+        "properties": {
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket",
+            "default": false
+          },
+          "shared_part": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Part"
+          },
+          "kind": {
+            "type": "string",
+            "const": "bill",
+            "title": "Kind"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paid_from",
+          "kind",
+          "occurred_on",
+          "amount",
+          "receipt_id"
+        ],
+        "title": "BillPaymentEditIn",
+        "description": "A bill paid as edited: its payer and its bill never change (B28)."
+      },
       "BillPaymentIn": {
         "properties": {
           "paid_from": {
@@ -9201,6 +9307,7 @@
           "method",
           "transaction_ref",
           "holder",
+          "paid_to",
           "due_on",
           "note"
         ],
@@ -10482,6 +10589,7 @@
         "enum": [
           "created",
           "edited",
+          "sent_again",
           "confirmed",
           "rejected",
           "withdrawn",

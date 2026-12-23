@@ -1744,7 +1744,7 @@ export interface paths {
         get: operations["read_entry_api_v1_entries__entry_id__get"];
         /**
          * Edit Entry
-         * @description Edit waiting groceries or money put in; they still wait (B41, B8).
+         * @description Edit waiting groceries, money put in or a bill paid (B41, B8, B28).
          *
          *     Who may edit them is checked in the service: it depends on the entry.
          */
@@ -2296,6 +2296,43 @@ export interface components {
             phone: string | null;
             /** Left */
             left: boolean;
+        };
+        /**
+         * BillPaymentEditIn
+         * @description A bill paid as edited: its payer and its bill never change (B28).
+         */
+        BillPaymentEditIn: {
+            paid_from: components["schemas"]["PaidFrom"];
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "bill";
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /** Note */
+            note?: string | null;
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * BillPaymentIn
@@ -2908,7 +2945,7 @@ export interface components {
          * @description A field an edit changes: of groceries, money put in or a bill (B41, B8, B18).
          * @enum {string}
          */
-        EntryField: "occurred_on" | "amount" | "items" | "lines" | "receipt" | "paid_from" | "shared_part" | "paid_for" | "method" | "transaction_ref" | "holder" | "due_on" | "note";
+        EntryField: "occurred_on" | "amount" | "items" | "lines" | "receipt" | "paid_from" | "shared_part" | "paid_for" | "method" | "transaction_ref" | "holder" | "paid_to" | "due_on" | "note";
         /**
          * EntryKind
          * @description What an entry records.
@@ -3382,7 +3419,7 @@ export interface components {
          * @description What happened to an entry, in its history (B40).
          * @enum {string}
          */
-        HistoryAction: "created" | "edited" | "confirmed" | "rejected" | "withdrawn" | "deleted" | "removed";
+        HistoryAction: "created" | "edited" | "sent_again" | "confirmed" | "rejected" | "withdrawn" | "deleted" | "removed";
         /**
          * HistoryOut
          * @description One row of an entry's history, latest first (B40, FR-27).
@@ -9245,7 +9282,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GroceryEditIn"] | components["schemas"]["FundInEditIn"];
+                "application/json": components["schemas"]["GroceryEditIn"] | components["schemas"]["FundInEditIn"] | components["schemas"]["BillPaymentEditIn"];
             };
         };
         responses: {
