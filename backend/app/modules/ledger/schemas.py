@@ -216,15 +216,20 @@ EntryEditIn = Annotated[GroceryEditIn | FundInEditIn, Field(discriminator="kind"
 
 
 class GiveIn(BaseModel):
-    """Grocery money a holder gives a shopper, from the cash they hold (FR-69)."""
+    """Money a holder gives a member from the cash they hold (FR-69, FR-71).
+
+    From the grocery fund for groceries; from the home fund for a bill.
+    """
 
     # Made by the client, so a retried save never counts twice (NFR-08).
     id: uuid.UUID
     fund_id: uuid.UUID
-    # The shopper.
+    # The shopper, or who will pay the bill.
     member_id: uuid.UUID
     occurred_on: date
     amount: Amount
+    # The bill it is for: needed from the home fund, none from the grocery fund.
+    bill_id: uuid.UUID | None = None
 
 
 class HandoverFrom(StrEnum):
@@ -397,10 +402,13 @@ class BillCategoryRef(BaseModel):
 
 
 class BillRef(BaseModel):
-    """The bill the home owes that a bill paid pays (B16)."""
+    """The bill a bill paid pays, or money given is for (B16, B23)."""
 
     id: uuid.UUID
+    # Its bill category's name.
+    name: str
     month: date
+    due_on: date | None
     note: str | None
 
 

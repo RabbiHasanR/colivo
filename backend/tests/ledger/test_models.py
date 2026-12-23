@@ -22,6 +22,7 @@ from app.modules.ledger.models import (
     PaidFor,
     PaymentMethod,
     RejectReason,
+    SharedFrom,
 )
 from tests.conftest import TEST_NOW, a_file
 from tests.ledger.conftest import Funds, a_category, a_contact
@@ -463,3 +464,51 @@ def test_the_database_refuses_a_bill_of_zero_or_a_month_not_a_first(
 
     with pytest.raises(IntegrityError, match=check):
         session.flush()
+
+
+@pytest.mark.parametrize(
+    ("kind", "check"),
+    [
+        (EntryKind.GIVE, None),
+        (EntryKind.FUND_IN, "ck_entry_bill_kind"),
+        (EntryKind.HANDOVER, "ck_entry_bill_kind"),
+    ],
+    ids=["money given", "money put in", "a handover"],
+)
+def test_the_database_lets_only_bills_and_gives_name_a_bill(
+    session: Session, flat: Flat, funds: Funds, kind: EntryKind, check: str | None
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 bill for November
+    WHEN  ৳450 of the home fund that Rabbi gives Maruf, that Maruf puts in
+          with Rabbi, or that Maruf hands Rabbi, is saved naming it
+    THEN  the money given is saved; the others are refused, naming the rule
+    """
+    bill = Bill(
+        home_id=flat.home_id,
+        bill_category_id=a_category(session, flat.home_id).id,
+        month=TODAY.replace(day=1),
+        amount=Decimal(2500),
+        created_by=flat.rabbi.id,
+    )
+    session.add(bill)
+    session.flush()
+    from_cash = kind != EntryKind.FUND_IN
+    row = grocery_row(
+        session,
+        flat.maruf,
+        kind=kind,
+        fund_id=funds.home.id,
+        holder_id=flat.rabbi.id,
+        pocket_part=Decimal(0) if from_cash else Decimal(450),
+        shared_from=SharedFrom.HELD if from_cash else None,
+        bill_id=bill.id,
+    )
+    session.add(row)
+
+    if check is None:
+        session.flush()
+        assert session.get_one(Entry, row.id).bill_id == bill.id
+    else:
+        with pytest.raises(IntegrityError, match=check):
+            session.flush()

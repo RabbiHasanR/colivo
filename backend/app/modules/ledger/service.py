@@ -49,16 +49,18 @@ from app.modules.ledger.constants import (
     ENTRY_NOT_FOUND,
     ENTRY_UPDATES_DAYS,
     FUND_NOT_FOUND,
+    GIVE_FOR_A_BILL,
     GIVE_MORE_THAN_HELD,
     GIVE_TO_YOURSELF,
-    GIVEN_FROM_GROCERY_FUND,
     GROCERIES_ONLY,
     GROCERY_FUND_LOW,
+    GROCERY_MONEY_NO_BILL,
     HAND_TO_YOURSELF,
     ID_USED,
     METHOD_NEEDED,
     MORE_THAN_BILL_LEFT,
     NO_PURPOSE,
+    NOT_A_BILL_GIVER,
     NOT_A_BILL_PAYER,
     NOT_A_GIVER,
     NOT_A_HOLDER,
@@ -72,6 +74,7 @@ from app.modules.ledger.constants import (
     NOT_WAITING,
     NOT_YOUR_DELETE,
     NOT_YOUR_EDIT,
+    NOTHING_LEFT_OF_BILL,
     OWN_ENTRY,
     PURPOSE_NEEDED,
     RECEIPT_USED,
@@ -1410,22 +1413,29 @@ def no_cash() -> Cash:
 def record_give(
     session: Session, giver: Membership, data: GiveIn, now: datetime
 ) -> tuple[SavedEntryOut, bool]:
-    """Give a shopper grocery money from the cash the giver holds (B25, B65).
+    """Give a member money from the cash the giver holds (B25, B65; Phase 5 B23).
 
-    Until the shopper confirms it, it stays in the giver's cash, locked.
+    Grocery money from the grocery fund, or money from the home fund to pay
+    a bill. Until the member confirms it, it stays in the giver's cash,
+    locked. Free to spend in the home fund is every holder's cash until
+    Phase 7, so the giver's own cash is the lower cap.
 
     Args:
         session: The database session.
         giver: The holder giving it.
-        data: The money and the shopper.
+        data: The money, the member and, from the home fund, the bill.
         now: The current time.
 
     Returns:
         The saved entry, and True when it was saved now, False for a retry.
+
+    Raises:
+        HTTPException: 409 for an id saved with other details; 404 for
+            another home's fund, member or bill; 403 for someone who doesn't
+            hold the fund; 400 for the wrong bill for the fund, yourself, a
+            member who left, the date or more than the giver holds.
     """
     fund = get_fund(session, giver.home_id, data.fund_id)
-    if fund.kind != FundKind.GROCERY:
-        raise HTTPException(400, GIVEN_FROM_GROCERY_FUND)
     # Two gives at once, or two sends of one, wait for each other on the
     # giver's row (NFR-08).
     get_member(session, giver.home_id, giver.id, lock=True)
@@ -1441,12 +1451,15 @@ def record_give(
             holder_id=giver.id,
             occurred_on=data.occurred_on,
             amount=data.amount,
+            bill_id=data.bill_id,
         ):
             raise HTTPException(409, ID_USED)
         out = entry_out(session, saved, giver)
         return saved_out(session, saved, out, giver), False
     if not holds_fund(session, giver, fund):
-        raise HTTPException(403, NOT_A_GIVER)
+        not_a_giver = NOT_A_BILL_GIVER if fund.kind == FundKind.HOME else NOT_A_GIVER
+        raise HTTPException(403, not_a_giver)
+    check_bill_given_for(session, giver.home_id, fund, data.bill_id)
     if shopper.id == giver.id:
         raise HTTPException(400, GIVE_TO_YOURSELF)
     if shopper.status != MembershipStatus.ACTIVE:
@@ -1468,11 +1481,46 @@ def record_give(
         holder_id=giver.id,
         status=EntryStatus.WAITING,
         created_by=giver.id,
+        bill_id=data.bill_id,
     )
     session.add(entry)
     session.commit()
     out = entry_out(session, entry, giver)
     return saved_out(session, entry, out, giver), True
+
+
+def check_bill_given_for(
+    session: Session, home_id: uuid.UUID, fund: Fund, bill_id: uuid.UUID | None
+) -> None:
+    """Refuse money given that names the wrong bill for its fund (B23).
+
+    Money from the home fund is given for a bill with something left to
+    pay; grocery money names none. It isn't capped at what is left: the
+    member may pay another bill with it (Gate 0).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        fund: The fund it is given from.
+        bill_id: The bill it is for, if named.
+
+    Raises:
+        HTTPException: 404 for another home's bill; 400 for no bill from the
+            home fund, a bill from the grocery fund, a removed bill or one
+            with nothing left.
+    """
+    if fund.kind == FundKind.HOME and bill_id is None:
+        raise HTTPException(400, GIVE_FOR_A_BILL)
+    if fund.kind == FundKind.GROCERY and bill_id is not None:
+        raise HTTPException(400, GROCERY_MONEY_NO_BILL)
+    if bill_id is None:
+        return
+    bill = get_bill(session, home_id, bill_id)
+    if bill.removed_at is not None:
+        raise HTTPException(400, BILL_REMOVED)
+    paid, waiting = paid_on_bills(session, [bill.id])
+    if bill.amount - paid[bill.id] - waiting[bill.id] <= 0:
+        raise HTTPException(400, NOTHING_LEFT_OF_BILL)
 
 
 def record_handover(
@@ -1867,8 +1915,18 @@ def bill_refs(
         )
     }
     bills = {
-        row.id: BillRef(id=row.id, month=row.month, note=row.note)
-        for row in session.exec(select(Bill).where(col(Bill.id).in_(bill_ids)))
+        bill.id: BillRef(
+            id=bill.id,
+            name=name,
+            month=bill.month,
+            due_on=bill.due_on,
+            note=bill.note,
+        )
+        for bill, name in session.exec(
+            select(Bill, BillCategory.name)
+            .join(BillCategory, col(Bill.bill_category_id) == BillCategory.id)
+            .where(col(Bill.id).in_(bill_ids))
+        )
     }
     payees = {
         row.id: PaidToRef(id=row.id, name=row.name)

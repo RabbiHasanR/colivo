@@ -82,7 +82,7 @@ class EntryKind(StrEnum):
     GROCERY = "grocery"
     # Money a member put into a fund, received by a holder (FR-68).
     FUND_IN = "fund_in"
-    # Grocery money a holder gives a shopper (FR-69).
+    # Money a holder gives a member: for groceries, or for a bill (FR-69, FR-71).
     GIVE = "give"
     # Cash handed to a holder: a shopper's leftover (FR-105).
     HANDOVER = "handover"
@@ -221,11 +221,14 @@ class Entry(TableBase, table=True):
         CheckConstraint(
             "(status = 'deleted') = (delete_reason IS NOT NULL)", name="deleted"
         ),
-        # A bill paid names its bill; only bills have a bill and Paid to (B19).
+        # A bill paid names its bill; only bills have a bill and Paid to (B19),
+        # and money given names the bill it is for (B23).
         CheckConstraint(
             "(kind = 'bill') = (bill_category_id IS NOT NULL)", name="bill_category"
         ),
-        CheckConstraint("bill_id IS NULL OR kind = 'bill'", name="bill_kind"),
+        CheckConstraint(
+            "bill_id IS NULL OR kind IN ('bill', 'give')", name="bill_kind"
+        ),
         CheckConstraint(
             "paid_to_contact_id IS NULL OR kind = 'bill'", name="paid_to_kind"
         ),
@@ -314,7 +317,8 @@ class Entry(TableBase, table=True):
     method: PaymentMethod | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     transaction_ref: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     # A bill paid: which bill category, the bill it pays (none on the spot),
-    # and whom it was paid to (FR-111), which never changes after.
+    # and whom it was paid to (FR-111), which never changes after. Money
+    # given from the home fund names the bill it is for (B23).
     bill_category_id: uuid.UUID | None = Field(
         default=None, foreign_key="bill_category.id"
     )

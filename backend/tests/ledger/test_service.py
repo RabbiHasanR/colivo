@@ -2191,27 +2191,6 @@ def test_a_give_by_someone_who_holds_no_grocery_fund_is_refused(
     assert session.exec(select(Entry)).all() == []
 
 
-def test_a_give_from_the_home_fund_is_refused(
-    session: Session, flat: Flat, funds: Funds, clock: MovableClock
-) -> None:
-    """
-    GIVEN Rabbi holds both funds
-    WHEN  he gives Maruf ৳500 from the home fund
-    THEN  it is refused with 400 "Grocery money is given from the grocery
-          fund.", and nothing is given
-    """
-    with pytest.raises(HTTPException) as refused:
-        service.record_give(
-            session, flat.rabbi, give(funds, flat.maruf, fund_id=funds.home.id), clock()
-        )
-
-    assert (refused.value.status_code, refused.value.detail) == (
-        400,
-        "Grocery money is given from the grocery fund.",
-    )
-    assert session.exec(select(Entry)).all() == []
-
-
 @pytest.mark.parametrize(
     ("kind", "day", "message"),
     [
@@ -6671,4 +6650,164 @@ def test_october_2026_rabbis_i_paid_matches_the_spreadsheet(
         Decimal("11410.00"),
         Decimal("4740.00"),
         Decimal("6670.00"),
+    )
+
+
+def for_bill(
+    funds: Funds, shopper: Membership, bill_id: uuid.UUID, amount: str = "1500"
+) -> GiveIn:
+    """``amount`` of the home fund given to ``shopper`` today to pay a bill."""
+    return give(
+        funds,
+        shopper,
+        fund_id=funds.home.id,
+        bill_id=bill_id,
+        amount=Decimal(amount),
+    )
+
+
+def test_a_home_fund_holder_gives_money_for_a_bill_which_waits_for_the_member(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳3,000 of the home fund and added the cook's
+          ৳2,500 for November
+    WHEN  he gives Maruf ৳1,500 for it, and Maruf confirms it
+    THEN  it waited for Maruf, naming the cook's bill, with ৳1,500 locked in
+          Rabbi's cash; once confirmed, Maruf has ৳1,500 of home fund money
+          given and Rabbi holds ৳1,500
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+
+    entry, _ = service.record_give(
+        session, flat.rabbi, for_bill(funds, flat.maruf, bill_id), clock()
+    )
+
+    assert (entry.status, entry.waiting_for) == (
+        EntryStatus.WAITING,
+        MemberRef(id=flat.maruf.id, name="Maruf"),
+    )
+    assert entry.bill is not None
+    assert (entry.bill.id, entry.bill.name, entry.bill.due_on) == (
+        bill_id,
+        "Cook",
+        date(2026, 11, 30),
+    )
+    assert service.held_cash(session, funds.home.id, flat.rabbi.id) == 1500
+    confirm(session, flat.maruf, entry.id, clock())
+    assert service.given_cash(session, funds.home.id, flat.maruf.id) == 1500
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("no bill", "Choose the bill this money is for."),
+        ("grocery fund", "Grocery money isn't given for a bill."),
+        ("removed", "This bill was removed."),
+        ("paid", "Nothing is left to pay of this bill."),
+        ("more than held", "You can't give more than the cash you hold."),
+    ],
+)
+def test_a_give_that_cannot_pay_a_bill_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳5,000 of the home fund and added the cook's
+          ৳2,500 for November
+    WHEN  he gives Maruf ৳1,500 from the home fund naming no bill, or from
+          the grocery fund naming the cook's; or for the cook's once it is
+          removed, or paid in full; or ৳6,000 for it
+    THEN  it is refused with 400 and that message, and nothing is given
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    data = for_bill(funds, flat.maruf, bill_id)
+    if case == "no bill":
+        data = data.model_copy(update={"bill_id": None})
+    elif case == "grocery fund":
+        data = data.model_copy(update={"fund_id": funds.grocery.id})
+    elif case == "removed":
+        service.remove_bill(session, flat.rabbi, bill_id, BillRemoveIn(), clock())
+    elif case == "paid":
+        service.record_bill_payment(
+            session, flat.rabbi, toward(session, flat.rabbi, bill_id, "2500"), clock()
+        )
+    else:
+        data = data.model_copy(update={"amount": Decimal(6000)})
+    gives = select(Entry).where(Entry.kind == EntryKind.GIVE)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(session, flat.rabbi, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.exec(gives).all() == []
+
+
+def test_only_a_home_fund_holder_gives_money_for_a_bill(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Shusil (member) keeps the grocery fund but not the home fund; Rabbi
+          added the cook's ৳2,500 for November
+    WHEN  she gives Maruf ৳1,500 from the home fund for the cook's bill
+    THEN  it is refused with 403 "Only a home fund holder gives money for a
+          bill.", and nothing is given
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    keeps(session, funds.grocery.id, shusil)
+    bill_id = cooks_bill(session, flat, clock)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(
+            session, shusil, for_bill(funds, flat.maruf, bill_id), clock()
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only a home fund holder gives money for a bill.",
+    )
+    assert session.exec(select(Entry).where(Entry.kind == EntryKind.GIVE)).all() == []
+
+
+def test_the_same_give_id_for_another_bill_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳3,000 of the home fund and gave Maruf ৳1,500
+          for the cook's November salary; the cook's December advance is
+          also owed
+    WHEN  the same give is sent again, then with its id naming the advance
+    THEN  the first answers the saved give; the second is refused with 409
+          "That entry was already saved with other details."
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    cook = session.get_one(
+        BillCategory, session.get_one(Bill, bill_id).bill_category_id
+    )
+    advance, _ = service.add_bill(
+        session, flat.rabbi, bill_in(cook, note="December advance"), clock()
+    )
+    data = for_bill(funds, flat.maruf, bill_id)
+    service.record_give(session, flat.rabbi, data, clock())
+
+    again, saved_now = service.record_give(session, flat.rabbi, data, clock())
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(
+            session,
+            flat.rabbi,
+            data.model_copy(update={"bill_id": advance.id}),
+            clock(),
+        )
+
+    assert (again.id, saved_now) == (data.id, False)
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "That entry was already saved with other details.",
     )

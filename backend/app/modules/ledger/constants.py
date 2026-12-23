@@ -11,8 +11,11 @@ GIVE_MORE_THAN_HELD = "You can't give more than the cash you hold."
 SEND_MORE_THAN_HELD = "Can't send: more than you hold."
 # Money given stays your own cash (B26).
 GIVE_TO_YOURSELF = "You can't give money to yourself."
-# Phase 5 gives money for a bill from the home fund.
-GIVEN_FROM_GROCERY_FUND = "Grocery money is given from the grocery fund."
+# Money from the home fund is given for a bill; grocery money for none (B23).
+GIVE_FOR_A_BILL = "Choose the bill this money is for."
+GROCERY_MONEY_NO_BILL = "Grocery money isn't given for a bill."
+NOT_A_BILL_GIVER = "Only a home fund holder gives money for a bill."
+NOTHING_LEFT_OF_BILL = "Nothing is left to pay of this bill."
 # A hand-back goes to another holder (B28).
 HAND_TO_YOURSELF = "You can't hand money to yourself."
 NOT_A_GIVER = "Only a grocery fund holder gives grocery money."

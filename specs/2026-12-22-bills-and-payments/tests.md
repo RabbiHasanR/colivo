@@ -207,13 +207,13 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 
 ### B23 — A home fund holder gives money to pay a bill; the member confirms it
 
-- [x] T23.1 unit — `test_a_home_fund_holder_gives_money_for_a_bill_which_waits_for_the_member` (waiting, names the bill; locked in the giver's cash; once Maruf confirms, it is his home fund money given)
-- [x] T23.2 unit — `test_a_give_that_cannot_pay_a_bill_is_refused` (parametrized → 400: the home fund without a bill, the grocery fund with a bill, a removed bill, a bill with nothing left, more than the giver holds)
-- [x] T23.3 unit — `test_only_a_home_fund_holder_gives_money_for_a_bill` (a grocery fund keeper who doesn't keep the home fund → 403)
-- [x] T23.4 unit — `test_the_same_give_id_for_another_bill_is_refused` (409; the same values answer the saved entry)
-- [x] T23.5 integration — `POST /api/v1/entries/give` with the home fund and a bill returns 201, waiting, with `bill` (id, name, due date)
-- [x] T23.6 integration — `POST /api/v1/entries/give` naming another home's bill returns 404
-- [x] T23.7 unit — `test_the_database_lets_only_bills_and_gives_name_a_bill` (test_models: a give with a bill is saved; money put in or a handover with a bill is refused)
+- [x] T23.1 unit — `test_a_home_fund_holder_gives_money_for_a_bill_which_waits_for_the_member` (waiting, names the bill; locked in the giver's cash; once Maruf confirms, it is his home fund money given) ✅ _(the group's migration came with it: the give names its bill)_
+- [x] T23.2 unit — `test_a_give_that_cannot_pay_a_bill_is_refused` (parametrized → 400: the home fund without a bill, the grocery fund with a bill, a removed bill, a bill with nothing left, more than the giver holds) ✅ _(the last case passed on its first run: Phase 4's cap)_
+- [x] T23.3 unit — `test_only_a_home_fund_holder_gives_money_for_a_bill` (a grocery fund keeper who doesn't keep the home fund → 403) ✅
+- [x] T23.4 unit — `test_the_same_give_id_for_another_bill_is_refused` (409; the same values answer the saved entry) ✅
+- [x] T23.5 integration — `POST /api/v1/entries/give` with the home fund and a bill returns 201, waiting, with `bill` (id, name, due date) ✅ _(passed on its first run: T23.1 brought it; leaving the bill off the entry made it fail)_
+- [x] T23.6 integration — `POST /api/v1/entries/give` naming another home's bill returns 404 ✅ _(passed on its first run: T23.2's bill check reads the home; taking the home out of `get_bill` made it fail)_
+- [x] T23.7 unit — `test_the_database_lets_only_bills_and_gives_name_a_bill` (test_models: a give with a bill is saved; money put in or a handover with a bill is refused) ✅ _(passed on its first run: the migration came with T23.1; without it the give was refused)_
 - [ ] T23.8 integration — `POST /api/v1/entries/give` 422 _(not selected: Phase 4's give 422 test covers the body; `bill_id` is a plain UUID)_
 - [x] T23.9 web integration — give-money-page, To pay a bill: Which bill lists this month's bills and earlier months' bills to pay; choosing Cook starts Amount at ৳1,500; Who will pay lists the current members but me; fund, bill, member and amount are sent; the hint reads "Maruf gets ৳1,500 for Cook. When they pay, the bill is marked paid."
 - [x] T23.10 web integration — the To pay a bill card shows the server's 400 refusal

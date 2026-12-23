@@ -19,6 +19,7 @@ from app.modules.ledger import service as ledger
 from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind, RejectReason
 from app.modules.ledger.schemas import (
     BillEditIn,
+    BillIn,
     BillRemoveIn,
     ConfirmEntryIn,
     FundInIn,
@@ -4329,7 +4330,9 @@ def test_a_bill_paid_is_listed_with_its_category_bill_and_paid_to(
     )
     assert paid["bill"] == {
         "id": str(bill_id),
+        "name": "Cook",
         "month": "2026-11-01",
+        "due_on": "2026-11-30",
         "note": "November salary",
     }
     assert paid["paid_to"]["name"] == "Rahima Begum"
@@ -4409,6 +4412,97 @@ def test_home_summary_carries_this_months_total_to_pay(
 
     assert response.status_code == 200, response.text
     assert response.json()["data"]["bills_to_pay"] == "1500.00"
+
+
+def test_money_given_for_a_bill_answers_201_waiting_with_the_bill(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳3,000 of the home fund and added the cook's
+          ৳2,500 for November, due 30 Nov
+    WHEN  he sends POST /api/v1/entries/give for ৳1,500 of the home fund to
+          Maruf, naming the cook's bill
+    THEN  it answers 201 with the give waiting for Maruf, naming the bill:
+          Cook, November, due 30 Nov
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/give",
+        json=give_body(
+            funds,
+            flat.maruf,
+            fund_id=str(funds.home.id),
+            amount="1500.00",
+            bill_id=str(bill_id),
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    given = response.json()["data"]
+    assert (given["status"], given["waiting_for"]["name"]) == ("waiting", "Maruf")
+    assert given["bill"] == {
+        "id": str(bill_id),
+        "name": "Cook",
+        "month": "2026-11-01",
+        "due_on": "2026-11-30",
+        "note": "November salary",
+    }
+
+
+def test_money_given_for_another_homes_bill_is_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳3,000 of the home fund; Old Fort owes its
+          cook ৳2,500 for November
+    WHEN  he sends POST /api/v1/entries/give for ৳1,500 of the home fund to
+          Maruf, naming Old Fort's bill
+    THEN  it answers 404 "Bill not found.", and nothing is given
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    karim = member_of_old_fort(session)
+    their_cook = a_category(session, karim.home_id)
+    theirs, _ = ledger.add_bill(
+        session,
+        karim,
+        BillIn(
+            id=uuid.uuid7(),
+            bill_category_id=their_cook.id,
+            month=date(2026, 11, 1),
+            amount=Decimal(2500),
+        ),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/give",
+        json=give_body(
+            funds,
+            flat.maruf,
+            fund_id=str(funds.home.id),
+            amount="1500.00",
+            bill_id=str(theirs.id),
+        ),
+    )
+
+    assert response.status_code == 404, response.text
+    assert response.json()["message"] == "Bill not found."
+    gives = select(Entry).where(Entry.kind == "give")
+    assert session.exec(gives).all() == []
 
 
 @pytest.mark.xfail(
