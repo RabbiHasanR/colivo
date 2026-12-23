@@ -1,6 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
+import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { hash } from '@ember/helper';
 import { LinkTo } from '@ember/routing';
@@ -24,14 +25,16 @@ function leftWith(fund: Fund | undefined, myId: string | undefined) {
 /**
  * Home's "Money given to you" (colivo-design/web/WebMemberHome.html): the
  * grocery money left with me, to spend or hand back (B28), and the home
- * fund money given for a bill, to pay it (Phase 5, B27). Nothing while
+ * fund money given for a bill, to pay it or hand it back (Phase 5, B26,
+ * B27). Nothing while
  * none is left.
  */
 export default class MoneyGivenCard extends Component {
   @service declare funds: FundsService;
   @service declare session: SessionService;
 
-  @tracked handingBack = false;
+  /** The fund the money is being handed back to, while the dialog is open. */
+  @tracked handingBack: Fund | null = null;
 
   get fund(): Fund | undefined {
     return fundOf(this.funds.shown, 'grocery');
@@ -44,8 +47,7 @@ export default class MoneyGivenCard extends Component {
 
   /** The home fund money given to me for a bill, while some is left. */
   get forBill(): Shopper | undefined {
-    const home = fundOf(this.funds.shown, 'home');
-    return leftWith(home, this.session.me?.membership.id);
+    return leftWith(this.homeFund, this.session.me?.membership.id);
   }
 
   /** "From the home fund · due 31 Dec". */
@@ -58,6 +60,10 @@ export default class MoneyGivenCard extends Component {
 
   get shows(): boolean {
     return Boolean(this.mine ?? this.forBill);
+  }
+
+  get homeFund(): Fund | undefined {
+    return fundOf(this.funds.shown, 'home');
   }
 
   get canPayBill(): boolean {
@@ -73,12 +79,12 @@ export default class MoneyGivenCard extends Component {
     return Boolean(this.mine && !isNone(this.mine.handing_back));
   }
 
-  @action handBack(): void {
-    this.handingBack = true;
+  @action handBack(fund: Fund | undefined): void {
+    this.handingBack = fund ?? null;
   }
 
   @action closeHandBack(): void {
-    this.handingBack = false;
+    this.handingBack = null;
   }
 
   <template>
@@ -117,7 +123,7 @@ export default class MoneyGivenCard extends Component {
                   type="button"
                   class="cursor-pointer text-[13px] font-semibold"
                   data-test-hand-back
-                  {{on "click" this.handBack}}
+                  {{on "click" (fn this.handBack this.fund)}}
                 >Hand back ›</button>
               </span>
             {{/if}}
@@ -140,20 +146,29 @@ export default class MoneyGivenCard extends Component {
               >{{this.forBillFrom}}</span>
             </span>
             {{#if this.canPayBill}}
-              <LinkTo
-                @route="authenticated.pay-bill"
-                @query={{hash bill=this.forBill.bill.id}}
-                class="text-[13px] font-semibold"
-                data-test-pay-given
-              >Pay ›</LinkTo>
+              <span class="flex flex-wrap items-center gap-3">
+                <LinkTo
+                  @route="authenticated.pay-bill"
+                  @query={{hash bill=this.forBill.bill.id}}
+                  class="text-[13px] font-semibold"
+                  data-test-pay-given
+                >Pay ›</LinkTo>
+                <button
+                  type="button"
+                  class="cursor-pointer text-[13px] font-semibold"
+                  data-test-hand-back-bill
+                  {{on "click" (fn this.handBack this.homeFund)}}
+                >Hand back ›</button>
+              </span>
             {{/if}}
           </div>
         {{/if}}
       </section>
       {{#if this.handingBack}}
-        {{#if this.fund}}
-          <HandBackDialog @fund={{this.fund}} @onClose={{this.closeHandBack}} />
-        {{/if}}
+        <HandBackDialog
+          @fund={{this.handingBack}}
+          @onClose={{this.closeHandBack}}
+        />
       {{/if}}
     {{/if}}
   </template>

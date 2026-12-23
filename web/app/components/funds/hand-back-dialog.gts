@@ -24,7 +24,7 @@ import TextInput from '../ui/text-input';
 
 interface HandBackDialogSignature {
   Args: {
-    /** The grocery fund: who holds it, to choose who gets the money. */
+    /** The fund the money came from: who holds it, to choose who gets it. */
     fund: Fund;
     onClose: () => void;
     /** The current time; tests fix it. */
@@ -33,8 +33,9 @@ interface HandBackDialogSignature {
 }
 
 /**
- * A shopper hands the grocery money left with them back to a holder of the
- * grocery fund, who confirms it (B28). Each hand-back gets its own id, kept
+ * A shopper hands the money left with them back to a holder of the fund it
+ * came from, who confirms it: grocery money (B28), or home fund money given
+ * for a bill (Phase 5, B26). Each hand-back gets its own id, kept
  * until it is saved.
  */
 export default class HandBackDialog extends Component<HandBackDialogSignature> {
@@ -48,6 +49,13 @@ export default class HandBackDialog extends Component<HandBackDialogSignature> {
 
   get myId(): string {
     return this.session.me?.membership.id ?? '';
+  }
+
+  /** "Hand back grocery money", or home fund money given for a bill (B26). */
+  get title(): string {
+    return this.args.fund.kind === 'home'
+      ? 'Hand back home fund money'
+      : 'Hand back grocery money';
   }
 
   /** Give it to: the fund's holders but me. */
@@ -98,7 +106,7 @@ export default class HandBackDialog extends Component<HandBackDialogSignature> {
 
   <template>
     <FormDialog
-      @title="Hand back grocery money"
+      @title={{this.title}}
       @onClose={{@onClose}}
       data-test-hand-back-dialog
     >

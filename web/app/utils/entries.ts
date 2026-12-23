@@ -159,7 +159,8 @@ export function waitingText(entry: {
     return `${name} put ${amount} in the grocery fund`;
   }
   if (entry.kind === 'handover' && entry.shared_from === 'given') {
-    return `${name} hands back ${amount} of grocery money`;
+    const money = entry.fund === 'home' ? 'home fund money' : 'grocery money';
+    return `${name} hands back ${amount} of ${money}`;
   }
   if (entry.kind === 'handover' && entry.to_fund) {
     return `${name} moves ${amount} from the ${fundWords(entry.fund)} to the ${fundWords(entry.to_fund)}`;

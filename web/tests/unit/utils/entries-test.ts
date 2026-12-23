@@ -244,6 +244,16 @@ module('Unit | Utils | entries', function () {
       }),
       'Maruf hands back ৳80 of grocery money',
     ],
+    [
+      'home fund money given for a bill, handed back',
+      entry({
+        kind: 'handover',
+        amount: '1500.00',
+        shared_from: 'given',
+        fund: 'home',
+      }),
+      'Maruf hands back ৳1,500 of home fund money',
+    ],
   ] as const;
   for (const [what, handover, words] of handovers) {
     test(`Needs you says what a handover hands (${what})`, function (assert) {

@@ -1,10 +1,17 @@
 import { module, test } from 'qunit';
-import { click, render } from '@ember/test-helpers';
+import { click, fillIn, findAll, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
-import { setupMsw } from 'colivo-web/tests/helpers/msw';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import {
+  type HandoverFields,
+  entry,
+  saveHandoverApi,
+} from 'colivo-web/tests/helpers/entries';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { owner } from 'colivo-web/tests/helpers/members';
 import {
+  HIJAM,
+  HOME_FUND_ID,
   MARUF,
   SHUSIL,
   groceryFund,
@@ -78,6 +85,57 @@ module('Integration | Component | funds/money-given-card', function (hooks) {
     assert
       .dom('[data-test-pay-given]')
       .hasAttribute('href', `/i-paid/bill?bill=${COOK_BILL_ID}`);
+  });
+
+  test('Hand back › on money given for a bill hands it back to a home fund holder', async function (assert) {
+    // GIVEN Rabbi gave me (Maruf, a member) ৳1,500 from the home fund for
+    //       the cook's bill; Rabbi and Hijam hold the home fund
+    // WHEN  I press Hand back › on the cook's row, choose Hijam, type ৳1,500
+    //       and save
+    // THEN  "Hand back home fund money" offers Rabbi and Hijam; one
+    //       hand-back of ৳1,500 from the money given goes to Hijam from the
+    //       home fund
+    const sent: HandoverFields[] = [];
+    worker.use(
+      saveHandoverApi(
+        (fields) => entry({ id: fields.id, kind: 'handover' }),
+        sent,
+      ),
+    );
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund(),
+      homeFund({
+        holders: [
+          holder(owner, '0.00', 'owner'),
+          holder(HIJAM, '0.00', 'manager'),
+        ],
+        with_shoppers: [shopper(MARUF, '1500.00', { bill: COOK_BILL_REF })],
+      }),
+    ];
+    await render(<template><MoneyGivenCard /></template>);
+
+    await click('[data-test-hand-back-bill]');
+    assert
+      .dom('[data-test-hand-back-dialog]')
+      .includesText('Hand back home fund money');
+    assert.deepEqual(
+      findAll('[data-test-hand-back-to]').map((each) =>
+        each.getAttribute('data-test-hand-back-to'),
+      ),
+      [owner.id, HIJAM.id],
+    );
+    await click(`[data-test-hand-back-to="${HIJAM.id}"]`);
+    await fillIn('[data-test-hand-back-amount]', '1500');
+    await click('[data-test-save-hand-back]');
+
+    assert.strictEqual(sent.length, 1);
+    assert.strictEqual(sent[0]?.fund_id, HOME_FUND_ID);
+    assert.strictEqual(sent[0]?.holder_id, HIJAM.id);
+    assert.strictEqual(sent[0]?.from, 'given');
   });
 
   const states = [

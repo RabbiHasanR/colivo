@@ -248,7 +248,8 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 ### B26 — Money given for a bill that is left over is handed back to a home fund holder
 
 - [x] T26.1 unit — `test_money_given_for_a_bill_left_over_is_handed_back_to_a_home_fund_holder` (Maruf pays ৳1,400 of ৳1,500 and hands ৳100 back to Hijam; Hijam confirms it: his home fund cash grows ৳100, Maruf's money given is ৳0) _(may pass on its first run: Phase 4's hand-back reads per fund)_ ✅ _(it did; making the hand-back read grocery money given only made it fail. No code change: `POST /entries/handover` already takes the home fund)_
-- [x] T26.2 web integration — money-given-card: Hand back › on the bill row opens the hand-back dialog for the home fund, with its holders
+- [x] T26.2 web integration — money-given-card: Hand back › on the bill row opens the hand-back dialog for the home fund, with its holders ✅
+- [x] T26.4 web unit — Needs you reads "Maruf hands back ৳1,500 of home fund money" for a home fund hand-back ✅ _(added while building: it said "of grocery money" for both funds)_
 - [ ] T26.3 unit — a hand-back of more than is left is refused _(not selected: Phase 4's B28 tests cover it; same code path for both funds)_
 
 ### B27 — Money with members, the Funds page and Home's Money given to you name the bill
