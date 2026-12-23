@@ -364,7 +364,10 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
               </label>
             {{/each}}
           </div>
-          <p class="pt-1 text-[13px] text-muted" data-test-pay-bill-from-line>
+          <p
+            class="mt-1 rounded-field bg-tag-rent px-3.5 py-3 text-sm text-tag-rent-ink"
+            data-test-pay-bill-from-line
+          >
             {{this.fromLine}}
           </p>
         </fieldset>

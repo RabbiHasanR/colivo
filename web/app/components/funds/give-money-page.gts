@@ -323,7 +323,8 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
           </Card>
         {{/if}}
         <p class="rounded-card bg-tag-rent p-4 text-sm text-muted">
-          Only the fund keeper or a manager gives grocery money.
+          Grocery fund holders give grocery money; home fund holders give money
+          for bills.
         </p>
       </div>
     </div>

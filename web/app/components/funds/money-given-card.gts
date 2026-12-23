@@ -146,7 +146,7 @@ export default class MoneyGivenCard extends Component {
               >{{this.forBillFrom}}</span>
             </span>
             {{#if this.canPayBill}}
-              <span class="flex flex-wrap items-center gap-3">
+              <span class="flex shrink-0 flex-col items-end gap-1.5">
                 <LinkTo
                   @route="authenticated.pay-bill"
                   @query={{hash bill=this.forBill.bill.id}}

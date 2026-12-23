@@ -1427,6 +1427,82 @@ function asMember(name, path) {
  * as [selector, value]) first, if anything;
  * `widths` and `height` when not the usual ones.
  */
+/**
+ * Phase 5, group 4 (WebGiveMoney.html, WebPayBill.html, WebMemberHome.html):
+ * Rabbi holds the home fund; he gave Maruf ৳581 for October's service
+ * charge, due 5 Nov. The cook's ৳2,500 is due this month.
+ */
+const SERVICE_CHARGE = {
+  id: 'bl2',
+  name: 'Service charge',
+  month: '2026-10-01',
+  due_on: '2026-11-05',
+  note: null,
+};
+const BILL_FUNDS = [
+  SHOPPER_FUNDS[0],
+  fund('f2', 'home', {
+    total: '5581.00',
+    held: '5000.00',
+    holders: [holder(RABBI, 'owner', '5000.00')],
+    with_shoppers: [
+      shopper(MARUF, '581.00', {
+        given_on: '2026-12-10',
+        bill: SERVICE_CHARGE,
+      }),
+    ],
+    with_shoppers_total: '581.00',
+  }),
+];
+const toPayLine = (billId, category, month, dueOn, amount) => ({
+  bill_id: billId,
+  bill_category: {
+    id: category.id,
+    name: category.name,
+    bill_class: category.bill_class,
+  },
+  month,
+  due_on: dueOn,
+  note: null,
+  paid_to: category.paid_to,
+  amount,
+  estimated: false,
+});
+const [COOK_CATEGORY] = API['bill-categories'];
+const SERVICE_CATEGORY = API['bill-categories'][6];
+const BILLS_TO_PAY = {
+  month: '2026-12-01',
+  months: ['2026-11-01', '2026-12-01'],
+  lines: [
+    toPayLine('bl1', COOK_CATEGORY, '2026-12-01', '2026-12-31', '2500.00'),
+  ],
+  earlier: [
+    {
+      month: '2026-10-01',
+      lines: [
+        toPayLine(
+          'bl2',
+          SERVICE_CATEGORY,
+          '2026-10-01',
+          '2026-11-05',
+          '581.00',
+        ),
+      ],
+    },
+  ],
+  by_class: [
+    { bill_class: 'rent', total: '0.00' },
+    { bill_class: 'prepaid', total: '0.00' },
+    { bill_class: 'postpaid', total: '3081.00' },
+    { bill_class: 'other', total: '0.00' },
+  ],
+  total: '3081.00',
+  free_to_spend: '5500.00',
+  short_by: null,
+  already_paid: [],
+  can_pay: true,
+};
+
 const PAGES = [
   // Phase 4, group 2: Expenses' groceries, the reject dialog, and Meals'
   // cost per meal once groceries are confirmed.
@@ -1487,6 +1563,24 @@ const PAGES = [
     ...asMember('hand-back', '/'),
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
     click: '[data-test-hand-back]',
+  },
+  // Phase 5, group 4: money given for a bill, on Give money, I paid a bill
+  // and Maruf's Home.
+  {
+    name: 'give-bill',
+    path: '/expenses/give?bill=bl1',
+    loggedIn: true,
+    height: 1100,
+    api: { funds: BILL_FUNDS, 'bills/to-pay': BILLS_TO_PAY },
+  },
+  {
+    ...asMember('pay-bill', '/i-paid/bill?bill=bl2'),
+    api: { ...MEMBER, funds: BILL_FUNDS, 'bills/to-pay': BILLS_TO_PAY },
+  },
+  {
+    ...asMember('home-given-bill', '/'),
+    height: 1200,
+    api: { ...MEMBER, 'entries/waiting': [], funds: BILL_FUNDS },
   },
   {
     ...asMember('expenses-funds-shopper', '/expenses/funds'),
