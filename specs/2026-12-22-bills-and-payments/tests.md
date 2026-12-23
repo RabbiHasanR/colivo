@@ -409,8 +409,8 @@ Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire 
 
 ### B38 — Returns aren't offered, and are refused (400), on unconfirmed entries, payments toward a bill, money put in, money given, handovers and refunds
 
-- [x] T38.1 unit — `test_a_return_on_anything_but_confirmed_groceries_or_a_bill_paid_on_the_spot_is_refused` (parametrized → 400: waiting, rejected or deleted groceries; a payment toward a bill; money put in; money given; a handover; a return; refunds come in group 8)
-- [x] T38.2 unit — `test_can_return_is_offered_only_where_a_return_is_allowed` (true for the payer, owner, manager on confirmed groceries with something left; false for another member, with nothing left, on a payment toward a bill)
+- [x] T38.1 unit — `test_a_return_on_anything_but_bought_groceries_or_bills_is_refused` (parametrized → 400: waiting, rejected or deleted groceries; a payment toward a bill; money put in; money given; a handover; a return; refunds come in group 8) ✅
+- [x] T38.2 unit — `test_can_return_is_offered_only_where_a_return_is_allowed` (true for the payer, owner, manager on confirmed groceries with something left; false for another member, with nothing left, on a payment toward a bill) ✅ _(written as two tests: `test_can_return_is_offered_to_the_payer_the_owner_and_managers` and `test_can_return_isnt_offered_with_nothing_left_or_on_a_bill_owed`; `may_return` now holds the rule `record_return` and `can_return` share)_
 - [x] T38.3 web — the return route sends back to the entry page when `can_return` is false
 - [ ] T38.4 web — no button on these kinds _(not selected: follows `can_return`, T36.6; set by T38.2)_
 

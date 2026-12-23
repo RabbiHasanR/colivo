@@ -8500,3 +8500,125 @@ def test_an_entrys_page_says_how_much_of_its_pocket_part_is_left(
     page = service.read_entry(session, flat.maruf, wire_id)
 
     assert page.pocket_left == Decimal("100.00")
+
+
+def an_entry_of(
+    case: str, session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> uuid.UUID:
+    """One entry of Our Flat that isn't confirmed groceries or a bill paid on
+    the spot, named by ``case``; its id."""
+    holding(session, funds, flat.rabbi, "2000", clock)
+    if case in ("waiting groceries", "rejected groceries", "deleted groceries"):
+        entry_id = maruf_waiting(session, flat, clock)
+        if case == "rejected groceries":
+            reject(session, flat.rabbi, entry_id, clock())
+        if case == "deleted groceries":
+            deleted = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+            service.delete_entry(session, flat.rabbi, entry_id, deleted, clock())
+        return entry_id
+    if case == "a payment toward a bill":
+        holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+        bill_id = cooks_bill(session, flat, clock)
+        paid, _ = service.record_bill_payment(
+            session, flat.rabbi, toward(session, flat.rabbi, bill_id, "1000"), clock()
+        )
+        return paid.id
+    if case == "money put in":
+        put_in = money_in(a_receipt(session, flat.maruf), funds, flat.rabbi)
+        saved, _ = service.record_fund_in(session, flat.maruf, put_in, clock())
+        return saved.id
+    if case == "money given":
+        return give_confirmed(session, flat.rabbi, give(funds, flat.maruf), clock()).id
+    if case == "a handover":
+        sent = handover(funds.grocery.id, flat.hijam)
+        saved, _ = service.record_handover(session, flat.rabbi, sent, clock())
+        return saved.id
+    wire_id = marufs_confirmed(session, flat, clock)
+    returned, _ = service.record_return(
+        session, flat.rabbi, wire_id, a_return(session, flat.rabbi), clock()
+    )
+    return returned.id
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "waiting groceries",
+        "rejected groceries",
+        "deleted groceries",
+        "a payment toward a bill",
+        "money put in",
+        "money given",
+        "a handover",
+        "a return",
+    ],
+)
+def test_a_return_on_anything_but_bought_groceries_or_bills_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, case: str
+) -> None:
+    """
+    GIVEN waiting, rejected or deleted groceries; a payment toward the
+          cook's bill; money put in, given or handed over; or a return
+    WHEN  Rabbi (owner) records a return of ৳100 of it
+    THEN  it is refused with 400 and nothing is saved
+    """
+    entry_id = an_entry_of(case, session, flat, funds, clock)
+    data = a_return(session, flat.rabbi, returned=Decimal(100))
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_return(session, flat.rabbi, entry_id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Only confirmed groceries or a bill paid on the spot can be returned.",
+    )
+    assert session.get(Entry, data.id) is None
+
+
+@pytest.mark.parametrize(
+    ("who", "offered"),
+    [("Maruf", True), ("Rabbi", True), ("Hijam", True), ("Shusil", False)],
+    ids=["the payer", "the owner", "a manager", "another member"],
+)
+def test_can_return_is_offered_to_the_payer_the_owner_and_managers(
+    session: Session, flat: Flat, clock: MovableClock, who: str, offered: bool
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire; Shusil is another member
+    WHEN  Maruf, Rabbi (owner), Hijam (manager) or Shusil opens it
+    THEN  it offers a return to all but Shusil
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    viewer = {
+        "Maruf": flat.maruf,
+        "Rabbi": flat.rabbi,
+        "Hijam": flat.hijam,
+        "Shusil": shusil,
+    }[who]
+    wire_id = marufs_confirmed(session, flat, clock)
+
+    page = service.read_entry(session, viewer, wire_id)
+
+    assert page.can_return is offered
+
+
+@pytest.mark.parametrize("case", ["all of it returned", "a payment toward a bill"])
+def test_can_return_isnt_offered_with_nothing_left_or_on_a_bill_owed(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, case: str
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire with a waiting return of all of it;
+          or Rabbi's (owner) payment toward the cook's bill
+    WHEN  Rabbi opens it
+    THEN  it offers no return
+    """
+    if case == "all of it returned":
+        entry_id = marufs_confirmed(session, flat, clock)
+        whole = a_return(session, flat.maruf, returned=Decimal(800))
+        service.record_return(session, flat.maruf, entry_id, whole, clock())
+    else:
+        entry_id = an_entry_of(case, session, flat, funds, clock)
+
+    page = service.read_entry(session, flat.rabbi, entry_id)
+
+    assert page.can_return is False

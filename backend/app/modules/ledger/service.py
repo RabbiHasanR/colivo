@@ -74,6 +74,7 @@ from app.modules.ledger.constants import (
     NOT_ENOUGH_MONEY,
     NOT_PAYER_RETURN,
     NOT_RECEIVER,
+    NOT_RETURNABLE,
     NOT_SENDER,
     NOT_SENDER_AGAIN,
     NOT_THEIRS,
@@ -2251,16 +2252,20 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
     out = entry_out(session, entry, viewer)
     spendable = spendable_on(session, entry) if out.can_edit else None
     receipt = entry.receipt_id and session.get_one(Attachment, entry.receipt_id)
-    returnable = entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
+    has_returns = entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
+    left = left_to_return(session, entry) if has_returns else None
     return out.model_copy(
         update={
             "history": rows[::-1],
             "spendable": spendable,
             "receipt_url": file_url(entry.home_id, entry.receipt_id),
             "receipt_type": receipt and receipt.content_type,
-            "returns": returns_of(session, entry, viewer) if returnable else None,
-            "left_to_return": left_to_return(session, entry) if returnable else None,
-            "pocket_left": pocket_left(session, entry) if returnable else None,
+            "returns": returns_of(session, entry, viewer) if has_returns else None,
+            "left_to_return": left,
+            "pocket_left": pocket_left(session, entry) if has_returns else None,
+            "can_return": returnable(entry)
+            and may_return(entry, viewer)
+            and bool(left),
         }
     )
 
@@ -3871,22 +3876,35 @@ def record_return(
     data: ReturnIn,
     now: datetime,
 ) -> tuple[SavedEntryOut, bool]:
-    """Record something bought given back to the shop (Phase 5, B34; FR-102).
+    """Record something bought given back to the shop (Phase 5, B34–B38; FR-102).
+
+    Its amount is the money back (returned - taken). The payer's pocket part
+    gets it first; the rest goes back to the cash that paid the shared part,
+    once confirmed. A member's waits for the owner or a manager; theirs is
+    saved confirmed (FR-75). Capped at what is left of the entry, under a
+    lock on its row, so two at once can't both pass (B35).
 
     Args:
         session: The database session.
-        recorder: Who records it.
+        recorder: Who records it: who paid, the owner or a manager.
         entry_id: The entry it gives back part of.
         data: The return.
         now: The current time.
 
     Returns:
-        The saved return, and True when it was saved now.
+        The saved return, and True when it was saved now, False for a retry.
+
+    Raises:
+        HTTPException: 404 for another home's entry or receipt; 403 for
+            anyone else; 409 for an id saved with other details; 400 for an
+            entry that isn't confirmed groceries or a bill paid on the spot,
+            a day before the entry or after today, a receipt not ready or
+            already used, more than is left, or more taken than returned.
     """
     # Two sends of one return wait for each other on its entry's row, so the
     # second finds the first's return (NFR-08).
     original = get_entry(session, recorder.home_id, entry_id, lock=True)
-    if original.member_id != recorder.id and recorder.role not in STAFF:
+    if not may_return(original, recorder):
         raise HTTPException(403, NOT_PAYER_RETURN)
     saved = session.get(Entry, data.id)
     if saved is not None:
@@ -3904,6 +3922,8 @@ def record_return(
         return saved_out(
             session, saved, entry_out(session, saved, recorder), recorder
         ), False
+    if not returnable(original):
+        raise HTTPException(400, NOT_RETURNABLE)
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "A return")
     if data.occurred_on < original.occurred_on:
         raise HTTPException(400, RETURN_BEFORE_ENTRY)
@@ -3953,6 +3973,39 @@ def record_return(
     session.commit()
     out = entry_out(session, entry, recorder)
     return saved_out(session, entry, out, recorder), True
+
+
+def returnable(entry: Entry) -> bool:
+    """Whether something of an entry can go back to the shop (B38, FR-102).
+
+    Confirmed groceries and bills paid on the spot; a bill the home owes
+    isn't returned to a shop.
+
+    Args:
+        entry: The entry.
+
+    Returns:
+        True when it can.
+    """
+    bought = entry.kind == EntryKind.GROCERY or (
+        entry.kind == EntryKind.BILL and entry.bill_id is None
+    )
+    return bought and entry.status == EntryStatus.CONFIRMED
+
+
+def may_return(entry: Entry, viewer: Membership) -> bool:
+    """Whether ``viewer`` may record a return of ``entry`` (B34, FR-102).
+
+    Who paid for it, the owner or a manager.
+
+    Args:
+        entry: The entry.
+        viewer: Who is asking.
+
+    Returns:
+        True when they may.
+    """
+    return entry.member_id == viewer.id or viewer.role in STAFF
 
 
 def left_to_return(session: Session, entry: Entry) -> Decimal:

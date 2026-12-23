@@ -81,6 +81,8 @@ BILLS_FROM_HOME_FUND = "Bills are paid from the home fund."
 MORE_THAN_LEFT_TO_RETURN = "Can't return more than is left on this entry."
 # Who records a return (B34).
 NOT_PAYER_RETURN = "Only who paid for it, the owner or a manager records its return."
+# What can go back to the shop (B38).
+NOT_RETURNABLE = "Only confirmed groceries or a bill paid on the spot can be returned."
 # A return dated before what it gives back was bought (B34).
 RETURN_BEFORE_ENTRY = "A return can't be dated before its entry."
 # Groceries a return was recorded on stay, so its return keeps its entry (B36).

@@ -507,6 +507,8 @@ class EntryOut(BaseModel):
     # What of its pocket part its returns haven't given back, so the return
     # page says where money back goes (B37).
     pocket_left: Decimal | None = None
+    # Whether the one asking may record a return of it (B38).
+    can_return: bool = False
 
 
 class EntriesOut(BaseModel):
