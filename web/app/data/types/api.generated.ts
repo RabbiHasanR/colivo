@@ -3043,6 +3043,7 @@ export interface components {
             paid_to: components["schemas"]["PaidToRef"] | null;
             /** Original Id */
             original_id: string | null;
+            original_kind: components["schemas"]["EntryKind"] | null;
             /** Returned */
             returned: string | null;
             /** Taken */
@@ -4964,6 +4965,7 @@ export interface components {
             paid_to: components["schemas"]["PaidToRef"] | null;
             /** Original Id */
             original_id: string | null;
+            original_kind: components["schemas"]["EntryKind"] | null;
             /** Returned */
             returned: string | null;
             /** Taken */

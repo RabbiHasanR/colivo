@@ -229,6 +229,7 @@ export const schemas = [
     // A return: its entry, what went back, what was taken and why; on
     // groceries and bills paid, the money back of their returns (Phase 5).
     original_id: true,
+    original_kind: true,
     returned: true,
     taken: true,
     taken_receipt_id: true,

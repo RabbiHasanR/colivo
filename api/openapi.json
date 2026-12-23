@@ -9657,6 +9657,16 @@
             ],
             "title": "Original Id"
           },
+          "original_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "returned": {
             "anyOf": [
               {
@@ -9870,6 +9880,7 @@
           "bill",
           "paid_to",
           "original_id",
+          "original_kind",
           "returned",
           "taken",
           "taken_receipt_id",
@@ -14472,6 +14483,16 @@
             ],
             "title": "Original Id"
           },
+          "original_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "returned": {
             "anyOf": [
               {
@@ -14713,6 +14734,7 @@
           "bill",
           "paid_to",
           "original_id",
+          "original_kind",
           "returned",
           "taken",
           "taken_receipt_id",
