@@ -377,6 +377,7 @@ Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire 
 - [x] T34.18 web unit — `updateText`: a rejected return reads "Rabbi rejected your return ৳450 · Amount doesn't match"
 - [ ] T34.19 integration — 403 through the API _(not selected: T34.3 at service level; the router only passes the member)_
 - [ ] T34.20 web — Withdraw on a return _(not selected: follows `can_withdraw`, Phase 4's tests)_
+- [x] T34.21 unit — `test_a_return_says_what_kind_of_entry_it_returns` (`original_kind` in `EntryOut`, one query for all the originals; added while building T34.17) ✅
 
 ### B35 — A return can't be more than is left after earlier returns, waiting ones included, even two at once; what is taken can't be more than what is returned, and needs its own receipt
 

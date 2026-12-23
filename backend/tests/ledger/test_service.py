@@ -8622,3 +8622,21 @@ def test_can_return_isnt_offered_with_nothing_left_or_on_a_bill_owed(
     page = service.read_entry(session, flat.rabbi, entry_id)
 
     assert page.can_return is False
+
+
+def test_a_return_says_what_kind_of_entry_it_returns(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, with a waiting return of ৳200
+    WHEN  Rabbi (owner) reads what waits for him
+    THEN  the return says it is on groceries, for Needs you's line
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    data = a_return(session, flat.maruf)
+    service.record_return(session, flat.maruf, wire_id, data, clock())
+
+    waiting = service.waiting_for(session, flat.rabbi)
+
+    kinds = {entry.id: entry.original_kind for entry in waiting}
+    assert kinds[data.id] == EntryKind.GROCERY

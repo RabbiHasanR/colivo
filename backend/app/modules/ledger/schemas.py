@@ -471,6 +471,8 @@ class EntryOut(BaseModel):
     # A return: the entry it gives back part of, the value given back, the
     # value taken instead with its receipt, and why (FR-102).
     original_id: uuid.UUID | None
+    # The kind of that entry, for "returned ৳800 of a bill".
+    original_kind: EntryKind | None
     returned: Decimal | None
     taken: Decimal | None
     taken_receipt_id: uuid.UUID | None

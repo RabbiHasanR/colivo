@@ -1947,6 +1947,7 @@ def entries_out(
     lines = lines_by_entry(session, [entry.id for entry in entries])
     categories, bills, payees = bill_refs(session, entries)
     returned = returned_entries(session, [entry.id for entry in entries])
+    originals = kinds_of(session, [e.original_id for e in entries if e.original_id])
 
     def ref(member_id: uuid.UUID) -> MemberRef:
         return MemberRef(id=member_id, name=members[member_id].name)
@@ -1989,6 +1990,7 @@ def entries_out(
             bill=entry.bill_id and bills[entry.bill_id],
             paid_to=entry.paid_to_contact_id and payees[entry.paid_to_contact_id],
             original_id=entry.original_id,
+            original_kind=entry.original_id and originals[entry.original_id],
             returned=entry.returned,
             taken=entry.taken,
             taken_receipt_id=entry.taken_receipt_id,
@@ -2012,6 +2014,26 @@ def entries_out(
         )
         for entry in entries
     ]
+
+
+def kinds_of(
+    session: Session, entry_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, EntryKind]:
+    """The kind of each entry, in one query, none when there are none.
+
+    Args:
+        session: The database session.
+        entry_ids: The entries.
+
+    Returns:
+        The kind by entry.
+    """
+    if not entry_ids:
+        return {}
+    rows = session.exec(
+        select(Entry.id, Entry.kind).where(col(Entry.id).in_(entry_ids))
+    )
+    return {entry_id: EntryKind(kind) for entry_id, kind in rows}
 
 
 def returned_entries(
