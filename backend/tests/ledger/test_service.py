@@ -7668,3 +7668,27 @@ def test_the_buyer_sees_groceries_recorded_for_them_once_by_its_latest_change(
         (for_shusil.id, EntryStatus.CONFIRMED),
         (own.id, EntryStatus.REJECTED),
     ]
+
+
+def test_a_bill_paids_page_offers_the_home_fund_money_given(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳1,500 of the home fund for the cook's bill, and
+          Maruf's ৳1,000 paid toward it from that money waits
+    WHEN  Maruf opens it
+    THEN  he can spend ৳1,500 of money given on it: the home fund's, his
+          own ৳1,000 counted as not spent
+    """
+    bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
+    saved, _ = service.record_bill_payment(
+        session,
+        flat.maruf,
+        paid_with_given(session, flat.maruf, bill_id, "1000"),
+        clock(),
+    )
+
+    page = service.entry_page(session, session.get_one(Entry, saved.id), flat.maruf)
+
+    assert page.spendable is not None
+    assert page.spendable.given == Decimal("1500.00")

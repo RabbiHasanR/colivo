@@ -2169,7 +2169,7 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
 
 
 def spendable_on(session: Session, entry: Entry) -> SpendableOut:
-    """What groceries' buyer can spend on them from each shared source (B41).
+    """What an entry's buyer can spend on it from each shared source (B41, B28).
 
     Args:
         session: The database session.
@@ -2177,16 +2177,18 @@ def spendable_on(session: Session, entry: Entry) -> SpendableOut:
             while they wait; a rejected one has none to give back (B28).
 
     Returns:
-        The grocery fund cash they hold, the money given to them, and the
-        home fund cash they hold.
+        The grocery fund cash they hold, the money given to them (for a
+        bill paid, the home fund's), and the home fund cash they hold.
     """
     grocery = fund_by_kind(session, entry.home_id, FundKind.GROCERY).id
     home = fund_by_kind(session, entry.home_id, FundKind.HOME).id
     buyer = entry.member_id
     own = None if entry.status == EntryStatus.REJECTED else entry
+    # Money given for a bill is the home fund's (B24).
+    given_from = home if entry.kind == EntryKind.BILL else grocery
     return SpendableOut(
         grocery_fund=cash_for(session, grocery, buyer, SharedFrom.HELD, own),
-        given=cash_for(session, grocery, buyer, SharedFrom.GIVEN, own),
+        given=cash_for(session, given_from, buyer, SharedFrom.GIVEN, own),
         home_fund=cash_for(session, home, buyer, SharedFrom.HELD, own),
     )
 
