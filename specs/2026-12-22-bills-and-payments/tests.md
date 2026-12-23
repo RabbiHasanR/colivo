@@ -199,3 +199,67 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 - `app-shell-test.gts`: the nav lists Bills to pay after I paid.
 - `quick-actions-test.gts`: Bills to pay for every role.
 - Tests listing Expenses' tabs gain Bills; tests pinning `EntryOut`'s fields gain `bill_category`, `bill` and `paid_to`.
+
+## Group 4 — Money given for a bill and I paid a bill
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest` (Cook ৳1,600 this month; Rabbi holds ৳2,000 of home fund cash and gives Maruf ৳1,500 for Cook; Maruf confirms it; Maruf records ৳1,600 toward Cook from the money given and his pocket; Rabbi confirms it; `GET /bills` shows Cook Paid with nothing left; the entry's pocket part is ৳100; `GET /funds` shows Maruf with ৳0 of home fund money left)
+Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given money for the cook pays it on I paid a bill (Home's Money given to you shows "Cook · ৳1,500"; Pay › opens I paid a bill with Cook chosen; Given money + my pocket, ৳1,600 and a receipt send the bill payment; I paid's My recent lists it Waiting)
+
+### B23 — A home fund holder gives money to pay a bill; the member confirms it
+
+- [x] T23.1 unit — `test_a_home_fund_holder_gives_money_for_a_bill_which_waits_for_the_member` (waiting, names the bill; locked in the giver's cash; once Maruf confirms, it is his home fund money given)
+- [x] T23.2 unit — `test_a_give_that_cannot_pay_a_bill_is_refused` (parametrized → 400: the home fund without a bill, the grocery fund with a bill, a removed bill, a bill with nothing left, more than the giver holds)
+- [x] T23.3 unit — `test_only_a_home_fund_holder_gives_money_for_a_bill` (a grocery fund keeper who doesn't keep the home fund → 403)
+- [x] T23.4 unit — `test_the_same_give_id_for_another_bill_is_refused` (409; the same values answer the saved entry)
+- [x] T23.5 integration — `POST /api/v1/entries/give` with the home fund and a bill returns 201, waiting, with `bill` (id, name, due date)
+- [x] T23.6 integration — `POST /api/v1/entries/give` naming another home's bill returns 404
+- [x] T23.7 unit — `test_the_database_lets_only_bills_and_gives_name_a_bill` (test_models: a give with a bill is saved; money put in or a handover with a bill is refused)
+- [ ] T23.8 integration — `POST /api/v1/entries/give` 422 _(not selected: Phase 4's give 422 test covers the body; `bill_id` is a plain UUID)_
+- [x] T23.9 web integration — give-money-page, To pay a bill: Which bill lists this month's bills and earlier months' bills to pay; choosing Cook starts Amount at ৳1,500; Who will pay lists the current members but me; fund, bill, member and amount are sent; the hint reads "Maruf gets ৳1,500 for Cook. When they pay, the bill is marked paid."
+- [x] T23.10 web integration — the To pay a bill card shows the server's 400 refusal
+- [x] T23.11 web integration — give-money-page shows the groceries card only to grocery fund holders and the bill card only to home fund holders; "You can give up to" with "you hold …, free to spend …"
+- [x] T23.12 web acceptance — a home fund keeper who doesn't keep the grocery fund opens Give money and sees only To pay a bill _(beside Phase 4's "a member who holds no fund … lands on the Funds tab", unchanged)_
+- [x] T23.13 web integration — Bills to pay: Give to a member on a bill's line for a holder opens Give money with that bill chosen; none on Estimated lines; none for members
+- [x] T23.14 web integration — Needs you names money given for a bill: "Rabbi Hasan gave you ৳1,500 · Cook", with Confirm and Reject
+
+### B24 — The member reports the bill paid from money given, the pocket or both; it waits for the owner or a manager
+
+- [x] T24.1 unit — `test_a_member_pays_a_bill_from_money_given_and_their_pocket_in_one_entry` (৳1,600 with ৳1,500 given: shared ৳1,500 from home fund money given, pocket ৳100, waiting; his money given left ৳0)
+- [x] T24.2 unit — `test_paying_more_than_is_left_of_money_given_is_refused` (parametrized → 400: ৳1,600 from the money given alone; with the pocket, a shared part of ৳1,600)
+- [x] T24.3 unit — `test_bill_money_is_the_home_funds_money_given_not_the_grocery_funds` (Maruf has ৳500 of grocery money given only: a bill paid from money given → 400; his groceries paid from it still pass)
+- [x] T24.4 unit — `test_a_members_bill_payment_counts_once_the_owner_confirms_it` (Cook shows Paid, nothing left) _(expected to pass once T24.1 lets members pay: group 3's rule)_
+- [x] T24.5 integration — `POST /api/v1/entries/bills` by a member, from money given, returns 201, waiting for the owner or a manager
+- [x] T24.6 web integration — pay-bill-page: Cook with "Due 31 Oct · you were given ৳1,500", amount, date, Given money + my pocket and a receipt are sent with `bill_id`, `paid_from: given`, `with_pocket`; "Waits for the owner or a manager."
+- [x] T24.7 web integration — pay-bill-page offers Money given to me and Given money + my pocket only while I have home fund money given; each option says its line ("Paid with the money you were given.", …)
+- [x] T24.8 web integration — pay-bill-page lists earlier months' bills under "From October"
+- [x] T24.9 web integration — pay-bill-page shows the server's 400 refusal
+- [x] T24.10 web integration — I paid lists A bill I paid, which shows the bill form below the picker _(changed test: T4.1 said no A bill I paid)_
+- [ ] T24.11 web integration — a save on `/i-paid/bill` goes to I paid _(not selected: the web acceptance test walks it)_
+
+### B25 — A member reports a bill paid on the spot; it waits and never counts toward the cost per meal
+
+- [x] T25.1 unit — `test_a_members_bill_paid_on_the_spot_waits_and_never_counts_in_the_cost_per_meal` (bulbs ৳300, Household, from his pocket; confirmed, the cost per meal is unchanged) _(expected to pass once B24 lets members pay)_
+- [x] T25.2 web integration — pay-bill-page, a category paid on the spot: What was it? and Paid to (starting on the category's contact) are sent with `bill_category_id`, `note` and `paid_to_contact_id` from the pocket
+- [ ] T25.3 integration — `POST /api/v1/entries/bills` 422 _(not selected: T19.2 covers the body)_
+
+### B26 — Money given for a bill that is left over is handed back to a home fund holder
+
+- [x] T26.1 unit — `test_money_given_for_a_bill_left_over_is_handed_back_to_a_home_fund_holder` (Maruf pays ৳1,400 of ৳1,500 and hands ৳100 back to Hijam; Hijam confirms it: his home fund cash grows ৳100, Maruf's money given is ৳0) _(may pass on its first run: Phase 4's hand-back reads per fund)_
+- [x] T26.2 web integration — money-given-card: Hand back › on the bill row opens the hand-back dialog for the home fund, with its holders
+- [ ] T26.3 unit — a hand-back of more than is left is refused _(not selected: Phase 4's B28 tests cover it; same code path for both funds)_
+
+### B27 — Money with members, the Funds page and Home's Money given to you name the bill
+
+- [x] T27.1 unit — `test_money_with_members_names_the_bill_money_was_given_for` (home fund `with_shoppers`: Maruf, Cook, given, spent counting his bill paid from it, left)
+- [ ] T27.2 integration — `GET /api/v1/funds` carries the bill _(not selected: T27.1 covers it; the field is plain schema)_
+- [x] T27.3 web integration — give-money-page, Money with members now: "Maruf | Cook | Home fund | ৳1,500" beside the grocery rows
+- [x] T27.4 web integration — money-given-card: "Cook · ৳1,500", "From the home fund · due 31 Oct", Pay › opens `/i-paid/bill?bill=<id>`
+- [x] T27.5 web integration — Funds page: a home fund shopper's row names the bill ("Given for Cook · spent ৳1,500")
+
+### Tests that change (approved at Gate 2)
+
+- Phase 4's `test_a_give_from_the_home_fund_is_refused` is removed: T23.2's "home fund without a bill" case replaces it, with the new message.
+- T21.2's `pay` case: a member records a bill **someone else** paid → 403 (members now pay their own).
+- `test_api.py`'s pin of a bill paid's `bill` gains `name` and `due_on`; tests pinning `ShopperOut` gain `bill`.
+- `i-paid-page-test.gts` (T4.1) lists A bill I paid.
+- `expenses-test.ts`' request count for Give money gains `GET bills/to-pay`.
