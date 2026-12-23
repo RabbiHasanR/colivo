@@ -396,8 +396,8 @@ Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire 
 - [x] T36.3 unit (meals) — `test_meal_month_cost_per_meal_counts_groceries_less_their_returns` ✅ _(passed on its first run: meals reads `confirmed_groceries`, which T36.1 made net; without that it read ৳500 and ৳166.67)_
 - [x] T36.4 unit — `test_an_entry_says_the_money_back_of_its_confirmed_returns` (`money_back` in `GET /entries` lists; a waiting return doesn't count; no query per entry, as B62's query count) ✅ _(`returned_entries` answers both `money_back` and T36.5's "has a return" in one query)_
 - [x] T36.5 unit — `test_groceries_with_a_return_cant_be_deleted` (409; `can_delete` false) ✅
-- [x] T36.6 web integration — entry page: "Returned ৳450", the Returns list with each return (status, "৳450 back") linking to it; Return or exchange shows only with `can_return`
-- [x] T36.7 web integration — a Groceries row and a Bills row (paid on the spot) show "Returned ৳450"; ৳0 money back shows nothing
+- [x] T36.6 web integration — entry page: "Returned ৳450", the Returns list with each return (status, "৳450 back") linking to it; Return or exchange shows only with `can_return` ✅
+- [x] T36.7 web integration — a Groceries row and a Bills row (paid on the spot) show "Returned ৳450"; ৳0 money back shows nothing ✅ _(written at `EntryStatus`, which both rows and the entry page use, as the rejected and deleted notes are)_
 
 ### B37 — Money back lowers the payer's pocket part first; any shared part comes back to the cash it came from, and money given goes back to a holder as a hand-back
 

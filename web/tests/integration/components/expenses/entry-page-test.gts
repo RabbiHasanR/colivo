@@ -4,6 +4,7 @@ import {
   fillIn,
   findAll,
   render,
+  settled,
   triggerEvent,
 } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
@@ -652,5 +653,57 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     ]);
     assert.dom(`[data-test-confirm-entry="${RETURN_ID}"]`).exists();
     assert.dom(`[data-test-reject-entry="${RETURN_ID}"]`).exists();
+  });
+
+  test('an entry shows its money back and lists its returns; Return or exchange only while it can be returned', async function (assert) {
+    // GIVEN Maruf's confirmed ৳800 of wire: a confirmed return with ৳450
+    //       back, and a waiting one with ৳100 back; it can still be
+    //       returned
+    // WHEN  I open it; then it can't be returned any more
+    // THEN  it reads "Returned ৳450", lists each return with its day,
+    //       money back and status, linked to it, and offers Return or
+    //       exchange; then it doesn't
+    const later = '01a1fd00-0000-7000-8000-0000000e0e02';
+    const entries = this.owner.lookup('service:entries');
+    this.owner.lookup('service:session').me = me('member');
+    const wire = (canReturn: boolean) =>
+      entry({
+        amount: '800.00',
+        pocket_part: '800.00',
+        status: 'confirmed',
+        money_back: '450.00',
+        can_return: canReturn,
+        returns: [
+          returnEntry({
+            id: later,
+            amount: '100.00',
+            returned: '100.00',
+            taken: '0.00',
+            occurred_on: '2026-12-15',
+          }),
+          returnEntry({ status: 'confirmed' }),
+        ],
+        history: [],
+      });
+    entries.opened = wire(true);
+
+    await render(<template><EntryPage /></template>);
+
+    assert.dom('[data-test-entry-returned]').hasText('Returned ৳450');
+    assert.deepEqual(texts('[data-test-entry-return]'), [
+      '15 Dec · ৳100 back · Waiting',
+      '14 Dec · ৳450 back · Confirmed',
+    ]);
+    assert
+      .dom(`[data-test-entry-return="${RETURN_ID}"]`)
+      .hasAttribute('href', `/expenses/entries/${RETURN_ID}`);
+    assert
+      .dom('[data-test-return-entry]')
+      .hasAttribute('href', `/expenses/entries/${ENTRY_ID}/return`);
+
+    entries.opened = wire(false);
+    await settled();
+
+    assert.dom('[data-test-return-entry]').doesNotExist();
   });
 });

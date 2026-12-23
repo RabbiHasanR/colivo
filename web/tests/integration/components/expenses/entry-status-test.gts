@@ -46,4 +46,26 @@ module('Integration | Component | expenses/entry-status', function (hooks) {
     assert.dom('[data-test-entry-status]').hasText('Deleted · Entered twice');
     assert.dom('[data-test-deleted-note]').hasText('Same as the 11 Dec one');
   });
+
+  test("an entry's money back from its returns reads Returned; ৳0 reads nothing", async function (assert) {
+    // GIVEN Maruf's confirmed ৳800 of wire with ৳450 back from its returns,
+    //       and his ৳800 of rope with ৳0 back (all of a shop credit used)
+    // WHEN  their status is shown, as a Groceries or Bills row and the
+    //       entry page show it
+    // THEN  the wire reads "Returned ৳450"; the rope reads nothing more
+    const wire = entry({ status: 'confirmed', money_back: '450.00' });
+    const rope = entry({ status: 'confirmed', money_back: '0.00' });
+
+    await render(
+      <template>
+        <div data-test-wire><EntryStatus @entry={{wire}} /></div>
+        <div data-test-rope><EntryStatus @entry={{rope}} /></div>
+      </template>,
+    );
+
+    assert
+      .dom('[data-test-wire] [data-test-entry-returned]')
+      .hasText('Returned ৳450');
+    assert.dom('[data-test-rope] [data-test-entry-returned]').doesNotExist();
+  });
 });

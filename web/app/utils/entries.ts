@@ -626,3 +626,12 @@ export const RETURN_REASONS = [
 export function returnReasonText(reason: string): string {
   return RETURN_REASONS.find((each) => each.value === reason)?.label ?? reason;
 }
+
+/**
+ * Groceries' or a bill paid's money back from confirmed returns, as rows
+ * and its page say it: "Returned ৳450"; nothing for none or ৳0 (B36).
+ */
+export function returnedText(moneyBack: string | null | undefined): string {
+  if (!moneyBack || /^0+(\.0+)?$/.test(moneyBack)) return '';
+  return `Returned ${formatTaka(moneyBack)}`;
+}

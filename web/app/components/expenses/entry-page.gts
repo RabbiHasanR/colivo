@@ -12,7 +12,7 @@ import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import type UploadsService from '../../services/uploads';
-import { dayTime, formatDate } from '../../utils/dates';
+import { dayMonth, dayTime, formatDate } from '../../utils/dates';
 import {
   historyReason,
   historyText,
@@ -22,6 +22,7 @@ import {
   type PaidPart,
   returnReasonText,
   sendsAgain,
+  statusText,
 } from '../../utils/entries';
 import { fundOf } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
@@ -30,7 +31,7 @@ import { firstName } from '../../utils/names';
 import { paymentFactsText, purposeText } from '../../utils/payments';
 import PayBillPage from '../i-paid/pay-bill-page';
 import PaymentForm from '../i-paid/payment-form';
-import Button from '../ui/button';
+import Button, { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import FormDialog from '../ui/form-dialog';
@@ -44,6 +45,10 @@ const HEAD =
 const CELL = 'px-3.5 py-[11px] text-left whitespace-nowrap';
 
 type HistoryRow = NonNullable<Entry['history']>[number];
+
+/** A return under its entry: "14 Dec · ৳450 back · Confirmed" (B36). */
+const returnRow = (entry: Entry): string =>
+  `${dayMonth(entry.occurred_on)} · ${formatTaka(entry.amount)} back · ${statusText(entry)}`;
 
 /** When a history row happened, in the home's time zone. */
 const when = (row: HistoryRow): string => dayTime(row.at, DEFAULT_TIME_ZONE);
@@ -334,8 +339,33 @@ export default class EntryPage extends Component {
                       {{/each}}
                     </ul>
                   {{/if}}
+                  {{#if this.entry.returns.length}}
+                    <ul
+                      class="flex flex-col text-sm tabular-nums"
+                      aria-label="Returns"
+                    >
+                      {{#each this.entry.returns as |returned|}}
+                        <li class="border-t border-divider">
+                          <LinkTo
+                            @route="authenticated.expenses.entry"
+                            @model={{returned.id}}
+                            class="flex min-h-touch items-center text-primary hover:text-primary-hover"
+                            data-test-entry-return={{returned.id}}
+                          >{{returnRow returned}}</LinkTo>
+                        </li>
+                      {{/each}}
+                    </ul>
+                  {{/if}}
                   <EntryStatus @entry={{this.entry}} />
                   <div class="flex flex-wrap items-center gap-2 pt-1">
+                    {{#if this.entry.can_return}}
+                      <LinkTo
+                        @route="authenticated.expenses.return"
+                        @model={{this.entry.id}}
+                        class={{buttonClasses "secondary"}}
+                        data-test-return-entry
+                      >Return or exchange</LinkTo>
+                    {{/if}}
                     {{#if this.entry.can_edit}}
                       {{#if this.again}}
                         <Button
