@@ -59,6 +59,7 @@ from app.modules.ledger.constants import (
     ID_USED,
     METHOD_NEEDED,
     MORE_THAN_BILL_LEFT,
+    MORE_THAN_LEFT_TO_RETURN,
     NEW_RECEIPT,
     NO_PURPOSE,
     NOT_A_BILL_GIVER,
@@ -85,6 +86,7 @@ from app.modules.ledger.constants import (
     RETURN_BEFORE_ENTRY,
     SEND_MORE_THAN_HELD,
     STILL_HOLDS,
+    TAKEN_ABOVE_RETURNED,
 )
 from app.modules.ledger.models import (
     Entry,
@@ -2166,14 +2168,36 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
     out = entry_out(session, entry, viewer)
     spendable = spendable_on(session, entry) if out.can_edit else None
     receipt = entry.receipt_id and session.get_one(Attachment, entry.receipt_id)
+    returnable = entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
     return out.model_copy(
         update={
             "history": rows[::-1],
             "spendable": spendable,
             "receipt_url": file_url(entry.home_id, entry.receipt_id),
             "receipt_type": receipt and receipt.content_type,
+            "returns": returns_of(session, entry, viewer) if returnable else None,
+            "left_to_return": left_to_return(session, entry) if returnable else None,
         }
     )
+
+
+def returns_of(session: Session, entry: Entry, viewer: Membership) -> list[EntryOut]:
+    """An entry's returns, whatever their status, the latest first (B35).
+
+    Args:
+        session: The database session.
+        entry: The groceries or bill paid.
+        viewer: Who is asking.
+
+    Returns:
+        Its returns.
+    """
+    returns = session.exec(
+        select(Entry)
+        .where(Entry.original_id == entry.id, Entry.kind == EntryKind.RETURN)
+        .order_by(col(Entry.created_at).desc(), col(Entry.id).desc())
+    ).all()
+    return entries_out(session, returns, viewer)
 
 
 def spendable_on(session: Session, entry: Entry) -> SpendableOut:
@@ -3773,6 +3797,10 @@ def record_return(
             raise HTTPException(400, RECEIPT_USED)
     if data.receipt_id == data.taken_receipt_id:
         raise HTTPException(400, RECEIPT_USED)
+    if data.returned > left_to_return(session, original):
+        raise HTTPException(400, MORE_THAN_LEFT_TO_RETURN)
+    if data.taken > data.returned:
+        raise HTTPException(400, TAKEN_ABOVE_RETURNED)
     money_back = data.returned - data.taken
     entry = Entry(
         id=data.id,
@@ -3797,3 +3825,26 @@ def record_return(
     session.commit()
     out = entry_out(session, entry, recorder)
     return saved_out(session, entry, out, recorder), True
+
+
+def left_to_return(session: Session, entry: Entry) -> Decimal:
+    """What of an entry can still go back to the shop (Phase 5, B35).
+
+    Its amount less what its waiting and confirmed returns gave back; a
+    rejected or withdrawn return gave back nothing.
+
+    Args:
+        session: The database session.
+        entry: The groceries or bill paid.
+
+    Returns:
+        The value left, ৳0 when all of it went back.
+    """
+    returned = session.exec(
+        select(func.sum(Entry.returned)).where(
+            Entry.original_id == entry.id,
+            Entry.kind == EntryKind.RETURN,
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+        )
+    ).one()
+    return entry.amount - (returned or Decimal(0))

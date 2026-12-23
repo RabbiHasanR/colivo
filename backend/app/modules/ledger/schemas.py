@@ -496,6 +496,11 @@ class EntryOut(BaseModel):
     # this one entry (B47); none in lists.
     receipt_url: str | None = None
     receipt_type: str | None = None
+    # Groceries' or a bill paid's returns, the latest first, and what is
+    # left to give back, in an answer about this one entry (Phase 5, B35);
+    # none in lists and for other kinds.
+    returns: list[EntryOut] | None = None
+    left_to_return: Decimal | None = None
 
 
 class EntriesOut(BaseModel):

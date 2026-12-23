@@ -380,10 +380,10 @@ Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire 
 
 ### B35 — A return can't be more than is left after earlier returns, waiting ones included, even two at once; what is taken can't be more than what is returned, and needs its own receipt
 
-- [x] T35.1 unit — `test_a_return_can_be_no_more_than_is_left_of_its_entry` (parametrized on ৳800 with an earlier ৳500 return: waiting → ৳301 400, ৳300 passes; confirmed → same; rejected → ৳800 passes)
-- [x] T35.2 unit — `test_taking_more_than_was_returned_is_refused` (400)
-- [x] T35.3 unit — `test_an_entrys_page_says_what_is_left_to_return` (`left_to_return` and `returns`, latest first, every status)
-- [x] T35.4 unit, slow — `test_two_returns_sent_at_once_cant_return_more_than_is_left` (two sessions, ৳500 each on ৳800: one passes, one 400; the lock on the original row, as Phase 4's concurrent spend test)
+- [x] T35.1 unit — `test_a_return_can_be_no_more_than_is_left_of_its_entry` (parametrized on ৳800 with an earlier ৳500 return: waiting → ৳301 400, ৳300 passes; confirmed → same; rejected → ৳800 passes) ✅
+- [x] T35.2 unit — `test_taking_more_than_was_returned_is_refused` (400) ✅
+- [x] T35.3 unit — `test_an_entrys_page_says_what_is_left_to_return` (`left_to_return` and `returns`, latest first, every status) ✅
+- [x] T35.4 unit, slow — `test_two_returns_sent_at_once_cant_return_more_than_is_left` (two sessions, ৳500 each on ৳800: one passes, one 400; the lock on the original row, as Phase 4's concurrent spend test) ✅ _(passed on its first run: the lock on the original row came with T34.1; without it both returns saved, 3 runs of 3. Not tagged slow, as Phase 4's race tests, which run in about 0.5 s)_
 - [x] T35.5 web integration — return page blocks sending: Value returned above what is left → "Only ৳800 is left on this entry, so you can't return more than that."; price above the value returned → "What you took costs more than you returned. Add the extra as a new entry."; both read "Can't send: check the amounts", disabled
 - [x] T35.6 web integration — a 400 from the API shows on the return page under the form
 - [ ] T35.7 web — Money back display _(not selected: the one agreed display, shown ৳450 in T34.14; no logic branches on it)_

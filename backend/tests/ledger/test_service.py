@@ -7972,3 +7972,204 @@ def test_the_same_return_sent_twice_is_saved_once(
 
     assert (again.id, created) == (first.id, False)
     assert refused.value.status_code == 409
+
+
+def reject(
+    session: Session, decider: Membership, entry_id: uuid.UUID, now: datetime
+) -> None:
+    """``decider`` rejects the entry as Amount doesn't match."""
+    service.reject_entry(
+        session, decider, entry_id, RejectIn(reason=RejectReason.AMOUNT_MISMATCH), now
+    )
+
+
+@pytest.mark.parametrize(
+    ("earlier", "returned", "refused"),
+    [
+        ("waiting", "301.00", True),
+        ("waiting", "300.00", False),
+        ("confirmed", "301.00", True),
+        ("confirmed", "300.00", False),
+        ("rejected", "800.00", False),
+    ],
+)
+def test_a_return_can_be_no_more_than_is_left_of_its_entry(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    earlier: str,
+    returned: str,
+    refused: bool,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, with a ৳500 return waiting,
+          confirmed or rejected
+    WHEN  he returns ৳301, ৳300 or ৳800 more
+    THEN  more than the ৳300 left after a waiting or confirmed one is refused
+          with 400; a rejected one leaves all ৳800
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    first = a_return(session, flat.maruf, returned=Decimal(500))
+    service.record_return(session, flat.maruf, wire_id, first, clock())
+    if earlier == "confirmed":
+        confirm(session, flat.rabbi, first.id, clock())
+    if earlier == "rejected":
+        reject(session, flat.rabbi, first.id, clock())
+    data = a_return(session, flat.maruf, returned=Decimal(returned))
+
+    if refused:
+        with pytest.raises(HTTPException) as refusal:
+            service.record_return(session, flat.maruf, wire_id, data, clock())
+        assert (refusal.value.status_code, refusal.value.detail) == (
+            400,
+            "Can't return more than is left on this entry.",
+        )
+    else:
+        saved, _ = service.record_return(session, flat.maruf, wire_id, data, clock())
+        assert saved.returned == Decimal(returned)
+
+
+def test_taking_more_than_was_returned_is_refused(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire
+    WHEN  he returns ৳200 of it for a ৳350 plug
+    THEN  it is refused with 400: the extra is a new entry
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    data = a_return(
+        session,
+        flat.maruf,
+        taken=Decimal(350),
+        note="Plug, 2-pin",
+        taken_receipt_id=a_receipt(session, flat.maruf).id,
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_return(session, flat.maruf, wire_id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "What was taken can't cost more than what was returned; "
+        "add the extra as a new entry.",
+    )
+
+
+def test_an_entrys_page_says_what_is_left_to_return(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, returned ৳500 (confirmed), then
+          ৳200 (rejected), then ৳100 (waiting)
+    WHEN  he opens the wire's page
+    THEN  ৳200 is left to return, and its three returns are listed, the
+          latest first
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    sent = []
+    for returned in ("500", "200", "100"):
+        data = a_return(session, flat.maruf, returned=Decimal(returned))
+        service.record_return(session, flat.maruf, wire_id, data, clock())
+        sent.append(data.id)
+    confirm(session, flat.rabbi, sent[0], clock())
+    reject(session, flat.rabbi, sent[1], clock())
+
+    page = service.read_entry(session, flat.maruf, wire_id)
+
+    assert page.left_to_return == Decimal("200.00")
+    assert page.returns is not None
+    assert [(each.id, each.status) for each in page.returns] == [
+        (sent[2], EntryStatus.WAITING),
+        (sent[1], EntryStatus.REJECTED),
+        (sent[0], EntryStatus.CONFIRMED),
+    ]
+
+
+def test_two_returns_sent_at_once_cant_return_more_than_is_left(
+    engine: Engine,
+) -> None:
+    """
+    GIVEN a member's ৳800 of wire, confirmed by the owner, all committed
+    WHEN  two returns of ৳500 of it are sent at the same moment, on two
+          connections
+    THEN  one is saved and the other is refused "Can't return more than is
+          left on this entry."; ৳300 is left
+    """
+    now = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
+    with Session(engine) as setup:
+        home = Home(code="RC-0006", name="Race", first_month=date(2026, 11, 1))
+        setup.add(home)
+        setup.flush()
+        owner = new_member(setup, home.id, "Owner", "+8801500000007", Role.OWNER)
+        member = new_member(setup, home.id, "Member", "+8801500000008")
+        wire, _ = service.record_groceries(
+            setup,
+            member,
+            groceries(a_receipt(setup, member), amount=Decimal(800)),
+            now,
+        )
+        confirm(setup, owner, wire.id, now)
+        slips = [a_receipt(setup, member).id for _ in range(2)]
+        setup.commit()
+        home_id, member_id, wire_id = home.id, member.id, wire.id
+    start = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def send(slip_id: uuid.UUID) -> None:
+        with Session(engine) as own:
+            returner = own.get_one(Membership, member_id)
+            start.wait()
+            try:
+                service.record_return(
+                    own,
+                    returner,
+                    wire_id,
+                    a_return(own, returner, returned=Decimal(500), receipt_id=slip_id),
+                    now,
+                )
+                outcomes.append("saved")
+            except HTTPException as refused:
+                outcomes.append(str(refused.detail))
+
+    try:
+        threads = [threading.Thread(target=send, args=(each,)) for each in slips]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(outcomes) == [
+            "Can't return more than is left on this entry.",
+            "saved",
+        ]
+        with Session(engine) as check:
+            viewer = check.get_one(Membership, member_id)
+            page = service.read_entry(check, viewer, wire_id)
+            assert page.left_to_return == Decimal("300.00")
+    finally:
+        with engine.begin() as cleanup:
+            cleanup.execute(
+                text("DELETE FROM entry WHERE home_id = :home AND kind = 'return'"),
+                {"home": home_id},
+            )
+            for table in (
+                "change_log",
+                "entry",
+                "attachment",
+                "membership_period",
+                "membership",
+            ):
+                cleanup.execute(
+                    text(f"DELETE FROM {table} WHERE home_id = :home"),
+                    {"home": home_id},
+                )
+            cleanup.execute(
+                text(
+                    "DELETE FROM person"
+                    " WHERE phone IN ('+8801500000007', '+8801500000008')"
+                )
+            )
+            cleanup.execute(
+                text("DELETE FROM home WHERE id = :home"), {"home": home_id}
+            )
