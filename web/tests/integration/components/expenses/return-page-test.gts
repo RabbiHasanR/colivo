@@ -1,6 +1,7 @@
 import { module, test } from 'qunit';
 import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { http, HttpResponse } from 'msw';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
@@ -124,5 +125,78 @@ module('Integration | Component | expenses/return-page', function (hooks) {
 
     assert.dom('[data-test-save-return]').hasText('Save return');
     assert.dom('[data-test-return-footnote]').doesNotExist();
+  });
+
+  test("amounts that can't be sent block the button and say why", async function (assert) {
+    // GIVEN Maruf's confirmed ৳800 of wire, all of it left to return
+    // WHEN  he gives back ৳850; then ৳300 with a ৳350 plug taken instead
+    // THEN  each says why it can't be sent instead of the money back, and
+    //       the button reads "Can't send: check the amounts", disabled
+    this.owner.lookup('service:session').me = me('member', { id: MARUF.id });
+    this.owner.lookup('service:entries').opened = wire();
+    const saved = () => undefined;
+    const cases = [
+      {
+        returned: '850',
+        taken: null,
+        hint: "Only ৳800 is left on this entry, so you can't return more than that.",
+      },
+      {
+        returned: '300',
+        taken: '350',
+        hint: 'What you took costs more than you returned. Add the extra as a new entry.',
+      },
+    ];
+
+    await render(<template><ReturnPage @onSaved={{saved}} /></template>);
+
+    for (const { returned, taken, hint } of cases) {
+      await fillIn('[data-test-return-returned]', returned);
+      if (taken) {
+        await click('[data-test-return-took]');
+        await fillIn('[data-test-return-taken]', taken);
+      }
+      assert.dom('[data-test-return-hint]').hasText(hint);
+      assert.dom('[data-test-return-money-back]').doesNotExist();
+      assert
+        .dom('[data-test-save-return]')
+        .hasText("Can't send: check the amounts")
+        .isDisabled();
+    }
+  });
+
+  test("shows the server's refusal and keeps what was typed", async function (assert) {
+    // GIVEN Maruf's confirmed ৳800 of wire; meanwhile someone else sent a
+    //       return of part of it
+    // WHEN  he sends ৳800 back, Not needed, with the slip, and the server
+    //       refuses: "Can't return more than is left on this entry."
+    // THEN  the refusal shows under the form, ৳800 stays typed and the page
+    //       doesn't go on
+    const words = "Can't return more than is left on this entry.";
+    const handed: string[] = [];
+    worker.use(
+      ...uploadsApi(),
+      http.post('*/api/v1/entries/:id/returns', () =>
+        HttpResponse.json(
+          { success: false, message: words, errors: [words] },
+          { status: 400 },
+        ),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('member', { id: MARUF.id });
+    this.owner.lookup('service:entries').opened = wire();
+    const saved = (each: Entry) => handed.push(each.id);
+
+    await render(<template><ReturnPage @onSaved={{saved}} /></template>);
+    await fillIn('[data-test-return-returned]', '800');
+    await click('[data-test-return-reason="not_needed"]');
+    await triggerEvent('[data-test-return-slip] input', 'change', {
+      files: [pngFile('slip.png')],
+    });
+    await click('[data-test-save-return]');
+
+    assert.dom('[data-test-return-error]').hasText(words);
+    assert.dom('[data-test-return-returned]').hasValue('800');
+    assert.deepEqual(handed, []);
   });
 });

@@ -100,6 +100,34 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
     return moneyBack(this.returned, this.took ? this.taken : '0');
   }
 
+  /**
+   * More returned than is left: comparing two amounts, which the API checks
+   * again (B35).
+   */
+  get tooMuch(): boolean {
+    return Number(this.returned) > Number(this.entry?.left_to_return ?? 0);
+  }
+
+  /** What was taken costs more than what went back (B35). */
+  get takesMore(): boolean {
+    return this.back.startsWith('-');
+  }
+
+  get blocked(): boolean {
+    return this.tooMuch || this.takesMore;
+  }
+
+  /** Why it can't be sent, while it can't. */
+  get hint(): string | undefined {
+    if (this.tooMuch) {
+      return `Only ${formatTaka(this.entry?.left_to_return ?? '0')} is left on this entry, so you can't return more than that.`;
+    }
+    if (this.takesMore) {
+      return 'What you took costs more than you returned. Add the extra as a new entry.';
+    }
+    return undefined;
+  }
+
   /** The original's title: groceries' items, or its bill and its note. */
   get originalTitle(): string {
     const entry = this.entry;
@@ -143,6 +171,7 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
 
   /** The owner or a manager saves it confirmed; a member sends it. */
   get saveLabel(): string {
+    if (this.blocked) return "Can't send: check the amounts";
     return this.session.isOwnerOrManager
       ? 'Save return'
       : 'Send for confirmation';
@@ -373,14 +402,21 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
               />
             </div>
           {{/if}}
-          <div
-            class="flex items-center justify-between rounded-field bg-page px-3 py-2.5 text-[13px]"
-          >
-            <span class="text-ink-soft">Money back from the shop</span>
-            <span class="font-semibold" data-test-return-money-back>
-              {{formatTaka this.back}}
-            </span>
-          </div>
+          {{#if this.hint}}
+            <p
+              class="rounded-field bg-owes-tint px-3 py-2.5 text-[13px] leading-snug text-owes-ink"
+              data-test-return-hint
+            >{{this.hint}}</p>
+          {{else}}
+            <div
+              class="flex items-center justify-between rounded-field bg-page px-3 py-2.5 text-[13px]"
+            >
+              <span class="text-ink-soft">Money back from the shop</span>
+              <span class="font-semibold" data-test-return-money-back>
+                {{formatTaka this.back}}
+              </span>
+            </div>
+          {{/if}}
         </Card>
         <Card class="flex flex-col gap-3.5 p-3.5" aria-label="Reason and proof">
           <fieldset class="min-w-0" data-test-field="reason">
@@ -418,6 +454,7 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
           {{/if}}
           <Button
             type="submit"
+            disabled={{this.blocked}}
             data-test-save-return
           >{{this.saveLabel}}</Button>
           {{#unless this.session.isOwnerOrManager}}

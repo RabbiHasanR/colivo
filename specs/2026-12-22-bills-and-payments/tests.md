@@ -385,8 +385,8 @@ Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire 
 - [x] T35.2 unit — `test_taking_more_than_was_returned_is_refused` (400) ✅
 - [x] T35.3 unit — `test_an_entrys_page_says_what_is_left_to_return` (`left_to_return` and `returns`, latest first, every status) ✅
 - [x] T35.4 unit, slow — `test_two_returns_sent_at_once_cant_return_more_than_is_left` (two sessions, ৳500 each on ৳800: one passes, one 400; the lock on the original row, as Phase 4's concurrent spend test) ✅ _(passed on its first run: the lock on the original row came with T34.1; without it both returns saved, 3 runs of 3. Not tagged slow, as Phase 4's race tests, which run in about 0.5 s)_
-- [x] T35.5 web integration — return page blocks sending: Value returned above what is left → "Only ৳800 is left on this entry, so you can't return more than that."; price above the value returned → "What you took costs more than you returned. Add the extra as a new entry."; both read "Can't send: check the amounts", disabled
-- [x] T35.6 web integration — a 400 from the API shows on the return page under the form
+- [x] T35.5 web integration — return page blocks sending: Value returned above what is left → "Only ৳800 is left on this entry, so you can't return more than that."; price above the value returned → "What you took costs more than you returned. Add the extra as a new entry."; both read "Can't send: check the amounts", disabled ✅ _(blocked, the hint shows instead of the money back, as the design hides its lines)_
+- [x] T35.6 web integration — a 400 from the API shows on the return page under the form ✅ _(passed on its first run: the refusal came with T34.14's submit; checked it fails with the error hidden)_
 - [ ] T35.7 web — Money back display _(not selected: the one agreed display, shown ৳450 in T34.14; no logic branches on it)_
 
 ### B36 — A confirmed return lowers what its entry counts by the money back, in the cost per meal or the bills total, and the entry shows "Returned ৳450"; a waiting or rejected one changes nothing
