@@ -218,6 +218,7 @@ def funds_out(
     keepers = keepers_of(session, fund_ids)
     held = held_by_member(session, fund_ids)
     given = given_by_member(session, fund_ids)
+    given_for = bills_given_for(session, fund_ids)
     moves = waiting_moves(session, fund_ids)
     # The months' money in and out, waiting too; a rejected or withdrawn one
     # moved nothing.
@@ -252,7 +253,7 @@ def funds_out(
             holder_out(fund.id, holder, held, moves, members)
             for holder in holders_among(members, keepers[fund.id])
         ]
-        shoppers = with_shoppers(fund.id, members, moved, given, moves)
+        shoppers = with_shoppers(fund.id, members, moved, given, given_for, moves)
         cash = sum((holder.cash for holder in holders), Decimal("0.00"))
         # The money given out not yet spent, a hand-back waiting included.
         out = sum((shopper.left for shopper in shoppers), Decimal("0.00"))
@@ -455,16 +456,48 @@ def holder_out(
     )
 
 
+def bills_given_for(
+    session: Session, fund_ids: Sequence[uuid.UUID]
+) -> dict[tuple[uuid.UUID | None, uuid.UUID], BillRef]:
+    """The bill each member's latest money given from a fund was for (B27).
+
+    Args:
+        session: The database session.
+        fund_ids: The funds.
+
+    Returns:
+        The bill by fund and member; none listed for grocery money.
+    """
+    gives = session.exec(
+        select(Entry)
+        .where(
+            col(Entry.fund_id).in_(fund_ids),
+            Entry.kind == EntryKind.GIVE,
+            col(Entry.bill_id).is_not(None),
+            Entry.status == EntryStatus.CONFIRMED,
+        )
+        .order_by(col(Entry.occurred_on), col(Entry.created_at))
+    ).all()
+    _, bills, _ = bill_refs(session, gives)
+    # The latest give is last, so it wins.
+    return {
+        (give.fund_id, give.member_id): bills[give.bill_id]
+        for give in gives
+        if give.bill_id is not None
+    }
+
+
 def with_shoppers(
     fund_id: uuid.UUID,
     members: Mapping[uuid.UUID, Membership],
     moved: Sequence[Entry],
     given: Cash,
+    given_for: Mapping[tuple[uuid.UUID | None, uuid.UUID], BillRef],
     moves: Sequence[Entry],
 ) -> list[ShopperOut]:
-    """Money given to shoppers from a fund, A to Z (B29).
+    """Money given to members from a fund, A to Z (B29, B27).
 
-    A shopper is listed while they have some left, or when they were given
+    A member is listed while they have some left, or when they were given
     or spent some in the month.
 
     Args:
@@ -472,6 +505,7 @@ def with_shoppers(
         members: The home's members, A to Z.
         moved: The fund's entries of the month, waiting or confirmed.
         given: The money given each member can spend.
+        given_for: The bill each member's latest money given was for.
         moves: The gives and handovers waiting to be confirmed.
 
     Returns:
@@ -490,7 +524,7 @@ def with_shoppers(
         spends = [
             entry
             for entry in moved
-            if entry.kind == EntryKind.GROCERY
+            if entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
             and entry.shared_from == SharedFrom.GIVEN
             and entry.member_id == shopper.id
         ]
@@ -503,6 +537,7 @@ def with_shoppers(
             ShopperOut(
                 id=shopper.id,
                 name=shopper.name,
+                bill=given_for.get((fund_id, shopper.id)),
                 given=sum((entry.amount for entry in gives), Decimal("0.00")),
                 given_on=max((entry.occurred_on for entry in gives), default=None),
                 spent=sum(

@@ -7033,3 +7033,29 @@ def test_money_given_for_a_bill_left_over_is_handed_back_to_a_home_fund_holder(
 
     assert service.held_cash(session, funds.home.id, flat.hijam.id) == 100
     assert service.given_cash(session, funds.home.id, flat.maruf.id) == 0
+
+
+def test_money_with_members_names_the_bill_money_was_given_for(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳1,500 of the home fund for the cook's bill, and
+          Maruf paid ৳1,000 of it from that money
+    WHEN  anyone reads the funds
+    THEN  the home fund's money with members is Maruf's: for the cook's
+          bill, given ৳1,500, spent ৳1,000, ৳500 left
+    """
+    bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
+    service.record_bill_payment(
+        session,
+        flat.maruf,
+        paid_with_given(session, flat.maruf, bill_id, "1000"),
+        clock(),
+    )
+
+    [_, home] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+
+    [maruf] = home.with_shoppers
+    assert maruf.bill is not None
+    assert (maruf.name, maruf.bill.id, maruf.bill.name) == ("Maruf", bill_id, "Cook")
+    assert (maruf.given, maruf.spent, maruf.left) == (1500, 1000, 500)

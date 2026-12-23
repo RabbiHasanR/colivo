@@ -251,7 +251,7 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 
 ### B27 — Money with members, the Funds page and Home's Money given to you name the bill
 
-- [x] T27.1 unit — `test_money_with_members_names_the_bill_money_was_given_for` (home fund `with_shoppers`: Maruf, Cook, given, spent counting his bill paid from it, left)
+- [x] T27.1 unit — `test_money_with_members_names_the_bill_money_was_given_for` (home fund `with_shoppers`: Maruf, Cook, given, spent counting his bill paid from it, left) ✅
 - [ ] T27.2 integration — `GET /api/v1/funds` carries the bill _(not selected: T27.1 covers it; the field is plain schema)_
 - [x] T27.3 web integration — give-money-page, Money with members now: "Maruf | Cook | Home fund | ৳1,500" beside the grocery rows
 - [x] T27.4 web integration — money-given-card: "Cook · ৳1,500", "From the home fund · due 31 Oct", Pay › opens `/i-paid/bill?bill=<id>`
@@ -261,6 +261,6 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 
 - Phase 4's `test_a_give_from_the_home_fund_is_refused` is removed: T23.2's "home fund without a bill" case replaces it, with the new message.
 - T21.2's `pay` case: a member records a bill **someone else** paid → 403 (members now pay their own). Done with B24; the router refuses it, as for groceries.
-- `test_api.py`'s pin of a bill paid's `bill` gains `name` and `due_on`; tests pinning `ShopperOut` gain `bill`.
+- `test_api.py`'s pin of a bill paid's `bill` gains `name` and `due_on` (done with B23); no test pinned `ShopperOut`'s fields, so none changed for `bill`.
 - `i-paid-page-test.gts` (T4.1) lists A bill I paid.
 - `expenses-test.ts`' request count for Give money gains `GET bills/to-pay`.

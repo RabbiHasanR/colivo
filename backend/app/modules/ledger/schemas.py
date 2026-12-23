@@ -541,10 +541,16 @@ class PaidOut(BaseModel):
 
 
 class ShopperOut(BaseModel):
-    """Grocery money given to a shopper: the month's and what is left now (B29)."""
+    """Money given to a member: the month's and what is left now (B29, B27).
+
+    Grocery money from the grocery fund; money for bills from the home fund.
+    """
 
     id: uuid.UUID
     name: str
+    # The bill their latest money given from this fund was for; none for
+    # grocery money (B27).
+    bill: BillRef | None
     # Given in the month, and the day of the month's latest give.
     given: Decimal
     given_on: date | None
