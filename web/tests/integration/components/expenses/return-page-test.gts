@@ -199,4 +199,33 @@ module('Integration | Component | expenses/return-page', function (hooks) {
     assert.dom('[data-test-return-returned]').hasValue('800');
     assert.deepEqual(handed, []);
   });
+
+  test('the hint says whether the money back stays in the pocket part or belongs to the fund', async function (assert) {
+    // GIVEN Maruf's confirmed ৳800 of wire: ৳300 of grocery money given to
+    //       him and ৳500 of his pocket, all of it left to return
+    // WHEN  he gives back ৳500; then ৳800
+    // THEN  the first says the money back comes out of his pocket part;
+    //       the second that the rest belongs to the grocery fund, with him
+    //       until he hands it back
+    this.owner.lookup('service:session').me = me('member', { id: MARUF.id });
+    this.owner.lookup('service:entries').opened = wire();
+    const saved = () => undefined;
+    const cases = [
+      {
+        returned: '500',
+        hint: 'The money back comes out of your pocket part first, so you keep the cash and nothing has to be handed over.',
+      },
+      {
+        returned: '800',
+        hint: 'Your pocket part is used up, so the rest of the money back belongs to the grocery fund. It shows as money with you until you hand it back to a holder of that fund.',
+      },
+    ];
+
+    await render(<template><ReturnPage @onSaved={{saved}} /></template>);
+
+    for (const { returned, hint } of cases) {
+      await fillIn('[data-test-return-returned]', returned);
+      assert.dom('[data-test-return-hint]').hasText(hint);
+    }
+  });
 });

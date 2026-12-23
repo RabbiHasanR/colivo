@@ -18,6 +18,7 @@ import {
 import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
 import { amountToType, formatTaka, stepTaka } from '../../utils/money';
+import { fundWords } from '../../utils/funds';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { firstName } from '../../utils/names';
 import { purposeText } from '../../utils/payments';
@@ -117,7 +118,7 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
     return this.tooMuch || this.takesMore;
   }
 
-  /** Why it can't be sent, while it can't. */
+  /** Why it can't be sent, or where the money back goes. */
   get hint(): string | undefined {
     if (this.tooMuch) {
       return `Only ${formatTaka(this.entry?.left_to_return ?? '0')} is left on this entry, so you can't return more than that.`;
@@ -125,7 +126,22 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
     if (this.takesMore) {
       return 'What you took costs more than you returned. Add the extra as a new entry.';
     }
-    return undefined;
+    return this.whereBackGoes;
+  }
+
+  /**
+   * Where the money back goes: the payer's pocket part first, then money
+   * given goes back to its fund (B37). Comparing two amounts; the API works
+   * out the parts.
+   */
+  get whereBackGoes(): string | undefined {
+    const entry = this.entry;
+    if (!entry) return undefined;
+    if (Number(this.back) <= Number(entry.pocket_left ?? 0)) {
+      return 'The money back comes out of your pocket part first, so you keep the cash and nothing has to be handed over.';
+    }
+    if (entry.shared_from !== 'given') return undefined;
+    return `Your pocket part is used up, so the rest of the money back belongs to the ${fundWords(entry.fund)}. It shows as money with you until you hand it back to a holder of that fund.`;
   }
 
   /** The original's title: groceries' items, or its bill and its note. */
@@ -402,19 +418,27 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
               />
             </div>
           {{/if}}
-          {{#if this.hint}}
+          {{#if this.blocked}}
             <p
               class="rounded-field bg-owes-tint px-3 py-2.5 text-[13px] leading-snug text-owes-ink"
               data-test-return-hint
             >{{this.hint}}</p>
           {{else}}
             <div
-              class="flex items-center justify-between rounded-field bg-page px-3 py-2.5 text-[13px]"
+              class="flex flex-col gap-2 rounded-field bg-page px-3 py-2.5 text-[13px]"
             >
-              <span class="text-ink-soft">Money back from the shop</span>
-              <span class="font-semibold" data-test-return-money-back>
-                {{formatTaka this.back}}
-              </span>
+              <div class="flex items-center justify-between">
+                <span class="text-ink-soft">Money back from the shop</span>
+                <span class="font-semibold" data-test-return-money-back>
+                  {{formatTaka this.back}}
+                </span>
+              </div>
+              {{#if this.hint}}
+                <p
+                  class="leading-snug text-ink-soft"
+                  data-test-return-hint
+                >{{this.hint}}</p>
+              {{/if}}
             </div>
           {{/if}}
         </Card>

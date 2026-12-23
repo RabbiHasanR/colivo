@@ -406,7 +406,7 @@ Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire 
 - [x] T37.3 unit — `test_i_paid_counts_the_pocket_less_confirmed_returns` (`paid_by` pocket 500 → 50; a waiting return changes neither pocket nor waiting) ✅
 - [x] T37.4 unit — `test_an_earlier_returns_pocket_part_is_used_before_the_next` (two returns, ৳400 then ৳300 back on a ৳500 pocket part: the second takes pocket 100, shared 200) ✅
 - [x] T37.5 unit — `test_an_entrys_page_says_how_much_of_its_pocket_part_is_left` (`pocket_left`, for the return page's hint) ✅
-- [x] T37.6 web integration — the return page's hint by money back against `pocket_left`: "The money back comes out of your pocket part first…" or "Your pocket part is used up, so the rest of the money back belongs to the home fund. It shows as money with you until you hand it back to a holder of that fund."
+- [x] T37.6 web integration — the return page's hint by money back against `pocket_left`: "The money back comes out of your pocket part first…" or "Your pocket part is used up, so the rest of the money back belongs to the home fund. It shows as money with you until you hand it back to a holder of that fund." ✅ _(the fund named by the entry's fund; a shared part from fund cash the payer holds gets no hint yet: its wording is to agree)_
 
 ### B38 — Returns aren't offered, and are refused (400), on unconfirmed entries, payments toward a bill, money put in, money given, handovers and refunds
 
