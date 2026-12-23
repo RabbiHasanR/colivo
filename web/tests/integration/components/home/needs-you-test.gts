@@ -334,7 +334,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
     // WHEN  he sees Needs you and presses Reject on it
     // THEN  it reads "Hijam Shusil recorded ৳1,000 you put in the grocery
     //       fund", with Confirm; the dialog has "Amount doesn't match"
-    //       chosen and says Hijam Shusil sees the reason
+    //       chosen and says Hijam Shusil sees the reason and can fix it
     this.owner.lookup('service:entries').waiting = [
       entry({
         kind: 'fund_in',
@@ -361,7 +361,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
     assert
       .dom('[data-test-reject-line]')
       .hasText(
-        'Nothing is counted. Hijam Shusil sees your reason on the entry.',
+        'Nothing is counted. Hijam Shusil sees your reason and can fix it and send it again.',
       );
   });
 

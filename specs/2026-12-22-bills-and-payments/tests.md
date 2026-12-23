@@ -301,7 +301,7 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 
 ### B30 — The reject dialog says the sender can fix it and send it again
 
-- [x] T30.1 web integration — the reject dialog for groceries, a payment in and a bill paid reads "Nothing is counted. Maruf sees your reason and can fix it and send it again." _(entry-actions-test's line changes; Needs you's give and hand-back lines keep theirs)_
+- [x] T30.1 web integration — the reject dialog for groceries, a payment in and a bill paid reads "Nothing is counted. Maruf sees your reason and can fix it and send it again." _(entry-actions-test's line changes; Needs you's give and hand-back lines keep theirs)_ ✅
 
 ### B31 — A member records groceries another current member bought, from the buyer's pocket; the owner or a manager confirms them
 
@@ -336,6 +336,7 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 - Phase 4's `test_a_member_recording_groceries_for_someone_else_answers_403` is removed; T31.3 replaces it.
 - `test_editing_an_entry_not_waiting_or_not_groceries_is_refused` loses its `rejected` case (T28.1 covers it).
 - entry-actions-test's reject line reads "…and can fix it and send it again."
+- needs-you-test's "lists my money someone else recorded…" reject line reads the same _(found while building: Gate 2 took it for a hand-back, but it is a payment in, which its sender can fix)_
 - add-groceries-test's "a member's form has no Bought by…" becomes T31.4.
 - quick-actions-test: a member gets Bought by, and a member's reads gain `GET members`; any acceptance test counting a member's requests gains `GET members` too.
 - entries-test's `updateText` confirmed case recorded by Shusil stays "Rabbi added groceries for you ৳450" (the recorder decided it).

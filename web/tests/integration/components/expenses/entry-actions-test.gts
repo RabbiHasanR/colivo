@@ -41,6 +41,25 @@ module('Integration | Component | expenses/entry-actions', function (hooks) {
     });
   }
 
+  for (const kind of ['fund_in', 'bill'] as const) {
+    test(`the reject dialog says the sender can fix it and send it again (${kind})`, async function (assert) {
+      // GIVEN Maruf's ${kind} waits for me
+      // WHEN  I press Reject
+      // THEN  the dialog says nothing is counted, and Maruf sees the reason
+      //       and can fix it and send it again
+      const waiting = entry({ kind, can_confirm: true });
+      await render(<template><EntryActions @entry={{waiting}} /></template>);
+
+      await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
+
+      assert
+        .dom('[data-test-reject-line]')
+        .hasText(
+          'Nothing is counted. Maruf sees your reason and can fix it and send it again.',
+        );
+    });
+  }
+
   test('Reject sends the chosen reason and note', async function (assert) {
     // GIVEN Maruf's ৳450 of groceries wait for me
     // WHEN  I press Reject, choose "Receipt not clear", write "Blurry photo"
@@ -60,7 +79,9 @@ module('Integration | Component | expenses/entry-actions', function (hooks) {
     await click(`[data-test-reject-entry="${ENTRY_ID}"]`);
     assert
       .dom('[data-test-reject-dialog] [data-test-reject-line]')
-      .hasText('Nothing is counted. Maruf sees your reason on the entry.');
+      .hasText(
+        'Nothing is counted. Maruf sees your reason and can fix it and send it again.',
+      );
     await click('[data-test-reject-reason="receipt_unclear"]');
     await fillIn('[data-test-reject-note]', 'Blurry photo');
     await click('[data-test-reject-send]');

@@ -56,6 +56,11 @@ export default class RejectDialog extends Component<RejectDialogSignature> {
     return this.args.entry.created_by;
   }
 
+  /** Groceries, a payment in or a bill paid can be fixed and sent again (B30). */
+  get canFix(): boolean {
+    return ['grocery', 'fund_in', 'bill'].includes(this.args.entry.kind);
+  }
+
   @action choose(reason: RejectReason): void {
     this.reason = reason;
   }
@@ -120,7 +125,11 @@ export default class RejectDialog extends Component<RejectDialogSignature> {
           <p class="text-[13px] text-muted" data-test-reject-line>Nothing is
             counted.
             {{this.sender}}
-            sees your reason on the entry.</p>
+            {{if
+              this.canFix
+              "sees your reason and can fix it and send it again."
+              "sees your reason on the entry."
+            }}</p>
           {{#if this.refusal.message}}
             <FormError>{{this.refusal.message}}</FormError>
           {{/if}}
