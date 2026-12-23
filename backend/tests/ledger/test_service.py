@@ -8173,3 +8173,151 @@ def test_two_returns_sent_at_once_cant_return_more_than_is_left(
             cleanup.execute(
                 text("DELETE FROM home WHERE id = :home"), {"home": home_id}
             )
+
+
+def a_plug_for(session: Session, returner: Membership, **changes: Any) -> ReturnIn:
+    """৳800 of wire given back today for a ৳350 plug, ৳450 back, with the
+    plug's receipt, with changes."""
+    fields: dict[str, Any] = {
+        "returned": Decimal(800),
+        "taken": Decimal(350),
+        "note": "Plug, 2-pin",
+        "taken_receipt_id": a_receipt(session, returner).id,
+    }
+    return a_return(session, returner, **(fields | changes))
+
+
+@pytest.mark.parametrize(
+    ("decision", "total"),
+    [("waiting", "800.00"), ("confirmed", "350.00"), ("rejected", "800.00")],
+)
+def test_confirmed_returns_lower_the_months_groceries(
+    session: Session, flat: Flat, clock: MovableClock, decision: str, total: str
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire on 21 Nov, returned on 1 Dec for a
+          ৳350 plug, ৳450 back; the return waits, or Rabbi confirms or
+          rejects it
+    WHEN  November's confirmed groceries are added up
+    THEN  a confirmed return makes them ৳350, in the wire's month; a waiting
+          or rejected one leaves ৳800
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    clock.advance(timedelta(days=10))
+    data = a_plug_for(session, flat.maruf, occurred_on=date(2026, 12, 1))
+    service.record_return(session, flat.maruf, wire_id, data, clock())
+    if decision == "confirmed":
+        confirm(session, flat.rabbi, data.id, clock())
+    if decision == "rejected":
+        reject(session, flat.rabbi, data.id, clock())
+
+    groceries_total = service.confirmed_groceries(
+        session, flat.home_id, date(2026, 11, 1)
+    )
+
+    assert groceries_total == Decimal(total)
+
+
+@pytest.mark.parametrize(
+    ("decision", "total"), [("waiting", "800.00"), ("confirmed", "350.00")]
+)
+def test_confirmed_returns_lower_the_months_bills_total(
+    session: Session, flat: Flat, clock: MovableClock, decision: str, total: str
+) -> None:
+    """
+    GIVEN Maruf paid ৳800 for wire on the spot, a Household bill Rabbi
+          confirmed, returned for a ৳350 plug, ৳450 back; the return waits,
+          or Rabbi confirms it
+    WHEN  November's bills are read
+    THEN  a confirmed return makes their total ৳350; a waiting one leaves ৳800
+    """
+    household = a_category(session, flat.home_id, "Household", BillClass.OTHER)
+    wire, _ = service.record_bill_payment(
+        session,
+        flat.maruf,
+        bill_paid(
+            a_receipt(session, flat.maruf),
+            household,
+            amount=Decimal(800),
+            note="Wire, 10 m",
+        ),
+        clock(),
+    )
+    confirm(session, flat.rabbi, wire.id, clock())
+    data = a_plug_for(session, flat.maruf)
+    service.record_return(session, flat.maruf, wire.id, data, clock())
+    if decision == "confirmed":
+        confirm(session, flat.rabbi, data.id, clock())
+
+    bills = service.month_bills(session, flat.maruf, date(2026, 11, 1), clock())
+
+    assert bills.total == Decimal(total)
+
+
+def test_an_entry_says_the_money_back_of_its_confirmed_returns(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, ৳700 of it returned for a ৳350
+          plug (৳350 back, confirmed) and ৳100 more (waiting); his ৳800 of
+          rope, with no return; November is read once
+    WHEN  2 more of his entries get a confirmed return, and November is read
+          again
+    THEN  the wire says ৳350 back, the rope ৳0, and the second read takes as
+          many queries as the first
+    """
+    month = date(2026, 11, 1)
+
+    def read() -> object:
+        return service.month_entries(session, flat.maruf, month, clock())
+
+    wire_id = marufs_confirmed(session, flat, clock)
+    plug = a_plug_for(session, flat.maruf, returned=Decimal(700))
+    service.record_return(session, flat.maruf, wire_id, plug, clock())
+    confirm(session, flat.rabbi, plug.id, clock())
+    more = a_return(session, flat.maruf, returned=Decimal(100))
+    service.record_return(session, flat.maruf, wire_id, more, clock())
+    rope_id = marufs_confirmed(session, flat, clock, items="Rope")
+    before = queries_of(session, read)
+    for _ in range(2):
+        other_id = marufs_confirmed(session, flat, clock)
+        data = a_return(session, flat.maruf)
+        service.record_return(session, flat.maruf, other_id, data, clock())
+        confirm(session, flat.rabbi, data.id, clock())
+
+    after = queries_of(session, read)
+    listed = service.month_entries(session, flat.maruf, month, clock()).entries
+
+    back = {entry.id: entry.money_back for entry in listed}
+    assert (back[wire_id], back[rope_id]) == (Decimal("350.00"), Decimal("0.00"))
+    assert after == before
+
+
+def test_groceries_with_a_return_cant_be_deleted(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, with a waiting return of ৳200
+    WHEN  Rabbi (owner) opens the wire, then deletes it
+    THEN  it offers no Delete, and deleting it is refused with 409
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    service.record_return(
+        session, flat.maruf, wire_id, a_return(session, flat.maruf), clock()
+    )
+
+    page = service.read_entry(session, flat.rabbi, wire_id)
+    with pytest.raises(HTTPException) as refused:
+        service.delete_entry(
+            session,
+            flat.rabbi,
+            wire_id,
+            DeleteIn(reason=DeleteReason.ENTERED_TWICE),
+            clock(),
+        )
+
+    assert page.can_delete is False
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "Groceries with a return can't be deleted.",
+    )

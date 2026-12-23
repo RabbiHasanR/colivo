@@ -11,7 +11,8 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func
+from sqlalchemy import case, func
+from sqlalchemy.orm import aliased
 from sqlmodel import Session, and_, col, or_, select
 from starlette.exceptions import HTTPException
 
@@ -56,6 +57,7 @@ from app.modules.ledger.constants import (
     GROCERY_FUND_LOW,
     GROCERY_MONEY_NO_BILL,
     HAND_TO_YOURSELF,
+    HAS_RETURNS,
     ID_USED,
     METHOD_NEEDED,
     MORE_THAN_BILL_LEFT,
@@ -1903,6 +1905,7 @@ def entries_out(
     kinds = {fund.id: fund.kind for fund in funds}
     lines = lines_by_entry(session, [entry.id for entry in entries])
     categories, bills, payees = bill_refs(session, entries)
+    returned = returned_entries(session, [entry.id for entry in entries])
 
     def ref(member_id: uuid.UUID) -> MemberRef:
         return MemberRef(id=member_id, name=members[member_id].name)
@@ -1949,6 +1952,11 @@ def entries_out(
             taken=entry.taken,
             taken_receipt_id=entry.taken_receipt_id,
             return_reason=entry.return_reason,
+            money_back=(
+                returned.get(entry.id, Decimal("0.00"))
+                if entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
+                else None
+            ),
             waiting_for=turn_of(entry),
             can_confirm=entry.status == EntryStatus.WAITING
             and is_confirmer(entry, viewer),
@@ -1958,10 +1966,43 @@ def entries_out(
                 and entry.created_by == viewer.id
             ),
             can_edit=may_edit(entry, viewer),
-            can_delete=may_delete(entry, viewer),
+            # A return keeps its groceries (B36).
+            can_delete=may_delete(entry, viewer) and entry.id not in returned,
         )
         for entry in entries
     ]
+
+
+def returned_entries(
+    session: Session, entry_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, Decimal]:
+    """The entries with a waiting or confirmed return (Phase 5, B36).
+
+    With the money back of their confirmed ones.
+
+    One query, whatever the number of entries (B62).
+
+    Args:
+        session: The database session.
+        entry_ids: The entries.
+
+    Returns:
+        The money back by entry, 0 while its returns wait; entries with none
+        aren't in it.
+    """
+    confirmed = case(
+        (col(Entry.status) == EntryStatus.CONFIRMED, Entry.amount), else_=Decimal(0)
+    )
+    rows = session.exec(
+        select(Entry.original_id, func.sum(confirmed))
+        .where(
+            col(Entry.original_id).in_(entry_ids),
+            Entry.kind == EntryKind.RETURN,
+            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+        )
+        .group_by(col(Entry.original_id))
+    )
+    return {original_id: back for original_id, back in rows if original_id}
 
 
 def bill_refs(
@@ -2091,6 +2132,8 @@ def delete_entry(
         raise HTTPException(409, NOT_WAITING.format(status=entry.status))
     if entry.kind != EntryKind.GROCERY:
         raise HTTPException(409, GROCERIES_ONLY.format(what="deleted"))
+    if entry.id in returned_entries(session, [entry.id]):
+        raise HTTPException(409, HAS_RETURNS)
     # Read back from the database, the status is a plain string. A
     # rejection's reason and note move to the history (CHECK `rejected`).
     old_values = {
@@ -2388,6 +2431,8 @@ def with_month_total(session: Session, home_id: uuid.UUID, entry: EntryOut) -> E
 def confirmed_groceries(session: Session, home_id: uuid.UUID, month: date) -> Decimal:
     """A month's confirmed groceries: their whole amounts, every source (B5).
 
+    Less the money back of their confirmed returns (Phase 5, B36).
+
     Args:
         session: The database session.
         home_id: The home.
@@ -2405,7 +2450,40 @@ def confirmed_groceries(session: Session, home_id: uuid.UUID, month: date) -> De
             Entry.occurred_on < next_month_start(month),
         )
     ).one()
-    return total or Decimal(0)
+    back = money_back_of(session, home_id, EntryKind.GROCERY, month)
+    return (total or Decimal(0)) - back
+
+
+def money_back_of(
+    session: Session, home_id: uuid.UUID, kind: EntryKind, month: date
+) -> Decimal:
+    """The money back of confirmed returns of one kind's entries (Phase 5, B36).
+
+    A return counts in its entry's month, whenever it was given back.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        kind: Groceries or bills paid.
+        month: The 1st of the month of the entries.
+
+    Returns:
+        The money back, 0 with none.
+    """
+    original = aliased(Entry)
+    back = session.exec(
+        select(func.sum(Entry.amount))
+        .join(original, col(Entry.original_id) == original.id)
+        .where(
+            Entry.home_id == home_id,
+            Entry.kind == EntryKind.RETURN,
+            Entry.status == EntryStatus.CONFIRMED,
+            original.kind == kind,
+            original.occurred_on >= month,
+            original.occurred_on < next_month_start(month),
+        )
+    ).one()
+    return back or Decimal(0)
 
 
 def reject_entry(
@@ -3639,7 +3717,8 @@ def bills_paid_on_the_spot(
 ) -> Decimal:
     """A month's confirmed bills paid on the spot: no bill they pay (B12).
 
-    Payments toward a bill the home owes aren't in it: the bill is.
+    Payments toward a bill the home owes aren't in it: the bill is. Less the
+    money back of their confirmed returns (Phase 5, B36).
 
     Args:
         session: The database session.
@@ -3659,7 +3738,9 @@ def bills_paid_on_the_spot(
             Entry.occurred_on < next_month_start(month),
         )
     ).one()
-    return total or Decimal(0)
+    # Only bills paid on the spot are returned (B38).
+    back = money_back_of(session, home_id, EntryKind.BILL, month)
+    return (total or Decimal(0)) - back
 
 
 def bills_to_pay(

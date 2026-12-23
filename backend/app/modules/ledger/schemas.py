@@ -475,6 +475,9 @@ class EntryOut(BaseModel):
     taken: Decimal | None
     taken_receipt_id: uuid.UUID | None
     return_reason: ReturnReason | None
+    # Groceries' or a bill paid's money back from their confirmed returns,
+    # for "Returned ৳450" (Phase 5, B36); none for other kinds.
+    money_back: Decimal | None
     # Whose turn it is to confirm money given, put in or handed over (B67);
     # none for groceries and once decided.
     waiting_for: MemberRef | None

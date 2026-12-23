@@ -83,6 +83,8 @@ MORE_THAN_LEFT_TO_RETURN = "Can't return more than is left on this entry."
 NOT_PAYER_RETURN = "Only who paid for it, the owner or a manager records its return."
 # A return dated before what it gives back was bought (B34).
 RETURN_BEFORE_ENTRY = "A return can't be dated before its entry."
+# Groceries a return was recorded on stay, so its return keeps its entry (B36).
+HAS_RETURNS = "Groceries with a return can't be deleted."
 # An exchange for something dearer than what went back (B35).
 TAKEN_ABOVE_RETURNED = (
     "What was taken can't cost more than what was returned; "
