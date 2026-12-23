@@ -44,6 +44,8 @@ function chipClasses(selected: boolean): string {
 
 interface ReturnPageSignature {
   Args: {
+    /** The entry it returns part of, as the API says it is now. */
+    entry: Entry;
     /** The saved return, for the page to go on from. */
     onSaved: (saved: Entry) => void;
     /** The current time; tests fix it. */
@@ -52,8 +54,8 @@ interface ReturnPageSignature {
 }
 
 /**
- * Return or exchange (colivo-design/web/WebReturn.html) on the entry open
- * in `entries.opened` (Phase 5, B34): what went back to the shop, what was
+ * Return or exchange (colivo-design/web/WebReturn.html) on `@entry`
+ * (Phase 5, B34): what went back to the shop, what was
  * taken instead, a reason and the shop's slip.
  */
 export default class ReturnPage extends Component<ReturnPageSignature> {
@@ -72,12 +74,8 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
   @tracked slip: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
 
-  get entry(): Entry | null {
-    return this.entries.opened;
-  }
-
-  get entryId(): string {
-    return this.entry?.id ?? '';
+  get entry(): Entry {
+    return this.args.entry;
   }
 
   get date(): string {
@@ -88,12 +86,12 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
 
   /** Value returned: all that is left of the entry, until typed. */
   get returned(): string {
-    return this.typedReturned ?? amountToType(this.entry?.left_to_return);
+    return this.typedReturned ?? amountToType(this.entry.left_to_return);
   }
 
   /** "Up to ৳800 left on this entry". */
   get leftText(): string {
-    return `Up to ${formatTaka(this.entry?.left_to_return ?? '0')} left on this entry`;
+    return `Up to ${formatTaka(this.entry.left_to_return ?? '0')} left on this entry`;
   }
 
   /** Money back, for showing: returned − taken (B34). */
@@ -106,7 +104,7 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
    * again (B35).
    */
   get tooMuch(): boolean {
-    return Number(this.returned) > Number(this.entry?.left_to_return ?? 0);
+    return Number(this.returned) > Number(this.entry.left_to_return ?? 0);
   }
 
   /** What was taken costs more than what went back (B35). */
@@ -121,7 +119,7 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
   /** Why it can't be sent, or where the money back goes. */
   get hint(): string | undefined {
     if (this.tooMuch) {
-      return `Only ${formatTaka(this.entry?.left_to_return ?? '0')} is left on this entry, so you can't return more than that.`;
+      return `Only ${formatTaka(this.entry.left_to_return ?? '0')} is left on this entry, so you can't return more than that.`;
     }
     if (this.takesMore) {
       return 'What you took costs more than you returned. Add the extra as a new entry.';
@@ -136,7 +134,6 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
    */
   get whereBackGoes(): string | undefined {
     const entry = this.entry;
-    if (!entry) return undefined;
     if (Number(this.back) <= Number(entry.pocket_left ?? 0)) {
       return 'The money back comes out of your pocket part first, so you keep the cash and nothing has to be handed over.';
     }
@@ -147,7 +144,6 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
   /** The original's title: groceries' items, or its bill and its note. */
   get originalTitle(): string {
     const entry = this.entry;
-    if (!entry) return '';
     return entry.kind === 'bill' && !entry.note
       ? purposeText(entry)
       : itemsText(entry);
@@ -155,13 +151,12 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
 
   /** A bill's category beside its title. */
   get originalTag(): string | undefined {
-    return this.entry?.kind === 'bill' ? purposeText(this.entry) : undefined;
+    return this.entry.kind === 'bill' ? purposeText(this.entry) : undefined;
   }
 
   /** "12 Dec · bought by Maruf · confirmed by Rabbi". */
   get originalFacts(): string {
     const entry = this.entry;
-    if (!entry) return '';
     const who = firstName(entry.member.name);
     const what = entry.kind === 'bill' ? 'paid by' : 'bought by';
     const confirmed = entry.decided_by
@@ -172,7 +167,6 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
 
   /** "Grocery money given ৳300 + Maruf's pocket ৳500", as its page lists them. */
   get originalParts(): string {
-    if (!this.entry) return '';
     return paidParts(this.entry, this.myId)
       .map((part) => `${part.source} ${formatTaka(part.amount)}`)
       .join(' + ');
@@ -238,7 +232,7 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const { entry, reason, slip, takenReceipt } = this;
-    if (!entry || !reason) return;
+    if (!reason) return;
     let saved: Entry;
     try {
       saved = await this.entries.recordReturn(entry.id, {
@@ -270,7 +264,7 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
       <p class="text-[13px]">
         <LinkTo
           @route="authenticated.expenses.entry"
-          @model={{this.entryId}}
+          @model={{this.entry.id}}
           class="-my-3 inline-flex min-h-touch items-center text-primary hover:text-primary-hover"
           data-test-back-to-entry
         >‹ Entry</LinkTo>
@@ -500,7 +494,7 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
               {{/if}}
             </span>
             <span class="text-sm font-semibold">{{formatTaka
-                (if this.entry this.entry.amount "0")
+                this.entry.amount
               }}</span>
           </div>
           <span class="text-xs text-muted">{{this.originalFacts}}</span>

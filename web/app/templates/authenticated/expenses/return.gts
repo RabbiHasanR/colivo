@@ -10,7 +10,7 @@ import type { Entry } from '../../../services/entries';
  * to the entry's page, which lists the return.
  */
 export default class ReturnTemplate extends Component<{
-  Args: { model: unknown };
+  Args: { model: Entry | null };
 }> {
   @service declare router: RouterService;
 
@@ -21,5 +21,9 @@ export default class ReturnTemplate extends Component<{
     );
   }
 
-  <template><ReturnPage @onSaved={{this.saved}} /></template>
+  <template>
+    {{#if @model}}
+      <ReturnPage @entry={{@model}} @onSaved={{this.saved}} />
+    {{/if}}
+  </template>
 }

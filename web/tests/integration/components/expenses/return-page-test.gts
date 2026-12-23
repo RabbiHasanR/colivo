@@ -54,11 +54,13 @@ module('Integration | Component | expenses/return-page', function (hooks) {
       saveReturnApi((fields) => returnEntry({ id: fields.id }), sent),
     );
     this.owner.lookup('service:session').me = me('member', { id: MARUF.id });
-    this.owner.lookup('service:entries').opened = wire();
+    const original = wire();
     const saved = (each: Entry) => handed.push(each.kind);
 
     await render(
-      <template><ReturnPage @now={{NOW}} @onSaved={{saved}} /></template>,
+      <template>
+        <ReturnPage @entry={{original}} @now={{NOW}} @onSaved={{saved}} />
+      </template>,
     );
     await fillIn('[data-test-return-returned]', '800');
     await click('[data-test-return-took]');
@@ -118,10 +120,14 @@ module('Integration | Component | expenses/return-page', function (hooks) {
     // THEN  the button reads Save return, with no footnote: it is saved
     //       confirmed
     this.owner.lookup('service:session').me = me('owner');
-    this.owner.lookup('service:entries').opened = wire();
+    const original = wire();
     const saved = () => undefined;
 
-    await render(<template><ReturnPage @onSaved={{saved}} /></template>);
+    await render(
+      <template>
+        <ReturnPage @entry={{original}} @onSaved={{saved}} />
+      </template>,
+    );
 
     assert.dom('[data-test-save-return]').hasText('Save return');
     assert.dom('[data-test-return-footnote]').doesNotExist();
@@ -133,7 +139,7 @@ module('Integration | Component | expenses/return-page', function (hooks) {
     // THEN  each says why it can't be sent instead of the money back, and
     //       the button reads "Can't send: check the amounts", disabled
     this.owner.lookup('service:session').me = me('member', { id: MARUF.id });
-    this.owner.lookup('service:entries').opened = wire();
+    const original = wire();
     const saved = () => undefined;
     const cases = [
       {
@@ -148,7 +154,11 @@ module('Integration | Component | expenses/return-page', function (hooks) {
       },
     ];
 
-    await render(<template><ReturnPage @onSaved={{saved}} /></template>);
+    await render(
+      <template>
+        <ReturnPage @entry={{original}} @onSaved={{saved}} />
+      </template>,
+    );
 
     for (const { returned, taken, hint } of cases) {
       await fillIn('[data-test-return-returned]', returned);
@@ -184,10 +194,14 @@ module('Integration | Component | expenses/return-page', function (hooks) {
       ),
     );
     this.owner.lookup('service:session').me = me('member', { id: MARUF.id });
-    this.owner.lookup('service:entries').opened = wire();
+    const original = wire();
     const saved = (each: Entry) => handed.push(each.id);
 
-    await render(<template><ReturnPage @onSaved={{saved}} /></template>);
+    await render(
+      <template>
+        <ReturnPage @entry={{original}} @onSaved={{saved}} />
+      </template>,
+    );
     await fillIn('[data-test-return-returned]', '800');
     await click('[data-test-return-reason="not_needed"]');
     await triggerEvent('[data-test-return-slip] input', 'change', {
@@ -208,7 +222,7 @@ module('Integration | Component | expenses/return-page', function (hooks) {
     //       the second that the rest belongs to the grocery fund, with him
     //       until he hands it back
     this.owner.lookup('service:session').me = me('member', { id: MARUF.id });
-    this.owner.lookup('service:entries').opened = wire();
+    const original = wire();
     const saved = () => undefined;
     const cases = [
       {
@@ -221,7 +235,11 @@ module('Integration | Component | expenses/return-page', function (hooks) {
       },
     ];
 
-    await render(<template><ReturnPage @onSaved={{saved}} /></template>);
+    await render(
+      <template>
+        <ReturnPage @entry={{original}} @onSaved={{saved}} />
+      </template>,
+    );
 
     for (const { returned, hint } of cases) {
       await fillIn('[data-test-return-returned]', returned);
