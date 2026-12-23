@@ -4731,3 +4731,131 @@ def test_a_bill_paid_edit_answers_200_still_waiting_with_its_history(
     entry = response.json()["data"]
     assert (entry["status"], entry["amount"]) == ("waiting", "1200.00")
     assert [row["action"] for row in entry["history"]] == ["edited", "created"]
+
+
+# Return or exchange (Phase 5, group 6).
+
+
+def return_body(
+    returner: Membership, session: Session, **changes: Any
+) -> dict[str, Any]:
+    """A return today of ``returned`` ৳800, nothing taken, Not needed, with a
+    ready slip ``returner`` uploaded, and any field changed."""
+    slip = a_file(session, returner, purpose=AttachmentPurpose.RECEIPT)
+    return {
+        "id": str(uuid.uuid7()),
+        "occurred_on": TODAY.isoformat(),
+        "returned": "800.00",
+        "taken": "0.00",
+        "reason": "not_needed",
+        "receipt_id": str(slip.id),
+    } | changes
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: a return or exchange lowers its entry and the pocket part",
+)
+def test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) paid ৳800 for wire on the spot, a Household bill:
+          ৳300 of home fund money Rabbi (owner) gave him and ৳500 from his
+          pocket; Rabbi confirmed it
+    WHEN  Maruf returns ৳800 of wire and takes a ৳350 plug instead, and
+          Rabbi confirms the return
+    THEN  the return waits with ৳450 back; once confirmed the wire shows
+          ৳450 back and counts ৳350 in the month's bills, Maruf's I paid
+          pocket is ৳50, and his money given left is still ৳0
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    held = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.rabbi,
+            session,
+            funds,
+            flat.rabbi,
+            fund_id=str(funds.home.id),
+            paid_for="rent",
+            method="cash",
+        ),
+    )
+    assert held.status_code == 201, held.text
+    cook = a_bill_category(client)
+    household = a_bill_category(client, "Household", "other")
+    added = client.post("/api/v1/bills", json=bill_body(cook, amount="1600.00"))
+    assert added.status_code == 201, added.text
+    given = client.post(
+        "/api/v1/entries/give",
+        json=give_body(
+            funds,
+            flat.maruf,
+            fund_id=str(funds.home.id),
+            amount="300.00",
+            bill_id=added.json()["data"]["id"],
+        ),
+    )
+    assert given.status_code == 201, given.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    assert confirm(client, given.json()["data"]["id"]).status_code == 200
+    wire = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(
+            flat.maruf,
+            session,
+            bill_category_id=household,
+            note="Wire, 10 m",
+            amount="800.00",
+            paid_from="given",
+            with_pocket=True,
+        ),
+    )
+    assert wire.status_code == 201, wire.text
+    wire_id = wire.json()["data"]["id"]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    assert confirm(client, wire_id).status_code == 200
+    log_in_member(client, redis_client, clock, flat.maruf)
+    plug_receipt = a_file(session, flat.maruf, purpose=AttachmentPurpose.RECEIPT)
+
+    returned = client.post(
+        f"/api/v1/entries/{wire_id}/returns",
+        json=return_body(
+            flat.maruf,
+            session,
+            taken="350.00",
+            note="Plug, 2-pin",
+            taken_receipt_id=str(plug_receipt.id),
+            reason="wrong_item",
+        ),
+    )
+    assert returned.status_code == 201, returned.text
+    assert (returned.json()["data"]["status"], returned.json()["data"]["amount"]) == (
+        "waiting",
+        "450.00",
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    confirmed = confirm(client, returned.json()["data"]["id"])
+
+    assert confirmed.status_code == 200, confirmed.text
+    entry = client.get(f"/api/v1/entries/{wire_id}").json()["data"]
+    assert entry["money_back"] == "450.00"
+    bills = client.get("/api/v1/bills", params={"month": "2026-11-01"}).json()["data"]
+    assert bills["total"] == "1950.00"
+    log_in_member(client, redis_client, clock, flat.maruf)
+    summary = client.get("/api/v1/home/summary").json()["data"]
+    assert summary["i_paid"]["pocket"] == "50.00"
+    home = next(
+        fund
+        for fund in client.get("/api/v1/funds").json()["data"]
+        if fund["kind"] == "home"
+    )
+    assert [
+        (shopper["name"], shopper["left"]) for shopper in home["with_shoppers"]
+    ] == [("Maruf", "0.00")]
