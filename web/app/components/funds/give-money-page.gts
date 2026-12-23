@@ -92,11 +92,32 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
       : `You ${upTo}`;
   }
 
-  /** Money with members now: each shopper with grocery money left (B29). */
-  get withMembers(): Fund['with_shoppers'] {
-    return (this.fund?.with_shoppers ?? []).filter(
-      (each) => !isNone(each.left),
-    );
+  /**
+   * Money with members now: each shopper with grocery money left (B29),
+   * then each with home fund money left for a bill (Phase 5, B27).
+   */
+  get withMembers(): Array<{
+    name: string;
+    for: string;
+    from: string;
+    left: string;
+  }> {
+    const left = (fund: Fund | undefined) =>
+      (fund?.with_shoppers ?? []).filter((each) => !isNone(each.left));
+    return [
+      ...left(this.fund).map(({ name, left }) => ({
+        name,
+        for: 'Groceries',
+        from: 'Grocery fund',
+        left,
+      })),
+      ...left(fundOf(this.funds.shown, 'home')).map(({ name, bill, left }) => ({
+        name,
+        for: bill?.name ?? '',
+        from: 'Home fund',
+        left,
+      })),
+    ];
   }
 
   /** Who is shopping: the current members but me, A to Z. */
@@ -289,8 +310,8 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
                       <th scope="row" class="{{CELL}} font-medium">
                         {{firstName shopper.name}}
                       </th>
-                      <td class={{CELL}}>Groceries</td>
-                      <td class={{CELL}}>Grocery fund</td>
+                      <td class={{CELL}}>{{shopper.for}}</td>
+                      <td class={{CELL}}>{{shopper.from}}</td>
                       <td class="{{CELL}} text-right">
                         {{formatTaka shopper.left}}
                       </td>

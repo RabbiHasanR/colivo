@@ -206,11 +206,15 @@ interface Given {
   handing_back: string;
 }
 
-/** Who holds the funds: a shopper's row, "Given for groceries, not spent". */
-export function shopperRoleText(shopper: Given): string {
-  return isNone(shopper.spent)
-    ? 'Given for groceries, not spent'
-    : 'Given for groceries';
+/**
+ * Who holds the funds: a shopper's row, "Given for groceries, not spent",
+ * or for home fund money its bill, "Given for Cook" (Phase 5, B27).
+ */
+export function shopperRoleText(
+  shopper: Given & { bill?: { name: string } | null },
+): string {
+  const given = `Given for ${shopper.bill?.name ?? 'groceries'}`;
+  return isNone(shopper.spent) ? `${given}, not spent` : given;
 }
 
 /** With shoppers' Given: "৳500 · 11 Dec", the month's latest give day. */

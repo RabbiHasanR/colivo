@@ -12,6 +12,7 @@ import {
   homeFund,
   shopper,
 } from 'colivo-web/tests/helpers/funds';
+import { COOK_BILL_ID, COOK_BILL_REF } from 'colivo-web/tests/helpers/bills';
 import MoneyGivenCard from 'colivo-web/components/funds/money-given-card';
 
 /** The grocery fund, with `given` the money with Maruf, if any. */
@@ -47,6 +48,36 @@ module('Integration | Component | funds/money-given-card', function (hooks) {
     assert.dom('[data-test-spend-given]').hasAttribute('href', '/expenses');
     await click('[data-test-hand-back]');
     assert.dom('[data-test-hand-back-dialog]').exists();
+  });
+
+  test("a member's Home shows the home fund money given to them for a bill, to pay it", async function (assert) {
+    // GIVEN Rabbi gave me (Maruf, a member) ৳1,500 from the home fund for
+    //       the cook's bill, due 31 Dec; no grocery money
+    // WHEN  my Home shows
+    // THEN  "Money given to you" reads "Cook · ৳1,500" and "From the home
+    //       fund · due 31 Dec", with no groceries line; Pay › opens I paid a
+    //       bill on the cook's bill
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund(),
+      homeFund({
+        with_shoppers: [shopper(MARUF, '1500.00', { bill: COOK_BILL_REF })],
+      }),
+    ];
+    await render(<template><MoneyGivenCard /></template>);
+
+    assert.dom('[data-test-given-for-bill]').hasText('Cook · ৳1,500');
+    assert
+      .dom('[data-test-given-from-bill]')
+      .hasText('From the home fund · due 31 Dec');
+    assert.dom('[data-test-given-for]').doesNotExist();
+    assert
+      .dom('[data-test-pay-given]')
+      .hasAttribute('href', `/i-paid/bill?bill=${COOK_BILL_ID}`);
   });
 
   const states = [

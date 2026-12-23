@@ -27,6 +27,7 @@ import {
 import { owner } from 'colivo-web/tests/helpers/members';
 import {
   COOK_BILL_ID,
+  COOK_BILL_REF,
   billsToPay,
   toPayLine,
 } from 'colivo-web/tests/helpers/bills';
@@ -277,6 +278,42 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
       [
         ['Hijam', 'Groceries', 'Grocery fund', '৳80'],
         ['Maruf', 'Groceries', 'Grocery fund', '৳500'],
+      ],
+    );
+  });
+
+  test('Money with members now lists home fund money given for a bill beside the grocery money', async function (assert) {
+    // GIVEN Maruf has ৳500 of grocery money and ৳1,500 of home fund money
+    //       for the cook's bill
+    // WHEN  Give money shows
+    // THEN  Money with members now lists Maruf's groceries from the grocery
+    //       fund, then his Cook from the home fund
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: 'Shusil',
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({
+        holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL, '140.00')],
+        with_shoppers: [shopper(MARUF)],
+      }),
+      homeFund({
+        with_shoppers: [shopper(MARUF, '1500.00', { bill: COOK_BILL_REF })],
+      }),
+    ];
+    await render(
+      <template><GiveMoneyPage @members={{members}} @now={{now}} /></template>,
+    );
+
+    assert.deepEqual(
+      findAll('[data-test-with-members] tbody tr').map((row) =>
+        [...row.querySelectorAll('th, td')].map((cell) =>
+          cell.textContent?.trim(),
+        ),
+      ),
+      [
+        ['Maruf', 'Groceries', 'Grocery fund', '৳500'],
+        ['Maruf', 'Cook', 'Home fund', '৳1,500'],
       ],
     );
   });

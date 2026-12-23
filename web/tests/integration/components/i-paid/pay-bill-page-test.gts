@@ -16,6 +16,7 @@ import {
 } from 'colivo-web/tests/helpers/bill-categories';
 import {
   COOK_BILL_ID,
+  COOK_BILL_REF,
   type BillPaymentFields,
   billsToPay,
   payBillApi,
@@ -33,15 +34,6 @@ import PayBillPage from 'colivo-web/components/i-paid/pay-bill-page';
 
 /** 10 am in Dhaka on 12 Dec 2026. */
 const now = new Date('2026-12-12T04:00:00Z');
-
-/** The cook's December salary, as money given names it. */
-const COOK_BILL = {
-  id: COOK_BILL_ID,
-  name: 'Cook',
-  month: '2026-12-01',
-  due_on: '2026-12-31',
-  note: 'December salary',
-};
 
 const categories = [billCategory({ paid_to: paidToRahima })];
 const contacts = [{ id: paidToRahima.id, name: paidToRahima.name }];
@@ -77,7 +69,7 @@ module('Integration | Component | i-paid/pay-bill-page', function (hooks) {
     this.owner.lookup('service:funds').shown = [
       groceryFund(),
       homeFund({
-        with_shoppers: [shopper(MARUF, '1500.00', { bill: COOK_BILL })],
+        with_shoppers: [shopper(MARUF, '1500.00', { bill: COOK_BILL_REF })],
       }),
     ];
     await render(
@@ -146,7 +138,7 @@ module('Integration | Component | i-paid/pay-bill-page', function (hooks) {
     this.owner.lookup('service:funds').shown = [
       groceryFund(),
       homeFund({
-        with_shoppers: [shopper(MARUF, '1500.00', { bill: COOK_BILL })],
+        with_shoppers: [shopper(MARUF, '1500.00', { bill: COOK_BILL_REF })],
       }),
     ];
     await render(
@@ -244,7 +236,7 @@ module('Integration | Component | i-paid/pay-bill-page', function (hooks) {
     this.owner.lookup('service:funds').shown = [
       groceryFund(),
       homeFund({
-        with_shoppers: [shopper(MARUF, '1500.00', { bill: COOK_BILL })],
+        with_shoppers: [shopper(MARUF, '1500.00', { bill: COOK_BILL_REF })],
       }),
     ];
     await render(

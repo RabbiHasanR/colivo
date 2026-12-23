@@ -22,6 +22,7 @@ import {
   keeper,
   shopper,
 } from 'colivo-web/tests/helpers/funds';
+import { COOK_BILL_REF } from 'colivo-web/tests/helpers/bills';
 import FundsPage from 'colivo-web/components/funds/funds-page';
 import YouHoldCard from 'colivo-web/components/funds/you-hold-card';
 
@@ -365,6 +366,35 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       }
     });
   }
+
+  test('who holds the home fund names the bill its money with a member is for', async function (assert) {
+    // GIVEN Rabbi gave Maruf ৳1,500 from the home fund for the cook's bill,
+    //       not spent yet
+    // WHEN  the Funds tab shows
+    // THEN  the home fund's Maruf row reads "Given for Cook, not spent" and
+    //       ৳1,500
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:funds').shown = [
+      groceryFund(),
+      homeFund({
+        holders: [holder(owner, '0.00', 'owner')],
+        with_shoppers: [shopper(MARUF, '1500.00', { bill: COOK_BILL_REF })],
+      }),
+    ];
+    await render(<template><FundsPage /></template>);
+
+    assert.deepEqual(
+      findAll('[data-test-holders="home"] tbody tr').map((row) =>
+        [...row.querySelectorAll('th, td')].map((cell) =>
+          cell.textContent?.trim(),
+        ),
+      ),
+      [
+        ['Rabbi Hasan', 'Owner', '৳0'],
+        ['Maruf', 'Given for Cook, not spent', '৳1,500'],
+      ],
+    );
+  });
 
   test("a holder's row says who their waiting handover goes to", async function (assert) {
     // GIVEN Hijam Shusil holds ৳1,000, all of it handing to Rabbi, waiting

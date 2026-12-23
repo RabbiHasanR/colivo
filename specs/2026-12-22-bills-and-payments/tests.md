@@ -255,9 +255,9 @@ Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given mon
 
 - [x] T27.1 unit — `test_money_with_members_names_the_bill_money_was_given_for` (home fund `with_shoppers`: Maruf, Cook, given, spent counting his bill paid from it, left) ✅
 - [ ] T27.2 integration — `GET /api/v1/funds` carries the bill _(not selected: T27.1 covers it; the field is plain schema)_
-- [x] T27.3 web integration — give-money-page, Money with members now: "Maruf | Cook | Home fund | ৳1,500" beside the grocery rows
-- [x] T27.4 web integration — money-given-card: "Cook · ৳1,500", "From the home fund · due 31 Oct", Pay › opens `/i-paid/bill?bill=<id>`
-- [x] T27.5 web integration — Funds page: a home fund shopper's row names the bill ("Given for Cook · spent ৳1,500")
+- [x] T27.3 web integration — give-money-page, Money with members now: "Maruf | Cook | Home fund | ৳1,500" beside the grocery rows ✅
+- [x] T27.4 web integration — money-given-card: "Cook · ৳1,500", "From the home fund · due 31 Oct", Pay › opens `/i-paid/bill?bill=<id>` ✅
+- [x] T27.5 web integration — Funds page: a home fund shopper's row in Who holds the funds names the bill ("Given for Cook, not spent") ✅ _(reworded while building: "· spent ৳1,500" is Home's grocery fund in and out, which lists the grocery fund only; Who holds the funds is the row that said "groceries" for home fund money)_
 
 ### Tests that change (approved at Gate 2)
 

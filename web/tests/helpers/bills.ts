@@ -18,6 +18,15 @@ type Entry = Schemas['EntryOut'];
 
 export const COOK_BILL_ID = '01a1fd00-0000-7000-8000-0000000b0001';
 
+/** The cook's December salary, as money given names it (B23). */
+export const COOK_BILL_REF: Schemas['BillRef'] = {
+  id: COOK_BILL_ID,
+  name: 'Cook',
+  month: '2026-12-01',
+  due_on: '2026-12-31',
+  note: 'December salary',
+};
+
 /** The cook as a bill's category: Cook, Postpaid. */
 const cook = billCategory();
 export const COOK: Schemas['BillCategoryRef'] = {
