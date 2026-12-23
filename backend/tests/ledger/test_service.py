@@ -7435,3 +7435,55 @@ def test_the_sender_withdraws_their_rejected_entry(
         (HistoryAction.REJECTED, RejectReason.AMOUNT_MISMATCH),
         (HistoryAction.CREATED, None),
     ]
+
+
+@pytest.mark.parametrize("kind", ["groceries", "payment in", "bill paid"])
+def test_sending_a_rejected_entry_again_with_its_old_receipt_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, kind: str
+) -> None:
+    """
+    GIVEN Maruf's groceries, rent or bill paid, which Rabbi rejected
+    WHEN  Maruf sends it again with the same receipt
+    THEN  it is refused with 400 "Add a new receipt to send it again.", and
+          it stays rejected
+    """
+    saved = maruf_sends(session, flat, funds, clock, kind)
+    reason = RejectIn(reason=RejectReason.RECEIPT_UNCLEAR)
+    service.reject_entry(session, flat.rabbi, saved.id, reason, clock())
+    assert saved.receipt_id is not None
+
+    with pytest.raises(HTTPException) as refused:
+        sent_again(session, flat.maruf, saved, saved.receipt_id, clock)
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Add a new receipt to send it again.",
+    )
+    assert session.get_one(Entry, saved.id).status == EntryStatus.REJECTED
+
+
+@pytest.mark.parametrize("who", ["owner", "manager"])
+def test_only_its_sender_sends_a_rejected_entry_again(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, who: str
+) -> None:
+    """
+    GIVEN Maruf's groceries, which Rabbi rejected
+    WHEN  Rabbi (owner) or Hijam (manager) sends them again with a new
+          receipt
+    THEN  it is refused with 403 "Only its sender sends an entry again.",
+          and they stay rejected
+    """
+    saved = maruf_sends(session, flat, funds, clock, "groceries")
+    reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+    service.reject_entry(session, flat.rabbi, saved.id, reason, clock())
+    editor = flat.rabbi if who == "owner" else flat.hijam
+    receipt = a_receipt(session, editor)
+
+    with pytest.raises(HTTPException) as refused:
+        sent_again(session, editor, saved, receipt.id, clock)
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only its sender sends an entry again.",
+    )
+    assert session.get_one(Entry, saved.id).status == EntryStatus.REJECTED

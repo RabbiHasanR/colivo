@@ -294,8 +294,8 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 
 ### B29 — Sending again with the old receipt is refused (400); only the sender can (403)
 
-- [x] T29.1 unit — `test_sending_a_rejected_entry_again_with_its_old_receipt_is_refused` (400 "Add a new receipt to send it again.")
-- [x] T29.2 unit — `test_only_its_sender_sends_a_rejected_entry_again` (parametrized, the owner and a manager → 403 "Only its sender sends an entry again.")
+- [x] T29.1 unit — `test_sending_a_rejected_entry_again_with_its_old_receipt_is_refused` (400 "Add a new receipt to send it again.") ✅ _(passed on its first run: B28's `check_editable` brought it; taking the check out made it fail)_
+- [x] T29.2 unit — `test_only_its_sender_sends_a_rejected_entry_again` (parametrized, the owner and a manager → 403 "Only its sender sends an entry again.") ✅ _(passed on its first run: B28's `check_editable` brought it; taking the check out made it fail)_
 - [ ] T29.3 integration — another home's rejected entry → 404 _(not selected: Phase 4's 404 test covers `PUT`)_
 
 ### B30 — The reject dialog says the sender can fix it and send it again
