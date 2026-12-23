@@ -14,6 +14,7 @@ from app.modules.accounts.models import Membership, MembershipStatus, Role
 from app.modules.bills.models import Bill, BillCategory, BillClass, StartingBill
 from app.modules.contacts.models import HomeContactKind
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
+from app.modules.files.service import is_receipt
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes.models import Home, HomeRent
 from app.modules.ledger import service
@@ -27,6 +28,7 @@ from app.modules.ledger.models import (
     PaidFor,
     PaymentMethod,
     RejectReason,
+    ReturnReason,
     SharedFrom,
 )
 from app.modules.ledger.schemas import (
@@ -54,6 +56,7 @@ from app.modules.ledger.schemas import (
     MemberRef,
     PaidFrom,
     RejectIn,
+    ReturnIn,
     SavedEntryOut,
     SpendableOut,
 )
@@ -7692,3 +7695,280 @@ def test_a_bill_paids_page_offers_the_home_fund_money_given(
 
     assert page.spendable is not None
     assert page.spendable.given == Decimal("1500.00")
+
+
+# Return or exchange (Phase 5, group 6).
+
+
+def marufs_confirmed(
+    session: Session, flat: Flat, clock: MovableClock, **changes: Any
+) -> uuid.UUID:
+    """Maruf's ৳800 of groceries today from his pocket, with changes, which
+    Rabbi confirmed; the entry's id."""
+    receipt = a_receipt(session, flat.maruf)
+    fields: dict[str, Any] = {"amount": Decimal("800.00"), "items": "Wire, 10 m"}
+    entry, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt, **(fields | changes)), clock()
+    )
+    confirm(session, flat.rabbi, entry.id, clock())
+    return entry.id
+
+
+def a_return(session: Session, returner: Membership, **changes: Any) -> ReturnIn:
+    """৳200 given back today, nothing taken, Not needed, with a new slip
+    ``returner`` uploaded, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "occurred_on": TODAY,
+        "returned": Decimal("200.00"),
+        "reason": ReturnReason.NOT_NEEDED,
+        "receipt_id": a_receipt(session, returner).id,
+    }
+    return ReturnIn(**(fields | changes))
+
+
+def test_a_members_return_waits_and_mirrors_its_entry(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire from his pocket
+    WHEN  he returns ৳200 of it, nothing taken instead
+    THEN  the return waits, names the wire and Maruf, and its ৳200 money
+          back is all his pocket's
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    data = a_return(session, flat.maruf)
+
+    saved, created = service.record_return(session, flat.maruf, wire_id, data, clock())
+
+    assert created
+    assert (saved.kind, saved.status) == (EntryKind.RETURN, EntryStatus.WAITING)
+    assert (saved.original_id, saved.member.id) == (wire_id, flat.maruf.id)
+    assert (saved.amount, saved.pocket_part, saved.shared_part) == (
+        Decimal("200.00"),
+        Decimal("200.00"),
+        Decimal("0.00"),
+    )
+    assert (saved.returned, saved.taken, saved.return_reason) == (
+        Decimal("200.00"),
+        Decimal("0.00"),
+        ReturnReason.NOT_NEEDED,
+    )
+    assert saved.receipt_id == data.receipt_id
+
+
+@pytest.mark.parametrize("whose", ["the owner on Maruf's", "a manager on his own"])
+def test_a_return_the_owner_or_a_manager_records_is_saved_confirmed(
+    session: Session, flat: Flat, clock: MovableClock, whose: str
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, and Hijam's (manager) own ৳800,
+          saved confirmed
+    WHEN  Rabbi (owner) records a return of Maruf's, or Hijam of his own
+    THEN  the return is saved confirmed
+    """
+    if whose == "the owner on Maruf's":
+        recorder, wire_id = flat.rabbi, marufs_confirmed(session, flat, clock)
+    else:
+        receipt = a_receipt(session, flat.hijam)
+        hijams, _ = service.record_groceries(
+            session, flat.hijam, groceries(receipt, amount=Decimal(800)), clock()
+        )
+        recorder, wire_id = flat.hijam, hijams.id
+
+    saved, _ = service.record_return(
+        session, recorder, wire_id, a_return(session, recorder), clock()
+    )
+
+    assert saved.status == EntryStatus.CONFIRMED
+
+
+@pytest.mark.parametrize(
+    "who",
+    ["another member", "a grocery fund keeper", "who recorded them for Maruf"],
+)
+def test_only_the_payer_the_owner_or_a_manager_records_a_return(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, who: str
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, bought from his pocket; Shusil is
+          another member, a grocery fund keeper, or recorded the wire for
+          Maruf
+    WHEN  Shusil records a return of it
+    THEN  it is refused with 403 and nothing is saved
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    if who == "a grocery fund keeper":
+        keeps(session, funds.grocery.id, shusil)
+    if who == "who recorded them for Maruf":
+        receipt = a_receipt(session, shusil)
+        wire, _ = service.record_groceries(
+            session,
+            shusil,
+            groceries(receipt, amount=Decimal(800), member_id=flat.maruf.id),
+            clock(),
+        )
+        confirm(session, flat.rabbi, wire.id, clock())
+        wire_id = wire.id
+    else:
+        wire_id = marufs_confirmed(session, flat, clock)
+    data = a_return(session, shusil)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_return(session, shusil, wire_id, data, clock())
+
+    assert refused.value.status_code == 403
+    assert refused.value.detail == (
+        "Only who paid for it, the owner or a manager records its return."
+    )
+    assert session.get(Entry, data.id) is None
+
+
+def test_the_owner_or_a_manager_confirms_a_return_never_its_sender(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's waiting return of ৳200 of his confirmed wire; Shusil is
+          another member
+    WHEN  Maruf, then Shusil, then Rabbi (owner) confirms it
+    THEN  Maruf and Shusil are refused with 403; Rabbi's confirms it
+    """
+    shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
+    wire_id = marufs_confirmed(session, flat, clock)
+    data = a_return(session, flat.maruf)
+    service.record_return(session, flat.maruf, wire_id, data, clock())
+
+    refusals = []
+    for member in (flat.maruf, shusil):
+        with pytest.raises(HTTPException) as refused:
+            confirm(session, member, data.id, clock())
+        refusals.append(refused.value.status_code)
+    confirmed = confirm(session, flat.rabbi, data.id, clock())
+
+    assert refusals == [403, 403]
+    assert confirmed.status == EntryStatus.CONFIRMED
+
+
+@pytest.mark.parametrize(
+    ("day", "message"),
+    [
+        (TODAY - timedelta(days=1), "A return can't be dated before its entry."),
+        (TODAY + timedelta(days=1), "A return can't be dated after today."),
+    ],
+    ids=["before the wire was bought", "after today"],
+)
+def test_a_return_is_dated_from_its_entrys_day_to_today(
+    session: Session, flat: Flat, clock: MovableClock, day: date, message: str
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, bought today
+    WHEN  he records a return dated the day before, or tomorrow
+    THEN  it is refused with 400, saying why
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    data = a_return(session, flat.maruf, occurred_on=day)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_return(session, flat.maruf, wire_id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+
+
+@pytest.mark.parametrize(
+    "case", ["the slip is the wire's receipt", "the plug's is", "one file for both"]
+)
+def test_a_return_needs_unused_receipts(
+    session: Session, flat: Flat, clock: MovableClock, case: str
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire, with its receipt
+    WHEN  he returns ৳800 for a ৳350 plug with the wire's receipt as the
+          slip, or as the plug's receipt, or one new file as both
+    THEN  it is refused with 400: a receipt proves one thing
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    wires = session.get_one(Entry, wire_id).receipt_id
+    slip, plugs = a_receipt(session, flat.maruf).id, a_receipt(session, flat.maruf).id
+    if case == "the slip is the wire's receipt":
+        slip = wires
+    elif case == "the plug's is":
+        plugs = wires
+    else:
+        plugs = slip
+    data = a_return(
+        session,
+        flat.maruf,
+        returned=Decimal(800),
+        taken=Decimal(350),
+        note="Plug, 2-pin",
+        taken_receipt_id=plugs,
+        receipt_id=slip,
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_return(session, flat.maruf, wire_id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "That receipt is already on another entry.",
+    )
+
+
+def test_a_returns_taken_receipt_is_a_receipt_everyone_sees(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf returned ৳800 of wire for a ৳350 plug, with the plug's receipt
+    WHEN  he records groceries with the plug's receipt
+    THEN  it is refused with 400, and the plug's receipt is a receipt every
+          member may open
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    plugs = a_receipt(session, flat.maruf)
+    service.record_return(
+        session,
+        flat.maruf,
+        wire_id,
+        a_return(
+            session,
+            flat.maruf,
+            returned=Decimal(800),
+            taken=Decimal(350),
+            note="Plug, 2-pin",
+            taken_receipt_id=plugs.id,
+        ),
+        clock(),
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, flat.maruf, groceries(plugs), clock())
+
+    assert refused.value.status_code == 400
+    assert is_receipt(session, plugs.id)
+
+
+def test_the_same_return_sent_twice_is_saved_once(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's waiting return of ৳200 of his confirmed wire
+    WHEN  the same return is sent again, then its id with ৳300
+    THEN  the first answers the saved return, not saved again; the second
+          is refused with 409
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    data = a_return(session, flat.maruf)
+    first, _ = service.record_return(session, flat.maruf, wire_id, data, clock())
+
+    again, created = service.record_return(session, flat.maruf, wire_id, data, clock())
+    with pytest.raises(HTTPException) as refused:
+        service.record_return(
+            session,
+            flat.maruf,
+            wire_id,
+            data.model_copy(update={"returned": Decimal(300)}),
+            clock(),
+        )
+
+    assert (again.id, created) == (first.id, False)
+    assert refused.value.status_code == 409

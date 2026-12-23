@@ -357,19 +357,19 @@ Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire 
 
 ### B34 — The payer, the owner or a manager records a return or exchange on confirmed groceries or a confirmed bill paid on the spot; it waits for the owner or a manager, or is saved confirmed when they record it
 
-- [x] T34.1 unit — `test_a_members_return_waits_and_mirrors_its_entry` (Maruf's ৳450 grocery fund groceries, returned ৳200, nothing taken → waiting, kind return, `original_id`, `member_id` Maruf, `amount` 200, returned, taken, reason and receipt saved)
-- [x] T34.2 unit — `test_a_return_the_owner_or_a_manager_records_is_saved_confirmed` (parametrized: the owner on Maruf's entry; a manager on their own)
-- [x] T34.3 unit — `test_only_the_payer_the_owner_or_a_manager_records_a_return` (a fund keeper or another member → 403; the sender of groceries recorded for someone else is not the payer)
-- [x] T34.4 unit — `test_the_owner_or_a_manager_confirms_a_return_never_its_sender` (member → 403, sender → 403, owner confirms)
-- [x] T34.5 unit — `test_a_return_is_dated_from_its_entrys_day_to_today` (parametrized → 400: before the original's day, after today)
-- [x] T34.6 unit — `test_a_return_needs_unused_receipts` (parametrized → 400: the slip already a receipt, the taken receipt already used, the same file for both)
-- [x] T34.7 unit — `test_a_returns_taken_receipt_is_a_receipt_everyone_sees` (`is_receipt` is true for a `taken_receipt_id`)
-- [x] T34.8 unit — `test_the_same_return_sent_twice_is_saved_once` (same id and details → the saved one; other details → 409)
-- [x] T34.9 integration — `POST /api/v1/entries/{id}/returns` returns 201 with the return's fields; sent again, 200
-- [x] T34.10 integration — `POST …/returns` on another home's entry, or naming another home's receipt, returns 404
-- [x] T34.11 integration — `POST …/returns` with taken above 0 and no taken receipt or note returns 422 (the endpoint's one 422)
-- [x] T34.12 model — `test_return_checks_refuse_impossible_rows` (parametrized, one per new CHECK: a return without `original_id`, `returned`, `taken` or `return_reason`; `returned` ≤ 0; `taken` < 0; `amount ≠ returned − taken`; taken without a taken receipt and the reverse; return fields on groceries; a return with a holder; ৳0 on another kind)
-- [x] T34.13 model — `test_a_taken_receipt_is_used_once` (`uq_entry_taken_receipt_id`)
+- [x] T34.1 unit — `test_a_members_return_waits_and_mirrors_its_entry` (Maruf's ৳450 grocery fund groceries, returned ৳200, nothing taken → waiting, kind return, `original_id`, `member_id` Maruf, `amount` 200, returned, taken, reason and receipt saved) ✅ _(Maruf's ৳800 of wire from his pocket rather than grocery fund groceries: the fund case is T37.2)_
+- [x] T34.2 unit — `test_a_return_the_owner_or_a_manager_records_is_saved_confirmed` (parametrized: the owner on Maruf's entry; a manager on their own) ✅
+- [x] T34.3 unit — `test_only_the_payer_the_owner_or_a_manager_records_a_return` (a fund keeper or another member → 403; the sender of groceries recorded for someone else is not the payer) ✅
+- [x] T34.4 unit — `test_the_owner_or_a_manager_confirms_a_return_never_its_sender` (member → 403, sender → 403, owner confirms) ✅
+- [x] T34.5 unit — `test_a_return_is_dated_from_its_entrys_day_to_today` (parametrized → 400: before the original's day, after today) ✅
+- [x] T34.6 unit — `test_a_return_needs_unused_receipts` (parametrized → 400: the slip already a receipt, the taken receipt already used, the same file for both) ✅
+- [x] T34.7 unit — `test_a_returns_taken_receipt_is_a_receipt_everyone_sees` (`is_receipt` is true for a `taken_receipt_id`) ✅
+- [x] T34.8 unit — `test_the_same_return_sent_twice_is_saved_once` (same id and details → the saved one; other details → 409) ✅
+- [x] T34.9 integration — `POST /api/v1/entries/{id}/returns` returns 201 with the return's fields; sent again, 200 ✅
+- [x] T34.10 integration — `POST …/returns` on another home's entry, or naming another home's receipt, returns 404 ✅ _(passed on its first run once the route existed: `get_entry` and `ready_attachment`, the latter added with T34.6, answer it; checked the bodies: "Entry not found.", "File not found.")_
+- [x] T34.11 integration — `POST …/returns` with taken above 0 and no taken receipt or note returns 422 (the endpoint's one 422) ✅
+- [x] T34.12 model — `test_return_checks_refuse_impossible_rows` (parametrized, one per new CHECK: a return without `original_id`, `returned`, `taken` or `return_reason`; `returned` ≤ 0; `taken` < 0; `amount ≠ returned − taken`; taken without a taken receipt and the reverse; return fields on groceries; a return with a holder; ৳0 on another kind) ✅ _(plus `test_a_return_with_0_back_is_saved` for the widened amount rule, and `test_return_fields_are_refused_on_groceries`; the base return row first broke the old holder rule, so each case went red before its CHECK)_
+- [x] T34.13 model — `test_a_taken_receipt_is_used_once` (`uq_entry_taken_receipt_id`) ✅
 - [x] T34.14 web integration — return page as a member: "Up to ৳800 left on this entry", the original entry card, the shop-credit note; the date, Value returned stepper (typed), the I took something else switch showing What you took, Its price and "+ Receipt for what you took (required)", reasons Not needed, Wrong item, Damaged, Other, the slip; sends `POST` with the fields and opens the entry page; the button reads Send for confirmation with the footnote
 - [x] T34.15 web integration — the return page as the owner reads "Save return" and has no footnote
 - [x] T34.16 web integration — a return's entry page: eyebrow "Return", a link to its entry, Value returned, Taken instead (Plug, 2-pin ৳350), Money back ৳450, Reason, both receipts; Confirm and Reject for the owner

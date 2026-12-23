@@ -79,6 +79,10 @@ MORE_THAN_BILL_LEFT = "Can't pay more than is left of this bill."
 BILLS_FROM_HOME_FUND = "Bills are paid from the home fund."
 # A return past what is left of the entry (B35).
 MORE_THAN_LEFT_TO_RETURN = "Can't return more than is left on this entry."
+# Who records a return (B34).
+NOT_PAYER_RETURN = "Only who paid for it, the owner or a manager records its return."
+# A return dated before what it gives back was bought (B34).
+RETURN_BEFORE_ENTRY = "A return can't be dated before its entry."
 # A correction with a new amount, or a resent entry (B28, B39).
 NEW_RECEIPT_NEEDED = "A new amount needs a new receipt."
 # Lowering a confirmed payment in (B44).

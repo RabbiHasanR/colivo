@@ -22,6 +22,7 @@ from app.modules.ledger.models import (
     PaidFor,
     PaymentMethod,
     RejectReason,
+    ReturnReason,
     SharedFrom,
 )
 from tests.conftest import TEST_NOW, a_file
@@ -512,3 +513,182 @@ def test_the_database_lets_only_bills_and_gives_name_a_bill(
     else:
         with pytest.raises(IntegrityError, match=check):
             session.flush()
+
+
+# Return or exchange (Phase 5, group 6).
+
+
+def return_row(session: Session, original: Entry, **changes: Any) -> Entry:
+    """A waiting return of ৳800 of ``original`` for a ৳350 plug, ৳450 back
+    to the pocket, Not needed, with a new slip and plug receipt, with
+    changes (unsaved)."""
+    returner = original.member_id
+    uploader = session.get_one(Membership, returner)
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "home_id": original.home_id,
+        "kind": EntryKind.RETURN,
+        "original_id": original.id,
+        "occurred_on": TODAY,
+        "amount": Decimal(450),
+        "pocket_part": Decimal(450),
+        "returned": Decimal(800),
+        "taken": Decimal(350),
+        "note": "Plug, 2-pin",
+        "taken_receipt_id": a_file(
+            session, uploader, purpose=AttachmentPurpose.RECEIPT
+        ).id,
+        "return_reason": ReturnReason.NOT_NEEDED,
+        "member_id": returner,
+        "receipt_id": a_file(session, uploader, purpose=AttachmentPurpose.RECEIPT).id,
+        "status": EntryStatus.WAITING,
+        "created_by": returner,
+    }
+    return Entry(**(fields | changes))
+
+
+def confirmed_wire(session: Session, flat: Flat) -> Entry:
+    """Maruf's confirmed ৳800 of groceries from his pocket, saved."""
+    wire = grocery_row(
+        session,
+        flat.maruf,
+        amount=Decimal(800),
+        pocket_part=Decimal(800),
+        status=EntryStatus.CONFIRMED,
+    )
+    session.add(wire)
+    session.flush()
+    return wire
+
+
+def test_a_return_with_0_back_is_saved(session: Session, flat: Flat) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of groceries
+    WHEN  a return of all of it for something of the same price is saved
+    THEN  the database keeps it, with ৳0 back
+    """
+    wire = confirmed_wire(session, flat)
+    session.add(
+        return_row(
+            session, wire, amount=Decimal(0), pocket_part=Decimal(0), taken=Decimal(800)
+        )
+    )
+
+    session.flush()
+
+
+@pytest.mark.parametrize(
+    ("changes", "check"),
+    [
+        ({"original_id": None}, "ck_entry_original"),
+        ({"returned": None}, "ck_entry_return_fields"),
+        ({"taken": None}, "ck_entry_return_fields"),
+        ({"return_reason": None}, "ck_entry_return_fields"),
+        (
+            {
+                "returned": Decimal(0),
+                "taken": Decimal(0),
+                "amount": Decimal(0),
+                "pocket_part": Decimal(0),
+                "taken_receipt_id": None,
+            },
+            "ck_entry_returned",
+        ),
+        (
+            {
+                "taken": Decimal(-50),
+                "amount": Decimal(850),
+                "pocket_part": Decimal(850),
+                "taken_receipt_id": None,
+            },
+            "ck_entry_taken",
+        ),
+        ({"amount": Decimal(500)}, "ck_entry_money_back"),
+        ({"taken_receipt_id": None}, "ck_entry_taken_receipt"),
+        (
+            {"taken": Decimal(0), "amount": Decimal(800), "pocket_part": Decimal(800)},
+            "ck_entry_taken_receipt",
+        ),
+        ({"holder_id": "rabbi"}, "ck_entry_holder"),
+        ({"receipt_id": None}, "ck_entry_receipt"),
+        (
+            {"pocket_part": Decimal(300), "shared_from": SharedFrom.GIVEN},
+            "ck_entry_fund",
+        ),
+    ],
+    ids=[
+        "a return of no entry",
+        "no value returned",
+        "nothing said taken",
+        "no reason",
+        "৳0 returned",
+        "taken below ৳0",
+        "money back not returned less taken",
+        "something taken without its receipt",
+        "a taken receipt with nothing taken",
+        "a holder on a return",
+        "no slip",
+        "a shared part back with no fund",
+    ],
+)
+def test_return_checks_refuse_impossible_rows(
+    session: Session, flat: Flat, changes: dict[str, Any], check: str
+) -> None:
+    """
+    GIVEN a return of Maruf's confirmed ৳800 of groceries, with one thing
+          made impossible
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    wire = confirmed_wire(session, flat)
+    if changes.get("holder_id") == "rabbi":
+        changes = changes | {"holder_id": flat.rabbi.id}
+    session.add(return_row(session, wire, **changes))
+
+    with pytest.raises(IntegrityError, match=check):
+        session.flush()
+
+
+def test_return_fields_are_refused_on_groceries(session: Session, flat: Flat) -> None:
+    """
+    GIVEN Maruf's waiting ৳450 of groceries, said to return ৳800
+    WHEN  it is saved
+    THEN  the database refuses it: only a return has a value returned
+    """
+    session.add(grocery_row(session, flat.maruf, returned=Decimal(800)))
+
+    with pytest.raises(IntegrityError, match="ck_entry_return_fields"):
+        session.flush()
+
+
+def test_a_taken_receipt_is_used_once(session: Session, flat: Flat) -> None:
+    """
+    GIVEN a return of Maruf's confirmed ৳800 of groceries, with its plug
+          receipt
+    WHEN  a second return is saved with the same plug receipt
+    THEN  the database refuses it
+    """
+    wire = confirmed_wire(session, flat)
+    first = return_row(
+        session,
+        wire,
+        returned=Decimal(400),
+        amount=Decimal(50),
+        pocket_part=Decimal(50),
+    )
+    session.add(first)
+    session.flush()
+
+    session.add(
+        return_row(
+            session,
+            wire,
+            returned=Decimal(400),
+            amount=Decimal(50),
+            pocket_part=Decimal(50),
+            taken_receipt_id=first.taken_receipt_id,
+        )
+    )
+
+    with pytest.raises(IntegrityError, match="uq_entry_taken_receipt_id"):
+        session.flush()

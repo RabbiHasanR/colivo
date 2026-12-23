@@ -33,6 +33,7 @@ from app.modules.ledger.models import (
     PaidFor,
     PaymentMethod,
     RejectReason,
+    ReturnReason,
     SharedFrom,
 )
 
@@ -467,6 +468,13 @@ class EntryOut(BaseModel):
     bill_category: BillCategoryRef | None
     bill: BillRef | None
     paid_to: PaidToRef | None
+    # A return: the entry it gives back part of, the value given back, the
+    # value taken instead with its receipt, and why (FR-102).
+    original_id: uuid.UUID | None
+    returned: Decimal | None
+    taken: Decimal | None
+    taken_receipt_id: uuid.UUID | None
+    return_reason: ReturnReason | None
     # Whose turn it is to confirm money given, put in or handed over (B67);
     # none for groceries and once decided.
     waiting_for: MemberRef | None
@@ -753,6 +761,40 @@ class BillPaymentEditIn(SpendFields):
 EntryEditIn = Annotated[
     GroceryEditIn | FundInEditIn | BillPaymentEditIn, Field(discriminator="kind")
 ]
+
+
+class ReturnIn(BaseModel):
+    """Something bought given back to the shop, perhaps for something else (FR-102)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    occurred_on: date
+    # The value given back to the shop.
+    returned: Amount
+    # The value taken instead, ৳0 for none; what it was, and its receipt.
+    taken: Part = Decimal(0)
+    note: Note | None = None
+    taken_receipt_id: uuid.UUID | None = None
+    reason: ReturnReason
+    # The shop's return slip, or a photo with a note.
+    receipt_id: uuid.UUID
+
+    @model_validator(mode="after")
+    def says_what_was_taken(self) -> Self:
+        """Check that something taken says what it was and has its receipt.
+
+        Returns:
+            The same return.
+
+        Raises:
+            ValueError: For something taken without both, or nothing taken
+                with either.
+        """
+        named = self.note is not None and self.taken_receipt_id is not None
+        unnamed = self.note is None and self.taken_receipt_id is None
+        if (self.taken > 0 and not named) or (self.taken == 0 and not unnamed):
+            raise ValueError("Say what was taken instead, with its receipt.")
+        return self
 
 
 class BillPageOut(BillOut):

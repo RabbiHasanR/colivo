@@ -4859,3 +4859,124 @@ def test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part(
     assert [
         (shopper["name"], shopper["left"]) for shopper in home["with_shoppers"]
     ] == [("Maruf", "0.00")]
+
+
+def marufs_wire(session: Session, flat: Flat, clock: MovableClock) -> uuid.UUID:
+    """Maruf's ৳800 of wire today from his pocket, confirmed by Rabbi; its id."""
+    body = groceries_body(flat.maruf, session, amount="800.00", items="Wire, 10 m")
+    wire, _ = ledger.record_groceries(session, flat.maruf, GroceryIn(**body), clock())
+    seen = ConfirmEntryIn(updated_at=wire.updated_at)
+    ledger.confirm_entry(session, flat.rabbi, wire.id, seen, clock())
+    return wire.id
+
+
+def test_a_return_answers_201_with_its_fields_and_200_sent_again(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire
+    WHEN  he returns ৳800 of it for a ৳350 plug, then sends the same again
+    THEN  the first answers 201, waiting, with ৳450 back and what was
+          returned, taken and why; the second 200 with the same return
+    """
+    wire_id = marufs_wire(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    plugs = a_file(session, flat.maruf, purpose=AttachmentPurpose.RECEIPT)
+    body = return_body(
+        flat.maruf,
+        session,
+        taken="350.00",
+        note="Plug, 2-pin",
+        taken_receipt_id=str(plugs.id),
+        reason="wrong_item",
+    )
+
+    first = client.post(f"/api/v1/entries/{wire_id}/returns", json=body)
+    again = client.post(f"/api/v1/entries/{wire_id}/returns", json=body)
+
+    assert first.status_code == 201, first.text
+    saved = first.json()["data"]
+    assert {
+        key: saved[key]
+        for key in (
+            "kind",
+            "status",
+            "original_id",
+            "amount",
+            "returned",
+            "taken",
+            "note",
+            "taken_receipt_id",
+            "return_reason",
+        )
+    } == {
+        "kind": "return",
+        "status": "waiting",
+        "original_id": str(wire_id),
+        "amount": "450.00",
+        "returned": "800.00",
+        "taken": "350.00",
+        "note": "Plug, 2-pin",
+        "taken_receipt_id": str(plugs.id),
+        "return_reason": "wrong_item",
+    }
+    assert (again.status_code, again.json()["data"]["id"]) == (200, saved["id"])
+
+
+@pytest.mark.parametrize("whose", ["entry", "receipt"])
+def test_a_return_of_another_homes_entry_or_with_its_receipt_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    whose: str,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire; Karim, in "Old Fort", has
+          groceries and a receipt
+    WHEN  Maruf returns Karim's groceries, or his own wire with Karim's
+          receipt as the slip
+    THEN  it answers 404 and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    body = groceries_body(karim, session)
+    karims, _ = ledger.record_groceries(session, karim, GroceryIn(**body), clock())
+    wire_id = marufs_wire(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = return_body(flat.maruf, session, returned="400.00")
+    if whose == "receipt":
+        karims_file = a_file(session, karim, purpose=AttachmentPurpose.RECEIPT)
+        sent["receipt_id"] = str(karims_file.id)
+    entry_id = karims.id if whose == "entry" else wire_id
+
+    response = client.post(f"/api/v1/entries/{entry_id}/returns", json=sent)
+
+    assert response.status_code == 404, response.text
+    assert session.get(Entry, uuid.UUID(sent["id"])) is None
+
+
+def test_a_return_taking_something_without_its_receipt_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire
+    WHEN  he returns it for a ৳350 plug without saying what or its receipt
+    THEN  it answers 422 and nothing is saved
+    """
+    wire_id = marufs_wire(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = return_body(flat.maruf, session, taken="350.00")
+
+    response = client.post(f"/api/v1/entries/{wire_id}/returns", json=sent)
+
+    assert response.status_code == 422, response.text
+    assert session.get(Entry, uuid.UUID(sent["id"])) is None

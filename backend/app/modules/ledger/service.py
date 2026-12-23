@@ -69,6 +69,7 @@ from app.modules.ledger.constants import (
     NOT_CONFIRMER,
     NOT_CURRENT_MEMBER,
     NOT_ENOUGH_MONEY,
+    NOT_PAYER_RETURN,
     NOT_RECEIVER,
     NOT_SENDER,
     NOT_SENDER_AGAIN,
@@ -81,6 +82,7 @@ from app.modules.ledger.constants import (
     POCKET_FOR_OTHERS,
     PURPOSE_NEEDED,
     RECEIPT_USED,
+    RETURN_BEFORE_ENTRY,
     SEND_MORE_THAN_HELD,
     STILL_HOLDS,
 )
@@ -135,6 +137,7 @@ from app.modules.ledger.schemas import (
     PaidOut,
     PaidToRef,
     RejectIn,
+    ReturnIn,
     SavedEntryOut,
     ShopperOut,
     SpendableOut,
@@ -143,7 +146,7 @@ from app.modules.ledger.schemas import (
 )
 
 # Entries any owner or manager confirms, never their sender (FR-75).
-STAFF_CONFIRMS = (EntryKind.GROCERY, EntryKind.BILL)
+STAFF_CONFIRMS = (EntryKind.GROCERY, EntryKind.BILL, EntryKind.RETURN)
 # Entries someone else may record in my name, which my updates tell me of
 # (B50); and the decisions that take an entry away, which they show (B44).
 RECORDED_FOR_YOU = (EntryKind.GROCERY, EntryKind.FUND_IN)
@@ -1939,6 +1942,11 @@ def entries_out(
             bill_category=entry.bill_category_id and categories[entry.bill_category_id],
             bill=entry.bill_id and bills[entry.bill_id],
             paid_to=entry.paid_to_contact_id and payees[entry.paid_to_contact_id],
+            original_id=entry.original_id,
+            returned=entry.returned,
+            taken=entry.taken,
+            taken_receipt_id=entry.taken_receipt_id,
+            return_reason=entry.return_reason,
             waiting_for=turn_of(entry),
             can_confirm=entry.status == EntryStatus.WAITING
             and is_confirmer(entry, viewer),
@@ -3708,3 +3716,84 @@ def bills_to_pay(
         already_paid=entries_out(session, paid, viewer),
         can_pay=holds_home_fund(session, viewer),
     )
+
+
+def record_return(
+    session: Session,
+    recorder: Membership,
+    entry_id: uuid.UUID,
+    data: ReturnIn,
+    now: datetime,
+) -> tuple[SavedEntryOut, bool]:
+    """Record something bought given back to the shop (Phase 5, B34; FR-102).
+
+    Args:
+        session: The database session.
+        recorder: Who records it.
+        entry_id: The entry it gives back part of.
+        data: The return.
+        now: The current time.
+
+    Returns:
+        The saved return, and True when it was saved now.
+    """
+    # Two sends of one return wait for each other on its entry's row, so the
+    # second finds the first's return (NFR-08).
+    original = get_entry(session, recorder.home_id, entry_id, lock=True)
+    if original.member_id != recorder.id and recorder.role not in STAFF:
+        raise HTTPException(403, NOT_PAYER_RETURN)
+    saved = session.get(Entry, data.id)
+    if saved is not None:
+        if not same_entry(
+            saved,
+            home_id=recorder.home_id,
+            kind=EntryKind.RETURN,
+            original_id=original.id,
+            occurred_on=data.occurred_on,
+            returned=data.returned,
+            taken=data.taken,
+            receipt_id=data.receipt_id,
+        ):
+            raise HTTPException(409, ID_USED)
+        return saved_out(
+            session, saved, entry_out(session, saved, recorder), recorder
+        ), False
+    check_entry_date(session, recorder.home_id, data.occurred_on, now, "A return")
+    if data.occurred_on < original.occurred_on:
+        raise HTTPException(400, RETURN_BEFORE_ENTRY)
+    receipts = [
+        data.receipt_id,
+        *([data.taken_receipt_id] if data.taken_receipt_id else []),
+    ]
+    for receipt_id in receipts:
+        ready_attachment(
+            session, recorder.home_id, receipt_id, AttachmentPurpose.RECEIPT
+        )
+        if is_receipt(session, receipt_id):
+            raise HTTPException(400, RECEIPT_USED)
+    if data.receipt_id == data.taken_receipt_id:
+        raise HTTPException(400, RECEIPT_USED)
+    money_back = data.returned - data.taken
+    entry = Entry(
+        id=data.id,
+        home_id=recorder.home_id,
+        kind=EntryKind.RETURN,
+        original_id=original.id,
+        occurred_on=data.occurred_on,
+        amount=money_back,
+        pocket_part=money_back,
+        member_id=original.member_id,
+        note=data.note,
+        receipt_id=data.receipt_id,
+        # Confirmed by whoever confirms its entry's kind (FR-75).
+        status=EntryStatus.CONFIRMED if recorder.role in STAFF else EntryStatus.WAITING,
+        created_by=recorder.id,
+        returned=data.returned,
+        taken=data.taken,
+        taken_receipt_id=data.taken_receipt_id,
+        return_reason=data.reason,
+    )
+    session.add(entry)
+    session.commit()
+    out = entry_out(session, entry, recorder)
+    return saved_out(session, entry, out, recorder), True
