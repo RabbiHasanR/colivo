@@ -14,6 +14,7 @@ export type FundInFields = Schemas['FundInIn'];
 export type RejectFields = Schemas['RejectIn'];
 export type GiveFields = Schemas['GiveIn'];
 export type HandoverFields = Schemas['HandoverIn'];
+export type ReturnFields = Schemas['ReturnIn'];
 
 /** Maruf's membership, as the owner sees him on an entry. */
 export const MARUF = {
@@ -314,5 +315,47 @@ export function deleteEntryApi(deleted: Saved, sent: DeleteFields[] = []) {
   return http.post('*/api/v1/entries/:id/delete', async ({ request }) => {
     sent.push((await request.json()) as DeleteFields);
     return savedAnswer(deleted);
+  });
+}
+
+export const RETURN_ID = '01a1fd00-0000-7000-8000-0000000e0e01';
+
+/**
+ * Maruf's return of ৳800 of the entry for a ৳350 plug on 14 Dec, ৳450
+ * back, Wrong item, waiting, with any field changed.
+ */
+export function returnEntry(fields: Partial<Entry> = {}): Entry {
+  return entry({
+    id: RETURN_ID,
+    kind: 'return',
+    original_id: ENTRY_ID,
+    occurred_on: '2026-12-14',
+    amount: '450.00',
+    pocket_part: '450.00',
+    note: 'Plug, 2-pin',
+    receipt_id: '01a1fd00-0000-7000-8000-0000000f0e01',
+    returned: '800.00',
+    taken: '350.00',
+    taken_receipt_id: '01a1fd00-0000-7000-8000-0000000f0e02',
+    return_reason: 'wrong_item',
+    money_back: null,
+    created_at: '2026-12-14T10:00:00Z',
+    updated_at: '2026-12-14T10:00:00Z',
+    ...fields,
+  });
+}
+
+/**
+ * `POST /entries/:id/returns` answering 201 with `saved(fields)`; each body
+ * sent goes into `sent`.
+ */
+export function saveReturnApi(
+  saved: (fields: ReturnFields) => Saved,
+  sent: ReturnFields[] = [],
+) {
+  return http.post('*/api/v1/entries/:id/returns', async ({ request }) => {
+    const fields = (await request.json()) as ReturnFields;
+    sent.push(fields);
+    return savedAnswer(saved(fields), 201);
   });
 }
