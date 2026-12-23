@@ -7004,3 +7004,32 @@ def test_a_members_bill_paid_on_the_spot_waits_and_never_counts_in_the_cost_per_
 
     assert (entry.status, entry.pocket_part) == (EntryStatus.WAITING, 300)
     assert service.confirmed_groceries(session, flat.home_id, date(2026, 11, 1)) == 450
+
+
+def test_money_given_for_a_bill_left_over_is_handed_back_to_a_home_fund_holder(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳1,500 of the home fund for the cook's bill, and
+          Maruf paid ৳1,400 of it from that money
+    WHEN  Maruf hands the ৳100 left back to Hijam (manager), who confirms it
+    THEN  Hijam holds ৳100 of the home fund, and Maruf has ৳0 of it left
+    """
+    bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
+    service.record_bill_payment(
+        session,
+        flat.maruf,
+        paid_with_given(session, flat.maruf, bill_id, "1400"),
+        clock(),
+    )
+
+    entry, _ = service.record_handover(
+        session,
+        flat.maruf,
+        hand_back(funds, flat.hijam, fund_id=funds.home.id, amount=Decimal(100)),
+        clock(),
+    )
+    confirm(session, flat.hijam, entry.id, clock())
+
+    assert service.held_cash(session, funds.home.id, flat.hijam.id) == 100
+    assert service.given_cash(session, funds.home.id, flat.maruf.id) == 0
