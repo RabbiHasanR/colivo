@@ -217,6 +217,10 @@ export function saveHandoverApi(
 
 export type GroceryEditFields = Schemas['GroceryEditIn'];
 export type FundInEditFields = Schemas['FundInEditIn'];
+export type BillPaymentEditFields = Schemas['BillPaymentEditIn'];
+/** Any edit's body: groceries, money put in or a bill paid. */
+export type EditFields =
+  GroceryEditFields | FundInEditFields | BillPaymentEditFields;
 export type DeleteFields = Schemas['DeleteIn'];
 export type History = Schemas['HistoryOut'];
 
@@ -288,12 +292,9 @@ export function editedSinceApi(sent: ConfirmFields[] = []) {
 }
 
 /** `PUT /entries/:id` answering `edited`; each body sent goes into `sent`. */
-export function editEntryApi(
-  edited: Saved,
-  sent: Array<GroceryEditFields | FundInEditFields> = [],
-) {
+export function editEntryApi(edited: Saved, sent: EditFields[] = []) {
   return http.put('*/api/v1/entries/:id', async ({ request }) => {
-    sent.push((await request.json()) as GroceryEditFields | FundInEditFields);
+    sent.push((await request.json()) as EditFields);
     return savedAnswer(edited);
   });
 }

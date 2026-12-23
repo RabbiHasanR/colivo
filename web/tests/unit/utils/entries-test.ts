@@ -397,6 +397,30 @@ module('Unit | Utils | entries', function () {
       '',
     ],
     [
+      'sent again',
+      {
+        action: 'sent_again',
+        changes: [
+          { field: 'amount', old: '450.00', new: '400.00' },
+          { field: 'receipt', old: 'one', new: 'two' },
+        ],
+      },
+      'Sent again · Amount ৳450 → ৳400 · Receipt replaced',
+      '',
+    ],
+    [
+      "a bill paid's note and Paid to",
+      {
+        action: 'edited',
+        changes: [
+          { field: 'note', old: 'Bulbs', new: 'Bulbs and a switch' },
+          { field: 'paid_to', old: null, new: 'Rahima' },
+        ],
+      },
+      'Note Bulbs → Bulbs and a switch · Paid to — → Rahima',
+      '',
+    ],
+    [
       'rejected',
       {
         action: 'rejected',

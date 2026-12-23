@@ -20,12 +20,14 @@ import {
   paidFromText,
   paidParts,
   type PaidPart,
+  sendsAgain,
 } from '../../utils/entries';
 import { fundOf } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, monthName, monthOf } from '../../utils/months';
 import { firstName } from '../../utils/names';
 import { paymentFactsText, purposeText } from '../../utils/payments';
+import PayBillPage from '../i-paid/pay-bill-page';
 import PaymentForm from '../i-paid/payment-form';
 import Button from '../ui/button';
 import Card from '../ui/card';
@@ -78,30 +80,49 @@ export default class EntryPage extends Component {
     return this.entry?.kind === 'fund_in';
   }
 
-  /** "Grocery entry · October", or "Payment · December". */
+  /** Rejected: its sender fixes it and sends it again (B28). */
+  get again(): boolean {
+    return sendsAgain(this.entry);
+  }
+
+  /** A bill paid (Phase 5 B28). */
+  get isBill(): boolean {
+    return this.entry?.kind === 'bill';
+  }
+
+  /** "Grocery entry · October", "Payment · December", "Bill entry · …". */
   get eyebrow(): string {
     const date = this.entry?.occurred_on ?? '';
-    const what = this.isPayment ? 'Payment' : 'Grocery entry';
+    const what = this.isPayment
+      ? 'Payment'
+      : this.isBill
+        ? 'Bill entry'
+        : 'Grocery entry';
     return date ? `${what} · ${monthName(monthOf(date))}` : '';
   }
 
-  /** Groceries' items, or what a payment was for: "Rent". */
+  /** Groceries' items, what a payment was for ("Rent"), or a bill's name. */
   get title(): string {
     const entry = this.entry;
     if (!entry) return '';
-    return this.isPayment ? purposeText(entry) : itemsText(entry);
+    if (this.isPayment || this.isBill) return purposeText(entry);
+    return itemsText(entry);
   }
 
   /**
-   * "12 Oct 2026 · bought by Maruf · paid from their pocket", or a
-   * payment's: whom it was paid to, how, and its transaction ID.
+   * "12 Oct 2026 · bought by Maruf · paid from their pocket"; a bill's
+   * "paid by Maruf to Rahima"; or a payment's: whom it was paid to, how,
+   * and its transaction ID.
    */
   get facts(): string {
     const entry = this.entry;
     if (!entry) return '';
     if (this.isPayment) return paymentFactsText(entry);
     const paidFrom = paidFromText(entry, this.myId).toLowerCase();
-    return `${formatDate(entry.occurred_on)} · bought by ${firstName(entry.member.name)} · paid from ${paidFrom}`;
+    const who = firstName(entry.member.name);
+    const to = entry.paid_to ? ` to ${firstName(entry.paid_to.name)}` : '';
+    const what = this.isBill ? `paid by ${who}${to}` : `bought by ${who}`;
+    return `${formatDate(entry.occurred_on)} · ${what} · paid from ${paidFrom}`;
   }
 
   /** What each source paid of groceries (B57); a payment has no parts. */
@@ -241,11 +262,19 @@ export default class EntryPage extends Component {
                   <EntryStatus @entry={{this.entry}} />
                   <div class="flex flex-wrap items-center gap-2 pt-1">
                     {{#if this.entry.can_edit}}
-                      <Button
-                        @variant="secondary"
-                        data-test-edit-entry
-                        {{on "click" (fn this.edit true)}}
-                      >Edit</Button>
+                      {{#if this.again}}
+                        <Button
+                          @variant="secondary"
+                          data-test-fix-entry
+                          {{on "click" (fn this.edit true)}}
+                        >Fix and send again</Button>
+                      {{else}}
+                        <Button
+                          @variant="secondary"
+                          data-test-edit-entry
+                          {{on "click" (fn this.edit true)}}
+                        >Edit</Button>
+                      {{/if}}
                     {{/if}}
                     {{#if this.entry.can_delete}}
                       <Button
@@ -307,7 +336,10 @@ export default class EntryPage extends Component {
       {{#if this.editing}}
         {{#if this.isPayment}}
           {{#if this.paidInto}}
-            <FormDialog @title="Edit payment" @onClose={{fn this.edit false}}>
+            <FormDialog
+              @title={{if this.again "Fix and send again" "Edit payment"}}
+              @onClose={{fn this.edit false}}
+            >
               <PaymentForm
                 @fund={{this.paidInto}}
                 @entry={{this.entry}}
@@ -315,8 +347,21 @@ export default class EntryPage extends Component {
               />
             </FormDialog>
           {{/if}}
+        {{else if this.isBill}}
+          <FormDialog
+            @title={{if this.again "Fix and send again" "Edit bill paid"}}
+            @onClose={{fn this.edit false}}
+          >
+            <PayBillPage
+              @entry={{this.entry}}
+              @onSaved={{fn this.edit false}}
+            />
+          </FormDialog>
         {{else}}
-          <FormDialog @title="Edit groceries" @onClose={{fn this.edit false}}>
+          <FormDialog
+            @title={{if this.again "Fix and send again" "Edit groceries"}}
+            @onClose={{fn this.edit false}}
+          >
             <AddGroceries
               @entry={{this.entry}}
               @onSaved={{fn this.edit false}}

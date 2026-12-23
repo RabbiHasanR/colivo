@@ -287,10 +287,10 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 - [x] T28.15 unit — `test_a_rejected_entrys_page_offers_what_the_buyer_can_spend_now` ✅ _(added while building: the page counted the rejected entry's own cash as not spent, so Paid from offered too much)_
 - [x] T28.16 unit — `test_a_bill_paids_page_offers_the_home_fund_money_given` ✅ _(added while building: the bill form edits from the entry page's `spendable`, whose money given was the grocery fund's)_
 - [ ] T28.9 integration — `PUT` 422 for a bill body _(not selected: Pydantic; the PUT 422 test exists)_
-- [x] T28.10 web integration — entry page, my rejected groceries: Fix and send again, not Edit; it opens Add groceries with the receipt empty ("+ New receipt (required)"), Send again disabled until a receipt is added; it sends `PUT` with the new `receipt_id` and the page reads Waiting
-- [x] T28.11 web integration — entry page, my rejected bill paid: Fix and send again opens the I paid a bill form with the bill fixed and sends `PUT` with `kind: bill`
-- [x] T28.12 web integration — the entry page of a bill paid reads "Bill entry" and names the bill (Cook) and Paid to
-- [x] T28.13 web unit — `historyText`: a sent-again row reads "Sent again · Receipt replaced · Amount ৳450 → ৳400"
+- [x] T28.10 web integration — entry page, my rejected groceries: Fix and send again, not Edit; it opens Add groceries with the receipt empty ("+ New receipt (required)"), Send again disabled until a receipt is added; it sends `PUT` with the new `receipt_id` and the page reads Waiting ✅
+- [x] T28.11 web integration — entry page, my rejected bill paid: Fix and send again opens the I paid a bill form with the bill fixed and sends `PUT` with `kind: bill` ✅
+- [x] T28.12 web integration — the entry page of a bill paid reads "Bill entry" and names the bill (Cook) and Paid to ✅
+- [x] T28.13 web unit — `historyText`: a sent-again row reads "Sent again · Receipt replaced · Amount ৳450 → ৳400" ✅ _(with a bill paid's note and Paid to: Paid to had no words)_
 - [ ] T28.14 web — Withdraw on a rejected entry _(not selected: the button follows `can_withdraw`, covered by Phase 4's entry-actions tests; T28.4 sets the flag)_
 
 ### B29 — Sending again with the old receipt is refused (400); only the sender can (403)

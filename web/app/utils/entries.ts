@@ -402,6 +402,7 @@ const FIELD_WORDS: Record<string, string> = {
   holder: 'Who got the money',
   due_on: 'Due date',
   note: 'Note',
+  paid_to: 'Paid to',
 };
 
 /** Paid from as rows say it: "My pocket", "Grocery fund + pocket" (B6). */
@@ -447,7 +448,8 @@ function itemsSide(
  * entry's buyer is the person looking (Paid from's "My pocket").
  */
 export function historyText(row: HistoryRow, mine: boolean): string {
-  if (row.action !== 'edited') return ACTION_WORDS[row.action] ?? row.action;
+  const edited = row.action === 'edited' || row.action === 'sent_again';
+  if (!edited) return ACTION_WORDS[row.action] ?? row.action;
   const isItems = (field: string) => field === 'items' || field === 'lines';
   const items = row.changes.filter((change) => isItems(change.field));
   const pieces: string[] = [];
@@ -466,6 +468,8 @@ export function historyText(row: HistoryRow, mine: boolean): string {
       );
     }
   }
+  // A rejected entry fixed and sent again says so first (B28).
+  if (row.action === 'sent_again') pieces.unshift('Sent again');
   return pieces.join(' · ');
 }
 
@@ -534,3 +538,17 @@ function updateWords(entry: { kind: string; shared_from: string | null }) {
   }
   return entry.kind === 'handover' ? 'handover' : 'groceries';
 }
+
+/**
+ * A rejected entry is fixed and sent again by its sender, with a new
+ * receipt: its edit form says so (B28, B29).
+ */
+export function sendsAgain(entry?: { status: string } | null): boolean {
+  return entry?.status === 'rejected';
+}
+
+/** The receipt picker of an entry sent again: the old receipt won't do. */
+export const NEW_RECEIPT_LABEL = '+ New receipt (required)';
+
+/** The button of an entry's form when it is sent again. */
+export const SEND_AGAIN = 'Send again';

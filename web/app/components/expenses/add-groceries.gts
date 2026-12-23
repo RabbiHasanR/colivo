@@ -16,8 +16,11 @@ import { todayIn } from '../../utils/dates';
 import {
   itemsText,
   linesSum,
+  NEW_RECEIPT_LABEL,
   paidFromOptions,
   paidFromValue,
+  SEND_AGAIN,
+  sendsAgain,
   twoPlacesHint,
   type Spendable,
   whoConfirmsText,
@@ -96,7 +99,23 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   /** Why an edit was made, for its history row (B41). */
   @tracked reason = '';
 
-  readonly receiptLabel = RECEIPT_LABEL;
+  /** A rejected entry fixed and sent again, with a new receipt (B28). */
+  get again(): boolean {
+    return sendsAgain(this.args.entry);
+  }
+
+  get receiptLabel(): string {
+    return this.again ? NEW_RECEIPT_LABEL : RECEIPT_LABEL;
+  }
+
+  get editLabel(): string {
+    return this.again ? SEND_AGAIN : 'Save changes';
+  }
+
+  /** Sent again, it waits for its new receipt (B29). */
+  get waitsForReceipt(): boolean {
+    return this.again && !this.receipt;
+  }
 
   /** An edit starts from the entry as it is (B41). */
   constructor(owner: Owner, args: AddGroceriesSignature['Args']) {
@@ -114,9 +133,10 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       this.amount = amountToType(entry.amount);
       this.items = itemsText(entry);
     }
-    this.receipt = entry.receipt_id
-      ? { id: entry.receipt_id, name: 'Current receipt' }
-      : null;
+    this.receipt =
+      entry.receipt_id && !sendsAgain(entry)
+        ? { id: entry.receipt_id, name: 'Current receipt' }
+        : null;
   }
 
   get date(): string {
@@ -496,7 +516,11 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
             data-test-groceries-reason
           />
         </Field>
-        <Button type="submit" data-test-save-groceries>Save changes</Button>
+        <Button
+          type="submit"
+          disabled={{this.waitsForReceipt}}
+          data-test-save-groceries
+        >{{this.editLabel}}</Button>
       {{else}}
         <Button type="submit" data-test-save-groceries>Save groceries</Button>
         <p

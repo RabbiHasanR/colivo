@@ -10,6 +10,7 @@ import type { Entry, PaidFor, PaymentMethod } from '../../services/entries';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
+import { NEW_RECEIPT_LABEL, SEND_AGAIN, sendsAgain } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import { holderRoleText, moneyInConfirmsText } from '../../utils/funds';
 import { newId } from '../../utils/ids';
@@ -75,7 +76,6 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
   /** Why an edit was made, for its history row (B8). */
   @tracked reason = '';
 
-  readonly receiptLabel = RECEIPT_LABEL;
   readonly methods: SelectOption[] = PAYMENT_METHODS.map((each) => ({
     ...each,
   }));
@@ -91,9 +91,28 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
     this.method = entry.method ?? 'bkash';
     this.transactionRef = entry.transaction_ref ?? '';
     this.holderId = entry.holder?.id ?? null;
-    this.receipt = entry.receipt_id
-      ? { id: entry.receipt_id, name: 'Current receipt' }
-      : null;
+    this.receipt =
+      entry.receipt_id && !sendsAgain(entry)
+        ? { id: entry.receipt_id, name: 'Current receipt' }
+        : null;
+  }
+
+  /** A rejected payment fixed and sent again, with a new receipt (B28). */
+  get again(): boolean {
+    return sendsAgain(this.args.entry);
+  }
+
+  get receiptLabel(): string {
+    return this.again ? NEW_RECEIPT_LABEL : RECEIPT_LABEL;
+  }
+
+  get editLabel(): string {
+    return this.again ? SEND_AGAIN : 'Save changes';
+  }
+
+  /** Sent again, it waits for its new receipt (B29). */
+  get waitsForReceipt(): boolean {
+    return this.again && !this.receipt;
   }
 
   get date(): string {
@@ -331,8 +350,12 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
               data-test-payment-reason
             />
           </Field>
-          <Button type="submit" class="self-start" data-test-save-payment>Save
-            changes</Button>
+          <Button
+            type="submit"
+            class="self-start"
+            disabled={{this.waitsForReceipt}}
+            data-test-save-payment
+          >{{this.editLabel}}</Button>
         {{else}}
           <p
             class="rounded-field bg-tag-rent px-3.5 py-3 text-sm/normal text-tag-rent-ink"

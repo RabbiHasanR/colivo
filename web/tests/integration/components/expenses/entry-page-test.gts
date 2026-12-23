@@ -1,13 +1,20 @@
 import { module, test } from 'qunit';
-import { click, fillIn, findAll, render } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  findAll,
+  render,
+  triggerEvent,
+} from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
-import { uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
+import { pngFile, uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
 import {
   HIJAM,
   ME_ID,
   RECEIPT_ID,
+  type EditFields,
   type FundInEditFields,
   type GroceryEditFields,
   editEntryApi,
@@ -21,6 +28,8 @@ import {
   homeFund,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
+import { paidToRahima } from 'colivo-web/tests/helpers/bill-categories';
+import { COOK, COOK_BILL_REF } from 'colivo-web/tests/helpers/bills';
 import EntryPage from 'colivo-web/components/expenses/entry-page';
 
 module('Integration | Component | expenses/entry-page', function (hooks) {
@@ -340,6 +349,124 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     assert.dom('[data-test-add-groceries]').doesNotExist();
   });
 
+  test('Fix and send again on my rejected groceries opens the form wanting a new receipt', async function (assert) {
+    // GIVEN my ৳450 of groceries, rejected, with a receipt
+    // WHEN  I press Fix and send again, add a new receipt and press Send
+    //       again
+    // THEN  there is no Edit; the form's receipt is empty, reading "+ New
+    //       receipt (required)", and Send again is off until one is added;
+    //       the edit sends the new receipt, and the page reads Waiting
+    const sent: GroceryEditFields[] = [];
+    const rejected = entry({
+      member: { id: ME_ID, name: 'Maruf' },
+      receipt_id: '01a1fd00-0000-7000-8000-0000000f00aa',
+      status: 'rejected',
+      decided_by: 'Rabbi Hasan',
+      reject_reason: 'receipt_unclear',
+      can_edit: true,
+      history: [],
+      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+    });
+    worker.use(
+      ...uploadsApi(),
+      editEntryApi(
+        {
+          ...rejected,
+          receipt_id: RECEIPT_ID,
+          status: 'waiting',
+          decided_by: null,
+          reject_reason: null,
+        },
+        sent,
+      ),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = rejected;
+    await render(<template><EntryPage /></template>);
+
+    assert.dom('[data-test-edit-entry]').doesNotExist();
+    await click('[data-test-fix-entry]');
+    assert.dom('[data-test-receipt]').hasText('+ New receipt (required)');
+    assert.dom('[data-test-save-groceries]').hasText('Send again').isDisabled();
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-groceries]');
+
+    assert.deepEqual(
+      sent.map((each) => each.receipt_id),
+      [RECEIPT_ID],
+    );
+    assert.dom('[data-test-entry-status]').hasText('Waiting');
+  });
+
+  test('Fix and send again on my rejected bill paid opens the bill form for that bill', async function (assert) {
+    // GIVEN my ৳1,000 of 12 Dec toward the cook's bill, paid to Rahima from
+    //       my pocket, rejected
+    // WHEN  I press Fix and send again, add a new receipt and press Send
+    //       again
+    // THEN  the bill form shows the cook's bill, which can't be changed,
+    //       and ৳1,000; it sends the bill paid with the new receipt and no
+    //       bill
+    const sent: EditFields[] = [];
+    const rejected = entry({
+      kind: 'bill',
+      member: { id: ME_ID, name: 'Maruf' },
+      amount: '1000.00',
+      pocket_part: '1000.00',
+      bill_category: COOK,
+      bill: COOK_BILL_REF,
+      paid_to: { id: paidToRahima.id, name: paidToRahima.name },
+      note: null,
+      receipt_id: '01a1fd00-0000-7000-8000-0000000f00aa',
+      status: 'rejected',
+      decided_by: 'Rabbi Hasan',
+      reject_reason: 'amount_mismatch',
+      can_edit: true,
+      history: [],
+      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+    });
+    worker.use(
+      ...uploadsApi(),
+      editEntryApi(
+        {
+          ...rejected,
+          receipt_id: RECEIPT_ID,
+          status: 'waiting',
+          decided_by: null,
+          reject_reason: null,
+        },
+        sent,
+      ),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = rejected;
+    await render(<template><EntryPage /></template>);
+
+    await click('[data-test-fix-entry]');
+    assert.dom('[data-test-pay-bill-choice]').hasText('Cook').isDisabled();
+    assert.dom('[data-test-pay-bill-amount]').hasValue('1000');
+    assert.dom('[data-test-save-pay-bill]').hasText('Send again').isDisabled();
+    await triggerEvent('[data-test-pay-bill-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-pay-bill]');
+
+    assert.deepEqual(sent, [
+      {
+        kind: 'bill',
+        occurred_on: '2026-12-12',
+        amount: '1000',
+        paid_from: 'pocket',
+        with_pocket: false,
+        note: null,
+        paid_to_contact_id: paidToRahima.id,
+        receipt_id: RECEIPT_ID,
+      },
+    ]);
+    assert.dom('[data-test-entry-status]').hasText('Waiting');
+  });
+
   test('a payment says what it was for, how it was paid and to whom', async function (assert) {
     // GIVEN Maruf paid ৳3,887.50 of rent to Hijam by bKash on 12 Dec,
     //       transaction ID 8F3K2Q
@@ -374,6 +501,36 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
         '12 Dec 2026 · paid by Maruf to Hijam · bKash · Transaction ID 8F3K2Q',
       );
     assert.dom('[data-test-entry-paid]').doesNotExist();
+  });
+
+  test('a bill paid names its bill, who paid it and whom it was paid to', async function (assert) {
+    // GIVEN Maruf's ৳1,600 of 12 Dec toward the cook's bill, paid to Rahima
+    //       Begum from his pocket
+    // WHEN  I (a member) open it
+    // THEN  the eyebrow reads "Bill entry · December", the title "Cook",
+    //       and the facts "12 Dec 2026 · paid by Maruf to Rahima · paid
+    //       from their pocket"
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = entry({
+      kind: 'bill',
+      amount: '1600.00',
+      pocket_part: '1600.00',
+      bill_category: COOK,
+      bill: COOK_BILL_REF,
+      paid_to: { id: paidToRahima.id, name: paidToRahima.name },
+      note: null,
+      history: [],
+    });
+
+    await render(<template><EntryPage /></template>);
+
+    assert.dom('[data-test-entry-eyebrow]').hasText('Bill entry · December');
+    assert.dom('[data-test-entry-title]').hasText('Cook');
+    assert
+      .dom('[data-test-entry-facts]')
+      .hasText(
+        '12 Dec 2026 · paid by Maruf to Rahima · paid from their pocket',
+      );
   });
 
   test('Edit on a waiting payment opens the payment form filled in and sends the changes with why', async function (assert) {

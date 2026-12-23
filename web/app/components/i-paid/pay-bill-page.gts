@@ -1,3 +1,4 @@
+import type Owner from '@ember/owner';
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
@@ -14,10 +15,11 @@ import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { billChoiceText, billsToChoose } from '../../utils/bills';
 import { dayMonth, todayIn } from '../../utils/dates';
+import { NEW_RECEIPT_LABEL, SEND_AGAIN, sendsAgain } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import { fundOf, isNone } from '../../utils/funds';
 import { newId } from '../../utils/ids';
-import { formatTaka } from '../../utils/money';
+import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
@@ -54,6 +56,8 @@ interface PayBillPageSignature {
     billId?: string | null;
     /** The current time; tests fix it. */
     now?: Date;
+    /** A bill paid to edit, or to fix and send again, instead (B28). */
+    entry?: Entry;
     /** Called once the bill paid is saved. */
     onSaved?: (saved: Entry) => void;
   };
@@ -73,8 +77,6 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
   @service declare funds: FundsService;
   @service declare session: SessionService;
 
-  readonly receiptLabel = RECEIPT_LABEL;
-
   @tracked id = newId();
   @tracked choice = this.args.billId ?? '';
   @tracked chosenFrom: From | null = null;
@@ -85,12 +87,60 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
 
+  /** An edit starts from the bill paid as it is; its bill stays (B28). */
+  constructor(owner: Owner, args: PayBillPageSignature['Args']) {
+    super(owner, args);
+    const { entry } = args;
+    if (!entry) return;
+    this.choice = entry.bill?.id ?? entry.bill_category?.id ?? '';
+    this.typedDate = entry.occurred_on;
+    this.amount = amountToType(entry.amount);
+    this.note = entry.note ?? '';
+    this.chosenPaidTo = entry.paid_to?.id ?? null;
+    const pocket = Number(entry.pocket_part) > 0;
+    this.chosenFrom =
+      entry.shared_from !== 'given'
+        ? 'pocket'
+        : pocket
+          ? 'given_pocket'
+          : 'given';
+    if (entry.receipt_id && !sendsAgain(entry)) {
+      this.receipt = { id: entry.receipt_id, name: 'Current receipt' };
+    }
+  }
+
+  /** A rejected bill paid fixed and sent again, with a new receipt (B28). */
+  get again(): boolean {
+    return sendsAgain(this.args.entry);
+  }
+
+  get receiptLabel(): string {
+    return this.again ? NEW_RECEIPT_LABEL : RECEIPT_LABEL;
+  }
+
+  /** Sent again, it waits for its new receipt (B29). */
+  get waitsForReceipt(): boolean {
+    return this.again && !this.receipt;
+  }
+
+  get saveLabel(): string {
+    if (this.args.entry) return this.again ? SEND_AGAIN : 'Save changes';
+    return this.savedRightAway ? 'Save' : 'Send for confirmation';
+  }
+
   /** The bills to pay of this month and earlier ones. */
   get billLines(): ToPayLine[] {
     return this.bills.toPay ? billsToChoose(this.bills.toPay) : [];
   }
 
   get choiceOptions(): SelectOption[] {
+    const { entry } = this.args;
+    if (entry) {
+      // An edit keeps its bill: the only choice (B28).
+      const name = entry.bill?.name ?? entry.bill_category?.name ?? '';
+      const label = entry.bill ? name : `${name} · Paid on the spot`;
+      return [{ value: this.choice, label }];
+    }
     const month = this.bills.toPay?.month ?? '';
     return [
       { value: '', label: 'Choose the bill' },
@@ -113,6 +163,12 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
   get category(): BillCategory | undefined {
     if (this.line) return undefined;
     return this.args.categories?.find((each) => each.id === this.choice);
+  }
+
+  /** Paid on the spot: it says what it was and whom it was paid to. */
+  get onTheSpot(): boolean {
+    const { entry } = this.args;
+    return entry ? !entry.bill : this.category !== undefined;
   }
 
   /** Whom a bill paid on the spot was paid to: its category's at first. */
@@ -142,6 +198,8 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
 
   /** The home fund money given to me that I can still spend. */
   get given(): string | undefined {
+    // An edit counts its own part as not spent (B28).
+    if (this.args.entry) return this.args.entry.spendable?.given;
     const fund: Fund | undefined = fundOf(this.funds.shown, 'home');
     const myId = this.session.me?.membership.id;
     return fund?.with_shoppers.find((each) => each.id === myId)?.can_spend;
@@ -242,16 +300,29 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
       : checksRefusal({ receipt_id: [NO_RECEIPT] });
     if (!this.receipt) return;
     let saved: Entry;
+    const paidFrom = this.from === 'pocket' ? 'pocket' : 'given';
+    const { entry } = this.args;
     try {
-      saved = await this.entries.payBill({
-        id: this.id,
-        ...this.paysFor,
-        occurred_on: this.date,
-        amount: this.amount,
-        paid_from: this.from === 'pocket' ? 'pocket' : 'given',
-        with_pocket: this.from === 'given_pocket',
-        receipt_id: this.receipt.id,
-      });
+      saved = entry
+        ? await this.entries.edit(entry.id, {
+            kind: 'bill',
+            occurred_on: this.date,
+            amount: this.amount,
+            paid_from: paidFrom,
+            with_pocket: this.from === 'given_pocket',
+            note: this.note || null,
+            paid_to_contact_id: this.paidTo || null,
+            receipt_id: this.receipt.id,
+          })
+        : await this.entries.payBill({
+            id: this.id,
+            ...this.paysFor,
+            occurred_on: this.date,
+            amount: this.amount,
+            paid_from: paidFrom,
+            with_pocket: this.from === 'given_pocket',
+            receipt_id: this.receipt.id,
+          });
     } catch (error) {
       // Not saved: the form keeps what was typed, and the same id goes
       // with the next try (NFR-08).
@@ -281,10 +352,11 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
             @options={{this.choiceOptions}}
             @value={{this.choice}}
             @onChange={{this.choose}}
+            disabled={{if @entry true}}
             data-test-pay-bill-choice
           />
         </Field>
-        {{#if this.category}}
+        {{#if this.onTheSpot}}
           <Field
             @label="What was it?"
             @errors={{get this.fieldErrors "note"}}
@@ -387,19 +459,21 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
           >{{this.refusal.message}}</FormError>
         {{/if}}
         <div>
-          <Button type="submit" data-test-save-pay-bill>{{if
-              this.savedRightAway
-              "Save"
-              "Send for confirmation"
-            }}</Button>
+          <Button
+            type="submit"
+            disabled={{this.waitsForReceipt}}
+            data-test-save-pay-bill
+          >{{this.saveLabel}}</Button>
         </div>
-        <p class="text-[13px] text-muted" data-test-pay-bill-who-confirms>
-          {{if
-            this.savedRightAway
-            "Saved right away."
-            "Waits for the owner or a manager."
-          }}
-        </p>
+        {{#unless @entry}}
+          <p class="text-[13px] text-muted" data-test-pay-bill-who-confirms>
+            {{if
+              this.savedRightAway
+              "Saved right away."
+              "Waits for the owner or a manager."
+            }}
+          </p>
+        {{/unless}}
       </Stack>
     </form>
   </template>

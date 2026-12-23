@@ -18,6 +18,7 @@ export type GroceryFields = Schemas['GroceryIn'];
 export type GroceryEditFields = Schemas['GroceryEditIn'];
 /** A waiting payment in edited, as the form sends it (Phase 5 B8). */
 export type FundInEditFields = Schemas['FundInEditIn'];
+export type BillPaymentEditFields = Schemas['BillPaymentEditIn'];
 /** Why groceries are deleted, and an optional note (B42). */
 export type DeleteFields = Schemas['DeleteIn'];
 /** Money put in a fund, as the form sends it (B16, B17). */
@@ -118,12 +119,13 @@ export function withdrawEntry(id: string) {
 }
 
 /**
- * Edit waiting groceries (B41) or a waiting payment in (Phase 5 B8): the
- * answer updates the cached entry.
+ * Edit waiting groceries (B41), a waiting payment in (Phase 5 B8) or bill
+ * paid, or send a rejected one again (B28): the answer updates the cached
+ * entry.
  */
 export function editEntry(
   id: string,
-  fields: GroceryEditFields | FundInEditFields,
+  fields: GroceryEditFields | FundInEditFields | BillPaymentEditFields,
 ) {
   return saveRequest('PUT', `entries/${id}`, fields, ENTRY);
 }

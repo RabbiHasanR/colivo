@@ -19,6 +19,7 @@ import {
   type EntriesMonth,
   type DeleteFields,
   type Entry,
+  type BillPaymentEditFields,
   type FundInEditFields,
   type FundInFields,
   type GiveFields,
@@ -39,6 +40,7 @@ import type Store from './store';
 
 // For components, which don't import the data layer.
 export type {
+  BillPaymentEditFields,
   BillPaymentFields,
   DeleteFields,
   EntriesMonth,
@@ -258,7 +260,7 @@ export default class EntriesService extends Service {
    */
   async edit(
     id: string,
-    fields: GroceryEditFields | FundInEditFields,
+    fields: GroceryEditFields | FundInEditFields | BillPaymentEditFields,
   ): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
       editEntry(id, fields),
@@ -267,7 +269,11 @@ export default class EntriesService extends Service {
     this.showOpened(edited);
     this.leaveMonth(id);
     this.showSaved(edited);
-    await this.fundsChanged(edited);
+    await Promise.all([
+      this.fundsChanged(edited),
+      // A bill paid waits on its bill: the bills are read again (B28).
+      edited.kind === 'bill' ? this.bills.changed() : undefined,
+    ]);
     return edited;
   }
 
