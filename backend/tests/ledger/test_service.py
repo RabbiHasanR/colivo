@@ -6972,3 +6972,35 @@ def test_a_members_bill_payment_counts_once_the_owner_confirms_it(
 
     bill = service.bill_out(session, session.get_one(Bill, bill_id), flat.rabbi)
     assert (bill.status, bill.paid, bill.left) == (BillStatus.PAID, 2500, 0)
+
+
+def test_a_members_bill_paid_on_the_spot_waits_and_never_counts_in_the_cost_per_meal(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries this month, confirmed
+    WHEN  he records ৳300 of bulbs he paid for on the spot (Household) from
+          his pocket, and Rabbi (owner) confirms it
+    THEN  it waited for the owner or a manager, all from his pocket; once
+          confirmed, November's groceries for the cost per meal are still
+          ৳450
+    """
+    groceries_id = maruf_waiting(session, flat, clock)
+    confirm(session, flat.rabbi, groceries_id, clock())
+    household = a_category(session, flat.home_id, "Household", BillClass.POSTPAID)
+
+    entry, _ = service.record_bill_payment(
+        session,
+        flat.maruf,
+        bill_paid(
+            a_receipt(session, flat.maruf),
+            household,
+            amount=Decimal(300),
+            note="Bulbs",
+        ),
+        clock(),
+    )
+    confirm(session, flat.rabbi, entry.id, clock())
+
+    assert (entry.status, entry.pocket_part) == (EntryStatus.WAITING, 300)
+    assert service.confirmed_groceries(session, flat.home_id, date(2026, 11, 1)) == 450
