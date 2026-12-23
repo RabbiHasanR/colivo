@@ -170,14 +170,11 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
     return `${dayMonth(entry.occurred_on)} · ${what} ${who}${confirmed}`;
   }
 
-  /** "৳300 from home fund money given + ৳500 from my pocket". */
+  /** "Grocery money given ৳300 + Maruf's pocket ৳500", as its page lists them. */
   get originalParts(): string {
     if (!this.entry) return '';
     return paidParts(this.entry, this.myId)
-      .map(
-        (part) =>
-          `${formatTaka(part.amount)} from ${part.source.toLowerCase()}`,
-      )
+      .map((part) => `${part.source} ${formatTaka(part.amount)}`)
       .join(' + ');
   }
 

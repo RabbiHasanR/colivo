@@ -543,6 +543,45 @@ const REJECTED_ENTRY = {
   ],
 };
 
+/** Maruf's ৳450 back for wire, a plug taken instead (group 6). */
+const A_RETURN = {
+  ...grocery('r1', '2026-12-14', 'Plug, 2-pin', MARUF, '450.00', 'confirmed'),
+  kind: 'return',
+  original_id: 'e1',
+  original_kind: 'grocery',
+  returned: '800.00',
+  taken: '350.00',
+  taken_receipt_id: 'rc-r1-taken',
+  return_reason: 'wrong_item',
+  money_back: null,
+  history: [],
+};
+
+/**
+ * Maruf's confirmed ৳1,240 of wire and more: ৳300 of grocery money given
+ * to him and ৳940 of his pocket, with ৳450 back from a return (group 6).
+ */
+const RETURNED_ENTRY = {
+  ...ENTRY_PAGE,
+  note: 'Wire, 10 m and more',
+  member: { id: MARUF[0], name: MARUF[1] },
+  shared_part: '300.00',
+  pocket_part: '940.00',
+  shared_from: 'given',
+  fund: 'grocery',
+  status: 'confirmed',
+  decided_by: 'Rabbi Hasan',
+  decided_at: '2026-12-12T18:00:00+06:00',
+  can_withdraw: false,
+  can_edit: false,
+  can_delete: false,
+  money_back: '450.00',
+  returns: [A_RETURN],
+  left_to_return: '440.00',
+  pocket_left: '490.00',
+  can_return: true,
+};
+
 const API = {
   // Phase 4: December's groceries, and Maruf's waiting for the owner.
   entries: {
@@ -1718,6 +1757,27 @@ const PAGES = [
     ...(name === 'entry-fix' ? { click: '[data-test-fix-entry]' } : {}),
     api: { 'entries/e1': REJECTED_ENTRY },
   })),
+  // Phase 5, group 6: an entry with a return, its Return or exchange
+  // (WebReturn.html) with something taken instead, and the return's page.
+  {
+    name: 'entry-returns',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: { 'entries/e1': RETURNED_ENTRY },
+  },
+  {
+    name: 'return-page',
+    path: '/expenses/entries/e1/return',
+    loggedIn: true,
+    click: '[data-test-return-took]',
+    api: { 'entries/e1': RETURNED_ENTRY },
+  },
+  {
+    name: 'entry-return',
+    path: '/expenses/entries/r1',
+    loggedIn: true,
+    api: { 'entries/r1': A_RETURN },
+  },
   // Group 11: a PDF receipt shows as a tile.
   {
     name: 'entry-pdf',
