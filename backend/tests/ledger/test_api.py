@@ -5113,3 +5113,58 @@ def test_a_correction_with_no_reason_answers_422(
 
     assert response.status_code == 422, response.text
     assert session.get(Entry, uuid.UUID(sent["id"])) is None
+
+
+def refund_body(
+    session: Session, payer: Membership, member: Membership, **changes: Any
+) -> dict[str, Any]:
+    """৳2,000 refunded to ``member`` today by bKash, with a ready receipt
+    ``payer`` uploaded, and any field changed."""
+    receipt = a_file(session, payer, purpose=AttachmentPurpose.RECEIPT)
+    return {
+        "id": str(uuid.uuid7()),
+        "member_id": str(member.id),
+        "occurred_on": TODAY.isoformat(),
+        "amount": "2000.00",
+        "method": "bkash",
+        "receipt_id": str(receipt.id),
+    } | changes
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: a refund counts once confirmed")
+def test_a_refund_counts_once_the_member_confirms_it(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳5,000 of the home fund
+    WHEN  he refunds Hijam (manager) ৳2,000 by bKash, and Hijam finds it
+          waiting for him and confirms it
+    THEN  while it waits Rabbi can spend ৳3,000 and the fund's total is still
+          ৳5,000; once confirmed the total is ৳3,000
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+
+    def home_fund() -> dict[str, Any]:
+        return client.get("/api/v1/funds").json()["data"][1]
+
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    sent = client.post(
+        "/api/v1/entries/refund", json=refund_body(session, flat.rabbi, flat.hijam)
+    )
+    assert sent.status_code == 201, sent.text
+    waiting = home_fund()
+    can_spend = {each["name"]: each["can_spend"] for each in waiting["holders"]}
+    assert (can_spend["Rabbi Hasan"], waiting["total"]) == ("3000.00", "5000.00")
+
+    log_in_member(client, redis_client, clock, flat.hijam)
+    [mine] = client.get("/api/v1/entries/waiting").json()["data"]
+    assert (mine["kind"], mine["can_confirm"]) == ("refund", True)
+    confirmed = confirm(client, mine["id"])
+
+    assert confirmed.status_code == 200, confirmed.text
+    assert home_fund()["total"] == "3000.00"
