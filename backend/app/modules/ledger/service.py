@@ -63,6 +63,7 @@ from app.modules.ledger.constants import (
     MORE_THAN_BILL_LEFT,
     MORE_THAN_LEFT_TO_RETURN,
     NEW_RECEIPT,
+    NEW_RECEIPT_AMOUNT,
     NO_PURPOSE,
     NOT_A_BILL_GIVER,
     NOT_A_BILL_PAID,
@@ -105,6 +106,7 @@ from app.modules.ledger.models import (
 )
 from app.modules.ledger.schemas import (
     BillCategoryRef,
+    BillCorrectionIn,
     BillEditIn,
     BillIn,
     BillOut,
@@ -118,6 +120,7 @@ from app.modules.ledger.schemas import (
     BillsToPayOut,
     ClassTotalOut,
     ConfirmEntryIn,
+    CorrectionIn,
     DeleteIn,
     EarlierMonthOut,
     EntriesOut,
@@ -127,6 +130,7 @@ from app.modules.ledger.schemas import (
     FundInIn,
     FundOut,
     GiveIn,
+    GroceryCorrectionIn,
     GroceryEditIn,
     GroceryIn,
     HandoverIn,
@@ -141,6 +145,7 @@ from app.modules.ledger.schemas import (
     PaidFrom,
     PaidOut,
     PaidToRef,
+    PendingCorrectionOut,
     RejectIn,
     ReturnIn,
     SavedEntryOut,
@@ -151,6 +156,16 @@ from app.modules.ledger.schemas import (
 )
 
 # Entries any owner or manager confirms, never their sender (FR-75).
+# What counts: confirmed entries, and waiting ones, which hold their cash at
+# once; never a waiting correction, as the version it corrects counts until it
+# is confirmed (Phase 5, B39; FR-103).
+COUNTED = or_(
+    col(Entry.status) == EntryStatus.CONFIRMED,
+    and_(
+        col(Entry.status) == EntryStatus.WAITING,
+        or_(col(Entry.original_id).is_(None), col(Entry.kind) == EntryKind.RETURN),
+    ),
+)
 STAFF_CONFIRMS = (EntryKind.GROCERY, EntryKind.BILL, EntryKind.RETURN)
 # Entries someone else may record in my name, which my updates tell me of
 # (B50); and the decisions that take an entry away, which they show (B44).
@@ -239,7 +254,7 @@ def funds_out(
         select(Entry)
         .where(
             col(Entry.fund_id).in_(fund_ids),
-            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            COUNTED,
             Entry.occurred_on >= month,
             Entry.occurred_on < next_month_start(month),
         )
@@ -415,7 +430,7 @@ def paid_by(session: Session, member: Membership, month: date) -> PaidOut:
             Entry.member_id == member.id,
             col(Entry.kind).in_([EntryKind.FUND_IN, EntryKind.GROCERY, EntryKind.BILL]),
             # A rejected, withdrawn or deleted one paid nothing.
-            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            COUNTED,
             Entry.occurred_on >= month,
             Entry.occurred_on < next_month_start(month),
         )
@@ -1434,7 +1449,7 @@ def held_by_member(
         .where(
             col(Entry.fund_id).in_(fund_ids),
             Entry.kind == EntryKind.GIVE,
-            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            COUNTED,
         )
         .group_by(col(Entry.fund_id), col(Entry.holder_id))
     )
@@ -1483,7 +1498,7 @@ def spent_by_member(
                 [EntryKind.GROCERY, EntryKind.BILL, EntryKind.HANDOVER]
             ),
             Entry.shared_from == source,
-            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            COUNTED,
         )
         .group_by(col(Entry.fund_id), col(Entry.member_id))
     )
@@ -1749,6 +1764,7 @@ def still_holds(session: Session, member: Membership) -> Decimal:
             Entry.home_id == member.home_id,
             Entry.kind != EntryKind.GROCERY,
             Entry.status == EntryStatus.WAITING,
+            COUNTED,
         )
     )
     return sum(
@@ -1948,6 +1964,8 @@ def entries_out(
     categories, bills, payees = bill_refs(session, entries)
     returned = returned_entries(session, [entry.id for entry in entries])
     originals = kinds_of(session, [e.original_id for e in entries if e.original_id])
+    pending = pending_corrections(session, entries)
+    previous = previous_amounts(session, entries)
 
     def ref(member_id: uuid.UUID) -> MemberRef:
         return MemberRef(id=member_id, name=members[member_id].name)
@@ -2011,9 +2029,98 @@ def entries_out(
             can_edit=may_edit(entry, viewer),
             # A return keeps its groceries (B36).
             can_delete=may_delete(entry, viewer) and entry.id not in returned,
+            pending_correction=(
+                pending.get(first_version(entry))
+                if entry.status == EntryStatus.CONFIRMED
+                else None
+            ),
+            previous_amount=previous.get(entry.id),
         )
         for entry in entries
     ]
+
+
+def previous_amounts(
+    session: Session, entries: Sequence[Entry]
+) -> dict[uuid.UUID, Decimal]:
+    """The amount each correction replaces, in one query (Phase 5, B39).
+
+    The version it replaces is the latest one of its chain that counted
+    before it was sent.
+
+    Args:
+        session: The database session.
+        entries: The entries.
+
+    Returns:
+        The amount by correction; other entries aren't in it.
+    """
+    corrections = [e for e in entries if e.original_id and e.kind != EntryKind.RETURN]
+    if not corrections:
+        return {}
+    firsts = [first_version(e) for e in corrections]
+    versions = session.exec(
+        select(Entry)
+        .where(
+            or_(col(Entry.id).in_(firsts), col(Entry.original_id).in_(firsts)),
+            Entry.kind != EntryKind.RETURN,
+            Entry.status == EntryStatus.CONFIRMED,
+        )
+        .order_by(col(Entry.created_at), col(Entry.id))
+    ).all()
+    amounts: dict[uuid.UUID, Decimal] = {}
+    for correction in corrections:
+        before = [
+            v.amount
+            for v in versions
+            if first_version(v) == first_version(correction)
+            and (v.created_at, v.id) < (correction.created_at, correction.id)
+        ]
+        if before:
+            amounts[correction.id] = before[-1]
+    return amounts
+
+
+def first_version(entry: Entry) -> uuid.UUID:
+    """The first entry of a version's chain, which every correction names.
+
+    Args:
+        entry: Groceries, money put in or a bill paid, in any version.
+
+    Returns:
+        The first entry's id.
+    """
+    return entry.original_id or entry.id
+
+
+def pending_corrections(
+    session: Session, entries: Sequence[Entry]
+) -> dict[uuid.UUID, PendingCorrectionOut]:
+    """The waiting correction of each entry, in one query (Phase 5, B39).
+
+    Args:
+        session: The database session.
+        entries: The entries.
+
+    Returns:
+        The correction by the first entry of its chain; chains with none
+        waiting aren't in it.
+    """
+    firsts = [first_version(e) for e in entries if e.kind != EntryKind.RETURN]
+    if not firsts:
+        return {}
+    rows = session.exec(
+        select(col(Entry.original_id), col(Entry.id), col(Entry.amount)).where(
+            col(Entry.original_id).in_(firsts),
+            Entry.kind != EntryKind.RETURN,
+            Entry.status == EntryStatus.WAITING,
+        )
+    )
+    return {
+        first: PendingCorrectionOut(id=correction_id, amount=amount)
+        for first, correction_id, amount in rows
+        if first is not None
+    }
 
 
 def kinds_of(
@@ -2061,7 +2168,7 @@ def returned_entries(
         .where(
             col(Entry.original_id).in_(entry_ids),
             Entry.kind == EntryKind.RETURN,
-            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            COUNTED,
         )
         .group_by(col(Entry.original_id))
     )
@@ -2851,7 +2958,7 @@ def entry_updates(
             col(Entry.kind).in_(RECORDED_FOR_YOU),
             # Anyone else's money put in asks them instead (B68).
             or_(Entry.kind == EntryKind.GROCERY, Entry.created_by == Entry.holder_id),
-            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            COUNTED,
             col(Entry.created_at) >= since,
         )
     ).all()
@@ -2994,6 +3101,13 @@ def month_entries(
             Entry.occurred_on < next_month_start(month),
             # A deleted entry is only on its own page (B42).
             Entry.status != EntryStatus.DELETED,
+            # A correction once it is confirmed; until then its entry says it
+            # waits (Phase 5, B39).
+            or_(
+                col(Entry.original_id).is_(None),
+                Entry.kind == EntryKind.RETURN,
+                Entry.status == EntryStatus.CONFIRMED,
+            ),
         )
         .order_by(
             col(Entry.occurred_on).desc(),
@@ -3227,7 +3341,7 @@ def paid_on_bills(
         .where(
             col(Entry.bill_id).in_(bill_ids),
             Entry.kind == EntryKind.BILL,
-            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            COUNTED,
         )
         .group_by(col(Entry.bill_id), col(Entry.status))
     )
@@ -3717,7 +3831,7 @@ def worked_out(
                 Entry.home_id == home_id,
                 Entry.kind == EntryKind.BILL,
                 col(Entry.bill_id).is_(None),
-                col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+                COUNTED,
                 Entry.occurred_on >= month,
                 Entry.occurred_on < next_month_start(month),
             )
@@ -3856,7 +3970,7 @@ def bills_to_pay(
         .where(
             Entry.home_id == home.id,
             Entry.kind == EntryKind.BILL,
-            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            COUNTED,
             Entry.occurred_on >= month,
             Entry.occurred_on < next_month_start(month),
         )
@@ -4074,7 +4188,102 @@ def returns_so_far(session: Session, entry: Entry) -> tuple[Decimal, Decimal]:
         select(func.sum(Entry.returned), func.sum(Entry.pocket_part)).where(
             Entry.original_id == entry.id,
             Entry.kind == EntryKind.RETURN,
-            col(Entry.status).in_([EntryStatus.WAITING, EntryStatus.CONFIRMED]),
+            COUNTED,
         )
     ).one()
     return returned or Decimal(0), pocket_back or Decimal(0)
+
+
+def record_correction(
+    session: Session,
+    sender: Membership,
+    entry_id: uuid.UUID,
+    data: CorrectionIn,
+    now: datetime,
+) -> tuple[SavedEntryOut, bool]:
+    """Correct a confirmed entry with a new version of it (Phase 5, B39; FR-103).
+
+    A member's waits for whoever confirms its kind; until then the entry it
+    corrects counts as it was.
+
+    Args:
+        session: The database session.
+        sender: Who corrects it.
+        entry_id: The entry, as it counts now.
+        data: The entry's new values, and why.
+        now: The current time.
+
+    Returns:
+        The new version, and True when it was saved now, False for a retry.
+
+    Raises:
+        HTTPException: 404 for another home's entry or receipt; 409 for an id
+            saved with other details; 400 for a receipt not ready or on
+            another entry, or a new amount with the old receipt.
+    """
+    # Two sends of one correction wait for each other on its entry's row, so
+    # the second finds the first's (NFR-08).
+    entry = get_entry(session, sender.home_id, entry_id, lock=True)
+    shared = entry.amount - entry.pocket_part
+    amount = data.total if isinstance(data, GroceryCorrectionIn) else data.amount
+    saved = session.get(Entry, data.id)
+    if saved is not None:
+        if not same_entry(
+            saved,
+            home_id=sender.home_id,
+            original_id=entry.original_id or entry.id,
+            occurred_on=data.occurred_on,
+            amount=amount,
+            receipt_id=data.receipt_id,
+        ):
+            raise HTTPException(409, ID_USED)
+        return saved_out(
+            session, saved, entry_out(session, saved, sender), sender
+        ), False
+    if data.receipt_id != entry.receipt_id:
+        ready_attachment(
+            session, sender.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
+        )
+        if is_receipt(session, data.receipt_id):
+            raise HTTPException(400, RECEIPT_USED)
+    elif amount != entry.amount:
+        raise HTTPException(400, NEW_RECEIPT_AMOUNT)
+    correction = Entry(
+        id=data.id,
+        home_id=sender.home_id,
+        kind=entry.kind,
+        # Every version names the first one (data model, 22 Dec).
+        original_id=entry.original_id or entry.id,
+        occurred_on=data.occurred_on,
+        amount=amount,
+        pocket_part=amount - shared,
+        shared_from=entry.shared_from,
+        fund_id=entry.fund_id,
+        member_id=entry.member_id,
+        holder_id=entry.holder_id,
+        bill_id=entry.bill_id,
+        bill_category_id=entry.bill_category_id,
+        paid_to_contact_id=entry.paid_to_contact_id,
+        receipt_id=data.receipt_id,
+        status=EntryStatus.WAITING,
+        created_by=sender.id,
+    )
+    lines: list[LineOut] = []
+    if isinstance(data, GroceryCorrectionIn):
+        correction.note = data.items
+        lines = [LineOut(name=each.name, price=each.price) for each in data.lines or []]
+    elif isinstance(data, BillCorrectionIn):
+        correction.note = data.note
+        correction.bill_category_id = data.bill_category_id or entry.bill_category_id
+        correction.paid_to_contact_id = (
+            data.paid_to_contact_id or entry.paid_to_contact_id
+        )
+    else:
+        correction.paid_for, correction.method = data.paid_for, data.method
+        correction.transaction_ref = data.transaction_ref
+        correction.holder_id = data.holder_id
+    session.add(correction)
+    replace_items(session, correction.id, lines)
+    session.commit()
+    out = entry_out(session, correction, sender)
+    return saved_out(session, correction, out, sender), True

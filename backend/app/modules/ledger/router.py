@@ -29,6 +29,7 @@ from app.modules.ledger.schemas import (
     BillsOut,
     BillsToPayOut,
     ConfirmEntryIn,
+    CorrectionIn,
     DeleteIn,
     EntriesOut,
     EntryEditIn,
@@ -120,6 +121,28 @@ def record_return(
         session, membership, entry_id, data, clock()
     )
     set_response_message(request, "Return saved")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/{entry_id}/corrections")
+def record_correction(
+    request: Request,
+    response: Response,
+    entry_id: uuid.UUID,
+    data: CorrectionIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> SavedEntryOut:
+    """Correct a confirmed entry: 201, or 200 for a retry (Phase 5, B39).
+
+    Who may correct it, and whether it waits, is checked in the service.
+    """
+    entry, saved_now = service.record_correction(
+        session, membership, entry_id, data, clock()
+    )
+    set_response_message(request, "Correction sent")
     response.status_code = 201 if saved_now else 200
     return entry
 

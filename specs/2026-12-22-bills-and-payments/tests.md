@@ -437,15 +437,15 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 
 ### B39 — A member sends a correction of their own confirmed groceries, bill paid or payment in; it waits for whoever confirms that kind; until then the old values count and Expenses shows "Correction pending · ৳430"
 
-- [x] T39.1 unit — `test_a_members_correction_waits_as_a_new_version` (Maruf's confirmed ৳340 groceries corrected to ৳430 → a new grocery entry, waiting, `original_id` the entry, `created_by` Maruf, its items; the old one stays confirmed)
-- [x] T39.2 unit — `test_a_waiting_correction_counts_nowhere` (parametrized by reader, `COUNTED`: the month's groceries total, the grocery fund cash Maruf holds, money given left to him, Home's I paid, a bill's waiting sum, Bills to pay's paid on the spot; each reads as before the correction)
-- [x] T39.3 unit — `test_a_payment_ins_correction_waits_for_its_holder` (Maruf's confirmed ৳1,000 put in, received by Hijam; his correction waits for Hijam: on Hijam's Needs you, and Rabbi confirming it → 403)
-- [x] T39.4 unit — `test_a_members_correction_checks_its_receipt` (parametrized → 400: a new amount with the old receipt; a receipt already on another entry; a new date with the old receipt is saved)
-- [x] T39.5 unit — `test_a_correction_sent_twice_is_saved_once` (the same id again → the same correction, 200; an id another entry uses → 409)
-- [x] T39.6 unit — `test_an_entry_says_its_pending_correction` (`pending_correction` id and amount on the current version in `GET /entries` and on its page; the waiting correction isn't listed itself; no query per entry)
+- [x] T39.1 unit — `test_a_members_correction_waits_as_a_new_version` ✅ (Maruf's confirmed ৳340 groceries corrected to ৳430 → a new grocery entry, waiting, `original_id` the entry, `created_by` Maruf, its items; the old one stays confirmed)
+- [x] T39.2 unit — `test_a_waiting_correction_counts_nowhere` ✅ and `test_a_waiting_correction_of_a_bill_paid_counts_nowhere` ✅ (parametrized by reader, `COUNTED`: the month's groceries total, the grocery fund cash Maruf holds, money given left to him, Home's I paid, a bill's waiting sum, Bills to pay's paid on the spot; each reads as before the correction)
+- [x] T39.3 unit — `test_a_payment_ins_correction_waits_for_its_holder` ✅ (Maruf's confirmed ৳1,000 put in, received by Hijam; his correction waits for Hijam: on Hijam's Needs you, and Rabbi confirming it → 403)
+- [x] T39.4 unit — `test_a_members_correction_checks_its_receipt` ✅ (parametrized → 400: a new amount with the old receipt; a receipt already on another entry; a new date with the old receipt is saved)
+- [x] T39.5 unit — `test_a_correction_sent_twice_is_saved_once` ✅ (the same id again → the same correction, 200; an id another entry uses → 409)
+- [x] T39.6 unit — `test_an_entry_says_its_pending_correction` ✅ (`pending_correction` id and amount on the current version in `GET /entries` and on its page; the waiting correction isn't listed itself; no query per entry)
 - [x] T39.7 unit — `test_a_correction_says_the_amount_it_replaces` (`previous_amount` ৳340 on the waiting correction in Needs you, and on an owner's confirmed correction in Your entries)
-- [x] T39.8 integration — `POST /entries/{id}/corrections` on another home's entry, or naming another home's receipt → 404
-- [x] T39.9 integration — `POST …/corrections` with no reason → 422 (the endpoint's one 422)
+- [x] T39.8 integration — `test_a_correction_of_another_homes_entry_or_with_its_receipt_answers_404` ✅ — `POST /entries/{id}/corrections` on another home's entry, or naming another home's receipt → 404
+- [x] T39.9 integration — `test_a_correction_with_no_reason_answers_422` ✅ — `POST …/corrections` with no reason → 422 (the endpoint's one 422)
 - [ ] T39.10 integration — 403 through the API _(not selected: T45.1 at service level; the router only passes the member)_
 - [x] T39.11 web integration — the groceries form correcting a member's confirmed entry: "Reason (required)", Paid from and the split locked, the button reads Send correction; sends `POST …/corrections` with a new id, kind, the fields and the reason
 - [x] T39.12 web integration — the payment form correcting a member's confirmed payment in: the holder locked; sends the payment's correction

@@ -420,6 +420,13 @@ class PaidToRef(BaseModel):
     name: str
 
 
+class PendingCorrectionOut(BaseModel):
+    """A correction of an entry that waits, for "Correction pending · ৳430"."""
+
+    id: uuid.UUID
+    amount: Decimal
+
+
 class EntryOut(BaseModel):
     """One entry, as everyone in the home sees it."""
 
@@ -511,6 +518,12 @@ class EntryOut(BaseModel):
     pocket_left: Decimal | None = None
     # Whether the one asking may record a return of it (B38).
     can_return: bool = False
+    # The correction of it that waits, on the version that counts now
+    # (Phase 5, B39); none when none waits.
+    pending_correction: PendingCorrectionOut | None = None
+    # A correction: the amount of the version it replaces, for "৳340 →
+    # ৳430" (Phase 5, B39); none for every other entry.
+    previous_amount: Decimal | None = None
 
 
 class EntriesOut(BaseModel):
@@ -751,10 +764,9 @@ class BillPaymentIn(SpendFields):
         return self
 
 
-class BillPaymentEditIn(SpendFields):
-    """A bill paid as edited: its payer and its bill never change (B28)."""
+class BillPaymentFields(SpendFields):
+    """What a bill paid is, once saved: edited or corrected (B28; B39)."""
 
-    kind: Literal["bill"]
     occurred_on: date
     amount: Amount
     # What it was, needed on the spot (B19).
@@ -762,8 +774,6 @@ class BillPaymentEditIn(SpendFields):
     # Whom it was paid to; none means the category's contact (FR-111).
     paid_to_contact_id: uuid.UUID | None = None
     receipt_id: uuid.UUID
-    # Why it was edited, for the history.
-    reason: Note | None = None
 
     @property
     def total(self) -> Decimal:
@@ -771,10 +781,58 @@ class BillPaymentEditIn(SpendFields):
         return self.amount
 
 
+class BillPaymentEditIn(BillPaymentFields):
+    """A bill paid as edited: its payer and its bill never change (B28)."""
+
+    kind: Literal["bill"]
+    # Why it was edited, for the history.
+    reason: Note | None = None
+
+
 # An edit's body: groceries, money put in or a bill paid, told apart by its
 # kind (B41, B8, B28).
 EntryEditIn = Annotated[
     GroceryEditIn | FundInEditIn | BillPaymentEditIn, Field(discriminator="kind")
+]
+
+
+class GroceryCorrectionIn(GroceryFields):
+    """A correction of confirmed groceries: a new version (Phase 5, B39, B42)."""
+
+    kind: Literal["grocery"]
+    # Made by the client, so a retried correction is saved once (NFR-08).
+    id: uuid.UUID
+    # Why it is corrected: required (FR-103).
+    reason: Note
+
+
+class FundInCorrectionIn(FundInFields):
+    """A correction of confirmed money put in: a new version (Phase 5, B39)."""
+
+    kind: Literal["fund_in"]
+    # Who got it: one of the fund's holders.
+    holder_id: uuid.UUID
+    id: uuid.UUID
+    reason: Note
+
+
+class BillCorrectionIn(BillPaymentFields):
+    """A correction of a confirmed bill paid: a new version (Phase 5, B39).
+
+    On the spot, it may name another bill category.
+    """
+
+    kind: Literal["bill"]
+    id: uuid.UUID
+    reason: Note
+    bill_category_id: uuid.UUID | None = None
+
+
+# A correction's body: groceries, money put in or a bill paid, told apart by
+# its kind (Phase 5, B39).
+CorrectionIn = Annotated[
+    GroceryCorrectionIn | FundInCorrectionIn | BillCorrectionIn,
+    Field(discriminator="kind"),
 ]
 
 

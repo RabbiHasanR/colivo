@@ -292,6 +292,14 @@ class Entry(TableBase, table=True):
         ),
         # Cash per holder, the fund page and the spending cap (B19 to B23).
         Index("ix_entry_home_id_fund_id", "home_id", "fund_id"),
+        # One receipt, one entry; a correction may keep its version's
+        # (Phase 5, B39).
+        Index(
+            "uq_entry_receipt_id",
+            "receipt_id",
+            unique=True,
+            postgresql_where=text("original_id IS NULL OR kind = 'return'"),
+        ),
         # An entry's returns; the "left to return" cap (Phase 5, B35).
         Index(
             "ix_entry_original_id",
@@ -328,9 +336,7 @@ class Entry(TableBase, table=True):
     holder_id: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
     # Groceries' items.
     note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
-    receipt_id: uuid.UUID | None = Field(
-        default=None, foreign_key="attachment.id", unique=True
-    )
+    receipt_id: uuid.UUID | None = Field(default=None, foreign_key="attachment.id")
     status: EntryStatus = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
     # Who entered it decides who confirms it (FR-75).
     created_by: uuid.UUID = Field(foreign_key="membership.id")

@@ -45,6 +45,7 @@ NOT_THEIRS = "Only {name}, whose money it is, confirms this first."
 NOT_SENDER = "Only its sender withdraws an entry."
 NOT_SENDER_AGAIN = "Only its sender sends an entry again."
 NEW_RECEIPT = "Add a new receipt to send it again."
+NEW_RECEIPT_AMOUNT = "Add a new receipt for the new amount."
 # Editing waiting groceries (B41).
 NOT_YOUR_EDIT = "Only its sender, the owner or a manager edits an entry."
 GROCERIES_ONLY = "Only groceries can be {what}."

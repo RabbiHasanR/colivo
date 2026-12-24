@@ -32,6 +32,7 @@ from app.modules.ledger.models import (
     SharedFrom,
 )
 from app.modules.ledger.schemas import (
+    BillCorrectionIn,
     BillEditIn,
     BillIn,
     BillPaymentEditIn,
@@ -40,11 +41,14 @@ from app.modules.ledger.schemas import (
     BillStatus,
     ConfirmEntryIn,
     DeleteIn,
+    EntriesOut,
     EntryField,
     EntryOut,
+    FundInCorrectionIn,
     FundInEditIn,
     FundInIn,
     GiveIn,
+    GroceryCorrectionIn,
     GroceryEditIn,
     GroceryIn,
     HandoverFrom,
@@ -55,6 +59,7 @@ from app.modules.ledger.schemas import (
     LineIn,
     MemberRef,
     PaidFrom,
+    PendingCorrectionOut,
     RejectIn,
     ReturnIn,
     SavedEntryOut,
@@ -8640,3 +8645,333 @@ def test_a_return_says_what_kind_of_entry_it_returns(
 
     kinds = {entry.id: entry.original_kind for entry in waiting}
     assert kinds[data.id] == EntryKind.GROCERY
+
+
+# Corrections (Phase 5, group 7).
+
+
+def a_correction(
+    session: Session, sender: Membership, **changes: Any
+) -> GroceryCorrectionIn:
+    """Groceries corrected to ৳430 of eggs and bread today from the pocket,
+    with a new receipt ``sender`` uploaded, "Receipt says 430", with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "kind": "grocery",
+        "occurred_on": TODAY,
+        "amount": Decimal("430.00"),
+        "items": "Eggs, bread",
+        "receipt_id": a_receipt(session, sender).id,
+        "paid_from": PaidFrom.POCKET,
+        "reason": "Receipt says 430",
+    }
+    return GroceryCorrectionIn(**(fields | changes))
+
+
+def test_a_members_correction_waits_as_a_new_version(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳340 of eggs and bread from his pocket
+    WHEN  he sends a correction to ৳430 with a new receipt
+    THEN  a new grocery entry of ৳430 waits, sent by him and naming the
+          entry; the entry stays confirmed
+    """
+    entry_id = marufs_confirmed(
+        session, flat, clock, amount=Decimal("340.00"), items="Eggs, bread"
+    )
+    data = a_correction(session, flat.maruf)
+
+    saved, created = service.record_correction(
+        session, flat.maruf, entry_id, data, clock()
+    )
+
+    assert created
+    assert (saved.kind, saved.status) == (EntryKind.GROCERY, EntryStatus.WAITING)
+    assert (saved.original_id, saved.created_by) == (entry_id, "Maruf")
+    assert (saved.amount, saved.pocket_part, saved.note) == (
+        Decimal("430.00"),
+        Decimal("430.00"),
+        "Eggs, bread",
+    )
+    assert service.read_entry(session, flat.maruf, entry_id).status == (
+        EntryStatus.CONFIRMED
+    )
+
+
+NOVEMBER = date(2026, 11, 1)
+
+
+@pytest.mark.parametrize(
+    ("paid_from", "reader"),
+    [
+        (PaidFrom.POCKET, "the month's groceries total"),
+        (PaidFrom.GROCERY_FUND, "the grocery fund cash he holds"),
+        (PaidFrom.GIVEN, "the money given left to him"),
+        (PaidFrom.POCKET, "his waiting on Home's I paid"),
+    ],
+)
+def test_a_waiting_correction_counts_nowhere(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    paid_from: PaidFrom,
+    reader: str,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳1,000 of it; Rabbi gave
+          him ৳500; he bought ৳300 of eggs and bread, confirmed
+    WHEN  he sends a correction of them, paid as they were
+    THEN  what the month, his cash and his I paid read doesn't change
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "1000", clock)
+    holding(session, funds, flat.rabbi, "1000", clock)
+    give_confirmed(session, flat.rabbi, give(funds, flat.maruf), clock())
+    entry_id = marufs_confirmed(
+        session, flat, clock, amount=Decimal(300), paid_from=paid_from
+    )
+    read = {
+        "the month's groceries total": lambda: service.confirmed_groceries(
+            session, flat.home_id, NOVEMBER
+        ),
+        "the grocery fund cash he holds": lambda: service.held_cash(
+            session, funds.grocery.id, flat.maruf.id
+        ),
+        "the money given left to him": lambda: service.given_cash(
+            session, funds.grocery.id, flat.maruf.id
+        ),
+        "his waiting on Home's I paid": lambda: (
+            service.paid_by(session, flat.maruf, NOVEMBER).waiting
+        ),
+    }[reader]
+    before = read()
+
+    data = a_correction(session, flat.maruf, amount=Decimal(300), paid_from=paid_from)
+    service.record_correction(session, flat.maruf, entry_id, data, clock())
+
+    assert read() == before
+
+
+@pytest.mark.parametrize("reader", ["the bill's waiting", "Bills to pay's paid"])
+def test_a_waiting_correction_of_a_bill_paid_counts_nowhere(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, reader: str
+) -> None:
+    """
+    GIVEN Shusil keeps the home fund and paid ৳1,000 of the cook's bill from
+          it, which Rabbi confirmed
+    WHEN  she sends a correction of it
+    THEN  the bill waits on nothing more, and Bills to pay lists the payment
+          once
+    """
+    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
+    bill_id = cooks_bill(session, flat, clock)
+    paid, _ = service.record_bill_payment(
+        session, shusil, toward(session, shusil, bill_id, "1000"), clock()
+    )
+    confirm(session, flat.rabbi, paid.id, clock())
+    read = {
+        "the bill's waiting": lambda: service.paid_on_bills(session, [bill_id])[1][
+            bill_id
+        ],
+        "Bills to pay's paid": lambda: [
+            each.id
+            for each in service.bills_to_pay(
+                session, flat.rabbi, NOVEMBER, clock()
+            ).already_paid
+        ],
+    }[reader]
+    before = read()
+
+    data = BillCorrectionIn(
+        id=uuid.uuid7(),
+        kind="bill",
+        occurred_on=TODAY,
+        amount=Decimal(1000),
+        receipt_id=a_receipt(session, shusil).id,
+        paid_from=PaidFrom.HOME_FUND,
+        reason="Wrong receipt",
+    )
+    service.record_correction(session, shusil, paid.id, data, clock())
+
+    assert read() == before
+
+
+def test_a_payment_ins_correction_waits_for_its_holder(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳1,000 put in the grocery fund, received by Hijam, who
+          confirmed it
+    WHEN  Maruf sends a correction of it to ৳1,200
+    THEN  it waits on Hijam's Needs you, and Rabbi may not confirm it
+    """
+    keeps(session, funds.grocery.id, flat.hijam)
+    data = money_in(
+        a_receipt(session, flat.maruf), funds, flat.hijam, amount=Decimal(1000)
+    )
+    paid, _ = service.record_fund_in(session, flat.maruf, data, clock())
+    confirm(session, flat.hijam, paid.id, clock())
+
+    correction, _ = service.record_correction(
+        session,
+        flat.maruf,
+        paid.id,
+        FundInCorrectionIn(
+            id=uuid.uuid7(),
+            kind="fund_in",
+            occurred_on=TODAY,
+            amount=Decimal(1200),
+            receipt_id=a_receipt(session, flat.maruf).id,
+            holder_id=flat.hijam.id,
+            reason="Gave 1,200",
+        ),
+        clock(),
+    )
+
+    assert [each.id for each in service.waiting_for(session, flat.hijam)] == [
+        correction.id
+    ]
+    with pytest.raises(HTTPException) as refused:
+        confirm(session, flat.rabbi, correction.id, clock())
+    assert refused.value.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("change", "refusal"),
+    [
+        ("a new amount with the old receipt", "Add a new receipt for the new amount."),
+        (
+            "a receipt already on another entry",
+            "That receipt is already on another entry.",
+        ),
+        ("a new date with the old receipt", None),
+    ],
+)
+def test_a_members_correction_checks_its_receipt(
+    session: Session, flat: Flat, clock: MovableClock, change: str, refusal: str | None
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳340 of eggs and bread, and his other groceries
+    WHEN  he sends a correction with the receipt it names
+    THEN  a new amount needs a new receipt, another entry's receipt is
+          refused, and a new date keeps the old one
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+    old_receipt = service.read_entry(session, flat.maruf, entry_id).receipt_id
+    other_id = marufs_confirmed(session, flat, clock)
+    receipt_id, amount, occurred_on = {
+        "a new amount with the old receipt": (old_receipt, Decimal(430), TODAY),
+        "a receipt already on another entry": (
+            service.read_entry(session, flat.maruf, other_id).receipt_id,
+            Decimal(430),
+            TODAY,
+        ),
+        "a new date with the old receipt": (
+            old_receipt,
+            Decimal(340),
+            TODAY - timedelta(days=1),
+        ),
+    }[change]
+    data = a_correction(
+        session,
+        flat.maruf,
+        receipt_id=receipt_id,
+        amount=amount,
+        occurred_on=occurred_on,
+    )
+
+    if refusal is None:
+        saved, _ = service.record_correction(
+            session, flat.maruf, entry_id, data, clock()
+        )
+        assert (saved.receipt_id, saved.occurred_on) == (old_receipt, occurred_on)
+        return
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(session, flat.maruf, entry_id, data, clock())
+    assert (refused.value.status_code, refused.value.detail) == (400, refusal)
+
+
+def test_a_correction_sent_twice_is_saved_once(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf sent a correction of his confirmed ৳340 of eggs and bread
+    WHEN  he sends it again with the same id, then another with an id his
+          other groceries use
+    THEN  the first is the same correction, not saved again; the second is
+          refused
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+    other_id = marufs_confirmed(session, flat, clock)
+    data = a_correction(session, flat.maruf)
+    first, _ = service.record_correction(session, flat.maruf, entry_id, data, clock())
+
+    again, created = service.record_correction(
+        session, flat.maruf, entry_id, data, clock()
+    )
+
+    assert (again.id, created) == (first.id, False)
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(
+            session,
+            flat.maruf,
+            entry_id,
+            a_correction(session, flat.maruf, id=other_id),
+            clock(),
+        )
+    assert refused.value.status_code == 409
+
+
+def test_an_entry_says_its_pending_correction(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳340 of eggs and bread
+    WHEN  he sends a correction to ৳430, then corrects two more groceries
+    THEN  Expenses lists the entry with its pending ৳430, not the correction
+          itself, and so does its page; Expenses takes as many queries with
+          three pending corrections as with one
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+
+    correction, _ = service.record_correction(
+        session, flat.maruf, entry_id, a_correction(session, flat.maruf), clock()
+    )
+
+    def read() -> EntriesOut:
+        return service.month_entries(session, flat.maruf, NOVEMBER, clock())
+
+    pending = PendingCorrectionOut(id=correction.id, amount=Decimal("430.00"))
+    assert [(each.id, each.pending_correction) for each in read().entries] == [
+        (entry_id, pending)
+    ]
+    page = service.read_entry(session, flat.maruf, entry_id)
+    assert page.pending_correction == pending
+    before = queries_of(session, read)
+    for _ in range(2):
+        other_id = marufs_confirmed(session, flat, clock)
+        data = a_correction(session, flat.maruf)
+        service.record_correction(session, flat.maruf, other_id, data, clock())
+    assert queries_of(session, read) == before
+
+
+def test_a_correction_says_the_amount_it_replaces(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳340 of eggs and bread
+    WHEN  he sends a correction to ৳430
+    THEN  Rabbi's Needs you lists it with the ৳340 it replaces
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+
+    service.record_correction(
+        session, flat.maruf, entry_id, a_correction(session, flat.maruf), clock()
+    )
+
+    assert [
+        (each.amount, each.previous_amount)
+        for each in service.waiting_for(session, flat.rabbi)
+    ] == [(Decimal("430.00"), Decimal("340.00"))]

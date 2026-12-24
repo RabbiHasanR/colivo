@@ -5042,3 +5042,78 @@ def test_a_members_correction_counts_only_once_confirmed(
     assert after["total"] == "430.00"
     assert [each["id"] for each in after["entries"]] == [correction_id]
     assert (old["status"], old["replaced_by"]) == ("replaced", correction_id)
+
+
+def correction_body(
+    sender: Membership, session: Session, **changes: str
+) -> dict[str, str]:
+    """Groceries corrected to ৳430 of eggs and bread today from the pocket,
+    with a new receipt ``sender`` uploaded, "Receipt says 430", with changes."""
+    receipt = a_file(session, sender, purpose=AttachmentPurpose.RECEIPT)
+    body = {
+        "id": str(uuid.uuid7()),
+        "kind": "grocery",
+        "occurred_on": TODAY.isoformat(),
+        "amount": "430.00",
+        "items": "Eggs, bread",
+        "receipt_id": str(receipt.id),
+        "paid_from": "pocket",
+        "reason": "Receipt says 430",
+    }
+    return body | changes
+
+
+@pytest.mark.parametrize("whose", ["entry", "receipt"])
+def test_a_correction_of_another_homes_entry_or_with_its_receipt_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    whose: str,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire; Karim, in "Old Fort", has
+          groceries and a receipt
+    WHEN  Maruf corrects Karim's groceries, or his own wire with Karim's
+          receipt
+    THEN  it answers 404 and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    body = groceries_body(karim, session)
+    karims, _ = ledger.record_groceries(session, karim, GroceryIn(**body), clock())
+    wire_id = marufs_wire(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = correction_body(flat.maruf, session)
+    if whose == "receipt":
+        karims_file = a_file(session, karim, purpose=AttachmentPurpose.RECEIPT)
+        sent["receipt_id"] = str(karims_file.id)
+    entry_id = karims.id if whose == "entry" else wire_id
+
+    response = client.post(f"/api/v1/entries/{entry_id}/corrections", json=sent)
+
+    assert response.status_code == 404, response.text
+    assert session.get(Entry, uuid.UUID(sent["id"])) is None
+
+
+def test_a_correction_with_no_reason_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire
+    WHEN  he sends a correction of it without saying why
+    THEN  it answers 422 and nothing is saved
+    """
+    wire_id = marufs_wire(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = correction_body(flat.maruf, session)
+    del sent["reason"]
+
+    response = client.post(f"/api/v1/entries/{wire_id}/corrections", json=sent)
+
+    assert response.status_code == 422, response.text
+    assert session.get(Entry, uuid.UUID(sent["id"])) is None
