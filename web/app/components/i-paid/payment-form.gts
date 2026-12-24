@@ -18,7 +18,7 @@ import { amountToType } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { firstName } from '../../utils/names';
 import { PAYMENT_METHODS } from '../../utils/payments';
-import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
+import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
@@ -212,7 +212,7 @@ export default class PaymentForm extends Component<PaymentFormSignature> {
       }
     } catch (error) {
       // Not saved: the same id goes with the next try (NFR-08).
-      this.refusal = refusalFrom(error);
+      this.refusal = entryRefusal(error, 'fund_in');
       if (!this.refusal) throw error;
       return;
     }

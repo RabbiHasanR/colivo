@@ -31,7 +31,7 @@ import { newId } from '../../utils/ids';
 import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { byName } from '../../utils/names';
-import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
+import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
@@ -347,7 +347,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     } catch (error) {
       // Not saved: the same id goes with the next try, so a save whose
       // answer was lost is saved once (B9).
-      this.refusal = refusalFrom(error);
+      this.refusal = entryRefusal(error, 'grocery');
       if (!this.refusal) throw error;
       return;
     }

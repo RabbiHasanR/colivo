@@ -21,7 +21,7 @@ import { fundOf, isNone } from '../../utils/funds';
 import { newId } from '../../utils/ids';
 import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
-import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
+import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
@@ -326,7 +326,7 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
     } catch (error) {
       // Not saved: the form keeps what was typed, and the same id goes
       // with the next try (NFR-08).
-      this.refusal = refusalFrom(error);
+      this.refusal = entryRefusal(error, 'bill');
       if (!this.refusal) throw error;
       return;
     }
