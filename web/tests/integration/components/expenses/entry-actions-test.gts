@@ -6,11 +6,13 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   ENTRY_ID,
+  REFUND_ID,
   type RejectFields,
   decideEntryApi,
   entriesApi,
   entriesMonth,
   entry,
+  refundEntry,
 } from 'colivo-web/tests/helpers/entries';
 import EntryActions from 'colivo-web/components/expenses/entry-actions';
 import EntryStatus from 'colivo-web/components/expenses/entry-status';
@@ -175,4 +177,30 @@ module('Integration | Component | expenses/entry-actions', function (hooks) {
       assert.dom('[data-test-entry-error]').hasText(words);
     });
   }
+
+  test('a refund is confirmed, or answered Not received for its payer to record again', async function (assert) {
+    // GIVEN Rabbi's ৳2,000 refund waits for me
+    // WHEN  its actions show, and I press Not received
+    // THEN  they are Confirm and Not received; the dialog says what is
+    //       rejected, starts at "Money not received" and doesn't offer
+    //       Rabbi to fix it and send it again
+    const refund = refundEntry({ can_confirm: true });
+    await render(<template><EntryActions @entry={{refund}} /></template>);
+    assert.deepEqual(
+      findAll('button').map((button) => button.textContent?.trim()),
+      ['Confirm', 'Not received'],
+    );
+
+    await click(`[data-test-reject-entry="${REFUND_ID}"]`);
+
+    assert
+      .dom('[data-test-rejecting]')
+      .hasText('Rejecting a refund of ৳2,000 from Rabbi');
+    assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
+    assert
+      .dom('[data-test-reject-line]')
+      .hasText(
+        'Nothing is counted. Rabbi Hasan sees your reason on the entry.',
+      );
+  });
 });

@@ -145,7 +145,9 @@ function correctedText(entry: Parameters<typeof waitingText>[0]): string {
  * got it when that isn't me (B65); a hand-back, "Maruf hands back ৳80 of grocery money" (B28); a handover,
  * "Hijam Shusil hands over ৳1,000 of the home fund" (B30), or a move,
  * "Rabbi Hasan moves ৳300 from the grocery fund to the home fund" (B31); a
- * bill paid, "Hijam Shusil paid ৳1,000 · Cook" (Phase 5 B16); a
+ * bill paid, "Hijam Shusil paid ৳1,000 · Cook" (Phase 5 B16); a refund,
+ * "Did you get ৳2,000 back? · Refund from Rabbi", or "Rabbi Hasan refunds
+ * Hijam Shusil ৳2,000" when it isn't mine to confirm (Phase 5 B48); a
  * correction, 'Maruf sent a correction "Eggs, bread" ৳340 → ৳430' (B39).
  */
 export function waitingText(entry: {
@@ -187,6 +189,12 @@ export function waitingText(entry: {
     return entry.bill
       ? `${given} · ${entry.bill.name}`
       : `${given} for groceries`;
+  }
+  if (entry.kind === 'refund') {
+    const payer = entry.holder?.name ?? '';
+    return entry.can_confirm
+      ? `Did you get ${amount} back? · Refund from ${firstName(payer)}`
+      : `${payer} refunds ${name} ${amount}`;
   }
   if (entry.kind === 'bill') {
     return `${name} paid ${amount} · ${entry.bill_category?.name ?? ''}`;
@@ -639,6 +647,7 @@ function recordedText(entry: {
 function updateWords(entry: { kind: string; shared_from: string | null }) {
   if (entry.kind === 'fund_in') return 'money put in';
   if (entry.kind === 'give') return 'money given';
+  if (entry.kind === 'refund') return 'refund';
   if (entry.kind === 'return') return 'return';
   if (entry.kind === 'bill') return 'bill paid';
   if (entry.kind === 'handover' && entry.shared_from === 'given') {

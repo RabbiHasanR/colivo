@@ -5,13 +5,14 @@ import { fn, get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type { Entry, PaidFor, PaymentMethod } from '../../services/entries';
+import type { Entry, PaymentMethod } from '../../services/entries';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import type { UploadedFile } from '../../utils/files';
 import { heldBy, moneyInConfirmsText } from '../../utils/funds';
 import { newId } from '../../utils/ids';
+import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { byName, firstName } from '../../utils/names';
 import { CATEGORIES, PAYMENT_METHODS } from '../../utils/payments';
@@ -30,6 +31,10 @@ import TextInput from '../ui/text-input';
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
 const NO_HOLDER = 'Choose who received it.';
+const REFUND_CONFIRMS =
+  'A refund counts only after the member confirms they received it. Until ' +
+  'then it shows as "Waiting for" them, and "Not received" sends it back to ' +
+  'you.';
 
 interface RecordPaymentFormSignature {
   Args: {
@@ -48,7 +53,8 @@ interface RecordPaymentFormSignature {
  * Record a payment's form (colivo-design/web/WebPayments.html): the owner
  * or a manager records money a member paid into the home fund (B6). Saved
  * right away when they received it; else the member confirms first, then
- * the holder who received it (Phase 4's B68).
+ * the holder who received it (Phase 4's B68). Refund pays a member back
+ * from the home fund cash they hold instead; the member confirms it (B47).
  */
 export default class RecordPaymentForm extends Component<RecordPaymentFormSignature> {
   @service declare entries: EntriesService;
@@ -59,7 +65,7 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
   @tracked chosenHolder: string | null = null;
   @tracked typedDate: string | null = null;
   @tracked amount = '';
-  @tracked category: PaidFor = 'general';
+  @tracked category: (typeof CATEGORIES)[number]['value'] = 'general';
   @tracked method: PaymentMethod = 'bkash';
   @tracked transactionRef = '';
   @tracked receipt: UploadedFile | null = null;
@@ -73,16 +79,29 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
     return this.session.me?.membership.id ?? '';
   }
 
-  /** Whose payment it is: the members A to Z, the first unless chosen. */
-  get memberOptions(): SelectOption[] {
-    return byName(this.args.members).map((each) => ({
-      value: each.id,
-      label: each.name,
-    }));
+  /** Money the home pays back, not a payment into the home fund (B47). */
+  get isRefund(): boolean {
+    return this.category === 'refund';
   }
 
+  /** Whose payment it is: the members A to Z; I can't refund myself (B49). */
+  get memberOptions(): SelectOption[] {
+    return byName(this.args.members)
+      .filter((each) => !this.isRefund || each.id !== this.myId)
+      .map((each) => ({ value: each.id, label: each.name }));
+  }
+
+  /** The first member unless one of those offered is chosen. */
   get memberId(): string {
-    return this.typedMember ?? this.memberOptions[0]?.value ?? '';
+    const options = this.memberOptions;
+    const typed = options.find((each) => each.value === this.typedMember);
+    return (typed ?? options[0])?.value ?? '';
+  }
+
+  /** What I can refund: the home fund cash I hold, none locked (B47). */
+  get refundFrom(): string {
+    const mine = heldBy(this.args.fund, this.myId)?.can_spend ?? '0';
+    return `Home fund cash you hold (${formatTaka(mine)})`;
   }
 
   get date(): string {
@@ -112,6 +131,7 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
   }
 
   get whoConfirms(): string {
+    if (this.isRefund) return REFUND_CONFIRMS;
     const member = this.args.members.find((each) => each.id === this.memberId);
     const holder = this.args.fund.holders.find(
       (each) => each.id === this.holderId,
@@ -160,7 +180,7 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    const { holderId, receipt, transactionRef } = this;
+    const { category, holderId, receipt, transactionRef } = this;
     // Who received it and the receipt are needed before anything is sent.
     this.refusal =
       holderId && receipt
@@ -170,20 +190,26 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
             ...(receipt ? {} : { receipt_id: [NO_RECEIPT] }),
           });
     if (!holderId || !receipt) return;
+    const fields = {
+      id: this.id,
+      member_id: this.memberId,
+      method: this.method,
+      ...(transactionRef ? { transaction_ref: transactionRef } : {}),
+      occurred_on: this.date,
+      amount: this.amount,
+      receipt_id: receipt.id,
+    };
     let saved: Entry;
     try {
-      saved = await this.entries.putMoneyIn({
-        id: this.id,
-        fund_id: this.args.fund.id,
-        member_id: this.memberId,
-        holder_id: holderId,
-        paid_for: this.category,
-        method: this.method,
-        ...(transactionRef ? { transaction_ref: transactionRef } : {}),
-        occurred_on: this.date,
-        amount: this.amount,
-        receipt_id: receipt.id,
-      });
+      saved =
+        category === 'refund'
+          ? await this.entries.refund(fields)
+          : await this.entries.putMoneyIn({
+              ...fields,
+              fund_id: this.args.fund.id,
+              holder_id: holderId,
+              paid_for: category,
+            });
     } catch (error) {
       // Not saved: the same id goes with the next try (NFR-08).
       this.refusal = refusalFrom(error);
@@ -222,20 +248,30 @@ export default class RecordPaymentForm extends Component<RecordPaymentFormSignat
               data-test-payment-member
             />
           </Field>
-          <Field
-            @label="Received by"
-            @errors={{get this.fieldErrors "holder_id"}}
-            data-test-field="holder_id"
-            as |id|
-          >
-            <Select
-              id={{id}}
-              @options={{this.receivedBy}}
-              @value={{this.holderId}}
-              @onChange={{this.choose}}
-              data-test-received-by
-            />
-          </Field>
+          {{#if this.isRefund}}
+            <div class="flex flex-col gap-1.5">
+              <span class="text-xs text-muted">Paid from</span>
+              <span
+                class="flex min-h-touch items-center text-sm"
+                data-test-refund-from
+              >{{this.refundFrom}}</span>
+            </div>
+          {{else}}
+            <Field
+              @label="Received by"
+              @errors={{get this.fieldErrors "holder_id"}}
+              data-test-field="holder_id"
+              as |id|
+            >
+              <Select
+                id={{id}}
+                @options={{this.receivedBy}}
+                @value={{this.holderId}}
+                @onChange={{this.choose}}
+                data-test-received-by
+              />
+            </Field>
+          {{/if}}
           <Field
             @label="Amount (৳)"
             @errors={{get this.fieldErrors "amount"}}

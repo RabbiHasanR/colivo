@@ -1,4 +1,5 @@
 import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
 import {
   click,
   fillIn,
@@ -13,9 +14,12 @@ import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   RECEIPT_ID,
   type FundInFields,
+  type RefundFields,
   entriesMonth,
   entry,
+  refundEntry,
   saveFundInApi,
+  saveRefundApi,
 } from 'colivo-web/tests/helpers/entries';
 import {
   HIJAM,
@@ -240,5 +244,182 @@ module(
         .dom('[data-test-recent-payment="rent"] [data-test-recent-for]')
         .hasText('Rent Waiting for Hijam');
     });
+
+    /** Rabbi holds ৳5,000 of the home fund, ৳2,000 of it locked. */
+    const heldFunds = [
+      groceryFund(),
+      homeFund({
+        holders: [
+          {
+            ...holder(owner, '5000.00', 'owner'),
+            locked: '2000.00',
+            can_spend: '3000.00',
+          },
+        ],
+      }),
+    ];
+
+    /** Refund, ৳2,000 to Hijam on 12 Dec, with a receipt; then Save. */
+    async function saveRefund(): Promise<void> {
+      await click('[data-test-category="refund"]');
+      await fillIn('[data-test-payment-member]', HIJAM.id);
+      await fillIn('[data-test-payment-date]', '2026-12-12');
+      await fillIn('[data-test-payment-amount]', '2000');
+      await triggerEvent('[data-test-payment-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      await click('[data-test-save-payment]');
+    }
+
+    test('the owner refunds a member from the home fund cash they hold', async function (assert) {
+      // GIVEN Rabbi (owner) holds ৳5,000 of the home fund, ৳2,000 of it
+      //       locked in a handover, and has picked himself under Member
+      // WHEN  he chooses Refund, then Hijam, ৳2,000 on 12 Dec by bKash, adds
+      //       a receipt and saves
+      // THEN  Paid from reads "Home fund cash you hold (৳3,000)" in place of
+      //       Received by, he isn't in Member, and the line says when a
+      //       refund counts; one refund is sent, with a new id
+      const sent: RefundFields[] = [];
+      worker.use(
+        ...uploadsApi(),
+        saveRefundApi((fields) => refundEntry({ id: fields.id }), sent),
+      );
+      this.owner.lookup('service:session').me = me('owner');
+      await render(
+        <template>
+          <RecordPaymentPage @funds={{heldFunds}} @members={{members}} />
+        </template>,
+      );
+      await fillIn('[data-test-payment-member]', owner.id);
+
+      await click('[data-test-category="refund"]');
+      assert
+        .dom('[data-test-refund-from]')
+        .hasText('Home fund cash you hold (৳3,000)');
+      assert.dom('[data-test-received-by]').doesNotExist();
+      assert.deepEqual(texts('[data-test-payment-member] option'), [
+        'Hijam Shusil',
+        'Maruf',
+      ]);
+      assert
+        .dom('[data-test-payment-who-confirms]')
+        .hasText(
+          'A refund counts only after the member confirms they received it. Until then it shows as "Waiting for" them, and "Not received" sends it back to you.',
+        );
+      await saveRefund();
+
+      assert.strictEqual(sent.length, 1);
+      const { id, ...fields } = sent[0]!;
+      assert.ok(id, 'a new id');
+      assert.deepEqual(fields, {
+        member_id: HIJAM.id,
+        method: 'bkash',
+        occurred_on: '2026-12-12',
+        amount: '2000',
+        receipt_id: RECEIPT_ID,
+      });
+    });
+
+    test('a refused refund says why and keeps what was typed, with the same id on the next try', async function (assert) {
+      // GIVEN Rabbi (owner) fills a refund the API refuses: more than he
+      //       holds (400)
+      // WHEN  he saves it, then saves again
+      // THEN  the API's words show, the amount and receipt are kept, and
+      //       both tries have the same id
+      const words = "You can't refund more than the cash you hold.";
+      const ids: string[] = [];
+      worker.use(
+        ...uploadsApi(),
+        http.post('*/api/v1/entries/refund', async ({ request }) => {
+          ids.push(((await request.json()) as RefundFields).id);
+          return HttpResponse.json(
+            { success: false, message: words, errors: [words] },
+            { status: 400 },
+          );
+        }),
+      );
+      this.owner.lookup('service:session').me = me('owner');
+      await render(
+        <template>
+          <RecordPaymentPage @funds={{heldFunds}} @members={{members}} />
+        </template>,
+      );
+
+      await saveRefund();
+      assert.dom('[data-test-payment-error]').hasText(words);
+      assert.dom('[data-test-payment-amount]').hasValue('2000');
+      assert.dom('[data-test-payment-receipt]').includesText('receipt.png');
+      await click('[data-test-save-payment]');
+
+      assert.strictEqual(ids.length, 2);
+      assert.strictEqual(ids[0], ids[1]);
+    });
+
+    const refunds = [
+      // [case, the refund, For's words and buttons, the buttons]
+      [
+        'mine, waiting',
+        refundEntry({ can_withdraw: true }),
+        ['Refund', 'Waiting for Hijam'],
+        ['Withdraw'],
+      ],
+      [
+        "another manager's, waiting",
+        refundEntry(),
+        ['Refund', 'Waiting for Hijam'],
+        [],
+      ],
+      [
+        'not received',
+        refundEntry({
+          status: 'rejected',
+          waiting_for: null,
+          reject_reason: 'not_received',
+        }),
+        ['Refund', 'Not received'],
+        [],
+      ],
+      [
+        'withdrawn',
+        refundEntry({ status: 'withdrawn', waiting_for: null }),
+        ['Refund', 'Withdrawn'],
+        [],
+      ],
+      [
+        'confirmed',
+        refundEntry({ status: 'confirmed', waiting_for: null }),
+        ['Refund'],
+        [],
+      ],
+    ] as const;
+    for (const [name, refund, words, buttons] of refunds) {
+      test(`Recent payments shows a refund as money out, with where it stands (${name})`, async function (assert) {
+        // GIVEN this month has Rabbi's ৳2,000 refund to Hijam by bKash,
+        //       ${name}
+        // WHEN  Record a payment opens
+        // THEN  its row reads −৳2,000, ${words.join(', ')}, and has the
+        //       buttons: ${buttons.join(', ') || 'none'}
+        this.owner.lookup('service:session').me = me('owner');
+        this.owner.lookup('service:entries').month = entriesMonth({
+          entries: [refund],
+        });
+        await render(
+          <template>
+            <RecordPaymentPage @funds={{funds}} @members={{members}} />
+          </template>,
+        );
+
+        const row = '[data-test-recent-payment]';
+        const cells = texts(`${row} td`);
+        assert.deepEqual(
+          [cells[0], cells[1], cells[3], cells[4]],
+          ['12 Dec', 'Hijam Shusil', 'bKash', '−৳2,000'],
+        );
+        assert
+          .dom(`${row} [data-test-recent-for]`)
+          .hasText([...words, ...buttons].join(' '));
+        assert.deepEqual(texts(`${row} button`), [...buttons]);
+      });
+    }
   },
 );

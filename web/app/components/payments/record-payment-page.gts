@@ -2,12 +2,15 @@ import Component from '@glimmer/component';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
+import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import { dayMonth } from '../../utils/dates';
 import { waitingForText } from '../../utils/entries';
-import { fundOf } from '../../utils/funds';
+import { fundOf, takaOut } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { categoryText, methodText } from '../../utils/payments';
+import { eq } from '../../utils/template';
+import EntryActions from '../expenses/entry-actions';
 import Card from '../ui/card';
 import Tag from '../ui/tag';
 import RecordPaymentForm from './record-payment-form';
@@ -23,28 +26,36 @@ interface RecordPaymentPageSignature {
 
 /**
  * Record a payment (colivo-design/web/WebPayments.html): the owner or a
- * manager records a payment for any current member (B6), and sees the
- * month's payments into the home fund with what for and how (B7).
+ * manager records a payment for any current member (B6) or refunds one
+ * (B47), and sees the month's payments into the home fund and refunds with
+ * what for and how (B7).
  */
 export default class RecordPaymentPage extends Component<RecordPaymentPageSignature> {
   @service declare entries: EntriesService;
+  @service declare funds: FundsService;
 
   readonly dayMonth = dayMonth;
   readonly formatTaka = formatTaka;
-  readonly categoryText = categoryText;
+  readonly takaOut = takaOut;
   readonly methodText = methodText;
   readonly waitingForText = waitingForText;
 
-  /** Recent payments: the month's payments into the home fund (B7). */
+  /** The month's payments into the home fund (B7), and its refunds (B47). */
   get payments(): Entry[] {
     return (this.entries.month?.entries ?? []).filter(
-      (entry) => entry.kind === 'fund_in' && entry.paid_for,
+      (entry) =>
+        entry.kind === 'refund' || (entry.kind === 'fund_in' && entry.paid_for),
     );
   }
 
+  /** The home fund as saves left it: a refund lowers what I can spend. */
   get homeFund(): Fund | undefined {
-    return fundOf(this.args.funds, 'home');
+    return fundOf(this.funds.shown ?? this.args.funds, 'home');
   }
+
+  /** What a payment is for: "Rent" (B7), or "Refund". */
+  whatFor = (payment: Entry): string =>
+    categoryText(payment.paid_for ?? payment.kind);
 
   <template>
     <header class="flex flex-col gap-1">
@@ -89,12 +100,17 @@ export default class RecordPaymentPage extends Component<RecordPaymentPageSignat
                   <td class="px-2 py-2.5">{{payment.member.name}}</td>
                   <td class="px-2 py-2.5" data-test-recent-for>
                     <span class="flex flex-wrap items-center gap-2">
-                      {{if
-                        payment.paid_for
-                        (this.categoryText payment.paid_for)
-                      }}
+                      {{this.whatFor payment}}
                       {{#if payment.waiting_for}}
                         <Tag @tone="amber">{{this.waitingForText payment}}</Tag>
+                      {{/if}}
+                      {{#if (eq payment.kind "refund")}}
+                        {{#if (eq payment.status "rejected")}}
+                          <Tag @tone="brown">Not received</Tag>
+                        {{else if (eq payment.status "withdrawn")}}
+                          <Tag>Withdrawn</Tag>
+                        {{/if}}
+                        <EntryActions @entry={{payment}} />
                       {{/if}}
                     </span>
                   </td>
@@ -102,8 +118,10 @@ export default class RecordPaymentPage extends Component<RecordPaymentPageSignat
                       payment.method
                       (this.methodText payment.method)
                     }}</td>
-                  <td class="px-4 py-2.5 text-right">{{this.formatTaka
-                      payment.amount
+                  <td class="px-4 py-2.5 text-right whitespace-nowrap">{{if
+                      (eq payment.kind "refund")
+                      (this.takaOut payment.amount)
+                      (this.formatTaka payment.amount)
                     }}</td>
                 </tr>
               {{/each}}

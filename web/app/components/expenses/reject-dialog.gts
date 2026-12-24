@@ -11,6 +11,8 @@ import {
   firstRejectReason,
   waitingText,
 } from '../../utils/entries';
+import { formatTaka } from '../../utils/money';
+import { firstName } from '../../utils/names';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import Button from '../ui/button';
@@ -56,6 +58,14 @@ export default class RejectDialog extends Component<RejectDialogSignature> {
     return this.args.entry.created_by;
   }
 
+  /** What is rejected: Needs you's words, but a refund's are a question. */
+  get what(): string {
+    const { entry } = this.args;
+    return entry.kind === 'refund'
+      ? `a refund of ${formatTaka(entry.amount)} from ${firstName(entry.created_by)}`
+      : waitingText(entry);
+  }
+
   /** Groceries, a payment in or a bill paid can be fixed and sent again (B30). */
   get canFix(): boolean {
     return ['grocery', 'fund_in', 'bill'].includes(this.args.entry.kind);
@@ -94,7 +104,8 @@ export default class RejectDialog extends Component<RejectDialogSignature> {
     >
       <form {{on "submit" this.send}}>
         <Stack>
-          <p class="text-sm text-muted">Rejecting {{waitingText @entry}}</p>
+          <p class="text-sm text-muted" data-test-rejecting>Rejecting
+            {{this.what}}</p>
           <div class="flex flex-wrap gap-2" role="radiogroup">
             {{#each this.reasons as |reason|}}
               <label

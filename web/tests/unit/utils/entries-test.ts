@@ -19,6 +19,7 @@ import {
   correctionEntry,
   entry,
   historyRow,
+  refundEntry,
   type Entry,
   type History,
 } from 'colivo-web/tests/helpers/entries';
@@ -789,5 +790,37 @@ module('Unit | Utils | entries', function () {
     for (const { entry: each, text } of cases) {
       assert.strictEqual(updateText(each, MARUF_ID), text, text);
     }
+  });
+
+  const refunds = [
+    // [who is looking, whether they confirm it, the words]
+    ['the member', true, 'Did you get ৳2,000 back? · Refund from Rabbi'],
+    ['others', false, 'Rabbi Hasan refunds Hijam Shusil ৳2,000'],
+  ] as const;
+  for (const [who, can_confirm, words] of refunds) {
+    test(`a waiting refund asks the member and tells the others (${who})`, function (assert) {
+      // GIVEN Rabbi's ৳2,000 refund to Hijam, waiting for him
+      // WHEN  it is listed for ${who}
+      // THEN  it reads "${words}"
+      assert.strictEqual(waitingText(refundEntry({ can_confirm })), words);
+    });
+  }
+
+  test('updateText says who rejected my refund and why', function (assert) {
+    // GIVEN Rabbi's ৳2,000 refund, answered Not received by Hijam
+    // WHEN  Rabbi's Your entries writes it
+    // THEN  it reads "Hijam rejected your refund ৳2,000 · Money not
+    //       received"
+    const rejected = refundEntry({
+      status: 'rejected',
+      waiting_for: null,
+      decided_by: 'Hijam Shusil',
+      reject_reason: 'not_received',
+    });
+
+    assert.strictEqual(
+      updateText(rejected, ME_ID),
+      'Hijam rejected your refund ৳2,000 · Money not received',
+    );
   });
 });

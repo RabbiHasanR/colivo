@@ -36,6 +36,8 @@ export type HandoverFields = Schemas['HandoverIn'];
 export type BillPaymentFields = Schemas['BillPaymentIn'];
 /** A return or exchange on a confirmed entry (Phase 5, B34). */
 export type ReturnFields = Schemas['ReturnIn'];
+
+export type RefundFields = Schemas['RefundIn'];
 /** A confirmed entry corrected, by its kind (Phase 5, B39). */
 export type CorrectionFields =
   | Schemas['GroceryCorrectionIn']
@@ -69,6 +71,11 @@ export function saveFundIn(fields: FundInFields) {
 /** Give a shopper grocery money (B25): the answer is cached as an entry. */
 export function saveGive(fields: GiveFields) {
   return saveRequest('POST', 'entries/give', fields, ENTRY);
+}
+
+/** Refund a member (Phase 5, B47): the answer is cached as an entry. */
+export function saveRefund(fields: RefundFields) {
+  return saveRequest('POST', 'entries/refund', fields, ENTRY);
 }
 
 /** Record a bill paid (Phase 5, B11, B16): the answer is cached as an entry. */

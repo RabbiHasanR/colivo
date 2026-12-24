@@ -669,6 +669,27 @@ const CORRECTABLE_BILL = {
   spendable: { grocery_fund: '0.00', given: '500.00', home_fund: '0.00' },
 };
 
+/** Rabbi's ৳2,000 refund to Hijam by bKash, waiting for him (group 8). */
+const REFUND = {
+  ...CORRECTABLE_PAYMENT,
+  id: 'x1',
+  kind: 'refund',
+  amount: '2000.00',
+  shared_part: '2000.00',
+  pocket_part: '0.00',
+  shared_from: 'held',
+  member: { id: 'm2', name: 'Hijam Shusil' },
+  created_by: 'Rabbi Hasan',
+  created_by_role: 'owner',
+  paid_for: null,
+  status: 'waiting',
+  waiting_for: { id: 'm2', name: 'Hijam Shusil' },
+  decided_by: null,
+  decided_at: null,
+  can_correct: false,
+  can_withdraw: true,
+};
+
 const API = {
   // Phase 4: December's groceries, and Maruf's waiting for the owner.
   entries: {
@@ -1934,6 +1955,51 @@ const PAGES = [
     loggedIn: true,
     click: '[data-test-edit-entry]',
     api: { 'entries/b1': CORRECTABLE_BILL },
+  },
+  // Phase 5, group 8: a refund on Record a payment, in Recent payments
+  // (waiting, and not received) and on the member's Home.
+  {
+    name: 'record-refund',
+    path: '/expenses/payments/new',
+    loggedIn: true,
+    click: '[data-test-category="refund"]',
+    api: {
+      funds: HANDOVER_FUNDS,
+      entries: {
+        ...API.entries,
+        entries: [
+          REFUND,
+          CORRECTABLE_PAYMENT,
+          {
+            ...REFUND,
+            id: 'x2',
+            status: 'rejected',
+            waiting_for: null,
+            reject_reason: 'not_received',
+            can_withdraw: false,
+          },
+        ],
+      },
+    },
+  },
+  {
+    ...asMember('home-refund', '/'),
+    api: {
+      ...MEMBER,
+      'entries/waiting': [
+        { ...REFUND, can_confirm: true, can_withdraw: false },
+      ],
+    },
+  },
+  {
+    ...asMember('home-refund-not-received', '/'),
+    click: '[data-test-reject-entry="x1"]',
+    api: {
+      ...MEMBER,
+      'entries/waiting': [
+        { ...REFUND, can_confirm: true, can_withdraw: false },
+      ],
+    },
   },
   // Group 11: a PDF receipt shows as a tile.
   {

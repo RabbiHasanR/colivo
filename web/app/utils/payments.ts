@@ -51,6 +51,7 @@ export const CATEGORIES = [
   { value: 'rent', label: 'Rent' },
   { value: 'prepaid', label: 'Prepaid utility' },
   { value: 'postpaid', label: 'Postpaid utility' },
+  { value: 'refund', label: 'Refund' },
 ] as const;
 
 /** How a payment was made, as the Method list says it: "bKash" (B7). */
@@ -58,9 +59,9 @@ export function methodText(method: string): string {
   return PAYMENT_METHODS.find((each) => each.value === method)?.label ?? method;
 }
 
-/** A payment's category, as Record a payment says it: "Rent" (B7). */
-export function categoryText(paidFor: string): string {
-  return CATEGORIES.find((each) => each.value === paidFor)?.label ?? paidFor;
+/** A category, as Record a payment says it: "Rent" (B7), "Refund" (B47). */
+export function categoryText(category: string): string {
+  return CATEGORIES.find((each) => each.value === category)?.label ?? category;
 }
 
 /**

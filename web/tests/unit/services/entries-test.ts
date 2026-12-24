@@ -17,6 +17,7 @@ import { DEFAULT_TIME_ZONE } from 'colivo-web/utils/months';
 import {
   ENTRY_ID,
   HIJAM,
+  ME_ID,
   CORRECTION_ID,
   RECEIPT_ID,
   type ConfirmFields,
@@ -28,6 +29,8 @@ import {
   editEntryApi,
   editedSinceApi,
   type Entry,
+  refundEntry,
+  saveRefundApi,
   entriesApi,
   entriesMonth,
   entry,
@@ -1020,4 +1023,48 @@ module('Unit | Service | entries', function (hooks) {
       ]);
     });
   }
+
+  test('a refund sends only its save; it joins the month on screen and the funds take the answer', async function (assert) {
+    // GIVEN December's entries and the funds are on screen
+    // WHEN  Rabbi refunds Hijam ৳2,000 of the ৳5,000 he holds
+    // THEN  only the refund is sent; the month lists it, and the home fund
+    //       on screen has ৳3,000 for him to spend
+    const log = requestLog();
+    const held = holder({ id: ME_ID, name: 'Rabbi Hasan' }, '5000.00', 'owner');
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth()),
+      ...fundsApi([groceryFund(), homeFund({ holders: [held] })]),
+      saveRefundApi((fields) => ({
+        ...refundEntry({ id: fields.id }),
+        funds: [
+          homeFund({
+            holders: [{ ...held, locked: '2000.00', can_spend: '3000.00' }],
+          }),
+        ],
+        spendable_by: [],
+      })),
+    );
+    const entries = entriesService(this.owner);
+    const funds = this.owner.lookup('service:funds');
+    await entries.readMonth('2026-12-01');
+    funds.show(await funds.list('2026-12-01'), '2026-12-01');
+    log.clear();
+
+    await entries.refund({
+      id: ENTRY_ID,
+      member_id: HIJAM.id,
+      occurred_on: '2026-12-12',
+      amount: '2000',
+      method: 'bkash',
+      receipt_id: RECEIPT_ID,
+    });
+
+    assert.deepEqual(await log.sent(), ['POST entries/refund']);
+    assert.deepEqual(
+      entries.month?.entries.map((each) => each.id),
+      [ENTRY_ID],
+    );
+    assert.strictEqual(funds.shown?.[1]?.holders[0]?.can_spend, '3000.00');
+  });
 });

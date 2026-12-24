@@ -15,6 +15,7 @@ import {
   saveGive,
   saveGroceries,
   saveHandover,
+  saveRefund,
   saveReturn,
   withdrawEntry,
   type BillPaymentFields,
@@ -29,6 +30,7 @@ import {
   type GroceryEditFields,
   type GroceryFields,
   type HandoverFields,
+  type RefundFields,
   type RejectFields,
   type ReturnFields,
   type SavedEntry,
@@ -58,6 +60,7 @@ export type {
   HandoverFields,
   PaidFor,
   PaymentMethod,
+  RefundFields,
   RejectFields,
   RejectReason,
   ReturnFields,
@@ -402,6 +405,19 @@ export default class EntriesService extends Service {
       saveGive(fields),
     );
     await this.fundsChanged(content.data);
+    return content.data;
+  }
+
+  /**
+   * Refund a member (Phase 5, B47): it is locked in my cash until they
+   * confirm it, and joins the month on screen for Recent payments.
+   */
+  async refund(fields: RefundFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      saveRefund(fields),
+    );
+    await this.fundsChanged(content.data);
+    this.showSaved(content.data);
     return content.data;
   }
 
