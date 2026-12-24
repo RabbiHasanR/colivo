@@ -59,11 +59,12 @@ from app.modules.ledger.constants import (
     HAND_TO_YOURSELF,
     HAS_RETURNS,
     ID_USED,
+    KEEPS_SOURCE,
     METHOD_NEEDED,
     MORE_THAN_BILL_LEFT,
     MORE_THAN_LEFT_TO_RETURN,
     NEW_RECEIPT,
-    NEW_RECEIPT_AMOUNT,
+    NEW_RECEIPT_NEEDED,
     NO_PURPOSE,
     NOT_A_BILL_GIVER,
     NOT_A_BILL_PAID,
@@ -126,6 +127,7 @@ from app.modules.ledger.schemas import (
     EntriesOut,
     EntryField,
     EntryOut,
+    FundInCorrectionIn,
     FundInEditIn,
     FundInIn,
     FundOut,
@@ -2625,6 +2627,29 @@ def confirm_entry(
     return saved_out(session, entry, out, decider)
 
 
+def keeps_source(session: Session, entry: Entry, data: CorrectionIn) -> bool:
+    """Whether a correction keeps where its entry was paid from (B41).
+
+    Its source and shared part, or the holder of money put in.
+
+    Args:
+        session: The database session.
+        entry: The version it corrects.
+        data: The correction.
+
+    Returns:
+        True when they are the entry's.
+    """
+    if isinstance(data, FundInCorrectionIn):
+        return data.holder_id == entry.holder_id
+    source = paid_from_of(session, entry).removesuffix("+pocket")
+    if data.with_pocket:
+        shared = data.shared_part
+    else:
+        shared = Decimal(0) if data.paid_from == PaidFrom.POCKET else data.total
+    return data.paid_from == source and shared == entry.amount - entry.pocket_part
+
+
 def version_values(
     session: Session, entry: Entry, lines: list[LineOut]
 ) -> dict[str, Any]:
@@ -4383,7 +4408,9 @@ def record_correction(
         if is_receipt(session, data.receipt_id):
             raise HTTPException(400, RECEIPT_USED)
     elif amount != entry.amount:
-        raise HTTPException(400, NEW_RECEIPT_AMOUNT)
+        raise HTTPException(400, NEW_RECEIPT_NEEDED)
+    if not keeps_source(session, entry, data):
+        raise HTTPException(400, KEEPS_SOURCE)
     correction = Entry(
         id=data.id,
         home_id=sender.home_id,

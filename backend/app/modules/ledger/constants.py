@@ -45,7 +45,6 @@ NOT_THEIRS = "Only {name}, whose money it is, confirms this first."
 NOT_SENDER = "Only its sender withdraws an entry."
 NOT_SENDER_AGAIN = "Only its sender sends an entry again."
 NEW_RECEIPT = "Add a new receipt to send it again."
-NEW_RECEIPT_AMOUNT = "Add a new receipt for the new amount."
 # Editing waiting groceries (B41).
 NOT_YOUR_EDIT = "Only its sender, the owner or a manager edits an entry."
 GROCERIES_ONLY = "Only groceries can be {what}."
@@ -97,6 +96,8 @@ TAKEN_ABOVE_RETURNED = (
 NEW_RECEIPT_NEEDED = "A new amount needs a new receipt."
 # Lowering a confirmed payment in (B44).
 BELOW_ZERO = "{name} would hold less than ৳0."
+# A member's correction keeps its source, shared part and holder (B41).
+KEEPS_SOURCE = "A correction keeps where it was paid from and who got it."
 # One waiting correction per entry (B43).
 CORRECTION_WAITING = "Only one correction can wait at a time."
 # A bill of a removed category, or for a month out of range (B10).

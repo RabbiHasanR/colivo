@@ -41,6 +41,7 @@ from app.modules.ledger.schemas import (
     BillStatus,
     ChangeOut,
     ConfirmEntryIn,
+    CorrectionIn,
     DeleteIn,
     EntriesOut,
     EntryField,
@@ -8842,7 +8843,7 @@ def test_a_payment_ins_correction_waits_for_its_holder(
 @pytest.mark.parametrize(
     ("change", "refusal"),
     [
-        ("a new amount with the old receipt", "Add a new receipt for the new amount."),
+        ("a new amount with the old receipt", "A new amount needs a new receipt."),
         (
             "a receipt already on another entry",
             "That receipt is already on another entry.",
@@ -9102,3 +9103,96 @@ def test_my_rejected_correction_is_on_my_updates(
         (each.id, each.reject_reason)
         for each in service.entry_updates(session, flat.maruf, clock())
     ] == [(sent.id, RejectReason.AMOUNT_MISMATCH)]
+
+
+@pytest.mark.parametrize(
+    "change", ["another Paid from", "another shared part", "another holder"]
+)
+def test_a_members_correction_keeps_where_it_was_paid_from(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, change: str
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳1,000 of it; his
+          confirmed ৳340 of groceries took ৳300 of it and ৳40 of his pocket;
+          his ৳1,000 put in, received by Hijam, confirmed
+    WHEN  he corrects the groceries to another Paid from or shared part, or
+          the money put in to another holder
+    THEN  it is refused and nothing is saved
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    keeps(session, funds.grocery.id, flat.hijam)
+    holding(session, funds, flat.maruf, "1000", clock)
+    split: dict[str, Any] = {
+        "paid_from": PaidFrom.GROCERY_FUND,
+        "with_pocket": True,
+        "shared_part": Decimal(300),
+    }
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"), **split)
+    paid, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(
+            a_receipt(session, flat.maruf), funds, flat.hijam, amount=Decimal(1000)
+        ),
+        clock(),
+    )
+    confirm(session, flat.hijam, paid.id, clock())
+    data: CorrectionIn
+    if change == "another holder":
+        entry_id = paid.id
+        data = FundInCorrectionIn(
+            id=uuid.uuid7(),
+            kind="fund_in",
+            occurred_on=TODAY,
+            amount=Decimal(1000),
+            receipt_id=a_receipt(session, flat.maruf).id,
+            holder_id=flat.maruf.id,
+            reason="Gave it to myself",
+        )
+    elif change == "another Paid from":
+        data = a_correction(session, flat.maruf, paid_from=PaidFrom.POCKET)
+    else:
+        data = a_correction(
+            session, flat.maruf, **(split | {"shared_part": Decimal(200)})
+        )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(session, flat.maruf, entry_id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "A correction keeps where it was paid from and who got it.",
+    )
+    assert session.get(Entry, data.id) is None
+
+
+def test_a_members_new_amount_moves_the_pocket_part(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳1,000 of it; his
+          confirmed ৳800 of wire took ৳300 of it and ৳500 of his pocket
+    WHEN  he corrects it to ৳700, keeping the ৳300
+    THEN  the correction's shared part stays ৳300 and its pocket part is ৳400
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "1000", clock)
+    split: dict[str, Any] = {
+        "paid_from": PaidFrom.GROCERY_FUND,
+        "with_pocket": True,
+        "shared_part": Decimal(300),
+    }
+    entry_id = marufs_confirmed(session, flat, clock, **split)
+
+    sent, _ = service.record_correction(
+        session,
+        flat.maruf,
+        entry_id,
+        a_correction(session, flat.maruf, amount=Decimal(700), **split),
+        clock(),
+    )
+
+    assert (sent.shared_part, sent.pocket_part) == (
+        Decimal("300.00"),
+        Decimal("400.00"),
+    )

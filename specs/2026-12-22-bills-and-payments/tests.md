@@ -465,8 +465,8 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 
 ### B41 — A member's correction keeps who it is for, the fund, the holder and the shared part; a new amount changes the pocket part and can't go below the shared part
 
-- [x] T41.1 unit — `test_a_members_correction_keeps_where_it_was_paid_from` (parametrized → 400: another Paid from, another shared part, another holder on a payment in)
-- [x] T41.2 unit — `test_a_members_new_amount_moves_the_pocket_part` (৳300 of grocery fund + ৳500 pocket, corrected to ৳700 → shared ৳300, pocket ৳400; to ৳250 → 400, below the shared part)
+- [x] T41.1 unit — `test_a_members_correction_keeps_where_it_was_paid_from` ✅ (parametrized → 400: another Paid from, another shared part, another holder on a payment in)
+- [x] T41.2 unit — `test_a_members_new_amount_moves_the_pocket_part` ✅ (৳300 of grocery fund + ৳500 pocket, corrected to ৳700 → shared ৳300, pocket ৳400. To ৳250: the form sends the locked ৳300, which the body's split rule already refuses, 422 "The shared part can't be more than the total."; a body without the pocket gets T41.1's 400)
 - [ ] T41.3 web — the locked Paid from _(not selected: in T39.11)_
 
 ### B42 — The owner or a manager changes any confirmed groceries, bill paid or payment in directly with a reason, the source and shared part included, the cap checked again; it counts at once, and the member sees "Rabbi corrected your groceries ৳860 → ৳680"
