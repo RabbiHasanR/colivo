@@ -12,6 +12,7 @@ import { categoryText, methodText } from '../../utils/payments';
 import { eq } from '../../utils/template';
 import EntryActions from '../expenses/entry-actions';
 import Card from '../ui/card';
+import ScrollBox from '../ui/scroll-box';
 import Tag from '../ui/tag';
 import RecordPaymentForm from './record-payment-form';
 
@@ -78,55 +79,57 @@ export default class RecordPaymentPage extends Component<RecordPaymentPageSignat
         </Card>
         <Card class="flex min-w-0 flex-col" aria-label="Recent payments">
           <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">Recent payments</h2>
-          <table class="w-full text-sm" data-test-recent-payments>
-            <thead class="text-left text-xs text-muted">
-              <tr>
-                <th class="px-4 py-2 font-medium">Date</th>
-                <th class="px-2 py-2 font-medium">Member</th>
-                <th class="px-2 py-2 font-medium">For</th>
-                <th class="px-2 py-2 font-medium">Method</th>
-                <th class="px-4 py-2 text-right font-medium">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {{#each this.payments key="id" as |payment|}}
-                <tr
-                  class="border-t border-divider"
-                  data-test-recent-payment={{payment.id}}
-                >
-                  <td class="px-4 py-2.5">{{this.dayMonth
-                      payment.occurred_on
-                    }}</td>
-                  <td class="px-2 py-2.5">{{payment.member.name}}</td>
-                  <td class="px-2 py-2.5" data-test-recent-for>
-                    <span class="flex flex-wrap items-center gap-2">
-                      {{this.whatFor payment}}
-                      {{#if payment.waiting_for}}
-                        <Tag @tone="amber">{{this.waitingForText payment}}</Tag>
-                      {{/if}}
-                      {{#if (eq payment.kind "refund")}}
-                        {{#if (eq payment.status "rejected")}}
-                          <Tag @tone="brown">Not received</Tag>
-                        {{else if (eq payment.status "withdrawn")}}
-                          <Tag>Withdrawn</Tag>
-                        {{/if}}
-                        <EntryActions @entry={{payment}} />
-                      {{/if}}
-                    </span>
-                  </td>
-                  <td class="px-2 py-2.5">{{if
-                      payment.method
-                      (this.methodText payment.method)
-                    }}</td>
-                  <td class="px-4 py-2.5 text-right whitespace-nowrap">{{if
-                      (eq payment.kind "refund")
-                      (this.takaOut payment.amount)
-                      (this.formatTaka payment.amount)
-                    }}</td>
+          <ScrollBox><table class="w-full text-sm" data-test-recent-payments>
+              <thead class="text-left text-xs text-muted">
+                <tr>
+                  <th class="px-4 py-2 font-medium">Date</th>
+                  <th class="px-2 py-2 font-medium">Member</th>
+                  <th class="px-2 py-2 font-medium">For</th>
+                  <th class="px-2 py-2 font-medium">Method</th>
+                  <th class="px-4 py-2 text-right font-medium">Amount</th>
                 </tr>
-              {{/each}}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {{#each this.payments key="id" as |payment|}}
+                  <tr
+                    class="border-t border-divider"
+                    data-test-recent-payment={{payment.id}}
+                  >
+                    <td class="px-4 py-2.5">{{this.dayMonth
+                        payment.occurred_on
+                      }}</td>
+                    <td class="px-2 py-2.5">{{payment.member.name}}</td>
+                    <td class="px-2 py-2.5" data-test-recent-for>
+                      <span class="flex flex-wrap items-center gap-2">
+                        {{this.whatFor payment}}
+                        {{#if payment.waiting_for}}
+                          <Tag @tone="amber">{{this.waitingForText
+                              payment
+                            }}</Tag>
+                        {{/if}}
+                        {{#if (eq payment.kind "refund")}}
+                          {{#if (eq payment.status "rejected")}}
+                            <Tag @tone="brown">Not received</Tag>
+                          {{else if (eq payment.status "withdrawn")}}
+                            <Tag>Withdrawn</Tag>
+                          {{/if}}
+                          <EntryActions @entry={{payment}} />
+                        {{/if}}
+                      </span>
+                    </td>
+                    <td class="px-2 py-2.5">{{if
+                        payment.method
+                        (this.methodText payment.method)
+                      }}</td>
+                    <td class="px-4 py-2.5 text-right whitespace-nowrap">{{if
+                        (eq payment.kind "refund")
+                        (this.takaOut payment.amount)
+                        (this.formatTaka payment.amount)
+                      }}</td>
+                  </tr>
+                {{/each}}
+              </tbody>
+            </table></ScrollBox>
         </Card>
       </div>
       {{! Balances now joins in Phase 6; its column keeps the design's widths. }}
