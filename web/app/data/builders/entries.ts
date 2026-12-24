@@ -36,6 +36,11 @@ export type HandoverFields = Schemas['HandoverIn'];
 export type BillPaymentFields = Schemas['BillPaymentIn'];
 /** A return or exchange on a confirmed entry (Phase 5, B34). */
 export type ReturnFields = Schemas['ReturnIn'];
+/** A confirmed entry corrected, by its kind (Phase 5, B39). */
+export type CorrectionFields =
+  | Schemas['GroceryCorrectionIn']
+  | Schemas['FundInCorrectionIn']
+  | Schemas['BillCorrectionIn'];
 export type ReturnReason = Schemas['ReturnReason'];
 
 const ENTRY: Records = { resource: 'entry' };
@@ -74,6 +79,11 @@ export function saveBillPayment(fields: BillPaymentFields) {
 /** Record a return on an entry (Phase 5, B34): cached as an entry. */
 export function saveReturn(entryId: string, fields: ReturnFields) {
   return saveRequest('POST', `entries/${entryId}/returns`, fields, ENTRY);
+}
+
+/** Correct a confirmed entry (Phase 5, B39): the new version is cached. */
+export function correctEntry(entryId: string, fields: CorrectionFields) {
+  return saveRequest('POST', `entries/${entryId}/corrections`, fields, ENTRY);
 }
 
 /** Hand money back (B28): the answer is cached as an entry. */

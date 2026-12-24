@@ -2,6 +2,7 @@ import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
   confirmEntry,
+  correctEntry,
   deleteEntry,
   editEntry,
   getEntries,
@@ -17,6 +18,7 @@ import {
   saveReturn,
   withdrawEntry,
   type BillPaymentFields,
+  type CorrectionFields,
   type EntriesMonth,
   type DeleteFields,
   type Entry,
@@ -33,7 +35,7 @@ import {
 } from '../data/builders/entries';
 import type { Doc } from '../data/builders/request';
 import { ApiError } from '../utils/api-error';
-import { placeOf } from '../utils/entries';
+import { isCorrection, placeOf } from '../utils/entries';
 import { monthOf } from '../utils/months';
 import type BillsService from './bills';
 import type FundsService from './funds';
@@ -44,6 +46,7 @@ import type Store from './store';
 export type {
   BillPaymentEditFields,
   BillPaymentFields,
+  CorrectionFields,
   DeleteFields,
   EntriesMonth,
   Entry,
@@ -179,6 +182,7 @@ export default class EntriesService extends Service {
     ]);
     this.totalsChanged();
     this.showTotal(confirmed);
+    await this.correctionDecided(confirmed);
   }
 
   /**
@@ -192,6 +196,7 @@ export default class EntriesService extends Service {
     this.showOpened(content.data);
     this.leaveWaiting(id);
     await this.fundsChanged(content.data);
+    await this.correctionDecided(content.data);
   }
 
   /**
@@ -204,6 +209,7 @@ export default class EntriesService extends Service {
     );
     this.showOpened(content.data);
     await this.fundsChanged(content.data);
+    await this.correctionDecided(content.data);
   }
 
   /** Read an entry again where it is shown: its page, Needs you, its month. */
@@ -345,6 +351,46 @@ export default class EntriesService extends Service {
     await this.fundsChanged(saved);
     if (saved.status === 'confirmed') this.totalsChanged();
     return saved;
+  }
+
+  /**
+   * Correct a confirmed entry (Phase 5). A member's waits: the entry is read
+   * again, to say so (B39). The owner's or a manager's counts at once: it
+   * takes its entry's place in the month on screen (B42).
+   *
+   * @returns The new version.
+   */
+  async correct(entryId: string, fields: CorrectionFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      correctEntry(entryId, fields),
+    );
+    const saved = content.data;
+    if (saved.status === 'waiting') {
+      await this.open(entryId);
+      return saved;
+    }
+    this.leaveMonth(entryId);
+    await Promise.all([
+      this.fundsChanged(saved),
+      saved.kind === 'bill' ? this.bills.changed() : this.homeSummary.changed(),
+    ]);
+    this.showSaved(saved);
+    this.totalsChanged();
+    return saved;
+  }
+
+  /**
+   * A correction was confirmed, rejected or withdrawn: the entry it corrects
+   * changed too, so the month on screen is read again, and its bill's
+   * (Phase 5, B40).
+   */
+  private async correctionDecided(correction: Entry): Promise<void> {
+    if (!isCorrection(correction)) return;
+    this.store.markStale('entry');
+    await Promise.all([
+      this.month ? this.readMonth(this.asked) : undefined,
+      correction.kind === 'bill' ? this.bills.changed() : undefined,
+    ]);
   }
 
   /**

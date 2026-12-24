@@ -6,6 +6,9 @@ import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
+import type BillCategoriesService from '../../services/bill-categories';
+import type { BillCategory } from '../../services/bill-categories';
+import type ContactsService from '../../services/contacts';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
 import type FundsService from '../../services/funds';
@@ -59,14 +62,21 @@ const when = (row: HistoryRow): string => dayTime(row.at, DEFAULT_TIME_ZONE);
  * history (B40). It shows `entries.opened`.
  */
 export default class EntryPage extends Component {
+  @service declare billCategories: BillCategoriesService;
+  @service declare contacts: ContactsService;
   @service declare entries: EntriesService;
   @service declare funds: FundsService;
   @service declare router: RouterService;
   @service declare session: SessionService;
   @service declare uploads: UploadsService;
 
-  /** The edit form is open (B41). */
+  /** The form to edit it (B41) or correct it (Phase 5 B39) is open. */
   @tracked editing = false;
+  /** What a bill paid on the spot chooses from: bills and contacts (B42). */
+  @tracked billChoices: {
+    categories: BillCategory[];
+    contacts: Array<{ id: string; name: string }>;
+  } = { categories: [], contacts: [] };
   /** The fund a payment being edited went into: who can get it (B8). */
   @tracked paidInto: Fund | undefined;
   /** The delete dialog is open (B42). */
@@ -89,6 +99,26 @@ export default class EntryPage extends Component {
   /** Rejected: its sender fixes it and sends it again (B28). */
   get again(): boolean {
     return sendsAgain(this.entry);
+  }
+
+  /** A member's change to a confirmed entry is sent as a correction (B39). */
+  get sendsCorrection(): boolean {
+    return Boolean(this.entry?.can_correct) && !this.session.isOwnerOrManager;
+  }
+
+  /** The owner or a manager changes a confirmed entry directly (B42). */
+  get canEdit(): boolean {
+    const { entry } = this;
+    return Boolean(
+      entry?.can_edit || (entry?.can_correct && !this.sendsCorrection),
+    );
+  }
+
+  get formTitle(): string {
+    if (this.again) return 'Fix and send again';
+    if (this.sendsCorrection) return 'Send correction';
+    if (this.isPayment) return 'Edit payment';
+    return this.isBill ? 'Edit bill paid' : 'Edit groceries';
   }
 
   /** A bill paid (Phase 5 B28). */
@@ -188,13 +218,31 @@ export default class EntryPage extends Component {
       this.entry?.fund ?? null,
     );
 
-  /** A payment's form needs its fund's holders, read as it opens (B8). */
+  /**
+   * What the form chooses from is read as it opens: a payment's holders
+   * (B8), and for a bill paid on the spot the bills and contacts (B42).
+   */
   @action async edit(open: boolean): Promise<void> {
     const fund = this.entry?.fund;
     if (open && this.isPayment && fund) {
       this.paidInto = fundOf(await this.funds.list(), fund);
     }
+    if (open && this.isBill && !this.entry?.bill) {
+      const [categories, contacts] = await Promise.all([
+        this.billCategories.list(),
+        this.contacts.list(),
+      ]);
+      this.billChoices = { categories, contacts };
+    }
     this.editing = open;
+  }
+
+  /** Saved: a correction that counts at once opens as its own page (B42). */
+  @action saved(entry: Entry): void {
+    this.editing = false;
+    if (entry.id !== this.entry?.id && entry.status === 'confirmed') {
+      this.router.transitionTo('authenticated.expenses.entry', entry.id);
+    }
   }
 
   @action delete(open: boolean): void {
@@ -356,7 +404,16 @@ export default class EntryPage extends Component {
                       {{/each}}
                     </ul>
                   {{/if}}
-                  <EntryStatus @entry={{this.entry}} />
+                  {{#if this.entry.replaced_by}}
+                    <LinkTo
+                      @route="authenticated.expenses.entry"
+                      @model={{this.entry.replaced_by}}
+                      class="inline-flex min-h-touch items-center text-sm text-primary hover:text-primary-hover"
+                      data-test-current-version
+                    >Corrected · see the current one ›</LinkTo>
+                  {{else}}
+                    <EntryStatus @entry={{this.entry}} />
+                  {{/if}}
                   <div class="flex flex-wrap items-center gap-2 pt-1">
                     {{#if this.entry.can_return}}
                       <LinkTo
@@ -366,7 +423,14 @@ export default class EntryPage extends Component {
                         data-test-return-entry
                       >Return or exchange</LinkTo>
                     {{/if}}
-                    {{#if this.entry.can_edit}}
+                    {{#if this.sendsCorrection}}
+                      <Button
+                        @variant="secondary"
+                        data-test-correct-entry
+                        {{on "click" (fn this.edit true)}}
+                      >Send correction</Button>
+                    {{/if}}
+                    {{#if this.canEdit}}
                       {{#if this.again}}
                         <Button
                           @variant="secondary"
@@ -434,44 +498,39 @@ export default class EntryPage extends Component {
           <p
             class="flex-[1_1_300px] rounded-field bg-tag-rent px-3.5 py-3 text-sm/normal text-tag-rent-ink"
             data-test-entry-note
-          >Only a waiting entry can be edited; a rejected one can be fixed and
-            sent again. Deleting asks for a reason. Nothing is really erased; it
-            stays in the history.</p>
+          >Once an entry is confirmed, a member's change is sent for
+            confirmation with Send correction; the owner or a manager changes it
+            directly and the member is told. A rejected one can be fixed and
+            sent again. Correcting or deleting asks for a reason. Nothing is
+            really erased; it stays in the history.</p>
         </div>
       </div>
       {{#if this.editing}}
         {{#if this.isPayment}}
           {{#if this.paidInto}}
             <FormDialog
-              @title={{if this.again "Fix and send again" "Edit payment"}}
+              @title={{this.formTitle}}
               @onClose={{fn this.edit false}}
             >
               <PaymentForm
                 @fund={{this.paidInto}}
                 @entry={{this.entry}}
-                @onSaved={{fn this.edit false}}
+                @onSaved={{this.saved}}
               />
             </FormDialog>
           {{/if}}
         {{else if this.isBill}}
-          <FormDialog
-            @title={{if this.again "Fix and send again" "Edit bill paid"}}
-            @onClose={{fn this.edit false}}
-          >
+          <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
             <PayBillPage
               @entry={{this.entry}}
-              @onSaved={{fn this.edit false}}
+              @categories={{this.billChoices.categories}}
+              @contacts={{this.billChoices.contacts}}
+              @onSaved={{this.saved}}
             />
           </FormDialog>
         {{else}}
-          <FormDialog
-            @title={{if this.again "Fix and send again" "Edit groceries"}}
-            @onClose={{fn this.edit false}}
-          >
-            <AddGroceries
-              @entry={{this.entry}}
-              @onSaved={{fn this.edit false}}
-            />
+          <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
+            <AddGroceries @entry={{this.entry}} @onSaved={{this.saved}} />
           </FormDialog>
         {{/if}}
       {{/if}}

@@ -10,16 +10,16 @@ export const PAYMENT_METHODS = [
 ] as const;
 
 /** What a payment into the home fund was for, as I paid says it (B7). */
-const PAID_FOR_WORDS: Record<string, string> = {
-  rent: 'Rent',
-  prepaid: 'Prepaid utilities',
-  postpaid: 'Postpaid utilities',
-  general: 'General payment',
-};
+export const PURPOSES = [
+  { value: 'rent' as const, label: 'Rent' },
+  { value: 'prepaid' as const, label: 'Prepaid utilities' },
+  { value: 'postpaid' as const, label: 'Postpaid utilities' },
+  { value: 'general' as const, label: 'General payment' },
+];
 
 /** A payment's purpose in words: "Rent", "Prepaid utilities" (B7). */
 export function paidForText(paidFor: string): string {
-  return PAID_FOR_WORDS[paidFor] ?? paidFor;
+  return PURPOSES.find((each) => each.value === paidFor)?.label ?? paidFor;
 }
 
 /** I paid's words for money put into the grocery fund (B4). */

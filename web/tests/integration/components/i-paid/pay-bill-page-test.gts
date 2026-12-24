@@ -12,9 +12,11 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import {
   billCategory,
+  household,
   paidToRahima,
 } from 'colivo-web/tests/helpers/bill-categories';
 import {
+  COOK,
   COOK_BILL_ID,
   COOK_BILL_REF,
   type BillPaymentFields,
@@ -22,9 +24,18 @@ import {
   payBillApi,
   toPayLine,
 } from 'colivo-web/tests/helpers/bills';
-import { entry } from 'colivo-web/tests/helpers/entries';
+import {
+  RECEIPT_ID,
+  type BillCorrection,
+  type CorrectionFields,
+  correctEntryApi,
+  correctionEntry,
+  entry,
+  entryApi,
+} from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
+  HIJAM,
   MARUF,
   groceryFund,
   homeFund,
@@ -309,5 +320,149 @@ module('Integration | Component | i-paid/pay-bill-page', function (hooks) {
       paid_from: 'pocket',
       with_pocket: false,
     });
+  });
+
+  test("a member's correction of a bill paid keeps its bill and where it was paid from", async function (assert) {
+    // GIVEN Maruf's confirmed ৳1,600 toward the cook's bill, ৳1,500 of it
+    //       from the money given
+    // WHEN  he corrects it to ৳1,700 with a new receipt, and presses Send
+    //       correction before and after giving a reason
+    // THEN  the bill, Paid from and the ৳1,500 can't be changed; with no
+    //       reason nothing is sent and it says so; then one correction is
+    //       sent with a new id, the same source and shared part
+    const sent: CorrectionFields[] = [];
+    const paid = entry({
+      kind: 'bill',
+      amount: '1600.00',
+      pocket_part: '100.00',
+      shared_part: '1500.00',
+      shared_from: 'given',
+      fund: 'home',
+      bill_category: COOK,
+      bill: COOK_BILL_REF,
+      note: null,
+      receipt_id: '01a1fd00-0000-7000-8000-0000000f00aa',
+      status: 'confirmed',
+      can_correct: true,
+      spendable: { grocery_fund: '0.00', given: '1500.00', home_fund: '0.00' },
+    });
+    worker.use(
+      ...uploadsApi(),
+      correctEntryApi(() => correctionEntry({ kind: 'bill' }), sent),
+      entryApi(paid),
+    );
+    await render(<template><PayBillPage @entry={{paid}} /></template>);
+
+    assert.dom('[data-test-pay-bill-choice]').isDisabled();
+    assert.deepEqual(
+      findAll('[data-test-pay-bill-from]').map((each) =>
+        each.textContent?.trim(),
+      ),
+      ['Given money + my pocket'],
+    );
+    assert
+      .dom('[data-test-pay-bill-shared-part]')
+      .hasValue('1500')
+      .hasAttribute('readonly');
+    assert.dom('[data-test-save-pay-bill]').hasText('Send correction');
+    await fillIn('[data-test-pay-bill-amount]', '1700');
+    await triggerEvent('[data-test-pay-bill-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-pay-bill]');
+    assert
+      .dom('[data-test-field="reason"] [data-test-field-error]')
+      .hasText('Say why it is corrected.');
+    assert.deepEqual(sent, []);
+    await fillIn('[data-test-pay-bill-reason]', 'Receipt says 1,700');
+    await click('[data-test-save-pay-bill]');
+
+    assert.strictEqual(sent.length, 1);
+    const { id, ...fields } = sent[0]!;
+    assert.ok(id, 'a new id');
+    assert.deepEqual(fields, {
+      kind: 'bill',
+      occurred_on: '2026-12-12',
+      amount: '1700',
+      paid_from: 'given',
+      with_pocket: true,
+      shared_part: '1500',
+      note: null,
+      paid_to_contact_id: null,
+      receipt_id: RECEIPT_ID,
+      reason: 'Receipt says 1,700',
+    });
+  });
+
+  test("the owner's correction of a bill paid on the spot may change its category and source", async function (assert) {
+    // GIVEN Hijam's confirmed ৳300 of bulbs under Household, all from the
+    //       home fund cash he holds (৳900 to spend)
+    // WHEN  Rabbi (owner) corrects it to Cook, ৳200 of it from the home fund
+    //       and the rest from Hijam's pocket
+    // THEN  the form starts on the home fund and speaks of their pocket;
+    //       the correction names the new category, source and shared part
+    const sent: CorrectionFields[] = [];
+    const bulbs = entry({
+      kind: 'bill',
+      amount: '300.00',
+      pocket_part: '0.00',
+      shared_part: '300.00',
+      shared_from: 'held',
+      fund: 'home',
+      member: { id: HIJAM.id, name: HIJAM.name },
+      bill_category: {
+        id: household.id,
+        name: household.name,
+        bill_class: 'other',
+      },
+      note: 'Bulbs',
+      status: 'confirmed',
+      can_correct: true,
+      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '900.00' },
+    });
+    const all = [...categories, household];
+    worker.use(
+      correctEntryApi(
+        () => correctionEntry({ kind: 'bill', status: 'confirmed' }),
+        sent,
+      ),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:bills').toPay = null;
+    await render(
+      <template>
+        <PayBillPage
+          @entry={{bulbs}}
+          @categories={{all}}
+          @contacts={{contacts}}
+        />
+      </template>,
+    );
+
+    assert.dom('[data-test-pay-bill-choice]').hasValue(household.id);
+    assert.deepEqual(
+      findAll('[data-test-pay-bill-from]').map((each) =>
+        each.textContent?.trim(),
+      ),
+      ['Home fund (৳900)', 'Home fund + their pocket', 'All from their pocket'],
+    );
+    assert.dom('[data-test-pay-bill-from="home_fund"] input').isChecked();
+    await fillIn('[data-test-pay-bill-choice]', categories[0]!.id);
+    await click('[data-test-pay-bill-from="home_fund_pocket"]');
+    await fillIn('[data-test-pay-bill-shared-part]', '200');
+    await fillIn('[data-test-pay-bill-reason]', 'Wrong bill');
+    await click('[data-test-save-pay-bill]');
+
+    const [{ bill_category_id, paid_from, with_pocket, shared_part } = {}] =
+      sent as BillCorrection[];
+    assert.deepEqual(
+      { bill_category_id, paid_from, with_pocket, shared_part },
+      {
+        bill_category_id: categories[0]!.id,
+        paid_from: 'home_fund',
+        with_pocket: true,
+        shared_part: '200',
+      },
+    );
   });
 });

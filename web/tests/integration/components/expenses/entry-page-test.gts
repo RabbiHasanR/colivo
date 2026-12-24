@@ -17,11 +17,17 @@ import {
   ME_ID,
   RETURN_ID,
   RECEIPT_ID,
+  CORRECTION_ID,
+  type BillCorrection,
+  type CorrectionFields,
   type EditFields,
   type FundInEditFields,
   type GroceryEditFields,
+  correctEntryApi,
+  correctionEntry,
   editEntryApi,
   entry,
+  entryApi,
   historyRow,
   returnEntry,
 } from 'colivo-web/tests/helpers/entries';
@@ -32,7 +38,13 @@ import {
   homeFund,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
-import { paidToRahima } from 'colivo-web/tests/helpers/bill-categories';
+import {
+  billCategoriesApi,
+  billCategory,
+  household,
+  paidToRahima,
+} from 'colivo-web/tests/helpers/bill-categories';
+import { contactsApi, rahima } from 'colivo-web/tests/helpers/contacts';
 import { COOK, COOK_BILL_REF } from 'colivo-web/tests/helpers/bills';
 import EntryPage from 'colivo-web/components/expenses/entry-page';
 
@@ -705,5 +717,120 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     await settled();
 
     assert.dom('[data-test-return-entry]').doesNotExist();
+  });
+
+  test('Send correction on my confirmed groceries sends it, and the page says it is pending', async function (assert) {
+    // GIVEN my confirmed ৳340 of eggs and bread
+    // WHEN  I press Send correction, write why and send it
+    // THEN  there is no Edit; the popup is titled "Send correction" and
+    //       closes; the entry, read again, has its correction pending
+    const eggs = entry({
+      member: { id: ME_ID, name: 'Maruf' },
+      amount: '340.00',
+      pocket_part: '340.00',
+      note: 'Eggs, bread',
+      status: 'confirmed',
+      can_correct: true,
+      history: [],
+    });
+    worker.use(
+      correctEntryApi(() => correctionEntry()),
+      entryApi({
+        ...eggs,
+        can_correct: false,
+        pending_correction: { id: CORRECTION_ID, amount: '340.00' },
+      }),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = eggs;
+    await render(<template><EntryPage /></template>);
+
+    assert.dom('[data-test-edit-entry]').doesNotExist();
+    await click('[data-test-correct-entry]');
+    assert.dom('dialog h2').hasText('Send correction');
+    await fillIn('[data-test-groceries-reason]', 'Wrong date');
+    await click('[data-test-save-groceries]');
+
+    assert.dom('[data-test-add-groceries]').doesNotExist();
+    assert.dom('[data-test-correct-entry]').doesNotExist();
+    assert.dom('[data-test-entry-status]').hasText('Correction pending · ৳340');
+  });
+
+  test("the owner's Edit on a confirmed bill paid on the spot saves a correction and opens it", async function (assert) {
+    // GIVEN Maruf's confirmed ৳300 of bulbs under Household, paid on the
+    //       spot from his pocket
+    // WHEN  Rabbi (owner) presses Edit, chooses Cook as the bill, writes
+    //       why and saves
+    // THEN  there is no Send correction; the form offers the home's bills
+    //       and contacts and "Save correction"; the new version's page opens
+    const sent: CorrectionFields[] = [];
+    const opened: unknown[] = [];
+    const bulbs = entry({
+      kind: 'bill',
+      amount: '300.00',
+      pocket_part: '300.00',
+      bill_category: {
+        id: household.id,
+        name: household.name,
+        bill_class: 'other',
+      },
+      note: 'Bulbs',
+      status: 'confirmed',
+      can_correct: true,
+      history: [],
+      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+    });
+    worker.use(
+      ...billCategoriesApi([household, billCategory()]),
+      ...contactsApi([rahima]),
+      correctEntryApi(
+        () => correctionEntry({ kind: 'bill', status: 'confirmed' }),
+        sent,
+      ),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:entries').opened = bulbs;
+    const router = this.owner.lookup('service:router');
+    router.transitionTo = ((...to: unknown[]) => {
+      opened.push(to);
+    }) as unknown as typeof router.transitionTo;
+    await render(<template><EntryPage /></template>);
+
+    assert.dom('[data-test-correct-entry]').doesNotExist();
+    await click('[data-test-edit-entry]');
+    assert.dom('[data-test-save-pay-bill]').hasText('Save correction');
+    assert.dom('[data-test-pay-bill-paid-to]').includesText(rahima.name);
+    await fillIn('[data-test-pay-bill-choice]', billCategory().id);
+    await fillIn('[data-test-pay-bill-reason]', 'Wrong bill');
+    await click('[data-test-save-pay-bill]');
+
+    assert.deepEqual(
+      (sent as BillCorrection[]).map((each) => each.bill_category_id),
+      [billCategory().id],
+    );
+    assert.deepEqual(opened, [['authenticated.expenses.entry', CORRECTION_ID]]);
+  });
+
+  test('a corrected entry links to its current version and offers no Edit', async function (assert) {
+    // GIVEN Maruf's groceries, replaced by their correction
+    // WHEN  I open the old version
+    // THEN  it reads "Corrected · see the current one ›", linked to the
+    //       current one, with nothing to edit or correct
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:entries').opened = entry({
+      status: 'replaced',
+      replaced_by: CORRECTION_ID,
+      history: [],
+    });
+
+    await render(<template><EntryPage /></template>);
+
+    assert
+      .dom('[data-test-current-version]')
+      .hasText('Corrected · see the current one ›')
+      .hasAttribute('href', `/expenses/entries/${CORRECTION_ID}`);
+    assert.dom('[data-test-edit-entry]').doesNotExist();
+    assert.dom('[data-test-correct-entry]').doesNotExist();
   });
 });

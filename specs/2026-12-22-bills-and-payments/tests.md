@@ -447,12 +447,15 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 - [x] T39.8 integration — `test_a_correction_of_another_homes_entry_or_with_its_receipt_answers_404` ✅ — `POST /entries/{id}/corrections` on another home's entry, or naming another home's receipt → 404
 - [x] T39.9 integration — `test_a_correction_with_no_reason_answers_422` ✅ — `POST …/corrections` with no reason → 422 (the endpoint's one 422)
 - [ ] T39.10 integration — 403 through the API _(not selected: T45.1 at service level; the router only passes the member)_
-- [x] T39.11 web integration — the groceries form correcting a member's confirmed entry: "Reason (required)", Paid from and the split locked, the button reads Send correction; sends `POST …/corrections` with a new id, kind, the fields and the reason
-- [x] T39.12 web integration — the payment form correcting a member's confirmed payment in: the holder locked; sends the payment's correction
-- [x] T39.13 web integration — the bill paid form correcting a member's confirmed bill paid: sends the bill's correction
-- [x] T39.14 web integration — entry page: Send correction for its member with `can_correct` opens the form titled "Send correction"; after sending, the entry is read again
+- [x] T39.11 web integration — the groceries form correcting a member's confirmed entry: "Reason (required)", Paid from and the split locked, the button reads Send correction; sends `POST …/corrections` with a new id, kind, the fields and the reason ✅
+- [x] T39.12 web integration — the payment form correcting a member's confirmed payment in: the holder locked; sends the payment's correction ✅
+- [x] T39.13 web integration — the bill paid form correcting a member's confirmed bill paid: sends the bill's correction ✅
+- [x] T39.14 web integration — entry page: Send correction for its member with `can_correct` opens the form titled "Send correction"; after sending, the entry is read again ✅
 - [x] T39.15 web integration — `EntryStatus`: an entry with `pending_correction` reads "Correction pending · ৳430", linked to the correction's page (rows and the entry page use it) ✅
 - [x] T39.16 web unit — `waitingText`: `Maruf sent a correction "Eggs, bread" ৳340 → ৳430` ✅
+- [x] T39.17 web unit — service `correct` ✅ (added while building: a member's correction is sent and its entry read again, the month on screen showing it pending; T42.13 for the owner's)
+- [x] T39.18 web unit — `entryRefusal` ✅ (added while building: the API names an edit's or a correction's fields under its kind, "body.grocery.amount", which no form showed; one about several fields is the form's message)
+- [x] T39.19 web integration — the groceries form: a new amount on groceries all from a fund sends the fund's part as it was, with the pocket ✅ (added while building)
 
 ### B40 — Once a correction is confirmed the new values count everywhere and the history shows both; a rejected or withdrawn correction leaves the entry as it was, and the sender sees the reason
 
@@ -462,6 +465,7 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 - [x] T40.4 unit — `test_my_rejected_correction_is_on_my_updates` ✅ (Maruf's Your entries lists it with Rabbi's reason)
 - [x] T40.5 web unit — `historyText`: a Correction row by Maruf with "Amount ৳340 → ৳430" and its reason ✅ (the page already renders `historyText`)
 - [x] T40.6 web unit — `updateText`: a rejected correction reads "Rabbi rejected your correction ৳430 · Amount doesn't match" ✅
+- [x] T40.7 web unit — a correction confirmed, rejected or withdrawn has the month on screen read again ✅ (added while building)
 
 ### B41 — A member's correction keeps who it is for, the fund, the holder and the shared part; a new amount changes the pocket part and can't go below the shared part
 
@@ -481,8 +485,11 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 - [x] T42.10 unit — `test_a_correction_of_a_bill_paid_by_someone_else_is_on_my_updates` ✅ (added while building: T42.5 for bills and payments in)
 - [x] T42.11 unit — `test_a_saved_correction_answers_with_the_total_and_funds_it_changed` ✅ (added while building: the month's total, and the old version's fund when the source moves)
 - [x] T42.12 unit — `test_an_entrys_page_says_what_its_buyer_can_spend_on_a_correction` ✅ (added while building: the owner's form needs the cap; T42.4 also checks the category change in the history)
-- [x] T42.6 web integration — entry page as the owner: Edit on a confirmed entry opens the form with "Reason (required)", Paid from open, Save correction; after saving, the new version's page opens
+- [x] T42.6 web integration — entry page as the owner: Edit on a confirmed entry opens the form with "Reason (required)", Paid from open, Save correction; after saving, the new version's page opens ✅
 - [x] T42.7 web unit — `updateText`: "Rabbi corrected your groceries ৳860 → ৳680" ✅
+- [x] T42.13 web unit — service `correct`, the owner's ✅ (added while building: the new version takes its entry's place in the month on screen, with the answer's total and no read)
+- [x] T42.14 web integration — the owner's payment form: who got it is open, and a payment that doesn't say how it was paid stays so ✅ (added while building)
+- [x] T42.15 web integration — the owner's bill form on the spot: another category, the home fund and its shared part, in "their" words ✅ (added while building)
 
 ### B43 — Only one version of an entry ever counts, and only one correction of it waits at a time (409, and by the database)
 
@@ -510,7 +517,7 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 - [x] T46.1 unit — `test_expenses_list_the_current_version` ✅ (after the correction is confirmed, `GET /entries` lists the new version, not the old)
 - [x] T46.2 unit — `test_a_replaced_version_names_its_current_one` ✅ (`replaced_by` the current version, after two corrections too)
 - [ ] T46.3 — the history of every version _(not selected: T40.3)_
-- [x] T46.4 web integration — entry page of a replaced version: "Corrected · see the current one ›" linking to `replaced_by`; no Edit
+- [x] T46.4 web integration — entry page of a replaced version: "Corrected · see the current one ›" linking to `replaced_by`; no Edit ✅
 
 ### Choices (approved at the sketch)
 

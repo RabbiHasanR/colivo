@@ -11,8 +11,12 @@ import { DEFAULT_TIME_ZONE } from 'colivo-web/utils/months';
 import {
   ENTRY_ID,
   HIJAM,
+  CORRECTION_ID,
   RECEIPT_ID,
   type ConfirmFields,
+  type CorrectionFields,
+  correctEntryApi,
+  correctionEntry,
   decideEntryApi,
   deleteEntryApi,
   editEntryApi,
@@ -853,4 +857,130 @@ module('Unit | Service | entries', function (hooks) {
       [ENTRY_ID],
     );
   });
+
+  /** Maruf's confirmed ৳340 of 12 Dec, on screen in December. */
+  const eggs = entry({
+    amount: '340.00',
+    pocket_part: '340.00',
+    note: 'Eggs, bread',
+    status: 'confirmed',
+    can_correct: true,
+  });
+  const correction: CorrectionFields = {
+    ...groceryEdit({ amount: '430', items: 'Eggs, bread' }),
+    kind: 'grocery',
+    id: CORRECTION_ID,
+    reason: 'Receipt says 430',
+  };
+
+  test("a member's correction waits: its entry is read again and says so in the month on screen", async function (assert) {
+    // GIVEN December's groceries, Maruf's confirmed ৳340, on screen
+    // WHEN  he sends a correction to ৳430
+    // THEN  the correction is sent and the entry read again; the month
+    //       lists it once, with its correction pending, its total as it was
+    const log = requestLog();
+    const pending = { id: CORRECTION_ID, amount: '430.00' };
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ entries: [eggs], total: '340.00' })),
+      correctEntryApi(() => correctionEntry()),
+      entryApi({ ...eggs, pending_correction: pending }),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    log.clear();
+
+    await entries.correct(ENTRY_ID, correction);
+
+    assert.deepEqual(await log.sent(), [
+      `POST entries/${ENTRY_ID}/corrections`,
+      `GET entries/${ENTRY_ID}`,
+    ]);
+    assert.deepEqual(entries.opened?.pending_correction, pending);
+    assert.deepEqual(
+      entries.month?.entries.map((each) => each.pending_correction),
+      [pending],
+    );
+    assert.strictEqual(entries.month?.total, '340.00');
+  });
+
+  test("the owner's correction takes its entry's place in the month on screen, with no read", async function (assert) {
+    // GIVEN December's groceries, Maruf's confirmed ৳340, on screen
+    // WHEN  the owner corrects it to ৳430, which counts at once
+    // THEN  only the correction is sent; the month lists the new version
+    //       alone, with the answer's total
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ entries: [eggs], total: '340.00' })),
+      correctEntryApi(() =>
+        correctionEntry({ status: 'confirmed', month_total: '430.00' }),
+      ),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    log.clear();
+
+    await entries.correct(ENTRY_ID, correction);
+
+    assert.deepEqual(await log.sent(), [
+      `POST entries/${ENTRY_ID}/corrections`,
+    ]);
+    assert.deepEqual(
+      entries.month?.entries.map((each) => each.id),
+      [CORRECTION_ID],
+    );
+    assert.strictEqual(entries.month?.total, '430.00');
+  });
+
+  for (const decision of ['confirm', 'reject', 'withdraw'] as const) {
+    test(`a decision on a correction has the month on screen read again (${decision})`, async function (assert) {
+      // GIVEN December's groceries, Maruf's ৳340 with his correction to
+      //       ৳430 waiting, on screen
+      // WHEN  the correction is confirmed, rejected or withdrawn
+      // THEN  the month is read again: the new version counts, or the old
+      //       one has no correction pending
+      const decided = correctionEntry({
+        status:
+          decision === 'confirm'
+            ? 'confirmed'
+            : decision === 'reject'
+              ? 'rejected'
+              : 'withdrawn',
+      });
+      const after = decision === 'confirm' ? decided : eggs;
+      let listed = entry({
+        ...eggs,
+        pending_correction: { id: CORRECTION_ID, amount: '430.00' },
+      });
+      worker.use(
+        http.get('*/api/v1/entries', () =>
+          HttpResponse.json({
+            success: true,
+            message: 'Entries',
+            data: entriesMonth({ entries: [listed], total: listed.amount }),
+          }),
+        ),
+        decideEntryApi(decided),
+      );
+      const entries = entriesService(this.owner);
+      await entries.readMonth();
+      listed = after;
+
+      if (decision === 'confirm') await entries.confirm(correctionEntry());
+      if (decision === 'reject') {
+        await entries.reject(CORRECTION_ID, { reason: 'amount_mismatch' });
+      }
+      if (decision === 'withdraw') await entries.withdraw(CORRECTION_ID);
+
+      assert.deepEqual(
+        entries.month?.entries.map((each) => [
+          each.id,
+          each.pending_correction,
+        ]),
+        [[after.id, null]],
+      );
+      assert.strictEqual(entries.month?.total, after.amount);
+    });
+  }
 });

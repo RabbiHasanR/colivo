@@ -658,8 +658,60 @@ export function sendsAgain(entry?: { status: string } | null): boolean {
 /** The receipt picker of an entry sent again: the old receipt won't do. */
 export const NEW_RECEIPT_LABEL = '+ New receipt (required)';
 
-/** The button of an entry's form when it is sent again. */
-export const SEND_AGAIN = 'Send again';
+/**
+ * A confirmed entry is never edited: its form sends a correction, a new
+ * version of it (Phase 5, B39).
+ */
+export function corrects(entry?: { status: string } | null): boolean {
+  return entry?.status === 'confirmed';
+}
+
+/**
+ * Whether an entry's form keeps where it was paid from and who got it: a
+ * member's correction does, the owner's or a manager's doesn't (B41, B42).
+ */
+export function keepsSource(
+  entry: { status: string } | undefined,
+  isOwnerOrManager: boolean,
+): boolean {
+  return corrects(entry) && !isOwnerOrManager;
+}
+
+/** The button of the form an entry is changed on (B28, B39, B42). */
+export function saveChangeText(
+  entry: { status: string } | undefined,
+  isOwnerOrManager: boolean,
+): string {
+  if (sendsAgain(entry)) return 'Send again';
+  if (!corrects(entry)) return 'Save changes';
+  return isOwnerOrManager ? 'Save correction' : 'Send correction';
+}
+
+/** The label of why an entry is changed: a correction must say (FR-103). */
+export function reasonLabelText(entry?: { status: string }): string {
+  return corrects(entry) ? 'Reason (required)' : 'Why (optional)';
+}
+
+/** The form's check that a correction says why; nothing for an edit. */
+export function reasonCheck(
+  entry: { status: string } | undefined,
+  reason: string,
+): Record<string, string[]> {
+  return corrects(entry) && !reason.trim()
+    ? { reason: ['Say why it is corrected.'] }
+    : {};
+}
+
+/** Under Paid from, when a member's correction keeps it (B41). */
+export const KEEPS_SOURCE_HINT =
+  'A correction keeps this. A new amount changes only the pocket part.';
+
+/** The shared part's label, by Paid from's source. */
+export const PART_LABELS: Record<string, string> = {
+  grocery_fund: 'From the grocery fund (৳)',
+  given: 'From the money given (৳)',
+  home_fund: 'From the home fund (৳)',
+};
 
 /** A return's reasons, in the design's order (WebReturn.html; Phase 5, B34). */
 export const RETURN_REASONS = [

@@ -15,7 +15,18 @@ import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { billChoiceText, billsToChoose } from '../../utils/bills';
 import { dayMonth, todayIn } from '../../utils/dates';
-import { NEW_RECEIPT_LABEL, SEND_AGAIN, sendsAgain } from '../../utils/entries';
+import {
+  corrects,
+  KEEPS_SOURCE_HINT,
+  keepsSource,
+  NEW_RECEIPT_LABEL,
+  paidFromValue,
+  PART_LABELS,
+  reasonCheck,
+  reasonLabelText,
+  saveChangeText,
+  sendsAgain,
+} from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import { fundOf, isNone } from '../../utils/funds';
 import { newId } from '../../utils/ids';
@@ -37,13 +48,22 @@ const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
 
 /** Where a bill was paid from, as the design offers it (WebPayBill.html). */
-type From = 'given' | 'given_pocket' | 'pocket';
+type From =
+  'given' | 'given_pocket' | 'home_fund' | 'home_fund_pocket' | 'pocket';
 
-/** What each choice of Paid from does (requirements.md → Screens). */
-const FROM_LINES: Record<From, string> = {
-  given: 'Paid with the money you were given.',
-  given_pocket: 'The extra above the money given is credited to you.',
-  pocket: 'All of it is credited to you.',
+/**
+ * What each choice of Paid from does (requirements.md → Screens), for my
+ * bill paid or someone else's I correct.
+ */
+const fromLines = (mine: boolean): Record<From, string> => {
+  const them = mine ? 'you' : 'them';
+  return {
+    given: `Paid with the money ${mine ? 'you were' : 'they were'} given.`,
+    given_pocket: `The extra above the money given is credited to ${them}.`,
+    home_fund: `Paid with the home fund cash ${mine ? 'you' : 'they'} hold.`,
+    home_fund_pocket: `The extra above the home fund cash is credited to ${them}.`,
+    pocket: `All of it is credited to ${them}.`,
+  };
 };
 
 interface PayBillPageSignature {
@@ -56,7 +76,7 @@ interface PayBillPageSignature {
     billId?: string | null;
     /** The current time; tests fix it. */
     now?: Date;
-    /** A bill paid to edit, or to fix and send again, instead (B28). */
+    /** A bill paid to edit, fix and send again (B28) or correct (B39). */
     entry?: Entry;
     /** Called once the bill paid is saved. */
     onSaved?: (saved: Entry) => void;
@@ -86,8 +106,12 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
   @tracked typedDate: string | null = null;
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
+  /** What of it shared money paid, when a correction has it with a pocket. */
+  @tracked sharedPart = '';
+  /** Why it is corrected (B39). */
+  @tracked reason = '';
 
-  /** An edit starts from the bill paid as it is; its bill stays (B28). */
+  /** A change starts from the bill paid as it is (B28, B39). */
   constructor(owner: Owner, args: PayBillPageSignature['Args']) {
     super(owner, args);
     const { entry } = args;
@@ -96,14 +120,9 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
     this.typedDate = entry.occurred_on;
     this.amount = amountToType(entry.amount);
     this.note = entry.note ?? '';
-    this.chosenPaidTo = entry.paid_to?.id ?? null;
-    const pocket = Number(entry.pocket_part) > 0;
-    this.chosenFrom =
-      entry.shared_from !== 'given'
-        ? 'pocket'
-        : pocket
-          ? 'given_pocket'
-          : 'given';
+    this.chosenPaidTo = entry.paid_to?.id ?? '';
+    this.chosenFrom = paidFromValue(entry).replace('+', '_') as From;
+    if (this.withPocket) this.sharedPart = amountToType(entry.shared_part);
     if (entry.receipt_id && !sendsAgain(entry)) {
       this.receipt = { id: entry.receipt_id, name: 'Current receipt' };
     }
@@ -124,8 +143,33 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
   }
 
   get saveLabel(): string {
-    if (this.args.entry) return this.again ? SEND_AGAIN : 'Save changes';
+    const { entry } = this.args;
+    if (entry) return saveChangeText(entry, this.session.isOwnerOrManager);
     return this.savedRightAway ? 'Save' : 'Send for confirmation';
+  }
+
+  get correcting(): boolean {
+    return corrects(this.args.entry);
+  }
+
+  /** A member's correction keeps where it was paid from (B41). */
+  get sourceKept(): boolean {
+    return keepsSource(this.args.entry, this.session.isOwnerOrManager);
+  }
+
+  /** Mine to pay, or someone else's bill paid I correct. */
+  get mine(): boolean {
+    const { entry } = this.args;
+    return !entry || entry.member.id === this.session.me?.membership.id;
+  }
+
+  /** A correction on the spot may name another category (B42). */
+  get choosesCategory(): boolean {
+    return this.correcting && !this.args.entry?.bill;
+  }
+
+  get choiceKept(): boolean {
+    return Boolean(this.args.entry) && !this.choosesCategory;
   }
 
   /** The bills to pay of this month and earlier ones. */
@@ -138,8 +182,12 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
     if (entry) {
       // An edit keeps its bill: the only choice (B28).
       const name = entry.bill?.name ?? entry.bill_category?.name ?? '';
+      const id = entry.bill?.id ?? entry.bill_category?.id ?? '';
       const label = entry.bill ? name : `${name} · Paid on the spot`;
-      return [{ value: this.choice, label }];
+      const own = { value: id, label };
+      if (!this.choosesCategory) return [own];
+      // Its own first, as it may be removed since; then the others.
+      return [own, ...this.categoryOptions.filter((o) => o.value !== id)];
     }
     const month = this.bills.toPay?.month ?? '';
     return [
@@ -148,11 +196,15 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
         value: line.bill_id ?? '',
         label: billChoiceText(line, month),
       })),
-      ...(this.args.categories ?? []).map((category) => ({
-        value: category.id,
-        label: `${category.name} · Paid on the spot`,
-      })),
+      ...this.categoryOptions,
     ];
+  }
+
+  get categoryOptions(): SelectOption[] {
+    return (this.args.categories ?? []).map((category) => ({
+      value: category.id,
+      label: `${category.name} · Paid on the spot`,
+    }));
   }
 
   get line(): ToPayLine | undefined {
@@ -177,9 +229,13 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
   }
 
   get paidToOptions(): SelectOption[] {
+    const contacts = this.args.contacts ?? [];
+    // Whom it was paid to, who may have left since.
+    const paidTo = this.args.entry?.paid_to;
+    const left = paidTo && !contacts.some((each) => each.id === paidTo.id);
     return [
       { value: '', label: 'Choose who got it' },
-      ...(this.args.contacts ?? []).map(({ id, name }) => ({
+      ...(left ? [...contacts, paidTo] : contacts).map(({ id, name }) => ({
         value: id,
         label: name,
       })),
@@ -210,7 +266,9 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
     const due = this.line?.due_on;
     return [
       due ? `Due ${dayMonth(due)}` : null,
-      this.given ? `you were given ${formatTaka(this.given)}` : null,
+      this.given && this.mine
+        ? `you were given ${formatTaka(this.given)}`
+        : null,
     ]
       .filter(Boolean)
       .join(' · ');
@@ -225,22 +283,72 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
     return this.chosenFrom ?? (this.hasGiven ? 'given' : 'pocket');
   }
 
-  /** The money given is offered only while I have some (B24). */
+  /**
+   * The home fund cash its payer can spend, for a correction, or a bill
+   * already paid from it: a new one is paid from it on Bills to pay.
+   */
+  get homeCash(): string | undefined {
+    const { entry } = this.args;
+    const fromIt = entry?.shared_from === 'held';
+    return this.correcting || fromIt ? entry?.spendable?.home_fund : undefined;
+  }
+
+  /**
+   * The money given, and a correction's home fund cash, are offered only
+   * while there is some (B24, B42); a member's correction keeps its own.
+   */
   get fromOptions(): Array<{ value: From; label: string }> {
-    const pocket = { value: 'pocket' as const, label: 'All from my pocket' };
-    if (!this.hasGiven) return [pocket];
-    return [
-      {
-        value: 'given',
-        label: `Money given to me (${formatTaka(this.given ?? '0')})`,
-      },
-      { value: 'given_pocket', label: 'Given money + my pocket' },
-      pocket,
-    ];
+    const my = this.mine ? 'my' : 'their';
+    const options: Array<{ value: From; label: string }> = [];
+    if (this.hasGiven) {
+      const given = formatTaka(this.given ?? '0');
+      options.push(
+        {
+          value: 'given',
+          label: `Money given to ${this.mine ? 'me' : 'them'} (${given})`,
+        },
+        { value: 'given_pocket', label: `Given money + ${my} pocket` },
+      );
+    }
+    if (this.homeCash && !isNone(this.homeCash)) {
+      options.push(
+        {
+          value: 'home_fund',
+          label: `Home fund (${formatTaka(this.homeCash)})`,
+        },
+        { value: 'home_fund_pocket', label: `Home fund + ${my} pocket` },
+      );
+    }
+    options.push({ value: 'pocket', label: `All from ${my} pocket` });
+    return this.sourceKept
+      ? options.filter((each) => each.value === this.from)
+      : options;
   }
 
   get fromLine(): string {
-    return FROM_LINES[this.from];
+    return this.sourceKept
+      ? KEEPS_SOURCE_HINT
+      : fromLines(this.mine)[this.from];
+  }
+
+  /** The source the API is sent. */
+  get source(): BillPaymentFields['paid_from'] {
+    return this.from.replace('_pocket', '') as BillPaymentFields['paid_from'];
+  }
+
+  get withPocket(): boolean {
+    // Kept, the shared part stays: a new amount is the pocket's (B41).
+    if (this.sourceKept) return this.source !== 'pocket';
+    return this.from.endsWith('_pocket');
+  }
+
+  /** A correction says how much of it the shared money paid (B41, B42). */
+  get asksSharedPart(): boolean {
+    return this.correcting && this.withPocket;
+  }
+
+  get sharedPartLabel(): string {
+    return PART_LABELS[this.source] ?? '';
   }
 
   /** The owner's and a manager's are saved confirmed (FR-75). */
@@ -279,6 +387,14 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
     this.chosenFrom = value;
   }
 
+  @action setSharedPart(value: string): void {
+    this.sharedPart = value;
+  }
+
+  @action setReason(value: string): void {
+    this.reason = value;
+  }
+
   @action setAmount(value: string): void {
     this.amount = value;
   }
@@ -295,34 +411,51 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     // Every bill paid needs its receipt (FR-74).
-    this.refusal = this.receipt
-      ? null
-      : checksRefusal({ receipt_id: [NO_RECEIPT] });
-    if (!this.receipt) return;
-    let saved: Entry;
-    const paidFrom = this.from === 'pocket' ? 'pocket' : 'given';
+    this.refusal = checksRefusal({
+      ...(this.receipt ? {} : { receipt_id: [NO_RECEIPT] }),
+      ...reasonCheck(this.args.entry, this.reason),
+    });
+    if (this.refusal || !this.receipt) return;
+    const fields = {
+      occurred_on: this.date,
+      amount: this.amount,
+      paid_from: this.source,
+      with_pocket: this.withPocket,
+      receipt_id: this.receipt.id,
+    };
+    const says = {
+      note: this.note || null,
+      paid_to_contact_id: this.paidTo || null,
+    };
     const { entry } = this.args;
+    let saved: Entry;
     try {
-      saved = entry
-        ? await this.entries.edit(entry.id, {
-            kind: 'bill',
-            occurred_on: this.date,
-            amount: this.amount,
-            paid_from: paidFrom,
-            with_pocket: this.from === 'given_pocket',
-            note: this.note || null,
-            paid_to_contact_id: this.paidTo || null,
-            receipt_id: this.receipt.id,
-          })
-        : await this.entries.payBill({
-            id: this.id,
-            ...this.paysFor,
-            occurred_on: this.date,
-            amount: this.amount,
-            paid_from: paidFrom,
-            with_pocket: this.from === 'given_pocket',
-            receipt_id: this.receipt.id,
-          });
+      if (entry && corrects(entry)) {
+        saved = await this.entries.correct(entry.id, {
+          kind: 'bill',
+          id: this.id,
+          ...fields,
+          // Left empty, the API takes all there is, up to the amount.
+          ...(this.withPocket && this.sharedPart
+            ? { shared_part: this.sharedPart }
+            : {}),
+          ...says,
+          ...(this.choosesCategory ? { bill_category_id: this.choice } : {}),
+          reason: this.reason,
+        });
+      } else if (entry) {
+        saved = await this.entries.edit(entry.id, {
+          kind: 'bill',
+          ...fields,
+          ...says,
+        });
+      } else {
+        saved = await this.entries.payBill({
+          id: this.id,
+          ...this.paysFor,
+          ...fields,
+        });
+      }
     } catch (error) {
       // Not saved: the form keeps what was typed, and the same id goes
       // with the next try (NFR-08).
@@ -352,7 +485,7 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
             @options={{this.choiceOptions}}
             @value={{this.choice}}
             @onChange={{this.choose}}
-            disabled={{if @entry true}}
+            disabled={{this.choiceKept}}
             data-test-pay-bill-choice
           />
         </Field>
@@ -443,6 +576,24 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
             {{this.fromLine}}
           </p>
         </fieldset>
+        {{#if this.asksSharedPart}}
+          <Field
+            @label={{this.sharedPartLabel}}
+            @errors={{get this.fieldErrors "shared_part"}}
+            data-test-field="shared_part"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              inputmode="decimal"
+              class="read-only:bg-page read-only:text-ink-soft"
+              readonly={{this.sourceKept}}
+              @value={{this.sharedPart}}
+              @onInput={{this.setSharedPart}}
+              data-test-pay-bill-shared-part
+            />
+          </Field>
+        {{/if}}
         <FilePicker
           @purpose="receipt"
           @look="required"
@@ -457,6 +608,22 @@ export default class PayBillPage extends Component<PayBillPageSignature> {
           <FormError
             data-test-pay-bill-error
           >{{this.refusal.message}}</FormError>
+        {{/if}}
+        {{#if this.correcting}}
+          <Field
+            @label={{reasonLabelText @entry}}
+            @errors={{get this.fieldErrors "reason"}}
+            data-test-field="reason"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              placeholder="e.g. typo"
+              @value={{this.reason}}
+              @onInput={{this.setReason}}
+              data-test-pay-bill-reason
+            />
+          </Field>
         {{/if}}
         <div>
           <Button
