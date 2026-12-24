@@ -327,7 +327,7 @@ After this phase, groceries are recorded with who paid and from where.
 - Each page of Expenses asks only for what it shows; Give money has a
   "‹ Funds" link; logging out asks nothing more.
 
-## Phase 5 — Bills, payments and confirmation 🔎 Built, final manual check open
+## Phase 5 — Bills, payments and confirmation 🔎 Groups 1–9 built, 10–12 planned
 
 `[backend] [web]`
 
@@ -377,6 +377,18 @@ After this phase, every money movement is reported with proof and confirmed.
   at Phase 4's 20 Dec 2026 check; changes FR-75's "groceries they bought").
 - A **refund** to a member counts only after the member confirms receipt;
   "Not received" sends it back.
+
+### Expenses and Funds (added 24 Dec 2026, planned)
+
+- **Expenses**: money that left the home. One list and one **Add expense**
+  form for groceries, bills and household things, with unpaid bills on **To
+  pay**.
+- **Funds**: money still in someone's hands. One list and one **Move money**
+  form to put money in, give it, hand it over or refund a member.
+- A bill that isn't in our bills is paid by name and, if wanted, saved to them
+  in the same save.
+- Replaces I paid, Bills to pay, Record a payment, Give money and Hand over
+  cash. Phase 10's mobile screens follow the same two places.
 
 ## Phase 6 — Statement and month close ⏳ Not started
 

@@ -28,11 +28,11 @@ another member bought (Phase 4 refused it with 403).
 - B3 — Money paid into the home fund needs a purpose and a method, and
   money put into the grocery fund has no purpose (400). A transaction ID is
   at most 40 characters and only with a method (422). [backend]
-- B4 — I paid is one page for every purpose: rent, prepaid utilities,
+- B4 — _(replaced by B54 and B64 in groups 10 and 11)_ I paid is one page for every purpose: rent, prepaid utilities,
   postpaid utilities, general payment, money put into the grocery fund and
   groceries I bought, the last two with Phase 4's rules. It says who
   confirms, or "Saved right away" for the owner and managers. [web]
-- B5 — I paid's **My recent** lists my entries this month, latest first,
+- B5 — _(replaced by B52 and B63 in groups 10 and 11)_ I paid's **My recent** lists my entries this month, latest first,
   with their status, each opening its entry page. [web]
 - B6 — The owner or a manager records a payment for any current member on
   Record a payment. Received by themselves, it is saved confirmed. Received
@@ -56,11 +56,12 @@ another member bought (Phase 4 refused it with 403).
   cash they hold, alone or with their pocket. It has a receipt and records
   Paid to (the bill's contact by default), and it is saved confirmed.
   [backend] [web]
-- B12 — Expenses → Bills lists the month's bills: owed bills with what is
+- B12 — _(on the web, replaced by B52, B53 and B60 in group 10)_ Expenses → Bills lists the month's bills: owed bills with what is
   paid, waiting and left and their status (Not paid, Part paid, Paid), and
   bills paid on the spot with their status, plus the month's bills total.
   [backend] [web]
-- B13 — Bills to pay lists the month's bills with something left, each with
+- B13 — _(on the web, the totals per class and Already paid go in group 10,
+  B60)_ Bills to pay lists the month's bills with something left, each with
   its class, due date, Paid to's name and primary phone and the amount
   left; earlier months' unpaid bills under "From \<month>"; the total per
   class and in all; and what was already paid this month and by whom.
@@ -207,6 +208,88 @@ another member bought (Phase 4 refused it with 403).
 - B49 — A refund to yourself or to a member who has left is refused (400);
   a member or fund keeper recording one is refused (403). [backend]
 
+### Expenses in one place (group 10)
+
+Added on 24 Dec 2026. The rules of B1 to B49 still hold; where one names a
+page that goes, it holds on the page that replaces it.
+
+- B52 — **Expenses** lists the money that left the home in a month: groceries
+  and bills paid, latest first, on the tabs All, Groceries, Bills and
+  household, and To pay. It filters by who paid (me included), paid from and
+  status. Money put in, given, handed over or refunded is never in it. [web]
+- B53 — Expenses shows what was spent this month in all, on groceries, and on
+  bills and household: confirmed entries only, less their confirmed returns.
+  It also shows what is still to pay, which isn't in what was spent.
+  [backend] [web]
+- B54 — **+ Add expense** is the one form for groceries, a bill or household
+  things, from Expenses and from Home, and shows only the fields of the
+  choice made. It says who confirms, or that it is saved right away. [web]
+- B55 — Household things, like groceries, are entered as a description and an
+  amount, or as priced items whose sum is the amount. The entry page shows the
+  items, and an edit or a correction can change them. [backend] [web]
+- B56 — A payment of a bill the home owes can't have priced items, and
+  nothing can have both items and an amount (422). [backend]
+- B57 — Anyone pays a bill that isn't in our bills with **+ Another bill** and
+  its name. It is shared like household things and shows by its own name
+  everywhere. The owner or a manager can also add one as not paid yet.
+  [backend] [web]
+- B58 — The owner or a manager can save that bill to our bills with its type
+  (Prepaid, Postpaid, Other) in the same save: the bill and the payment are
+  both saved, or neither is, and sending it twice saves them once.
+  [backend] [web]
+- B59 — Saving a bill whose name is already in our bills is refused (409), in
+  any letter case, and nothing is saved. A member or fund keeper isn't offered
+  it, and is refused (403). [backend] [web]
+- B60 — **To pay** shows what Bills to pay showed: what is left this month,
+  earlier months under "From \<month>", Estimated lines, free to spend and
+  Short by. **Mark paid** opens Add expense with that bill and what is left of
+  it filled in. [web]
+- B61 — Paid from a fund or money given, what that doesn't cover comes from
+  the payer's pocket and is credited to them, without another choice. The
+  fund's part can be lowered. The form says so. [web]
+
+### Funds in one place (group 11)
+
+- B62 — **Funds** shows each fund's cash and everyone who has some of it:
+  holders, and members given money with what it is for. It shows what went in,
+  was spent and was refunded this month. [backend] [web]
+- B63 — Funds lists the month's money put in, given, handed over, handed back
+  and refunded, with who it went from and to and who it waits for. Waiting
+  ones of any month are listed, with Confirm, Not received or Withdraw for
+  whoever may. It filters by fund and person. [web]
+- B64 — **+ Move money** is the one form to put money in, give money, hand
+  over cash or refund a member, from Funds and from Home. Each person sees
+  only what they can do: a member puts money in, and hands back money given to
+  them when they have some. [web]
+- B65 — Put money in asks which of the home's funds first and, for the home
+  fund, what it is for. The owner, managers and fund keepers also choose whose
+  money it is. [web]
+- B66 — A payment into the home fund can say what it is for in the member's
+  own words (1–200 characters). It counts as a general payment and shows those
+  words wherever its purpose shows. Words with any other purpose, or for the
+  grocery fund, are refused (422). [backend] [web]
+- B67 — A home fund holder gives money for a bill to pay, a bill that isn't
+  in our bills, or something else in their own words. Naming nothing is
+  refused (400), as is naming anything for grocery money. No bill is added to
+  To pay. [backend] [web]
+- B68 — When it costs more than was given, the member reports the real price:
+  given ৳800 for a plumber who charges ৳1,000, ৳800 comes from the money given
+  and ৳200 from their pocket, credited to them. Home's **Pay ›** opens Add
+  expense with the name filled in. [backend] [web]
+- B69 — The owner or a manager can save the bill to our bills while giving
+  money for it, in the same save, with B58's and B59's rules. [backend] [web]
+- B70 — Hand over cash moves cash to another holder of the fund, or hands
+  back money given; the owner or a manager can also move it into the other
+  fund. Phase 4's rules hold. [web]
+- B71 — A refund shows in Funds and never in Expenses: it isn't in what was
+  spent, in the cost per meal or in the bills. The form says it isn't an
+  expense. [backend] [web]
+- B72 — I paid, I paid a bill, Bills to pay, Give money, Hand over cash and
+  Record a payment are gone; the sidebar has Expenses and Funds, Home's
+  buttons open them, and no link leads to an old page. [web]
+- B73 — Add expense and Move money each link to the other, for someone who
+  opened the wrong one. [web]
+
 ### Across the phase
 
 - B50 — Every endpoint answers another home's bills, entries, funds,
@@ -237,15 +320,29 @@ another member bought (Phase 4 refused it with 403).
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–8) is complete: each selected
+Every group's section in `tests.md` (groups 2–8, 10 and 11) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or
 `test.todo` mark is left. Every earlier test this phase changes (Phase 4's
 403 for a member naming another buyer, the exact fields of `EntryOut`,
 `FundOut` and `/home/summary`, and `GET /entries` listing every row) is
 named in `tests.md` with what changed and why, and was approved at Gate 2.
-Groups 1 and 9 have no behaviours of their own.
+Groups 1, 9 and 12 have no behaviours of their own. The web tests of the
+pages groups 10 and 11 replace are each listed with where their behaviour is
+tested now; none is dropped without that.
 
 ## Manual checks
+
+Run these after group 11, on the new pages. Where a step of groups 2 to 8
+names a page that has gone:
+
+| The step says                                   | Use                                    |
+| ----------------------------------------------- | -------------------------------------- |
+| I paid → rent, utilities, general, grocery fund | Funds → + Move money → Put money in    |
+| Record a payment                                | The same, with Whose money is it?      |
+| Record a payment → Refund                       | Funds → + Move money → Refund a member |
+| Give money                                      | Funds → + Move money → Give money      |
+| I paid a bill; Expenses → Bills, Add a bill     | Expenses → + Add expense → A bill      |
+| Bills to pay, Mark paid                         | Expenses → To pay                      |
 
 1. **End-to-end walkthrough against the design.** As Rabbi (owner, Room A),
    with Hijam (manager, home fund keeper), Maruf (member) and Shusil
@@ -286,11 +383,23 @@ Groups 1 and 9 have no behaviours of their own.
    - Group 8: as Rabbi, Record a payment → Refund ৳2,000 to Hijam: "Waiting
      for Hijam", locked in my cash. As Hijam, answer Not received; then a
      second refund, confirmed: my cash drops by ৳2,000.
+   - Group 10: as Rabbi, Add expense → Household things with two priced items
+     (bulbs ৳240, tape ৳60): saved as ৳300, and the cost per meal doesn't
+     change. Add expense → A bill → + Another bill "Water" ৳700, saved to our
+     bills as Postpaid: it is in the list and under Bill types. Try "water"
+     again: refused, and nothing is saved. As Maruf, + Another bill
+     "Locksmith" ৳400: no Save it to our bills, and it waits for Rabbi.
+   - Group 11: as Rabbi, Move money → Give money → A bill → + Another bill
+     "Plumber" ৳800 to Maruf. As Maruf, confirm it, then Pay › and report
+     ৳1,000: ৳800 given + ৳200 pocket. As Maruf, Put money in → Home fund →
+     Something else "New sofa" ৳500: Funds shows "New sofa". Refund Karim
+     ৳500: it is in Funds, and Expenses' Spent this month doesn't change.
+   - Ask someone who hasn't used Colivo to add groceries, pay their rent and
+     hand over cash without help. Note where they stop.
    - Enter Rabbi's October 2026 groceries, internet bill and rent: Home's I
      paid reads ৳11,410.00.
-2. **Responsive:** I paid (each purpose), Record a payment, Expenses → Bills
-   and Add a bill, Bills to pay, Give money → To pay a bill, I paid a bill,
-   Return or exchange, the entry page (correction, returns, replaced) and
+2. **Responsive:** Expenses (each tab), Add expense (each choice, with items
+   and a new bill), Funds, Move money (each choice), Return or exchange, the entry page (correction, returns, replaced) and
    Home's new rows, at **320 px / 768 px / 1280 px**, in light and dark:
    nothing overflows, tables scroll or stack on a phone, money stays
    right-aligned.
@@ -298,8 +407,8 @@ Groups 1 and 9 have no behaviours of their own.
    bill, give money for a bill, pay it, record a return, send and confirm a
    correction, record and confirm a refund; Escape closes each dialog and
    focus returns to its button.
-4. **Polish:** Lighthouse accessibility 100 on I paid, Record a payment,
-   Bills to pay, I paid a bill and Return or exchange; a screen reader reads
+4. **Polish:** Lighthouse accessibility 100 on Expenses, Add expense, Funds,
+   Move money and Return or exchange; a screen reader reads
    each amount with its taka sign, status and tag (Estimated, From
    September, Correction pending); empty states (no bills this month,
    nothing to pay, no payments yet) read well.

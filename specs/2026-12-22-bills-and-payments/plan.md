@@ -364,3 +364,139 @@ groundwork`.
 - `README.md` if setup changed; `specs/roadmap.md`: Phase 5 `✅ Complete`
   with an "as built" note.
 - Tell the user to run `/changelog` before merging.
+
+_Done on 24 Dec 2026, except the manual checks and `/changelog`, which wait
+for groups 10 and 11._
+
+## 10. Expenses in one place (slice 8)
+
+Added on 24 Dec 2026, before the merge
+([requirements.md → Expenses in one place](requirements.md#expenses-in-one-place-group-10)).
+
+- **Behaviours:** B52–B61.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_a_bill_not_in_our_bills_is_paid_and_saved_to_them_in_one_request`;
+  web `web/tests/acceptance/add-expense-test.ts` › the owner pays a bill that
+  isn't in our bills and saves it for next time.
+- **Tables:** none.
+
+### Backend
+
+- `bills/schemas.py`: `BillCategoryOut` gains `starting`; `NewBillIn` (name,
+  class without `rent`).
+- `bills/service.py`: adding a bill splits its checks, insert and history from
+  its commit, so an entry can add one in its own transaction.
+- `ledger/schemas.py`: `BillPaymentIn` takes `new_bill` and `lines`; its edit
+  and correction bodies take `lines`; `BillIn` takes `new_bill`; `EntriesOut`
+  gains `spent`.
+- `ledger/service.py`: a bill paid with a new bill (after the retry check, so
+  a retry never meets its own name); priced items on bills paid on the spot,
+  through edits, corrections and history, with the helpers groceries use; what
+  was spent in a month (groceries and bills, less returns).
+- `ledger/router.py`: `POST /entries/bills`: 403 for `new_bill` from anyone
+  but the owner or a manager. `POST /bills`, `GET /entries` changed.
+- Tests in `backend/tests/ledger/{test_service,test_api}.py` and
+  `backend/tests/bills/test_api.py`. **Tests that change:** those pinning
+  `EntriesOut.total`, `month_total` and `BillCategoryOut`'s fields.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `router.ts`: `authenticated/expenses` with `tab`, `month`, `add` and `bill`
+  query params; `expenses/bills` and `bills-to-pay` go. An entry's, a bill's
+  and a return's own pages stay.
+- `components/expenses/expenses-page.gts` (cards, tabs, one table) from
+  `groceries-page.gts` and `bills/bills-tab.gts`; `to-pay-tab.gts` from
+  `bills/bills-to-pay-page.gts`.
+- `components/expenses/add-expense-dialog.gts` (What was it for?) over
+  `add-groceries.gts` and one bill form replacing `bills/add-bill.gts`,
+  `bills/mark-paid-dialog.gts` and `i-paid/pay-bill-page.gts`; the item lines
+  become a shared piece, as groceries and household things use the same rule.
+- I paid loses **Groceries I bought** and **A bill I paid** (it goes in group
+  11); Home's Quick actions and Money given to you open Add expense; the
+  sidebar loses Bills to pay.
+- Tests in `web/tests/integration/components/expenses/…` and the acceptance
+  test. **Tests that change:** those of the pages and forms above, and
+  `bills-to-pay-test.ts`, `pay-a-bill-test.ts`, `expenses-test.ts`,
+  `home-test.ts`: listed one by one in `tests.md` at Gate 2, with where each
+  behaviour is tested now.
+
+### To settle at the design sketch
+
+- `GET /bills`: remove it, with its tests, if no page reads it any more.
+
+## 11. Funds in one place (slice 9)
+
+([requirements.md → Funds in one place](requirements.md#funds-in-one-place-group-11))
+
+- **Behaviours:** B62–B73.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_money_given_for_a_one_off_bill_pays_its_real_price_with_the_pocket_for_the_rest`;
+  web `web/tests/acceptance/move-money-test.ts` › the owner gives money for a
+  plumber and the member confirms it and reports the real price.
+- **Tables:** none.
+
+### Backend
+
+- `ledger/schemas.py`: `FundInFields` gains `note` (only with `general`);
+  `GiveIn` gains `note` and `new_bill`; `FundOut` gains `refunded_total`;
+  `ShopperOut` gains `given_for`.
+- `ledger/service.py`: a payment's own words, through edits, corrections and
+  history; money given for a named thing, with or without a new bill (group
+  10's helper); what each member's latest money was given for; a month's
+  confirmed refunds.
+- `ledger/router.py`: `POST /entries/give`: 403 for `new_bill` from a fund
+  keeper. `POST /entries/fund-in`, `GET /funds` changed.
+- Tests in `backend/tests/ledger/{test_service,test_api}.py`. **Tests that
+  change:** the 400 for home fund money that names no bill (it may now say
+  what it is for), and those pinning `FundOut` and `ShopperOut`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `router.ts`: `authenticated/funds` with `month`, `move` and `bill` query
+  params; `i-paid`, `i-paid/bill`, `expenses/funds`, `expenses/give`,
+  `expenses/handover` and `expenses/payments/new` go.
+- `components/funds/funds-page.gts` (a card per fund, my turn to confirm, one
+  list).
+- `components/funds/move-money-dialog.gts` (What are you doing?) over four
+  small forms: put money in (from `i-paid/payment-form.gts`,
+  `put-money-in.gts` and `payments/record-payment-form.gts`), give money (from
+  `give-money-page.gts` and `give-for-bill.gts`), hand over (from
+  `handover-page.gts` and `hand-back-dialog.gts`) and refund (from
+  `record-payment-form.gts`).
+- `components/layout/app-shell.gts`: Expenses and Funds; **Bill types** and
+  **Fund keepers** under Home settings. Home's Quick actions: Move money.
+- `utils/payments.ts`: a payment's words in place of "General payment".
+- Tests in `web/tests/integration/components/{funds,home,layout}/…` and the
+  acceptance test. **Tests that change:** those of the pages that go, and
+  `funds-test.ts`, `i-paid-test.ts`, `record-payment-test.ts`,
+  `refund-test.ts`, `one-request-test.ts`: listed in `tests.md` at Gate 2 as
+  in group 10.
+- **End-to-end:** `web/e2e/bills-and-payments.spec.ts` and
+  `groceries-and-funds.spec.ts` take the same journeys through the new pages.
+
+### To settle at the design sketch
+
+- `FundOut.put_in` and `spent`: remove the lists if the page reads the month's
+  entries from `GET /entries` instead.
+
+## 12. Verify again and document
+
+- Run [validation.md](validation.md) in full, `/security-review` included,
+  then the manual checks with the user on the new pages.
+- `specs/data-model.md`: groups 10 and 11's notes from _planned_ to _built_.
+- `specs/tech-stack.md`: **Decided in Phase 5** gains Expenses and Funds, one
+  form each, one-off bills under Household and `new_bill` with its entry.
+- `colivo-design/requirements.md`: change lines for FR-75 (two forms instead
+  of one "I paid" screen), FR-71 and FR-72 (money given for a one-off bill)
+  and FR-16 (a purpose in one's own words). `colivo-design/README.md`: a note
+  on the web screens these replace; the mobile screens follow in Phase 10.
+- `specs/roadmap.md`: Phase 5's "as built" note.
+- Tell the user to run `/changelog` before merging.
