@@ -17,7 +17,7 @@ from pydantic import (
 
 from app.modules.accounts.models import Role
 from app.modules.bills.models import BillClass, StartingBill
-from app.modules.bills.schemas import BillPaidToOut
+from app.modules.bills.schemas import BillPaidToOut, NewBillIn
 from app.modules.ledger.constants import (
     ITEM_NAME_MAX,
     ITEMS_MAX,
@@ -683,7 +683,9 @@ class BillIn(BaseModel):
 
     # Made by the client, so a retried save is saved once (NFR-08).
     id: uuid.UUID
-    bill_category_id: uuid.UUID
+    # Its bill category, or a new one saved to our bills with it (B58).
+    bill_category_id: uuid.UUID | None = None
+    new_bill: NewBillIn | None = None
     # The month it is charged in: its 1st.
     month: date
     amount: Amount
@@ -705,6 +707,20 @@ class BillIn(BaseModel):
         if month.day != 1:
             raise ValueError("A bill's month is its 1st.")
         return month
+
+    @model_validator(mode="after")
+    def of_one_bill(self) -> Self:
+        """Check it names one of our bills or a new one (B58).
+
+        Returns:
+            The same bill.
+
+        Raises:
+            ValueError: For both, or neither.
+        """
+        if (self.bill_category_id is None) == (self.new_bill is None):
+            raise ValueError("Send the bill category, or a new bill.")
+        return self
 
 
 class BillEditIn(BaseModel):
@@ -791,23 +807,25 @@ class BillPaymentIn(BillPaymentFields):
     id: uuid.UUID
     # Who paid it; none means me.
     member_id: uuid.UUID | None = None
-    # The bill it pays, or, paid on the spot, its bill category: one of them.
+    # The bill it pays, or, paid on the spot, its bill category or a new one
+    # saved to our bills with it (B58): one of them.
     bill_id: uuid.UUID | None = None
     bill_category_id: uuid.UUID | None = None
+    new_bill: NewBillIn | None = None
 
     @model_validator(mode="after")
     def names_its_bill(self) -> Self:
-        """Check it names its bill or its category (B19, B56).
+        """Check it names its bill, its category or a new one (B19, B56, B58).
 
         Returns:
             The same payment.
 
         Raises:
-            ValueError: For both a bill and a category, or neither, or items
-                of a bill the home owes.
+            ValueError: For none or more than one of them, or items of a bill
+                the home owes.
         """
-        if (self.bill_id is None) == (self.bill_category_id is None):
-            raise ValueError("Send the bill, or the bill category paid on the spot.")
+        if [self.bill_id, self.bill_category_id, self.new_bill].count(None) != 2:
+            raise ValueError("Send the bill, its bill category or a new bill.")
         if self.bill_id is not None and self.lines is not None:
             raise ValueError(OWED_BILL_NO_ITEMS)
         return self

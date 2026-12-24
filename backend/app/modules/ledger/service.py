@@ -20,6 +20,7 @@ from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Role
 from app.modules.bills import service as bills_service
 from app.modules.bills.models import Bill, BillCategory, BillClass, StartingBill
+from app.modules.bills.schemas import BillCategoryIn, NewBillIn
 from app.modules.contacts.models import Contact
 from app.modules.files.models import Attachment, AttachmentPurpose
 from app.modules.files.service import file_url, is_receipt, ready_attachment
@@ -3704,29 +3705,35 @@ def add_bill(
         The bill, and True when it was saved now, False for a retry.
 
     Raises:
-        HTTPException: 409 for an id saved with other details; 404 for
-            another home's category; 400 for a removed category or a month
-            out of range.
+        HTTPException: 409 for an id saved with other details, or a new bill
+            named like one of ours; 404 for another home's category; 400 for a
+            removed category or a month out of range.
     """
     saved = session.get(Bill, data.id)
     if saved is not None:
         if not same_entry(
             saved,
             home_id=editor.home_id,
-            bill_category_id=data.bill_category_id,
+            bill_category_id=data.bill_category_id or saved.bill_category_id,
             month=data.month,
             amount=data.amount,
             due_on=data.due_on,
             note=data.note,
-        ):
+        ) or not same_new_bill(session, saved.bill_category_id, data.new_bill):
             raise HTTPException(409, ID_USED)
         return bill_out(session, saved, editor), False
-    category_of(session, editor.home_id, data.bill_category_id)
     check_bill_month(session, editor.home_id, data.month, now)
+    if data.new_bill is not None:
+        category = bills_service.create_bill(
+            session, editor, BillCategoryIn(**dict(data.new_bill))
+        )
+    else:
+        assert data.bill_category_id is not None
+        category = category_of(session, editor.home_id, data.bill_category_id)
     bill = Bill(
         id=data.id,
         home_id=editor.home_id,
-        bill_category_id=data.bill_category_id,
+        bill_category_id=category.id,
         month=data.month,
         amount=data.amount,
         due_on=data.due_on,
@@ -3742,7 +3749,8 @@ def add_bill(
         entity=ChangeEntity.BILL,
         entity_id=bill.id,
         action=ChangeAction.CREATE,
-        new_values=data.model_dump(mode="json", exclude={"id"}),
+        new_values=data.model_dump(mode="json", exclude={"id", "new_bill"})
+        | {"bill_category_id": str(category.id)},
     )
     session.commit()
     return bill_out(session, bill, editor), True
@@ -3935,6 +3943,24 @@ def bill_status(amount: Decimal, paid: Decimal) -> BillStatus:
     return BillStatus.PART_PAID if paid else BillStatus.NOT_PAID
 
 
+def same_new_bill(
+    session: Session, category_id: uuid.UUID | None, new_bill: NewBillIn | None
+) -> bool:
+    """Whether a retried save names the new bill it was saved with (B58).
+
+    Args:
+        session: The database session.
+        category_id: The saved bill's, or bill paid's, category.
+        new_bill: The new bill sent again, if any.
+
+    Returns:
+        True when it is, or when none is sent.
+    """
+    if new_bill is None:
+        return True
+    return session.get_one(BillCategory, category_id).name == new_bill.name
+
+
 def record_bill_payment(
     session: Session, recorder: Membership, data: BillPaymentIn, now: datetime
 ) -> tuple[SavedEntryOut, bool]:
@@ -3968,17 +3994,21 @@ def record_bill_payment(
     )
     saved = session.get(Entry, data.id)
     if saved is not None:
-        if not same_entry(
-            saved,
-            home_id=recorder.home_id,
-            kind=EntryKind.BILL,
-            member_id=payer.id,
-            occurred_on=data.occurred_on,
-            amount=data.total,
-            bill_id=data.bill_id,
-            note=data.note,
-            receipt_id=data.receipt_id,
-        ) or lines_of(session, saved.id) != sent_lines(data):
+        if (
+            not same_entry(
+                saved,
+                home_id=recorder.home_id,
+                kind=EntryKind.BILL,
+                member_id=payer.id,
+                occurred_on=data.occurred_on,
+                amount=data.total,
+                bill_id=data.bill_id,
+                note=data.note,
+                receipt_id=data.receipt_id,
+            )
+            or lines_of(session, saved.id) != sent_lines(data)
+            or not same_new_bill(session, saved.bill_category_id, data.new_bill)
+        ):
             raise HTTPException(409, ID_USED)
         return saved_out(
             session, saved, entry_out(session, saved, recorder), recorder
@@ -3987,6 +4017,7 @@ def record_bill_payment(
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=payer.name))
     if data.paid_from == PaidFrom.GROCERY_FUND:
         raise HTTPException(400, BILLS_FROM_HOME_FUND)
+    category = None
     if data.bill_id is not None:
         # Two payments of one bill take turns on its row (B20).
         bill = get_bill(session, recorder.home_id, data.bill_id, lock=True)
@@ -3996,8 +4027,7 @@ def record_bill_payment(
         if data.total > bill.amount - paid[bill.id] - waiting[bill.id]:
             raise HTTPException(400, MORE_THAN_BILL_LEFT)
         category = session.get_one(BillCategory, bill.bill_category_id)
-    else:
-        assert data.bill_category_id is not None
+    elif data.bill_category_id is not None:
         category = category_of(session, recorder.home_id, data.bill_category_id)
         check_says_what(category, data)
     bills_service.check_paid_to(session, recorder.home_id, data.paid_to_contact_id)
@@ -4013,6 +4043,12 @@ def record_bill_payment(
     shared, fund_id, source = spend(
         session, recorder.home_id, payer.id, data, None, FundKind.HOME
     )
+    if category is None:
+        # Last of all, so a refused payment saves no new bill (B58).
+        assert data.new_bill is not None
+        category = bills_service.create_bill(
+            session, recorder, BillCategoryIn(**dict(data.new_bill))
+        )
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,

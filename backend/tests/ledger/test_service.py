@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, MembershipStatus, Role
 from app.modules.bills.models import Bill, BillCategory, BillClass, StartingBill
+from app.modules.bills.schemas import NewBillIn
 from app.modules.contacts.models import HomeContactKind
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.files.service import is_receipt
@@ -10894,3 +10895,115 @@ def test_a_one_off_bill_not_paid_yet_shows_by_its_name(
         "Door lock repair",
         "Door lock repair",
     )
+
+
+def a_water_filter(
+    receipt: Attachment, bill_class: BillClass = BillClass.POSTPAID, **changes: Any
+) -> BillPaymentIn:
+    """৳1,050 paid today from the payer's pocket for "Water filter", saved to
+    our bills with it, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "occurred_on": TODAY,
+        "amount": Decimal("1050.00"),
+        "new_bill": {"name": "Water filter", "bill_class": bill_class},
+        "receipt_id": receipt.id,
+        "paid_from": PaidFrom.POCKET,
+    }
+    return BillPaymentIn(**(fields | changes))
+
+
+@pytest.mark.parametrize(
+    "bill_class", [BillClass.PREPAID, BillClass.POSTPAID, BillClass.OTHER]
+)
+def test_a_new_bill_is_saved_with_its_payment(
+    session: Session, flat: Flat, clock: MovableClock, bill_class: BillClass
+) -> None:
+    """
+    GIVEN Our Flat has no "Water filter" in its bills
+    WHEN  Rabbi (owner) pays ৳1,050 for it, saving it to our bills as
+          Prepaid, Postpaid or Other
+    THEN  the payment is of the new bill "Water filter", of that type, and
+          the bill's history says he added it
+    """
+    paid = a_water_filter(a_receipt(session, flat.rabbi), bill_class)
+
+    saved, _ = service.record_bill_payment(session, flat.rabbi, paid, clock())
+
+    [bill] = session.exec(select(BillCategory)).all()
+    assert (bill.name, bill.bill_class) == ("Water filter", bill_class)
+    assert saved.bill_category is not None
+    assert (saved.bill_category.id, saved.bill_name) == (bill.id, "Water filter")
+    [added] = session.exec(select(ChangeLog).where(ChangeLog.entity_id == bill.id))
+    assert (added.action, added.changed_by) == (ChangeAction.CREATE, flat.rabbi.id)
+
+
+def test_a_refused_payment_saves_no_new_bill(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳500 of the home fund
+    WHEN  he pays ৳1,050 from it for "Water filter", saving it to our bills
+    THEN  it is refused, 400, and neither the bill nor the payment is saved
+    """
+    holds_home_fund(session, funds, flat.rabbi, "500", clock)
+    paid = a_water_filter(a_receipt(session, flat.rabbi), paid_from=PaidFrom.HOME_FUND)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_bill_payment(session, flat.rabbi, paid, clock())
+
+    assert refused.value.status_code == 400
+    assert session.exec(select(BillCategory)).all() == []
+    assert session.get(Entry, paid.id) is None
+
+
+def test_a_payment_with_a_new_bill_sent_twice_saves_both_once(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) paid ৳1,050 for "Water filter", saved to our bills
+    WHEN  the same save is sent again; then its id with "Gas cylinder"
+    THEN  the first answers the saved payment; the second is refused, 409;
+          one bill and one payment are saved
+    """
+    paid = a_water_filter(a_receipt(session, flat.rabbi))
+    first, _ = service.record_bill_payment(session, flat.rabbi, paid, clock())
+
+    again, saved_now = service.record_bill_payment(session, flat.rabbi, paid, clock())
+    gas = NewBillIn(name="Gas cylinder", bill_class=BillClass.POSTPAID)
+    with pytest.raises(HTTPException) as refused:
+        other = paid.model_copy(update={"new_bill": gas})
+        service.record_bill_payment(session, flat.rabbi, other, clock())
+
+    assert (again.id, saved_now) == (first.id, False)
+    assert refused.value.status_code == 409
+    assert len(session.exec(select(BillCategory)).all()) == 1
+    assert len(session.exec(select(Entry)).all()) == 1
+
+
+def test_a_new_bill_is_added_not_paid_yet(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Our Flat has no "Water filter" in its bills
+    WHEN  Rabbi (owner) adds ৳1,200 for it for November, not paid yet, saving
+          it to our bills as Postpaid; and the same save is sent again
+    THEN  November owes one "Water filter", of the one new bill of that name
+    """
+    owed = BillIn.model_validate(
+        {
+            "id": uuid.uuid7(),
+            "new_bill": {"name": "Water filter", "bill_class": "postpaid"},
+            "month": NOVEMBER,
+            "amount": Decimal(1200),
+        }
+    )
+
+    first, _ = service.add_bill(session, flat.rabbi, owed, clock())
+    again, saved_now = service.add_bill(session, flat.rabbi, owed, clock())
+
+    [bill] = session.exec(select(BillCategory)).all()
+    assert (bill.name, bill.bill_class) == ("Water filter", BillClass.POSTPAID)
+    assert (first.bill_category.id, first.name) == (bill.id, "Water filter")
+    assert (again.id, saved_now) == (first.id, False)
+    assert len(session.exec(select(Bill)).all()) == 1

@@ -4217,21 +4217,27 @@ def test_a_bills_page_answers_its_payments_and_history_and_404_for_another_home(
 
 @pytest.mark.parametrize(
     "change",
-    [{"amount": "0.00"}, {"month": "2026-11-15"}, {"note": "x" * 201}],
-    ids=["৳0", "not a 1st", "long note"],
+    [
+        {"amount": "0.00"},
+        {"month": "2026-11-15"},
+        {"note": "x" * 201},
+        {"bill_category_id": None},
+        {"new_bill": {"name": "Water filter", "bill_class": "postpaid"}},
+    ],
+    ids=["৳0", "not a 1st", "long note", "of no bill", "of ours and a new one"],
 )
-def test_a_bill_of_zero_a_month_not_a_first_or_a_long_note_is_422(
+def test_a_bill_of_zero_a_month_not_a_first_or_not_of_one_bill_is_422(
     client: TestClient,
     session: Session,
     redis_client: Redis,
     clock: MovableClock,
     flat: Flat,
-    change: dict[str, str],
+    change: dict[str, Any],
 ) -> None:
     """
     GIVEN Rabbi (owner) is logged in and Our Flat pays a cook
-    WHEN  he sends POST /api/v1/bills with ৳0, the month as 15 Nov, or a
-          note of 201 characters
+    WHEN  he sends POST /api/v1/bills with ৳0, the month as 15 Nov, a note
+          of 201 characters, no bill, or both the cook and a new bill
     THEN  it answers 422 and no bill is saved
     """
     log_in_member(client, redis_client, clock, flat.rabbi)
@@ -4252,6 +4258,9 @@ def test_a_bill_of_zero_a_month_not_a_first_or_a_long_note_is_422(
         "items of an owed bill",
         "items and an amount",
         "items and a note",
+        "owed and new",
+        "ours and new",
+        "new rent",
     ],
 )
 def test_a_bill_paid_that_cant_be_read_one_way_is_422(
@@ -4266,13 +4275,15 @@ def test_a_bill_paid_that_cant_be_read_one_way_is_422(
     GIVEN Rabbi (owner) added the cook's bill; Our Flat pays for internet
     WHEN  he sends POST /api/v1/entries/bills naming both the cook's bill and
           the Internet category, or neither; or priced items for the cook's
-          bill, with an amount too, or with a note too
+          bill, with an amount too, or with a note too; or a new bill with
+          either of them, or one of class rent
     THEN  it answers 422 and nothing is saved
     """
     cook = {"bill_id": str(cooks_bill(session, flat, clock))}
     internet = a_category(session, flat.home_id, "Internet", BillClass.PREPAID)
     on_the_spot = {"bill_category_id": str(internet.id)}
     items = {"lines": [{"name": "Router", "price": "900.00"}]}
+    new = {"new_bill": {"name": "Water filter", "bill_class": "postpaid"}}
     log_in_member(client, redis_client, clock, flat.rabbi)
     body = bill_paid_body(flat.rabbi, session, paid_from="pocket")
     if wrong.startswith("items") and wrong != "items and an amount":
@@ -4283,6 +4294,9 @@ def test_a_bill_paid_that_cant_be_read_one_way_is_422(
         "items of an owed bill": cook | items,
         "items and an amount": on_the_spot | items,
         "items and a note": on_the_spot | items | {"note": "Router"},
+        "owed and new": cook | new,
+        "ours and new": on_the_spot | new,
+        "new rent": {"new_bill": {"name": "Garage", "bill_class": "rent"}},
     }[wrong]
 
     response = client.post("/api/v1/entries/bills", json=body)

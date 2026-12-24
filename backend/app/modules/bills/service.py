@@ -104,16 +104,15 @@ def check_paid_to(
         raise HTTPException(400, PAID_TO_LEFT.format(name=contact.name))
 
 
-def add_bill(
-    session: Session, editor: Membership, data: BillCategoryIn, now: datetime
+def create_bill(
+    session: Session, editor: Membership, data: BillCategoryIn
 ) -> BillCategory:
-    """Add a bill the home pays (FR-05), kept in the history.
+    """Create a bill the home pays, kept in the history (not committed).
 
     Args:
         session: The database session.
         editor: The owner or manager adding it.
         data: Its name, group, estimate every month and whom it is paid to.
-        now: The current time.
 
     Returns:
         The new bill.
@@ -142,6 +141,28 @@ def add_bill(
         action=ChangeAction.CREATE,
         new_values=data.model_dump(mode="json"),
     )
+    return bill
+
+
+def add_bill(
+    session: Session, editor: Membership, data: BillCategoryIn, now: datetime
+) -> BillCategory:
+    """Add a bill the home pays (FR-05).
+
+    Args:
+        session: The database session.
+        editor: The owner or manager adding it.
+        data: Its name, group, estimate every month and whom it is paid to.
+        now: The current time.
+
+    Returns:
+        The new bill.
+
+    Raises:
+        HTTPException: 409 for a name the home already uses; 404 for another
+            home's contact; 400 for a contact who left.
+    """
+    bill = create_bill(session, editor, data)
     session.commit()
     session.refresh(bill)
     return bill

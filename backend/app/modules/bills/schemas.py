@@ -23,6 +23,14 @@ class BillCategoryIn(BaseModel):
     paid_to_contact_id: uuid.UUID | None = None
 
 
+class NewBillIn(BaseModel):
+    """A bill saved to our bills with what is paid or owed for it (Phase 5, B58)."""
+
+    name: BillName
+    # The home already has the rent it pays: Landlord rent.
+    bill_class: Literal[BillClass.PREPAID, BillClass.POSTPAID, BillClass.OTHER]
+
+
 class BillCategoryPatch(BaseModel):
     """Changes to a bill; only the fields sent change.
 

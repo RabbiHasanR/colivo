@@ -635,7 +635,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 
 ### B56 — No items on a bill the home owes, nor items and an amount
 
-- [x] T56.1 integration — `POST /entries/bills` → 422 for items with `bill_id`, with an amount or with a note; for two of the three bills; for a new bill of class rent (extends the endpoint's 422 test)
+- [x] T56.1 integration — `POST /entries/bills` ✅ → 422 for items with `bill_id`, with an amount or with a note; for two of the three bills; for a new bill of class rent (extends the endpoint's 422 test)
 - [x] T56.2 unit — `test_a_payment_of_an_owed_bill_cant_be_changed_to_items` ✅ (edit and correction → 400)
 
 ### B57 — + Another bill
@@ -648,11 +648,11 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 
 ### B58 — Save it to our bills in the same save
 
-- [x] T58.1 unit — `test_a_new_bill_is_saved_with_its_payment` (Prepaid, Postpaid, Other; the bill has its history row)
-- [x] T58.2 unit — `test_a_refused_payment_saves_no_new_bill`
-- [x] T58.3 unit — `test_a_payment_with_a_new_bill_sent_twice_saves_both_once` (the same id with another name → 409)
-- [x] T58.4 unit — `test_a_new_bill_is_added_not_paid_yet` (sent twice, saved once)
-- [x] T58.5 integration — `POST /bills` with neither or both → 422 (extends the endpoint's 422 test)
+- [x] T58.1 unit — `test_a_new_bill_is_saved_with_its_payment` ✅ (Prepaid, Postpaid, Other; the bill has its history row)
+- [x] T58.2 unit — `test_a_refused_payment_saves_no_new_bill` ✅
+- [x] T58.3 unit — `test_a_payment_with_a_new_bill_sent_twice_saves_both_once` ✅ (the same id with another name → 409)
+- [x] T58.4 unit — `test_a_new_bill_is_added_not_paid_yet` ✅ (sent twice, saved once)
+- [x] T58.5 integration — `POST /bills` ✅ with neither or both → 422 (extends the endpoint's 422 test)
 - [x] T58.6 web integration — Not paid yet with Save it sends `new_bill` in the one request
 
 ### B59 — A name already in our bills
