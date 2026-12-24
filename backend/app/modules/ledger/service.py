@@ -3771,7 +3771,10 @@ def bills_out(
                 amount=bill.amount,
                 due_on=bill.due_on,
                 note=bill.note,
-                paid_to=bills_service.paid_to_out(session, category.paid_to_contact_id),
+                paid_to=bills_service.visible_paid_to(
+                    bills_service.paid_to_out(session, category.paid_to_contact_id),
+                    viewer,
+                ),
                 paid=paid[bill.id],
                 waiting=waiting[bill.id],
                 left=left,
@@ -3958,7 +3961,8 @@ def edit_bill_payment(
         HTTPException: 404 for another home's entry; 403 for a member
             editing another's; 409 for anything but a waiting bill paid; 400
             as when it was saved: the date, the grocery fund, more than is
-            left of the bill or than the payer has, the receipt.
+            left of the bill or than the payer has, the receipt, whom it was
+            paid to.
     """
     entry = get_entry(session, editor.home_id, entry_id, lock=True)
     if entry.kind != EntryKind.BILL:
@@ -3977,6 +3981,8 @@ def edit_bill_payment(
         left = bill.amount - paid[bill.id] - waiting[bill.id] + own_part
         if data.amount > left:
             raise HTTPException(400, MORE_THAN_BILL_LEFT)
+    if data.paid_to_contact_id != entry.paid_to_contact_id:
+        bills_service.check_paid_to(session, editor.home_id, data.paid_to_contact_id)
     if data.receipt_id != entry.receipt_id:
         ready_attachment(
             session, editor.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
@@ -4275,7 +4281,7 @@ def left_to_pay(
 
 
 def worked_out(
-    session: Session, home_id: uuid.UUID, month: date, bills: Sequence[Bill]
+    session: Session, viewer: Membership, month: date, bills: Sequence[Bill]
 ) -> list[ToPayLine]:
     """Bills to pay's Estimated lines: what the month owes with nothing entered (B14).
 
@@ -4285,13 +4291,14 @@ def worked_out(
 
     Args:
         session: The database session.
-        home_id: The home.
+        viewer: Who is asking.
         month: The 1st of the month.
         bills: The month's bills the home owes.
 
     Returns:
         The worked-out lines, tagged estimated.
     """
+    home_id = viewer.home_id
     paid_on_the_spot = set(
         session.exec(
             select(Entry.bill_category_id).where(
@@ -4331,7 +4338,10 @@ def worked_out(
                 month=month,
                 due_on=None,
                 note=None,
-                paid_to=bills_service.paid_to_out(session, category.paid_to_contact_id),
+                paid_to=bills_service.visible_paid_to(
+                    bills_service.paid_to_out(session, category.paid_to_contact_id),
+                    viewer,
+                ),
                 amount=amount,
                 estimated=True,
             )
@@ -4414,7 +4424,7 @@ def bills_to_pay(
     bills = bills_of(session, home.id, month)
     lines = [
         *left_to_pay(session, viewer, bills),
-        *worked_out(session, home.id, month, bills),
+        *worked_out(session, viewer, month, bills),
     ]
     earlier_bills = session.exec(
         select(Bill)

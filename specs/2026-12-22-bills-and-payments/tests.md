@@ -129,6 +129,7 @@ Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bi
 - [x] T13.6 web integration — bills-to-pay-page: Whom we owe (bill, class tag, due, "To Rahima Begum · 01911-223344", amount), From September, the class totals with Household only above ৳0, and Already paid ✅
 - [x] T13.7 web integration — the nav lists Bills to pay after I paid for every role; Home's Quick actions has Bills to pay ✅
 - [x] T13.8 integration — `GET /api/v1/home/summary` carries this month's total to pay, and Home's Bills to pay card shows it _(added at Gate 2: the card showed Phase 2's "৳0 · Add bills in settings" placeholder)_ ✅
+- [x] T13.9 unit — `test_only_the_owner_and_managers_see_the_landlords_phone_on_bills` (the month's bills, a bill and Bills to pay, Estimated lines included) ✅ _(added in the security review: members got the landlord's phone, against FR-112)_
 
 ### B14 — Worked-out Landlord rent and estimate lines, tagged Estimated, until a bill of that kind is entered or paid
 
@@ -294,6 +295,7 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 - [x] T28.13 web unit — `historyText`: a sent-again row reads "Sent again · Receipt replaced · Amount ৳450 → ৳400" ✅ _(with a bill paid's note and Paid to: Paid to had no words)_
 - [ ] T28.14 web — Withdraw on a rejected entry _(not selected: the button follows `can_withdraw`, covered by Phase 4's entry-actions tests; T28.4 sets the flag)_
 - [x] T28.17 web unit — a bill paid confirmed, rejected or withdrawn has the bills on screen read again ✅ _(added 24 Dec: they kept showing the old amounts)_
+- [x] T28.18 unit — `test_a_bill_paid_edited_to_name_a_contact_the_home_cant_pay_is_refused` (another home's → 404; one who left → 400) ✅ _(added in the security review: the edit didn't check whom it was paid to)_
 
 ### B29 — Sending again with the old receipt is refused (400); only the sender can (403)
 

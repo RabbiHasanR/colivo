@@ -175,6 +175,26 @@ def paid_to_out(session: Session, contact_id: uuid.UUID | None) -> BillPaidToOut
     )
 
 
+def visible_paid_to(
+    paid_to: BillPaidToOut | None, viewer: Membership
+) -> BillPaidToOut | None:
+    """Whom a bill is paid to, as ``viewer`` may see them (B82, FR-112).
+
+    Args:
+        paid_to: Whom it is paid to, if anyone.
+        viewer: Who is reading it.
+
+    Returns:
+        The same contact; a member gets no phone of the landlord or of a
+        contact who left, as on Contacts.
+    """
+    if paid_to is None or viewer.role in STAFF:
+        return paid_to
+    if paid_to.left or paid_to.kind == HomeContactKind.LANDLORD:
+        return paid_to.model_copy(update={"phone": None})
+    return paid_to
+
+
 def bill_out(session: Session, bill: BillCategory) -> BillCategoryOut:
     """Describe a bill for Bills & categories.
 
@@ -223,16 +243,11 @@ def list_bills_for(session: Session, viewer: Membership) -> list[BillCategoryOut
         viewer: Who is reading them.
 
     Returns:
-        Each active bill. A member gets no phone of the landlord or of a
-        contact who left, as on Contacts (FR-112).
+        Each active bill.
     """
     bills = list_bills(session, viewer.home_id)
-    if viewer.role in STAFF:
-        return bills
     for bill in bills:
-        paid_to = bill.paid_to
-        if paid_to and (paid_to.left or paid_to.kind == HomeContactKind.LANDLORD):
-            paid_to.phone = None
+        bill.paid_to = visible_paid_to(bill.paid_to, viewer)
     return bills
 
 

@@ -10392,3 +10392,124 @@ def test_a_refund_not_received_isnt_withdrawn(
     assert not page.can_withdraw
     assert refused.value.status_code == 409
     assert session.get_one(Entry, refund_id).status == EntryStatus.REJECTED
+
+
+@pytest.mark.parametrize(
+    ("viewer_name", "landlords_phone"),
+    [("maruf", None), ("hijam", "01711-998877")],
+    ids=["member", "manager"],
+)
+def test_only_the_owner_and_managers_see_the_landlords_phone_on_bills(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    viewer_name: str,
+    landlords_phone: str | None,
+) -> None:
+    """
+    GIVEN the landlord, Mr Karim, is paid November's Service charge bill and
+          Landlord rent, which shows Estimated; each contact has a phone,
+          and Rahima, the cook, is paid the Cook bill
+    WHEN  Maruf (member) or Hijam (manager) reads the month's bills, the
+          Service charge bill and Bills to pay
+    THEN  each names Mr Karim, with his phone for the manager only; Rahima's
+          phone shows for both (FR-112)
+    """
+    landlord = a_contact(
+        session,
+        flat.home_id,
+        "Mr Karim",
+        HomeContactKind.LANDLORD,
+        phone="+8801711998877",
+    )
+    rahima = a_contact(session, flat.home_id, phone="+8801911223344")
+    a_category(
+        session,
+        flat.home_id,
+        "Landlord rent",
+        BillClass.RENT,
+        default_estimate=None,
+        starting=StartingBill.LANDLORD_RENT,
+        paid_to_contact_id=landlord.id,
+    )
+    session.add(
+        HomeRent(
+            home_id=flat.home_id, starts_on=date(2026, 11, 1), amount=Decimal(15645)
+        )
+    )
+    session.flush()
+    service_charge = a_category(
+        session, flat.home_id, "Service charge", paid_to_contact_id=landlord.id
+    )
+    cook = a_category(session, flat.home_id, "Cook", paid_to_contact_id=rahima.id)
+    charged, _ = service.add_bill(session, flat.rabbi, bill_in(service_charge), clock())
+    service.add_bill(session, flat.rabbi, bill_in(cook), clock())
+    viewer = {"maruf": flat.maruf, "hijam": flat.hijam}[viewer_name]
+    november = date(2026, 11, 1)
+
+    month = service.month_bills(session, viewer, november, clock())
+    page = service.read_bill(session, viewer, charged.id)
+    to_pay = service.bills_to_pay(session, viewer, november, clock())
+
+    phones = {
+        "Service charge": ("Mr Karim", landlords_phone),
+        "Cook": ("Rahima Begum", "01911-223344"),
+    }
+    assert {
+        bill.bill_category.name: bill.paid_to
+        and (bill.paid_to.name, bill.paid_to.phone)
+        for bill in month.bills
+    } == phones
+    assert page.paid_to is not None
+    assert (page.paid_to.name, page.paid_to.phone) == ("Mr Karim", landlords_phone)
+    assert {
+        line.bill_category.name: line.paid_to
+        and (line.paid_to.name, line.paid_to.phone)
+        for line in to_pay.lines
+    } == phones | {"Landlord rent": ("Mr Karim", landlords_phone)}
+
+
+@pytest.mark.parametrize(
+    ("whose", "status", "message"),
+    [
+        ("another home's", 404, "Contact not found."),
+        ("one who left", 400, "Their ISP has left; choose a current contact."),
+    ],
+)
+def test_a_bill_paid_edited_to_name_a_contact_the_home_cant_pay_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    whose: str,
+    status: int,
+    message: str,
+) -> None:
+    """
+    GIVEN Maruf's ৳1,000 for the cook's bill waits; an internet provider of
+          Old Fort, another home, or one of Our Flat who has left
+    WHEN  he edits it to say it was paid to that provider
+    THEN  it is refused, 404 or 400 as when it was saved, and nothing changes
+    """
+    bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
+    saved, _ = service.record_bill_payment(
+        session,
+        flat.maruf,
+        paid_with_given(session, flat.maruf, bill_id, "1000"),
+        clock(),
+    )
+    if whose == "another home's":
+        contact = a_contact(session, member_of_old_fort(session).home_id, "Their ISP")
+    else:
+        contact = a_contact(
+            session, flat.home_id, "Their ISP", ended_on=date(2026, 11, 2)
+        )
+    before = session.get_one(Entry, saved.id).paid_to_contact_id
+    edit = bill_paid_edited(saved.receipt_id, "1000", paid_to_contact_id=contact.id)
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_bill_payment(session, flat.maruf, saved.id, edit, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (status, message)
+    assert session.get_one(Entry, saved.id).paid_to_contact_id == before
