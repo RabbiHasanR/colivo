@@ -769,3 +769,38 @@ def test_a_correction_may_keep_its_versions_receipt(
     )
 
     session.flush()
+
+
+@pytest.mark.parametrize(
+    ("case", "check"),
+    [
+        ("no receipt", "ck_entry_receipt"),
+        ("to its payer", "ck_entry_two_people"),
+    ],
+)
+def test_a_refund_needs_a_receipt_and_two_people(
+    session: Session, flat: Flat, funds: Funds, case: str, check: str
+) -> None:
+    """
+    GIVEN a ৳500 refund by bKash from the home fund cash Rabbi holds
+    WHEN  it is saved with no receipt, or to Rabbi himself
+    THEN  the database refuses it, naming the rule broken
+    """
+    changes: dict[str, Any] = {
+        "no receipt": {"receipt_id": None},
+        "to its payer": {"holder_id": flat.maruf.id},
+    }[case]
+    fields = {
+        "kind": EntryKind.REFUND,
+        "note": None,
+        "amount": Decimal(500),
+        "pocket_part": Decimal(0),
+        "shared_from": SharedFrom.HELD,
+        "fund_id": funds.home.id,
+        "holder_id": flat.rabbi.id,
+        "method": PaymentMethod.BKASH,
+    }
+    session.add(grocery_row(session, flat.maruf, **(fields | changes)))
+
+    with pytest.raises(IntegrityError, match=check):
+        session.flush()

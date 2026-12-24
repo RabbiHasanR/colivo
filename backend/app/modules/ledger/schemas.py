@@ -229,6 +229,19 @@ class GiveIn(BaseModel):
     bill_id: uuid.UUID | None = None
 
 
+class RefundIn(BaseModel):
+    """Money the home pays a member back, from the payer's home fund cash (FR-17)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    member_id: uuid.UUID
+    occurred_on: date
+    amount: Amount
+    method: PaymentMethod
+    transaction_ref: TransactionRef | None = None
+    receipt_id: uuid.UUID
+
+
 class HandoverFrom(StrEnum):
     """Which cash of the sender is handed over."""
 
@@ -561,13 +574,13 @@ class HolderOut(BaseModel):
     id: uuid.UUID
     name: str
     role: HolderRole
-    # All they hold now, a give or handover still waiting included.
+    # All they hold now, a give, refund or handover still waiting included.
     cash: Decimal
     # Given or handed over, waiting for its receiver to confirm it: locked.
     locked: Decimal
     # What they can still spend, give or hand over: the cash, less what is locked.
     can_spend: Decimal
-    # Who their waiting gives and handovers go to, A to Z.
+    # Who their waiting gives, refunds and handovers go to, A to Z.
     handing_to: list[MemberRef]
 
 

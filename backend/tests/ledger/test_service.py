@@ -62,6 +62,7 @@ from app.modules.ledger.schemas import (
     MemberRef,
     PaidFrom,
     PendingCorrectionOut,
+    RefundIn,
     RejectIn,
     ReturnIn,
     SavedEntryOut,
@@ -10012,3 +10013,361 @@ def test_an_entrys_page_says_what_its_buyer_can_spend_on_a_correction(
 
     assert page.spendable is not None
     assert page.spendable.grocery_fund == 1000
+
+
+def a_refund(
+    session: Session, payer: Membership, member: Membership, **changes: Any
+) -> RefundIn:
+    """৳2,000 paid back to ``member`` today by bKash, TrxID 8K2Q91, with a
+    receipt ``payer`` uploaded, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "member_id": member.id,
+        "occurred_on": TODAY,
+        "amount": Decimal("2000.00"),
+        "method": PaymentMethod.BKASH,
+        "transaction_ref": "8K2Q91",
+        "receipt_id": a_receipt(session, payer).id,
+    }
+    return RefundIn(**(fields | changes))
+
+
+def rabbi_refunds_hijam(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> uuid.UUID:
+    """Rabbi holds ৳5,000 of the home fund and refunds Hijam ৳2,000 of it,
+    waiting for him: the refund's id."""
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    refund, _ = service.record_refund(
+        session, flat.rabbi, a_refund(session, flat.rabbi, flat.hijam), clock()
+    )
+    return refund.id
+
+
+@pytest.mark.parametrize("payer_name", ["rabbi", "hijam"])
+def test_a_refund_waits_for_the_member_locked_in_the_payers_cash(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    payer_name: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner) or Hijam (manager) holds ৳5,000 of the home fund
+    WHEN  he refunds Maruf ৳2,000 by bKash, TrxID 8K2Q91
+    THEN  a refund from his home fund cash waits for Maruf, with how it was
+          paid; he still holds ৳5,000, ৳2,000 of it locked, handing to
+          Maruf, and it is with the fund's money waiting to be confirmed
+    """
+    payer = {"rabbi": flat.rabbi, "hijam": flat.hijam}[payer_name]
+    holds_home_fund(session, funds, payer, "5000", clock)
+
+    entry, saved_now = service.record_refund(
+        session, payer, a_refund(session, payer, flat.maruf), clock()
+    )
+
+    assert saved_now
+    assert (entry.kind, entry.status) == (EntryKind.REFUND, EntryStatus.WAITING)
+    maruf = MemberRef(id=flat.maruf.id, name="Maruf")
+    assert (entry.member, entry.waiting_for) == (maruf, maruf)
+    assert entry.holder == MemberRef(id=payer.id, name=payer.name)
+    assert (entry.fund, entry.shared_from) == (FundKind.HOME, SharedFrom.HELD)
+    assert (entry.shared_part, entry.pocket_part) == (2000, 0)
+    assert (entry.method, entry.transaction_ref) == (PaymentMethod.BKASH, "8K2Q91")
+    [_, home] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+    [holder] = [each for each in home.holders if each.id == payer.id]
+    assert (holder.cash, holder.locked, holder.can_spend) == (5000, 2000, 3000)
+    assert holder.handing_to == [maruf]
+    assert [each.id for each in home.waiting] == [entry.id]
+
+
+@pytest.mark.parametrize(("amount", "refused"), [("4000.00", False), ("4000.01", True)])
+def test_a_refund_is_never_more_than_the_payer_can_spend(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    amount: str,
+    refused: bool,
+) -> None:
+    """
+    GIVEN Rabbi holds ৳5,000 of the home fund, ৳1,000 of it handed to Hijam
+          and waiting for him; Hijam holds ৳3,000 himself
+    WHEN  Rabbi refunds Maruf ৳4,000, or a paisa more
+    THEN  ৳4,000 is saved; more is refused with 400 "You can't refund more
+          than the cash you hold."
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    holds_home_fund(session, funds, flat.hijam, "3000", clock)
+    service.record_handover(
+        session, flat.rabbi, handover(funds.home.id, flat.hijam), clock()
+    )
+    data = a_refund(session, flat.rabbi, flat.maruf, amount=Decimal(amount))
+
+    if not refused:
+        entry, _ = service.record_refund(session, flat.rabbi, data, clock())
+        assert entry.amount == Decimal(amount)
+        return
+    with pytest.raises(HTTPException) as answer:
+        service.record_refund(session, flat.rabbi, data, clock())
+    assert (answer.value.status_code, answer.value.detail) == (
+        400,
+        "You can't refund more than the cash you hold.",
+    )
+    assert session.get(Entry, data.id) is None
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("a day after today", "A refund can't be dated after today."),
+        ("a used receipt", "That receipt is already on another entry."),
+    ],
+)
+def test_a_refund_checks_its_date_and_receipt(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Rabbi holds ৳5,000 of the home fund, put in with a receipt
+    WHEN  he records a refund dated tomorrow, or with that same receipt
+    THEN  it is refused with 400 and that message, and nothing is saved
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    put_in = session.exec(select(Entry)).one()
+    changes: dict[str, Any] = {
+        "a day after today": {"occurred_on": TODAY + timedelta(days=1)},
+        "a used receipt": {"receipt_id": put_in.receipt_id},
+    }[case]
+    data = a_refund(session, flat.rabbi, flat.maruf, **changes)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_refund(session, flat.rabbi, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.get(Entry, data.id) is None
+
+
+def test_a_refund_sent_twice_is_saved_once(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳3,000 of the home fund and refunded Maruf ৳2,000
+    WHEN  the same refund is sent again, then its id with ৳1,000
+    THEN  the first answers the saved refund, not saved now; the second is
+          refused with 409, and the refund is still ৳2,000
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    data = a_refund(session, flat.rabbi, flat.maruf)
+    first, _ = service.record_refund(session, flat.rabbi, data, clock())
+
+    again, saved_now = service.record_refund(session, flat.rabbi, data, clock())
+    with pytest.raises(HTTPException) as refused:
+        other = data.model_copy(update={"amount": Decimal("1000.00")})
+        service.record_refund(session, flat.rabbi, other, clock())
+
+    assert (again.id, saved_now) == (first.id, False)
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "That entry was already saved with other details.",
+    )
+    assert session.get_one(Entry, first.id).amount == 2000
+
+
+@pytest.mark.parametrize(
+    ("member_name", "message"),
+    [
+        ("rabbi", "You can't refund yourself."),
+        ("maruf", "Maruf isn't a current member."),
+    ],
+    ids=["himself", "a member who left"],
+)
+def test_a_refund_to_yourself_or_a_past_member_is_refused(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    member_name: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Rabbi holds ৳5,000 of the home fund; Maruf has left
+    WHEN  he records a refund to himself, or to Maruf
+    THEN  it is refused with 400 and that message, and nothing is saved
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    flat.maruf.status = MembershipStatus.INACTIVE
+    member = {"rabbi": flat.rabbi, "maruf": flat.maruf}[member_name]
+    data = a_refund(session, flat.rabbi, member)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_refund(session, flat.rabbi, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, message)
+    assert session.get(Entry, data.id) is None
+
+
+@pytest.mark.parametrize("payer_name", ["maruf", "shusil"])
+def test_a_member_or_fund_keeper_cant_record_a_refund(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    payer_name: str,
+) -> None:
+    """
+    GIVEN Maruf is a member; Shusil keeps the home fund and holds ৳2,000
+    WHEN  either records a refund to Hijam
+    THEN  it is refused with 403, and nothing is saved
+    """
+    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
+    payer = {"maruf": flat.maruf, "shusil": shusil}[payer_name]
+    data = a_refund(session, payer, flat.hijam)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_refund(session, payer, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only the owner or a manager refunds a member.",
+    )
+    assert session.get(Entry, data.id) is None
+
+
+@pytest.mark.parametrize("decider_name", ["rabbi", "tuhin"])
+def test_only_the_member_confirms_their_refund(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    decider_name: str,
+) -> None:
+    """
+    GIVEN Rabbi holds ৳5,000 of the home fund and refunded Hijam ৳2,000,
+          waiting for him; Tuhin is another manager
+    WHEN  Rabbi or Tuhin confirms it, then Hijam, whose Needs you has it
+    THEN  theirs is refused with 403; Hijam's makes it count, and Rabbi
+          holds ৳3,000
+    """
+    refund_id = rabbi_refunds_hijam(session, flat, funds, clock)
+    tuhin = new_member(
+        session, flat.home_id, "Tuhin", "+8801711000222", role=Role.MANAGER
+    )
+    decider = {"rabbi": flat.rabbi, "tuhin": tuhin}[decider_name]
+
+    with pytest.raises(HTTPException) as refused:
+        confirm(session, decider, refund_id, clock())
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only Hijam Shusil, who got the money, confirms this.",
+    )
+    [mine] = service.waiting_for(session, flat.hijam)
+    assert (mine.id, mine.can_confirm) == (refund_id, True)
+    confirmed = confirm(session, flat.hijam, refund_id, clock())
+
+    assert confirmed.status == EntryStatus.CONFIRMED
+    [_, home] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+    [holder] = [each for each in home.holders if each.id == flat.rabbi.id]
+    assert (holder.cash, holder.locked) == (3000, 0)
+
+
+@pytest.mark.parametrize("answer", ["not received", "withdrawn"])
+def test_a_refund_not_received_or_withdrawn_gives_the_cash_back(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, answer: str
+) -> None:
+    """
+    GIVEN Rabbi holds ৳5,000 of the home fund and refunded Hijam ৳2,000,
+          waiting for him
+    WHEN  Hijam says he didn't get it, or Rabbi withdraws it
+    THEN  Rabbi can spend all ৳5,000 again
+    """
+    refund_id = rabbi_refunds_hijam(session, flat, funds, clock)
+
+    if answer == "not received":
+        reason = RejectIn(reason=RejectReason.NOT_RECEIVED)
+        service.reject_entry(session, flat.hijam, refund_id, reason, clock())
+    else:
+        service.withdraw_entry(session, flat.rabbi, refund_id, clock())
+
+    assert service.held_cash(session, funds.home.id, flat.rabbi.id) == 5000
+
+
+def test_a_refund_not_received_is_on_its_payers_updates(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi refunded Hijam ৳2,000, waiting for him
+    WHEN  Hijam answers Not received, "Nothing on my bKash"
+    THEN  Rabbi's updates have it, with that reason and note; Hijam's don't
+    """
+    refund_id = rabbi_refunds_hijam(session, flat, funds, clock)
+    reason = RejectIn(reason=RejectReason.NOT_RECEIVED, note="Nothing on my bKash")
+    service.reject_entry(session, flat.hijam, refund_id, reason, clock())
+
+    [update] = service.entry_updates(session, flat.rabbi, clock())
+
+    assert (update.id, update.reject_reason, update.reject_note) == (
+        refund_id,
+        RejectReason.NOT_RECEIVED,
+        "Nothing on my bKash",
+    )
+    assert service.entry_updates(session, flat.hijam, clock()) == []
+
+
+@pytest.mark.parametrize("status", ["waiting", "rejected", "confirmed"])
+def test_a_refund_isnt_edited_corrected_or_deleted(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, status: str
+) -> None:
+    """
+    GIVEN Rabbi's ৳2,000 refund to Hijam, waiting, not received or confirmed
+    WHEN  Rabbi opens it, then edits, corrects or deletes it
+    THEN  none is offered, and each is refused with 409
+    """
+    refund_id = rabbi_refunds_hijam(session, flat, funds, clock)
+    if status == "rejected":
+        reason = RejectIn(reason=RejectReason.NOT_RECEIVED)
+        service.reject_entry(session, flat.hijam, refund_id, reason, clock())
+    if status == "confirmed":
+        confirm(session, flat.hijam, refund_id, clock())
+    receipt = a_receipt(session, flat.rabbi)
+
+    page = service.read_entry(session, flat.rabbi, refund_id)
+    edit = rent_edited(receipt.id, flat.rabbi)
+    correction = a_correction(session, flat.rabbi)
+    delete = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+    tries: list[Callable[[], object]] = [
+        lambda: service.edit_fund_in(session, flat.rabbi, refund_id, edit, clock()),
+        lambda: service.record_correction(
+            session, flat.rabbi, refund_id, correction, clock()
+        ),
+        lambda: service.delete_entry(session, flat.rabbi, refund_id, delete, clock()),
+    ]
+
+    assert (page.can_edit, page.can_correct, page.can_delete) == (False, False, False)
+    for attempt in tries:
+        with pytest.raises(HTTPException) as refused:
+            attempt()
+        assert refused.value.status_code == 409
+
+
+def test_a_refund_doesnt_change_what_the_member_paid(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam paid ৳3,000 into the home fund; Rabbi refunded him ৳2,000
+    WHEN  Hijam confirms the refund
+    THEN  his I paid is still ৳3,000, with nothing waiting, and Rabbi's is
+          what he put in himself
+    """
+    refund_id = rabbi_refunds_hijam(session, flat, funds, clock)
+    holds_home_fund(session, funds, flat.hijam, "3000", clock)
+
+    confirm(session, flat.hijam, refund_id, clock())
+
+    hijams = service.paid_by(session, flat.hijam, date(2026, 11, 1))
+    assert (hijams.total, hijams.waiting) == (3000, 0)
+    assert service.paid_by(session, flat.rabbi, date(2026, 11, 1)).total == 5000

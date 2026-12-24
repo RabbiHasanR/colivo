@@ -42,6 +42,7 @@ from app.modules.ledger.schemas import (
     HandoverFrom,
     HandoverIn,
     KeepersIn,
+    RefundIn,
     RejectIn,
     ReturnIn,
     SavedEntryOut,
@@ -163,6 +164,22 @@ def record_give(
     """
     entry, saved_now = service.record_give(session, membership, data, clock())
     set_response_message(request, "Money given")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/refund")
+def record_refund(
+    request: Request,
+    response: Response,
+    data: RefundIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> SavedEntryOut:
+    """Pay a member back from the home fund: 201, or 200 for a retry (B47)."""
+    entry, saved_now = service.record_refund(session, membership, data, clock())
+    set_response_message(request, "Refund recorded")
     response.status_code = 201 if saved_now else 200
     return entry
 

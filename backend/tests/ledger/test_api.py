@@ -5131,7 +5131,6 @@ def refund_body(
     } | changes
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: a refund counts once confirmed")
 def test_a_refund_counts_once_the_member_confirms_it(
     client: TestClient,
     session: Session,
@@ -5168,3 +5167,59 @@ def test_a_refund_counts_once_the_member_confirms_it(
 
     assert confirmed.status_code == 200, confirmed.text
     assert home_fund()["total"] == "3000.00"
+
+
+def test_a_refund_with_no_method_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in
+    WHEN  he sends POST /api/v1/entries/refund without how it was paid
+    THEN  it answers 422 about the method, and nothing is saved
+    """
+    body = refund_body(session, flat.rabbi, flat.hijam)
+    del body["method"]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post("/api/v1/entries/refund", json=body)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == ["body.method: Field required"]
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize("other_homes", ["member", "receipt"])
+def test_a_refund_naming_another_homes_member_or_receipt_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner of "Our Flat") holds ৳5,000 of its home fund; Karim is
+          a member of "Old Fort"
+    WHEN  Rabbi refunds Karim, or refunds Hijam with Karim's receipt
+    THEN  it answers 404, Karim's name is never shown, and no refund is saved
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    karim = member_of_old_fort(session)
+    body = refund_body(session, flat.rabbi, flat.hijam)
+    if other_homes == "member":
+        body["member_id"] = str(karim.id)
+    else:
+        receipt = a_file(session, karim, purpose=AttachmentPurpose.RECEIPT)
+        body["receipt_id"] = str(receipt.id)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post("/api/v1/entries/refund", json=body)
+
+    assert response.status_code == 404, response.text
+    assert "Karim" not in response.text
+    assert session.get(Entry, uuid.UUID(body["id"])) is None

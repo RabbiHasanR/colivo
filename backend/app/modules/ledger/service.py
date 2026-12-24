@@ -97,6 +97,9 @@ from app.modules.ledger.constants import (
     POCKET_FOR_OTHERS,
     PURPOSE_NEEDED,
     RECEIPT_USED,
+    REFUND_FOR_STAFF,
+    REFUND_MORE_THAN_HELD,
+    REFUND_TO_YOURSELF,
     RETURN_BEFORE_ENTRY,
     RETURNED_NOT_CORRECTED,
     SAY_WHAT_WAS_PAID,
@@ -159,6 +162,7 @@ from app.modules.ledger.schemas import (
     PaidOut,
     PaidToRef,
     PendingCorrectionOut,
+    RefundIn,
     RejectIn,
     ReturnIn,
     SavedEntryOut,
@@ -179,6 +183,9 @@ COUNTED = or_(
         or_(col(Entry.original_id).is_(None), col(Entry.kind) == EntryKind.RETURN),
     ),
 )
+# Money a holder gives a member from the cash they hold: for groceries or a
+# bill, or a refund (Phase 5, B47). The member confirms it.
+FROM_HOLDER = (EntryKind.GIVE, EntryKind.REFUND)
 STAFF_CONFIRMS = (EntryKind.GROCERY, EntryKind.BILL, EntryKind.RETURN)
 # Entries someone else may record in my name, which my updates tell me of
 # (B50); and the decisions that take an entry away, which they show (B44).
@@ -613,21 +620,23 @@ def with_shoppers(
 
 
 def waiting_moves(session: Session, fund_ids: Sequence[uuid.UUID]) -> list[Entry]:
-    """Money given and handed over not confirmed yet: locked cash (B28, B30, B65).
+    """Money given, refunded or handed over, not confirmed yet: locked cash.
+
+    B28, B30, B65; Phase 5 B47.
 
     Args:
         session: The database session.
         fund_ids: The funds the cash comes from.
 
     Returns:
-        The waiting gives, handovers and hand-backs, oldest first.
+        The waiting gives, refunds, handovers and hand-backs, oldest first.
     """
     return list(
         session.exec(
             select(Entry)
             .where(
                 col(Entry.fund_id).in_(fund_ids),
-                col(Entry.kind).in_([EntryKind.GIVE, EntryKind.HANDOVER]),
+                col(Entry.kind).in_([*FROM_HOLDER, EntryKind.HANDOVER]),
                 Entry.status == EntryStatus.WAITING,
             )
             .order_by(col(Entry.created_at), col(Entry.id))
@@ -636,15 +645,15 @@ def waiting_moves(session: Session, fund_ids: Sequence[uuid.UUID]) -> list[Entry
 
 
 def sender_of(entry: Entry) -> uuid.UUID | None:
-    """Whose cash money given or handed over leaves.
+    """Whose cash money given, refunded or handed over leaves.
 
     Args:
-        entry: A give or a handover.
+        entry: A give, a refund or a handover.
 
     Returns:
-        A give's holder; a handover's member.
+        A give's or a refund's holder; a handover's member.
     """
-    return entry.holder_id if entry.kind == EntryKind.GIVE else entry.member_id
+    return entry.holder_id if entry.kind in FROM_HOLDER else entry.member_id
 
 
 def sent_from(
@@ -1435,7 +1444,7 @@ def held_by_member(
 
     In: money put in and handovers they received, once confirmed. Out: the
     shared part of groceries they bought from it, the cash they hand over
-    and the grocery money they give, waiting or confirmed, so a waiting one
+    and the money they give or refund, waiting or confirmed, so a waiting one
     holds its cash at once and a rejected or withdrawn one gives it back.
 
     Args:
@@ -1461,7 +1470,7 @@ def held_by_member(
         select(Entry.fund_id, Entry.holder_id, func.sum(Entry.amount))
         .where(
             col(Entry.fund_id).in_(fund_ids),
-            Entry.kind == EntryKind.GIVE,
+            col(Entry.kind).in_(FROM_HOLDER),
             COUNTED,
         )
         .group_by(col(Entry.fund_id), col(Entry.holder_id))
@@ -1664,6 +1673,88 @@ def check_bill_given_for(
         raise HTTPException(400, NOTHING_LEFT_OF_BILL)
 
 
+def record_refund(
+    session: Session, payer: Membership, data: RefundIn, now: datetime
+) -> tuple[SavedEntryOut, bool]:
+    """Pay a member back from the home fund cash the payer holds (B47, FR-17).
+
+    Until the member confirms they got it, it stays in the payer's cash,
+    locked. Free to spend in the home fund is every holder's cash until
+    Phase 7, so the payer's own cash is the lower cap.
+
+    Args:
+        session: The database session.
+        payer: The owner or the manager paying it.
+        data: The money, the member, how it was paid and its receipt.
+        now: The current time.
+
+    Returns:
+        The saved entry, and True when it was saved now, False for a retry.
+
+    Raises:
+        HTTPException: 403 for anyone else; 404 for another home's member or
+            receipt; 409 for an id saved with other details; 400 for
+            yourself, a member who left, the date, more than the payer holds
+            or a used receipt.
+    """
+    if payer.role not in STAFF:
+        raise HTTPException(403, REFUND_FOR_STAFF)
+    fund = fund_by_kind(session, payer.home_id, FundKind.HOME)
+    # Two refunds at once, or two sends of one, wait for each other on the
+    # payer's row (NFR-08).
+    get_member(session, payer.home_id, payer.id, lock=True)
+    member = get_member(session, payer.home_id, data.member_id)
+    saved = session.get(Entry, data.id)
+    if saved is not None:
+        if not same_entry(
+            saved,
+            home_id=payer.home_id,
+            kind=EntryKind.REFUND,
+            member_id=member.id,
+            holder_id=payer.id,
+            occurred_on=data.occurred_on,
+            amount=data.amount,
+            method=data.method,
+            transaction_ref=data.transaction_ref,
+            receipt_id=data.receipt_id,
+        ):
+            raise HTTPException(409, ID_USED)
+        out = entry_out(session, saved, payer)
+        return saved_out(session, saved, out, payer), False
+    if member.id == payer.id:
+        raise HTTPException(400, REFUND_TO_YOURSELF)
+    if member.status != MembershipStatus.ACTIVE:
+        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=member.name))
+    check_entry_date(session, payer.home_id, data.occurred_on, now, "A refund")
+    if data.amount > held_cash(session, fund.id, payer.id):
+        raise HTTPException(400, REFUND_MORE_THAN_HELD)
+    ready_attachment(session, payer.home_id, data.receipt_id, AttachmentPurpose.RECEIPT)
+    if is_receipt(session, data.receipt_id):
+        raise HTTPException(400, RECEIPT_USED)
+    entry = Entry(
+        id=data.id,
+        home_id=payer.home_id,
+        kind=EntryKind.REFUND,
+        occurred_on=data.occurred_on,
+        amount=data.amount,
+        pocket_part=Decimal(0),
+        # The payer's held cash pays it.
+        shared_from=SharedFrom.HELD,
+        fund_id=fund.id,
+        member_id=member.id,
+        holder_id=payer.id,
+        receipt_id=data.receipt_id,
+        method=data.method,
+        transaction_ref=data.transaction_ref,
+        status=EntryStatus.WAITING,
+        created_by=payer.id,
+    )
+    session.add(entry)
+    session.commit()
+    out = entry_out(session, entry, payer)
+    return saved_out(session, entry, out, payer), True
+
+
 def record_handover(
     session: Session, sender: Membership, data: HandoverIn, now: datetime
 ) -> tuple[SavedEntryOut, bool]:
@@ -1799,11 +1890,11 @@ def keeps_here(entry: Entry, member_id: uuid.UUID) -> bool:
 
     Returns:
         True for whose turn it is, for the holder money put in waits for
-        next, and for whose cash a give or handover locks.
+        next, and for whose cash a give, refund or handover locks.
     """
     if entry.kind == EntryKind.HANDOVER and entry.member_id == member_id:
         return True
-    # A give's holder is its giver.
+    # A give's or a refund's holder is who pays it.
     return member_id in (waits_for(entry), entry.holder_id)
 
 
@@ -3351,12 +3442,12 @@ def waits_for(entry: Entry) -> uuid.UUID | None:
         entry: The entry.
 
     Returns:
-        The shopper given money (B65); the member whose money someone else
-        put in, until they confirm it (B68); else the holder who gets the
-        money; none for groceries and bills paid, which any owner or
-        manager confirms.
+        The member given money (B65) or refunded (Phase 5, B48); the member
+        whose money someone else put in, until they confirm it (B68); else
+        the holder who gets the money; none for groceries and bills paid,
+        which any owner or manager confirms.
     """
-    if entry.kind == EntryKind.GIVE or member_confirms_first(entry):
+    if entry.kind in FROM_HOLDER or member_confirms_first(entry):
         return entry.member_id
     return entry.holder_id
 

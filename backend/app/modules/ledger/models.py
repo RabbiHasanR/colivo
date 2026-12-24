@@ -91,6 +91,8 @@ class EntryKind(StrEnum):
     # Something bought given back to the shop, perhaps for something else
     # (FR-102); its amount is the money back.
     RETURN = "return"
+    # Money the home pays a member back, from a holder's home fund cash (FR-17).
+    REFUND = "refund"
 
 
 class SharedFrom(StrEnum):
@@ -192,9 +194,12 @@ class Entry(TableBase, table=True):
         short_text_check(
             "transaction_ref", optional=True, max_length=TRANSACTION_REF_MAX
         ),
-        # A payment's purpose and method are on money paid to a holder (B3).
+        # A payment's purpose and method are on money paid to a holder (B3); a
+        # refund has a method too.
         CheckConstraint("paid_for IS NULL OR kind = 'fund_in'", name="paid_for_kind"),
-        CheckConstraint("method IS NULL OR kind = 'fund_in'", name="method_kind"),
+        CheckConstraint(
+            "method IS NULL OR kind IN ('fund_in', 'refund')", name="method_kind"
+        ),
         CheckConstraint(
             "transaction_ref IS NULL OR method IS NOT NULL", name="transaction_method"
         ),
@@ -216,10 +221,10 @@ class Entry(TableBase, table=True):
             "(kind IN ('grocery', 'bill', 'return')) = (holder_id IS NULL)",
             name="holder",
         ),
-        # Money given or handed over goes from one person to another; only a
-        # move between the funds may go to yourself.
+        # Money given, handed over or refunded goes from one person to another;
+        # only a move between the funds may go to yourself.
         CheckConstraint(
-            "kind NOT IN ('give', 'handover') OR holder_id <> member_id"
+            "kind NOT IN ('give', 'handover', 'refund') OR holder_id <> member_id"
             " OR to_fund_id IS NOT NULL",
             name="two_people",
         ),
@@ -229,7 +234,7 @@ class Entry(TableBase, table=True):
             name="to_fund",
         ),
         CheckConstraint(
-            "kind NOT IN ('grocery', 'fund_in', 'bill', 'return')"
+            "kind NOT IN ('grocery', 'fund_in', 'bill', 'return', 'refund')"
             " OR receipt_id IS NOT NULL",
             name="receipt",
         ),
