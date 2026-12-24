@@ -2094,6 +2094,14 @@ def entries_out(
         turn = waits_for(entry) if entry.status == EntryStatus.WAITING else None
         return turn and ref(turn)
 
+    def bill_name(entry: Entry) -> str | None:
+        if entry.bill_id is not None:
+            return bills[entry.bill_id].name
+        if entry.bill_category_id is None:
+            return None
+        category = categories[entry.bill_category_id]
+        return shown_name(category, entry.note, lines[entry.id])
+
     return [
         EntryOut(
             id=entry.id,
@@ -2125,6 +2133,7 @@ def entries_out(
             method=entry.method,
             transaction_ref=entry.transaction_ref,
             bill_category=entry.bill_category_id and categories[entry.bill_category_id],
+            bill_name=bill_name(entry),
             bill=entry.bill_id and bills[entry.bill_id],
             paid_to=entry.paid_to_contact_id and payees[entry.paid_to_contact_id],
             original_id=entry.original_id,
@@ -2330,6 +2339,43 @@ def returned_entries(
     return {original_id: back for original_id, back in rows if original_id}
 
 
+def category_ref(category: BillCategory) -> BillCategoryRef:
+    """A bill category as bills and bills paid name it (B12).
+
+    Args:
+        category: The bill category.
+
+    Returns:
+        Its name, class, and which starting bill it is.
+    """
+    return BillCategoryRef(
+        id=category.id,
+        name=category.name,
+        bill_class=category.bill_class,
+        starting=category.starting,
+    )
+
+
+def shown_name(
+    category: BillCategoryRef, note: str | None, lines: Sequence[LineOut] = ()
+) -> str:
+    """The name a bill shows by (Phase 5, B57).
+
+    A one-off bill is saved under Household, so its own name says more.
+
+    Args:
+        category: Its bill category.
+        note: What it was, if said.
+        lines: Its priced items.
+
+    Returns:
+        For Household, its note or its items' names; else its category's name.
+    """
+    if category.starting != StartingBill.HOUSEHOLD:
+        return category.name
+    return note or ", ".join(line.name for line in lines) or category.name
+
+
 def bill_refs(
     session: Session, entries: Sequence[Entry]
 ) -> tuple[
@@ -2352,7 +2398,7 @@ def bill_refs(
     bill_ids = {entry.bill_id for entry in entries} - {None}
     contact_ids = {entry.paid_to_contact_id for entry in entries} - {None}
     categories = {
-        row.id: BillCategoryRef(id=row.id, name=row.name, bill_class=row.bill_class)
+        row.id: category_ref(row)
         for row in session.exec(
             select(BillCategory).where(col(BillCategory.id).in_(category_ids))
         )
@@ -2360,13 +2406,13 @@ def bill_refs(
     bills = {
         bill.id: BillRef(
             id=bill.id,
-            name=name,
+            name=shown_name(category_ref(category), bill.note),
             month=bill.month,
             due_on=bill.due_on,
             note=bill.note,
         )
-        for bill, name in session.exec(
-            select(Bill, BillCategory.name)
+        for bill, category in session.exec(
+            select(Bill, BillCategory)
             .join(BillCategory, col(Bill.bill_category_id) == BillCategory.id)
             .where(col(Bill.id).in_(bill_ids))
         )
@@ -3820,9 +3866,8 @@ def bills_out(
         answer.append(
             BillOut(
                 id=bill.id,
-                bill_category=BillCategoryRef(
-                    id=category.id, name=category.name, bill_class=category.bill_class
-                ),
+                name=shown_name(category_ref(category), bill.note),
+                bill_category=category_ref(category),
                 month=bill.month,
                 amount=bill.amount,
                 due_on=bill.due_on,
@@ -4337,6 +4382,7 @@ def left_to_pay(
     return [
         ToPayLine(
             bill_id=bill.id,
+            name=bill.name,
             bill_category=bill.bill_category,
             month=bill.month,
             due_on=bill.due_on,
@@ -4402,9 +4448,8 @@ def worked_out(
         lines.append(
             ToPayLine(
                 bill_id=None,
-                bill_category=BillCategoryRef(
-                    id=category.id, name=category.name, bill_class=category.bill_class
-                ),
+                name=category.name,
+                bill_category=category_ref(category),
                 month=month,
                 due_on=None,
                 note=None,

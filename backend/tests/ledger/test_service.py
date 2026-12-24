@@ -10830,3 +10830,67 @@ def test_a_payment_of_an_owed_bill_cant_be_changed_to_items(
         "A bill the home owes is paid with an amount.",
     )
     assert service.read_entry(session, payer, paid.id).lines == []
+
+
+def test_a_one_off_bill_shows_by_its_own_name(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Our Flat renamed Household to "Home things"; Rabbi paid a "Door
+          lock repair" under it, then a bulb, wire and a plug as items, then
+          the internet, noted "November top-up"
+    WHEN  November's entries are read
+    THEN  they show as "Door lock repair", "Bulb, Wire, Plug" and "Internet"
+    """
+    things = household(session, flat, "Home things")
+    internet = an_internet_bill(session, flat)
+    for paid in (
+        bill_paid(a_receipt(session, flat.rabbi), things, note="Door lock repair"),
+        household_things(session, flat.rabbi, things),
+        bill_paid(a_receipt(session, flat.rabbi), internet),
+    ):
+        service.record_bill_payment(session, flat.rabbi, paid, clock())
+
+    entries = service.month_entries(session, flat.maruf, NOVEMBER, clock()).entries
+
+    assert {entry.bill_name for entry in entries} == {
+        "Door lock repair",
+        "Bulb, Wire, Plug",
+        "Internet",
+    }
+
+
+def test_a_one_off_bill_not_paid_yet_shows_by_its_name(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi added a ৳2,500 "Door lock repair" under Household, not paid
+          yet, gave Maruf ৳1,500 of the home fund for it, and Maruf paid
+          ৳1,000 of it from that money
+    WHEN  To pay, the bill's page and November's entries are read
+    THEN  its line, its page, that payment and the money given all show
+          "Door lock repair"
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    repair = bill_in(household(session, flat), note="Door lock repair")
+    service.add_bill(session, flat.rabbi, repair, clock())
+    given = for_bill(funds, flat.maruf, repair.id)
+    give_confirmed(session, flat.rabbi, given, clock())
+    paid = paid_with_given(session, flat.maruf, repair.id, "1000")
+    service.record_bill_payment(session, flat.maruf, paid, clock())
+
+    [line] = service.bills_to_pay(session, flat.maruf, NOVEMBER, clock()).lines
+    page = service.read_bill(session, flat.maruf, repair.id)
+    entries = service.month_entries(session, flat.maruf, NOVEMBER, clock()).entries
+
+    [money_given] = [entry for entry in entries if entry.id == given.id]
+    assert money_given.bill is not None
+    assert (line.name, page.name, page.payments[0].bill_name) == (
+        "Door lock repair",
+        "Door lock repair",
+        "Door lock repair",
+    )
+    assert (money_given.bill_name, money_given.bill.name) == (
+        "Door lock repair",
+        "Door lock repair",
+    )

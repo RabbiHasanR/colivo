@@ -6,7 +6,7 @@ from pydantic import BaseModel, StringConstraints
 
 from app.core.schemas import Money
 from app.modules.bills.constants import BILL_NAME_MAX
-from app.modules.bills.models import BillClass
+from app.modules.bills.models import BillClass, StartingBill
 
 BillName = Annotated[
     str,
@@ -58,5 +58,7 @@ class BillCategoryOut(BaseModel):
     split: Literal["by_room", "equal"]
     default_estimate: Decimal | None
     paid_to: BillPaidToOut | None
-    # Household and Landlord rent are bills every home keeps.
+    # Household or Landlord rent, whatever the home calls them: every home
+    # keeps those.
+    starting: StartingBill | None
     removable: bool

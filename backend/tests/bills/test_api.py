@@ -70,7 +70,8 @@ def test_list_bills_shows_split_estimate_and_paid_to(
     WHEN  GET /api/v1/bill-categories is read
     THEN  bills come A to Z: Cook (equal, ৳2,500, Rahima Begum at
           01911-223344, removable), Household (equal, actual only) and
-          Landlord rent (by room, not removable)
+          Landlord rent (by room, not removable); the last two say which
+          starting bill they are
     """
     sign_up_owner(client, redis_client, clock)
     cook_id = client.post("/api/v1/contacts", json=rahima()).json()["data"]["id"]
@@ -85,6 +86,11 @@ def test_list_bills_shows_split_estimate_and_paid_to(
         (bill["split"], bill["default_estimate"], bill["removable"])
         for bill in bills.values()
     ] == [("equal", "2500.00", True), ("equal", None, False), ("by_room", None, False)]
+    assert [bill["starting"] for bill in bills.values()] == [
+        None,
+        "household",
+        "landlord_rent",
+    ]
     assert bills["Cook"]["paid_to"] == {
         "id": cook_id,
         "name": "Rahima Begum",

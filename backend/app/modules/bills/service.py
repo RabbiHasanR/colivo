@@ -213,6 +213,7 @@ def bill_out(session: Session, bill: BillCategory) -> BillCategoryOut:
         split="by_room" if bill.bill_class == BillClass.RENT else "equal",
         default_estimate=bill.default_estimate,
         paid_to=paid_to_out(session, bill.paid_to_contact_id),
+        starting=bill.starting,
         removable=bill.starting is None,
     )
 

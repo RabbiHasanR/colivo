@@ -16,7 +16,7 @@ from pydantic import (
 )
 
 from app.modules.accounts.models import Role
-from app.modules.bills.models import BillClass
+from app.modules.bills.models import BillClass, StartingBill
 from app.modules.bills.schemas import BillPaidToOut
 from app.modules.ledger.constants import (
     ITEM_NAME_MAX,
@@ -414,13 +414,15 @@ class BillCategoryRef(BaseModel):
     id: uuid.UUID
     name: str
     bill_class: BillClass
+    # Household or Landlord rent, whatever the home calls them.
+    starting: StartingBill | None
 
 
 class BillRef(BaseModel):
     """The bill a bill paid pays, or money given is for (B16, B23)."""
 
     id: uuid.UUID
-    # Its bill category's name.
+    # What it shows by: a one-off bill's own name (Phase 5, B57).
     name: str
     month: date
     due_on: date | None
@@ -487,6 +489,9 @@ class EntryOut(BaseModel):
     # A bill paid: its bill category, the bill it pays (none on the spot),
     # and whom it was paid to.
     bill_category: BillCategoryRef | None
+    # What the bill paid, or that money was given for, shows by: a one-off
+    # bill's own name (Phase 5, B57).
+    bill_name: str | None
     bill: BillRef | None
     paid_to: PaidToRef | None
     # A return: the entry it gives back part of, the value given back, the
@@ -730,6 +735,8 @@ class BillOut(BaseModel):
     """A bill the home owes, with what is paid, waiting and left (B12)."""
 
     id: uuid.UUID
+    # What it shows by: a one-off bill's own name (Phase 5, B57).
+    name: str
     bill_category: BillCategoryRef
     month: date
     amount: Decimal
@@ -923,6 +930,8 @@ class ToPayLine(BaseModel):
 
     # The bill; none for a worked-out line.
     bill_id: uuid.UUID | None
+    # What it shows by: a one-off bill's own name (Phase 5, B57).
+    name: str
     bill_category: BillCategoryRef
     month: date
     due_on: date | None
