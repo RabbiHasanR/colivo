@@ -2753,11 +2753,14 @@ def spendable_by(session: Session, home_id: uuid.UUID) -> list[MemberSpendableOu
             grocery_fund=held[grocery, member_id],
             given=given[grocery, member_id],
             home_fund=held[home, member_id],
+            given_for_bills=given[home, member_id],
         )
         for member_id in members_of(session, home_id)
     ]
     return [
-        each for each in everyone if each.grocery_fund + each.given + each.home_fund
+        each
+        for each in everyone
+        if each.grocery_fund + each.given + each.home_fund + each.given_for_bills
     ]
 
 

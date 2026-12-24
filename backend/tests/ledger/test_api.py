@@ -3565,6 +3565,7 @@ def test_giving_money_answers_the_funds_as_they_are_now(
             "grocery_fund": "1500.00",
             "given": none,
             "home_fund": none,
+            "given_for_bills": none,
         },
     ]
 

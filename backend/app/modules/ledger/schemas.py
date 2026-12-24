@@ -404,8 +404,11 @@ class MemberSpendableOut(BaseModel):
 
     member_id: uuid.UUID
     grocery_fund: Decimal
+    # Grocery money given to them.
     given: Decimal
     home_fund: Decimal
+    # Home fund money given to them to pay bills (Phase 5, B61).
+    given_for_bills: Decimal
 
 
 class BillCategoryRef(BaseModel):

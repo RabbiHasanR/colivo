@@ -672,7 +672,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 
 ### B61 — The rest comes from the pocket
 
-- [x] T61.1 unit — each member's `given_for_bills` (extends `test_a_months_entries_say_what_each_member_can_spend`)
+- [x] T61.1 unit — each member's `given_for_bills` (extends `test_a_months_entries_say_what_each_member_can_spend`) ✅
 - [x] T61.2 web integration — a bill offers the pocket, the home fund and money given for bills, never the grocery fund; another payer starts again at the pocket
 - [x] T61.3 web integration — a fund shows "Up to ৳1,500. Leave empty to use all you can." and "Anything above it comes from your pocket."; the part is sent only when typed
 - [ ] T61.4 unit — the split itself _(not selected: tested in B21 and B24)_

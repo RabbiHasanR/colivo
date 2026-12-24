@@ -4928,14 +4928,20 @@ def test_a_months_entries_say_what_each_member_can_spend(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
     """
-    GIVEN Rabbi holds ৳1,700 of the grocery fund and ৳300 of the home fund;
-          Shusil held ৳2,000, gave Maruf ৳500 and hands ৳1,000 over, not
-          confirmed yet; Hijam has nothing
+    GIVEN Rabbi holds ৳1,700 of the grocery fund and ৳300 of the home fund,
+          and gave Hijam ৳100 of that for the cook's bill; Shusil held
+          ৳2,000, gave Maruf ৳500 and hands ৳1,000 over, not confirmed yet;
+          Babu has nothing
     WHEN  Maruf reads the month's entries
-    THEN  they say what each can spend from each source: Shusil ৳500, as the
-          cash handed over is locked; Hijam isn't listed
+    THEN  they say what each can spend from each source: Hijam ৳100 for
+          bills, Shusil ৳500, as the cash handed over is locked; Babu isn't
+          listed
     """
+    new_member(session, flat.home_id, "Babu", "+8801711445566")
     rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
+    cook = cooks_bill(session, flat, clock)
+    for_the_cook = for_bill(funds, flat.hijam, cook, amount="100")
+    give_confirmed(session, flat.rabbi, for_the_cook, clock())
     shusil = shusil_gave_maruf_500(session, flat, funds, clock)
     sent = handover(funds.grocery.id, flat.rabbi)
     service.record_handover(session, shusil, sent, clock())
@@ -4943,12 +4949,19 @@ def test_a_months_entries_say_what_each_member_can_spend(
     month = service.month_entries(session, flat.maruf, date(2026, 11, 1), clock())
 
     assert [
-        (each.member_id, each.grocery_fund, each.given, each.home_fund)
+        (
+            each.member_id,
+            each.grocery_fund,
+            each.given,
+            each.home_fund,
+            each.given_for_bills,
+        )
         for each in month.spendable_by
     ] == [
-        (flat.maruf.id, 0, 500, 0),
-        (flat.rabbi.id, 1700, 0, 300),
-        (shusil.id, 500, 0, 0),
+        (flat.hijam.id, 0, 0, 0, 100),
+        (flat.maruf.id, 0, 500, 0, 0),
+        (flat.rabbi.id, 1700, 0, 200, 0),
+        (shusil.id, 500, 0, 0, 0),
     ]
 
 
