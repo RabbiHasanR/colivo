@@ -3854,13 +3854,14 @@ def edit_bill_payment(
     Raises:
         HTTPException: 404 for another home's entry; 403 for a member
             editing another's; 409 for anything but a waiting bill paid; 400
-            as when it was saved: the grocery fund, more than is left of the
-            bill or than the payer has, the receipt.
+            as when it was saved: the date, the grocery fund, more than is
+            left of the bill or than the payer has, the receipt.
     """
     entry = get_entry(session, editor.home_id, entry_id, lock=True)
     if entry.kind != EntryKind.BILL:
         raise HTTPException(409, NOT_A_BILL_PAID)
     again = check_editable(entry, editor, data.receipt_id)
+    check_entry_date(session, editor.home_id, data.occurred_on, now, "A bill paid")
     # The cap is checked again under the payer's lock, as when saved (B22).
     payer = get_member(session, editor.home_id, entry.member_id, lock=True)
     if data.paid_from == PaidFrom.GROCERY_FUND:

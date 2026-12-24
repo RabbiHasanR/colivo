@@ -7140,6 +7140,7 @@ def test_the_sender_edits_a_waiting_bill_paid_and_the_history_keeps_both(
         ("more than the money given", "Can't save: not enough money."),
         ("the grocery fund", "Bills are paid from the home fund."),
         ("a used receipt", "That receipt is already on another entry."),
+        ("a day after today", "A bill paid can't be dated after today."),
     ],
 )
 def test_a_bill_paid_edit_keeps_the_rules_of_a_new_one(
@@ -7156,7 +7157,7 @@ def test_a_bill_paid_edit_keeps_the_rules_of_a_new_one(
           waits
     WHEN  Maruf edits his into ৳2,100 with his pocket (৳2,000 is left not
           counting his), ৳1,600 from the money given alone, ৳500 from the
-          grocery fund, or ৳500 with Rabbi's receipt
+          grocery fund, ৳500 with Rabbi's receipt, or ৳500 dated tomorrow
     THEN  it is refused with 400 and that message, and it is still ৳500
     """
     bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
@@ -7181,6 +7182,9 @@ def test_a_bill_paid_edit_keeps_the_rules_of_a_new_one(
             saved.receipt_id, "500", paid_from=PaidFrom.GROCERY_FUND
         ),
         "a used receipt": bill_paid_edited(rabbis.receipt_id, "500"),
+        "a day after today": bill_paid_edited(
+            saved.receipt_id, "500", occurred_on=clock().date() + timedelta(days=1)
+        ),
     }[case]
 
     with pytest.raises(HTTPException) as refused:

@@ -178,11 +178,12 @@ export default class EntriesService extends Service {
     this.leaveWaiting(seen.id);
     await Promise.all([
       this.fundsChanged(confirmed),
-      this.homeSummary.changed(),
+      // A bill paid's is read again with the bills, below.
+      confirmed.kind === 'bill' ? undefined : this.homeSummary.changed(),
     ]);
     this.totalsChanged();
     this.showTotal(confirmed);
-    await this.correctionDecided(confirmed);
+    await this.decided(confirmed);
   }
 
   /**
@@ -196,7 +197,7 @@ export default class EntriesService extends Service {
     this.showOpened(content.data);
     this.leaveWaiting(id);
     await this.fundsChanged(content.data);
-    await this.correctionDecided(content.data);
+    await this.decided(content.data);
   }
 
   /**
@@ -209,7 +210,7 @@ export default class EntriesService extends Service {
     );
     this.showOpened(content.data);
     await this.fundsChanged(content.data);
-    await this.correctionDecided(content.data);
+    await this.decided(content.data);
   }
 
   /** Read an entry again where it is shown: its page, Needs you, its month. */
@@ -380,17 +381,16 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * A correction was confirmed, rejected or withdrawn: the entry it corrects
-   * changed too, so the month on screen is read again, and its bill's
-   * (Phase 5, B40).
+   * What else a decision changed: a correction's entry, so the month on
+   * screen is read again (Phase 5, B40); a bill paid's bill, so the bills
+   * and Home's summary are.
    */
-  private async correctionDecided(correction: Entry): Promise<void> {
-    if (!isCorrection(correction)) return;
-    this.store.markStale('entry');
-    await Promise.all([
-      this.month ? this.readMonth(this.asked) : undefined,
-      correction.kind === 'bill' ? this.bills.changed() : undefined,
-    ]);
+  private async decided(entry: Entry): Promise<void> {
+    if (isCorrection(entry)) {
+      this.store.markStale('entry');
+      if (this.month) await this.readMonth(this.asked);
+    }
+    if (entry.kind === 'bill') await this.bills.changed();
   }
 
   /**

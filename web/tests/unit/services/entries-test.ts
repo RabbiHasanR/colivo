@@ -4,6 +4,12 @@ import { setupTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import type EntriesService from 'colivo-web/services/entries';
+import {
+  COOK_BILL_REF,
+  bill,
+  billsApi,
+  billsMonth,
+} from 'colivo-web/tests/helpers/bills';
 import { mealMonth, mealMonthApi } from 'colivo-web/tests/helpers/meals';
 import { ApiError } from 'colivo-web/utils/api-error';
 import { todayIn } from 'colivo-web/utils/dates';
@@ -981,6 +987,37 @@ module('Unit | Service | entries', function (hooks) {
         [[after.id, null]],
       );
       assert.strictEqual(entries.month?.total, after.amount);
+    });
+  }
+
+  for (const decision of ['confirm', 'reject', 'withdraw'] as const) {
+    test(`a decision on a bill paid has the bills on screen read again (${decision})`, async function (assert) {
+      // GIVEN December's bills are on screen, and Maruf's ৳1,000 toward the
+      //       cook's bill waits
+      // WHEN  it is confirmed, rejected or withdrawn
+      // THEN  the decision is sent and the bills are read again, once
+      const log = requestLog();
+      const paid = entry({ kind: 'bill', bill: COOK_BILL_REF });
+      worker.use(
+        log.handler,
+        billsApi(billsMonth({ bills: [bill()] })),
+        decideEntryApi(paid),
+      );
+      const entries = entriesService(this.owner);
+      const bills = this.owner.lookup('service:bills');
+      await bills.readMonth();
+      log.clear();
+
+      if (decision === 'confirm') await entries.confirm(paid);
+      if (decision === 'reject') {
+        await entries.reject(ENTRY_ID, { reason: 'amount_mismatch' });
+      }
+      if (decision === 'withdraw') await entries.withdraw(ENTRY_ID);
+
+      assert.deepEqual(await log.sent(), [
+        `POST entries/${ENTRY_ID}/${decision}`,
+        'GET bills',
+      ]);
     });
   }
 });

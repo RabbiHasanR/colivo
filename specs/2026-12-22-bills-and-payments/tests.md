@@ -281,7 +281,7 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 - [x] T28.3 unit — `test_a_rejected_entry_offers_edit_to_its_sender_only` (`can_edit` true for the sender, false for the owner and a manager) ✅
 - [x] T28.4 unit — `test_the_sender_withdraws_their_rejected_entry` (`can_withdraw` true; withdrawn, reject fields cleared, the history keeps the rejection) ✅
 - [x] T28.5 unit — `test_the_sender_edits_a_waiting_bill_paid_and_the_history_keeps_both` (amount and Paid from change; the bill stays) ✅
-- [x] T28.6 unit — `test_a_bill_paid_edit_keeps_the_rules_of_a_new_one` (parametrized → 400: more than the bill has left, not counting this entry; more than the money given) ✅ _(with the grocery fund and a used receipt added: the edit keeps all of a new one's rules; the money given case passed on its first run, Phase 4's cap)_
+- [x] T28.6 unit — `test_a_bill_paid_edit_keeps_the_rules_of_a_new_one` (parametrized → 400: more than the bill has left, not counting this entry; more than the money given) ✅ _(with the grocery fund and a used receipt added: the edit keeps all of a new one's rules; the money given case passed on its first run, Phase 4's cap)_ _(a day after today added on 24 Dec: an edit never checked the date)_
 - [x] T28.7 unit — `test_a_waiting_bill_paid_offers_edit_to_its_sender_the_owner_and_managers` ✅
 - [x] T28.8 integration — `PUT /api/v1/entries/{id}` with `kind: bill` returns 200, waiting, with the history ✅
 - [x] T28.15 unit — `test_a_rejected_entrys_page_offers_what_the_buyer_can_spend_now` ✅ _(added while building: the page counted the rejected entry's own cash as not spent, so Paid from offered too much)_
@@ -292,6 +292,7 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 - [x] T28.12 web integration — the entry page of a bill paid reads "Bill entry" and names the bill (Cook) and Paid to ✅
 - [x] T28.13 web unit — `historyText`: a sent-again row reads "Sent again · Receipt replaced · Amount ৳450 → ৳400" ✅ _(with a bill paid's note and Paid to: Paid to had no words)_
 - [ ] T28.14 web — Withdraw on a rejected entry _(not selected: the button follows `can_withdraw`, covered by Phase 4's entry-actions tests; T28.4 sets the flag)_
+- [x] T28.17 web unit — a bill paid confirmed, rejected or withdrawn has the bills on screen read again ✅ _(added 24 Dec: they kept showing the old amounts)_
 
 ### B29 — Sending again with the old receipt is refused (400); only the sender can (403)
 
