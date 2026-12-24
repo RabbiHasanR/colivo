@@ -98,6 +98,8 @@ NEW_RECEIPT_NEEDED = "A new amount needs a new receipt."
 BELOW_ZERO = "{name} would hold less than ৳0."
 # A member's correction keeps its source, shared part and holder (B41).
 KEEPS_SOURCE = "A correction keeps where it was paid from and who got it."
+# Only a bill paid on the spot changes its category (B42).
+BILL_KEEPS_CATEGORY = "A payment toward a bill keeps its bill's category."
 # One waiting correction per entry (B43).
 CORRECTION_WAITING = "Only one correction can wait at a time."
 # A bill of a removed category, or for a month out of range (B10).

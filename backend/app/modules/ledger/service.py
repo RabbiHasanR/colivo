@@ -42,6 +42,7 @@ from app.modules.ledger.constants import (
     BILL_BEFORE_FIRST_MONTH,
     BILL_BELOW_PAID,
     BILL_HAS_PAYMENTS,
+    BILL_KEEPS_CATEGORY,
     BILL_NOT_FOUND,
     BILL_REMOVED,
     BILLS_FROM_HOME_FUND,
@@ -2066,7 +2067,7 @@ def previous_amounts(
         .where(
             or_(col(Entry.id).in_(firsts), col(Entry.original_id).in_(firsts)),
             Entry.kind != EntryKind.RETURN,
-            Entry.status == EntryStatus.CONFIRMED,
+            col(Entry.status).in_([EntryStatus.CONFIRMED, EntryStatus.REPLACED]),
         )
         .order_by(col(Entry.created_at), col(Entry.id))
     ).all()
@@ -2625,6 +2626,26 @@ def confirm_entry(
     if entry.kind == EntryKind.GROCERY:
         out = with_month_total(session, decider.home_id, out)
     return saved_out(session, entry, out, decider)
+
+
+def check_holder(session: Session, entry: Entry, holder_id: uuid.UUID) -> None:
+    """Refuse a holder of money put in who doesn't hold its fund (B8; B42).
+
+    Args:
+        session: The database session.
+        entry: The money put in.
+        holder_id: Who got it, as corrected.
+
+    Raises:
+        HTTPException: 404 for another home's member; 400 for one who
+            doesn't hold the fund.
+    """
+    fund = session.get_one(Fund, entry.fund_id)
+    holder = get_member(session, entry.home_id, holder_id)
+    if not holds_fund(session, holder, fund):
+        raise HTTPException(
+            400, NOT_A_HOLDER.format(name=holder.name, fund=FUND_WORDS[fund.kind])
+        )
 
 
 def keeps_source(session: Session, entry: Entry, data: CorrectionIn) -> bool:
@@ -4385,7 +4406,6 @@ def record_correction(
     # Two sends of one correction wait for each other on its entry's row, so
     # the second finds the first's (NFR-08).
     entry = get_entry(session, sender.home_id, entry_id, lock=True)
-    shared = entry.amount - entry.pocket_part
     amount = data.total if isinstance(data, GroceryCorrectionIn) else data.amount
     saved = session.get(Entry, data.id)
     if saved is not None:
@@ -4407,10 +4427,39 @@ def record_correction(
         )
         if is_receipt(session, data.receipt_id):
             raise HTTPException(400, RECEIPT_USED)
-    elif amount != entry.amount:
+    elif amount != entry.amount and sender.role not in STAFF:
+        # Only a member's new amount needs a new receipt (B42).
         raise HTTPException(400, NEW_RECEIPT_NEEDED)
-    if not keeps_source(session, entry, data):
-        raise HTTPException(400, KEEPS_SOURCE)
+    # The owner's or a manager's counts at once (B42), and may change where
+    # it was paid from, the cap checked without the version it replaces.
+    staff = sender.role in STAFF
+    shared, fund_id, source = (
+        entry.amount - entry.pocket_part,
+        entry.fund_id,
+        entry.shared_from,
+    )
+    if not staff:
+        if not keeps_source(session, entry, data):
+            raise HTTPException(400, KEEPS_SOURCE)
+    elif isinstance(data, FundInCorrectionIn):
+        check_holder(session, entry, data.holder_id)
+    else:
+        if (
+            isinstance(data, BillCorrectionIn)
+            and data.paid_from == PaidFrom.GROCERY_FUND
+        ):
+            raise HTTPException(400, BILLS_FROM_HOME_FUND)
+        # Under the buyer's lock, as when saved (B22).
+        get_member(session, sender.home_id, entry.member_id, lock=True)
+        given_from = FundKind.HOME if entry.kind == EntryKind.BILL else FundKind.GROCERY
+        shared, fund_id, source = spend(
+            session, sender.home_id, entry.member_id, data, entry, given_from
+        )
+    new_category = isinstance(data, BillCorrectionIn) and data.bill_category_id
+    if new_category and new_category != entry.bill_category_id:
+        if entry.bill_id is not None:
+            raise HTTPException(400, BILL_KEEPS_CATEGORY)
+        category_of(session, sender.home_id, new_category)
     correction = Entry(
         id=data.id,
         home_id=sender.home_id,
@@ -4420,15 +4469,15 @@ def record_correction(
         occurred_on=data.occurred_on,
         amount=amount,
         pocket_part=amount - shared,
-        shared_from=entry.shared_from,
-        fund_id=entry.fund_id,
+        shared_from=source,
+        fund_id=fund_id,
         member_id=entry.member_id,
         holder_id=entry.holder_id,
         bill_id=entry.bill_id,
         bill_category_id=entry.bill_category_id,
         paid_to_contact_id=entry.paid_to_contact_id,
         receipt_id=data.receipt_id,
-        status=EntryStatus.WAITING,
+        status=EntryStatus.CONFIRMED if staff else EntryStatus.WAITING,
         created_by=sender.id,
     )
     lines: list[LineOut] = []
@@ -4445,6 +4494,10 @@ def record_correction(
         correction.paid_for, correction.method = data.paid_for, data.method
         correction.transaction_ref = data.transaction_ref
         correction.holder_id = data.holder_id
+    if staff:
+        replace_version(session, correction, sender)
+        # Out before the correction counts: one version counts (B43).
+        session.flush()
     session.add(correction)
     replace_items(session, correction.id, lines)
     old = version_values(session, entry, lines_of(session, entry.id))

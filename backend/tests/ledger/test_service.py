@@ -8963,20 +8963,29 @@ def test_a_correction_says_the_amount_it_replaces(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN Maruf's confirmed ৳340 of eggs and bread
-    WHEN  he sends a correction to ৳430
-    THEN  Rabbi's Needs you lists it with the ৳340 it replaces
+    GIVEN Maruf's confirmed ৳340 of eggs and bread, and ৳860 of wire
+    WHEN  he sends a correction of the eggs to ৳430, and Rabbi corrects the
+          wire to ৳680
+    THEN  Rabbi's Needs you lists Maruf's with the ৳340 it replaces, and
+          Maruf's Your entries lists Rabbi's with the ৳860
     """
     entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+    wire_id = marufs_confirmed(session, flat, clock, amount=Decimal(860))
 
     service.record_correction(
         session, flat.maruf, entry_id, a_correction(session, flat.maruf), clock()
     )
+    data = a_correction(session, flat.rabbi, amount=Decimal(680))
+    service.record_correction(session, flat.rabbi, wire_id, data, clock())
 
     assert [
         (each.amount, each.previous_amount)
         for each in service.waiting_for(session, flat.rabbi)
     ] == [(Decimal("430.00"), Decimal("340.00"))]
+    assert [
+        (each.amount, each.previous_amount)
+        for each in service.entry_updates(session, flat.maruf, clock())
+    ] == [(Decimal("680.00"), Decimal("860.00"))]
 
 
 def test_confirming_a_correction_replaces_its_entry(
@@ -9196,3 +9205,231 @@ def test_a_members_new_amount_moves_the_pocket_part(
         Decimal("300.00"),
         Decimal("400.00"),
     )
+
+
+@pytest.mark.parametrize("corrector", ["rabbi", "hijam"])
+def test_a_correction_by_the_owner_or_a_manager_counts_at_once(
+    session: Session, flat: Flat, clock: MovableClock, corrector: str
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳340 of eggs and bread
+    WHEN  Rabbi (owner) or Hijam (manager) corrects it to ৳430
+    THEN  the correction is saved confirmed, the entry is replaced, and
+          November's groceries are ৳430 at once
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+    staff = getattr(flat, corrector)
+
+    sent, _ = service.record_correction(
+        session, staff, entry_id, a_correction(session, staff), clock()
+    )
+
+    assert sent.status == EntryStatus.CONFIRMED
+    assert service.read_entry(session, staff, entry_id).status == (EntryStatus.REPLACED)
+    assert service.confirmed_groceries(session, flat.home_id, NOVEMBER) == Decimal(
+        "430.00"
+    )
+
+
+@pytest.mark.parametrize(("amount", "saved"), [("500", True), ("600", False)])
+def test_the_owners_correction_checks_the_cap_without_the_old_version(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    amount: str,
+    saved: bool,
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and held ৳500 of it; his confirmed
+          ৳400 of groceries took ৳400 of it
+    WHEN  Rabbi corrects them to ৳500, or ৳600, all from the grocery fund
+    THEN  ৳500 is saved, Maruf holding nothing; ৳600 is more than he holds
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "500", clock)
+    entry_id = marufs_confirmed(
+        session, flat, clock, amount=Decimal(400), paid_from=PaidFrom.GROCERY_FUND
+    )
+    data = a_correction(
+        session, flat.rabbi, amount=Decimal(amount), paid_from=PaidFrom.GROCERY_FUND
+    )
+
+    if saved:
+        service.record_correction(session, flat.rabbi, entry_id, data, clock())
+        assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == 0
+        return
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(session, flat.rabbi, entry_id, data, clock())
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't save: not enough money.",
+    )
+
+
+def test_the_owner_may_keep_the_receipt_for_a_new_amount(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳340 of eggs and bread
+    WHEN  Rabbi corrects it to ৳430 with the same receipt
+    THEN  the correction is saved with it
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+    receipt_id = service.read_entry(session, flat.rabbi, entry_id).receipt_id
+
+    sent, _ = service.record_correction(
+        session,
+        flat.rabbi,
+        entry_id,
+        a_correction(session, flat.rabbi, receipt_id=receipt_id),
+        clock(),
+    )
+
+    assert (sent.amount, sent.receipt_id) == (Decimal("430.00"), receipt_id)
+
+
+@pytest.mark.parametrize("paid", ["on the spot", "toward a bill"])
+def test_a_bill_paid_on_the_spot_may_change_its_category(
+    session: Session, flat: Flat, clock: MovableClock, paid: str
+) -> None:
+    """
+    GIVEN Rabbi's confirmed ৳300 of bulbs paid on the spot as Household, or
+          ৳300 toward the cook's bill, both from his pocket
+    WHEN  Hijam (manager) corrects it to the Repairs category
+    THEN  the bulbs are saved as Repairs; the payment toward the bill is
+          refused
+    """
+    household = a_category(session, flat.home_id, "Household", BillClass.POSTPAID)
+    repairs = a_category(session, flat.home_id, "Repairs", BillClass.POSTPAID)
+    changes: dict[str, Any] = {"amount": Decimal(300), "note": "Bulbs"}
+    if paid == "toward a bill":
+        changes |= {
+            "bill_category_id": None,
+            "bill_id": cooks_bill(session, flat, clock),
+        }
+    entry, _ = service.record_bill_payment(
+        session,
+        flat.rabbi,
+        bill_paid(a_receipt(session, flat.rabbi), household, **changes),
+        clock(),
+    )
+    data = BillCorrectionIn(
+        id=uuid.uuid7(),
+        kind="bill",
+        occurred_on=TODAY,
+        amount=Decimal(300),
+        note="Bulbs",
+        receipt_id=a_receipt(session, flat.hijam).id,
+        paid_from=PaidFrom.POCKET,
+        bill_category_id=repairs.id,
+        reason="Repairs, not household",
+    )
+
+    if paid == "on the spot":
+        sent, _ = service.record_correction(
+            session, flat.hijam, entry.id, data, clock()
+        )
+        assert sent.bill_category is not None
+        assert sent.bill_category.name == "Repairs"
+        return
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(session, flat.hijam, entry.id, data, clock())
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "A payment toward a bill keeps its bill's category.",
+    )
+
+
+def test_a_correction_by_someone_else_is_on_my_updates(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳860 of wire
+    WHEN  Rabbi corrects it to ৳680
+    THEN  Maruf's Your entries lists the correction; Rabbi's doesn't
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal(860))
+
+    sent, _ = service.record_correction(
+        session,
+        flat.rabbi,
+        entry_id,
+        a_correction(session, flat.rabbi, amount=Decimal(680)),
+        clock(),
+    )
+
+    assert [
+        each.id for each in service.entry_updates(session, flat.maruf, clock())
+    ] == [sent.id]
+    assert service.entry_updates(session, flat.rabbi, clock()) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "refusal"),
+    [
+        ("a bill paid from the grocery fund", "Bills are paid from the home fund."),
+        ("money put in received by Maruf", "Maruf doesn't hold the grocery fund."),
+    ],
+)
+def test_the_owners_correction_follows_its_kinds_rules(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    change: str,
+    refusal: str,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳300 of bulbs paid on the spot from his pocket,
+          and his ৳1,000 put in the grocery fund, received by Hijam
+    WHEN  Rabbi corrects the bulbs to come from the grocery fund, or the
+          money put in to Maruf, who doesn't keep the grocery fund
+    THEN  it is refused, as when they were saved
+    """
+    keeps(session, funds.grocery.id, flat.hijam)
+    if change == "money put in received by Maruf":
+        paid, _ = service.record_fund_in(
+            session,
+            flat.maruf,
+            money_in(
+                a_receipt(session, flat.maruf), funds, flat.hijam, amount=Decimal(1000)
+            ),
+            clock(),
+        )
+        confirm(session, flat.hijam, paid.id, clock())
+        entry_id = paid.id
+        data: CorrectionIn = FundInCorrectionIn(
+            id=uuid.uuid7(),
+            kind="fund_in",
+            occurred_on=TODAY,
+            amount=Decimal(1000),
+            receipt_id=a_receipt(session, flat.rabbi).id,
+            holder_id=flat.maruf.id,
+            reason="He kept it",
+        )
+    else:
+        household = a_category(session, flat.home_id, "Household", BillClass.POSTPAID)
+        bulbs, _ = service.record_bill_payment(
+            session,
+            flat.maruf,
+            bill_paid(a_receipt(session, flat.maruf), household, amount=Decimal(300)),
+            clock(),
+        )
+        confirm(session, flat.rabbi, bulbs.id, clock())
+        entry_id = bulbs.id
+        data = BillCorrectionIn(
+            id=uuid.uuid7(),
+            kind="bill",
+            occurred_on=TODAY,
+            amount=Decimal(300),
+            note="Bulbs",
+            receipt_id=a_receipt(session, flat.rabbi).id,
+            paid_from=PaidFrom.GROCERY_FUND,
+            reason="Paid from the fund",
+        )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(session, flat.rabbi, entry_id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, refusal)

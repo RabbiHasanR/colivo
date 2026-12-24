@@ -443,7 +443,7 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 - [x] T39.4 unit — `test_a_members_correction_checks_its_receipt` ✅ (parametrized → 400: a new amount with the old receipt; a receipt already on another entry; a new date with the old receipt is saved)
 - [x] T39.5 unit — `test_a_correction_sent_twice_is_saved_once` ✅ (the same id again → the same correction, 200; an id another entry uses → 409)
 - [x] T39.6 unit — `test_an_entry_says_its_pending_correction` ✅ (`pending_correction` id and amount on the current version in `GET /entries` and on its page; the waiting correction isn't listed itself; no query per entry)
-- [x] T39.7 unit — `test_a_correction_says_the_amount_it_replaces` (`previous_amount` ৳340 on the waiting correction in Needs you, and on an owner's confirmed correction in Your entries)
+- [x] T39.7 unit — `test_a_correction_says_the_amount_it_replaces` ✅ (`previous_amount` ৳340 on the waiting correction in Needs you, and on an owner's confirmed correction in Your entries)
 - [x] T39.8 integration — `test_a_correction_of_another_homes_entry_or_with_its_receipt_answers_404` ✅ — `POST /entries/{id}/corrections` on another home's entry, or naming another home's receipt → 404
 - [x] T39.9 integration — `test_a_correction_with_no_reason_answers_422` ✅ — `POST …/corrections` with no reason → 422 (the endpoint's one 422)
 - [ ] T39.10 integration — 403 through the API _(not selected: T45.1 at service level; the router only passes the member)_
@@ -471,11 +471,12 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 
 ### B42 — The owner or a manager changes any confirmed groceries, bill paid or payment in directly with a reason, the source and shared part included, the cap checked again; it counts at once, and the member sees "Rabbi corrected your groceries ৳860 → ৳680"
 
-- [x] T42.1 unit — `test_a_correction_by_the_owner_or_a_manager_counts_at_once` (parametrized: owner, manager → saved confirmed, the old version replaced, the month's total at once)
-- [x] T42.2 unit — `test_the_owners_correction_checks_the_cap_without_the_old_version` (Maruf holds ৳500 of the grocery fund and spent ৳400 of it; corrected to ৳500 all from it → saved; to ৳600 → 400 not enough)
-- [x] T42.3 unit — `test_the_owner_may_keep_the_receipt_for_a_new_amount` (choice 9)
-- [x] T42.4 unit — `test_a_bill_paid_on_the_spot_may_change_its_category` (a payment toward a bill the home owes naming another category → 400; choice 10)
-- [x] T42.5 unit — `test_a_correction_by_someone_else_is_on_my_updates` (Rabbi's correction of Maruf's ৳860 to ৳680 on Maruf's Your entries, not on Rabbi's)
+- [x] T42.1 unit — `test_a_correction_by_the_owner_or_a_manager_counts_at_once` ✅ (parametrized: owner, manager → saved confirmed, the old version replaced, the month's total at once)
+- [x] T42.2 unit — `test_the_owners_correction_checks_the_cap_without_the_old_version` ✅ (Maruf holds ৳500 of the grocery fund and spent ৳400 of it; corrected to ৳500 all from it → saved; to ৳600 → 400 not enough)
+- [x] T42.3 unit — `test_the_owner_may_keep_the_receipt_for_a_new_amount` ✅ (choice 9)
+- [x] T42.4 unit — `test_a_bill_paid_on_the_spot_may_change_its_category` ✅ (a payment toward a bill the home owes naming another category → 400; choice 10)
+- [x] T42.5 unit — `test_a_correction_by_someone_else_is_on_my_updates` ✅ (Rabbi's correction of Maruf's ৳860 to ৳680 on Maruf's Your entries, not on Rabbi's)
+- [x] T42.8 unit — `test_the_owners_correction_follows_its_kinds_rules` ✅ (added while building: a bill paid moved to the grocery fund → 400 "Bills are paid from the home fund."; money put in moved to someone who doesn't hold its fund → 400, as when saved)
 - [x] T42.6 web integration — entry page as the owner: Edit on a confirmed entry opens the form with "Reason (required)", Paid from open, Save correction; after saving, the new version's page opens
 - [x] T42.7 web unit — `updateText`: "Rabbi corrected your groceries ৳860 → ৳680"
 
