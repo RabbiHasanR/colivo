@@ -929,16 +929,6 @@ class BillPageOut(BillOut):
     history: list[HistoryOut]
 
 
-class BillsOut(BaseModel):
-    """A month's bills the home owes, and the month's bills total (B12)."""
-
-    month: date
-    # Not removed, in the order they were added.
-    bills: list[BillOut]
-    # The bills charged in the month and the bills paid on the spot, confirmed.
-    total: Decimal
-
-
 class ToPayLine(BaseModel):
     """One line of Bills to pay: a bill with something left, or worked out (B13, B14).
 
@@ -968,13 +958,6 @@ class EarlierMonthOut(BaseModel):
     lines: list[ToPayLine]
 
 
-class ClassTotalOut(BaseModel):
-    """What is left to pay of one class of bills (B13)."""
-
-    bill_class: BillClass
-    total: Decimal
-
-
 class BillsToPayOut(BaseModel):
     """What the home still owes in a month, and what it can pay it with (B13–B15)."""
 
@@ -985,14 +968,11 @@ class BillsToPayOut(BaseModel):
     lines: list[ToPayLine]
     # Earlier months' bills with something left, oldest month first.
     earlier: list[EarlierMonthOut]
-    # Each class's share of all of them, in the classes' order.
-    by_class: list[ClassTotalOut]
+    # What is left of all of them.
     total: Decimal
     # Every holder's home fund cash they can spend now (deposits: Phase 7).
     free_to_spend: Decimal
     # How much more the bills are than that; none when they aren't.
     short_by: Decimal | None
-    # The month's bills paid, latest first, with who paid.
-    already_paid: list[EntryOut]
     # The one asking holds the home fund: Mark paid is theirs.
     can_pay: bool

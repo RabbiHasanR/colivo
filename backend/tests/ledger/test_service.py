@@ -6254,9 +6254,10 @@ def test_a_months_bills_show_what_is_paid_waiting_and_left(
     GIVEN in November: the cook's ৳2,500 with Rabbi's ৳1,000 paid and
           Shusil's ৳500 waiting; Gas ৳600 paid in full; the service charge
           ৳581 untouched; a bill removed; and the cook's December bill
-    WHEN  November's bills are read
-    THEN  they are the cook's (Part paid, ৳1,000 left), Gas (Paid) and the
-          service charge (Not paid), in the order added
+    WHEN  each bill's page and November's Bills to pay are read
+    THEN  the cook's is Part paid with ৳1,000 left, Gas Paid and the service
+          charge Not paid; the cook's and the service charge are to pay, in
+          the order added
     """
     holds_home_fund(session, funds, flat.rabbi, "3000", clock)
     shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
@@ -6275,7 +6276,7 @@ def test_a_months_bills_show_what_is_paid_waiting_and_left(
         session, flat.rabbi, toward(session, flat.rabbi, gas.id, "600"), clock()
     )
     service_charge = a_category(session, flat.home_id, "Service charge")
-    service.add_bill(
+    charge, _ = service.add_bill(
         session, flat.rabbi, bill_in(service_charge, amount=Decimal(581)), clock()
     )
     mistake, _ = service.add_bill(session, flat.rabbi, bill_in(gas_category), clock())
@@ -6288,54 +6289,21 @@ def test_a_months_bills_show_what_is_paid_waiting_and_left(
         clock(),
     )
 
-    november = service.month_bills(session, flat.maruf, date(2026, 11, 1), clock())
+    pages = [
+        service.read_bill(session, flat.maruf, bill_id)
+        for bill_id in (cook, gas.id, charge.id)
+    ]
+    to_pay = service.bills_to_pay(session, flat.maruf, NOVEMBER, clock())
 
     assert [
         (bill.bill_category.name, bill.paid, bill.waiting, bill.left, bill.status)
-        for bill in november.bills
+        for bill in pages
     ] == [
         ("Cook", Decimal(1000), Decimal(500), Decimal(1000), BillStatus.PART_PAID),
         ("Gas", Decimal(600), Decimal(0), Decimal(0), BillStatus.PAID),
         ("Service charge", Decimal(0), Decimal(0), Decimal(581), BillStatus.NOT_PAID),
     ]
-
-
-def test_the_months_bills_total_is_owed_bills_and_confirmed_bills_paid_on_the_spot(
-    session: Session, flat: Flat, funds: Funds, clock: MovableClock
-) -> None:
-    """
-    GIVEN in November: the cook's ৳2,500 with ৳1,000 of it paid; Rabbi's
-          ৳1,050 internet top-up paid on the spot; Shusil's ৳300 bulbs paid
-          on the spot, waiting
-    WHEN  November's bills are read
-    THEN  the total is ৳3,550: the cook's bill and the internet top-up; the
-          ৳1,000 toward the cook isn't added again, the waiting bulbs not yet
-    """
-    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
-    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
-    cook = cooks_bill(session, flat, clock)
-    service.record_bill_payment(
-        session, flat.rabbi, toward(session, flat.rabbi, cook, "1000"), clock()
-    )
-    service.record_bill_payment(
-        session,
-        flat.rabbi,
-        bill_paid(a_receipt(session, flat.rabbi), an_internet_bill(session, flat)),
-        clock(),
-    )
-    household = a_category(session, flat.home_id, "Household", BillClass.OTHER)
-    service.record_bill_payment(
-        session,
-        shusil,
-        bill_paid(
-            a_receipt(session, shusil), household, amount=Decimal(300), note="Bulbs"
-        ),
-        clock(),
-    )
-
-    november = service.month_bills(session, flat.maruf, date(2026, 11, 1), clock())
-
-    assert november.total == Decimal("3550.00")
+    assert [line.bill_id for line in to_pay.lines] == [cook, charge.id]
 
 
 def test_bills_to_pay_lists_the_months_bills_with_something_left(
@@ -6417,15 +6385,14 @@ def test_bills_to_pay_lists_earlier_months_unpaid_bills_by_month(
     ]
 
 
-def test_bills_to_pay_totals_each_class_and_all_of_them(
+def test_bills_to_pay_totals_the_month_and_the_earlier_ones(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
     """
-    GIVEN November's cook ৳2,500 (Postpaid), unpaid; today is 5 Dec, and
-          December has Internet ৳1,050 (Prepaid) and Household ৳300 owed
+    GIVEN November's cook ৳2,500, unpaid; today is 5 Dec, and December has
+          Internet ৳1,050 and Household ৳300 owed
     WHEN  December's Bills to pay is read
-    THEN  Rent ৳0, Prepaid ৳1,050, Postpaid ৳2,500 and Household ৳300, in
-          that order; ৳3,850 in all, the earlier month included
+    THEN  it is ৳3,850 in all, the earlier month included
     """
     cooks_bill(session, flat, clock)
     internet = an_internet_bill(session, flat)
@@ -6441,55 +6408,7 @@ def test_bills_to_pay_totals_each_class_and_all_of_them(
 
     to_pay = service.bills_to_pay(session, flat.maruf, date(2026, 12, 1), clock())
 
-    assert [(each.bill_class, each.total) for each in to_pay.by_class] == [
-        (BillClass.RENT, Decimal(0)),
-        (BillClass.PREPAID, Decimal(1050)),
-        (BillClass.POSTPAID, Decimal(2500)),
-        (BillClass.OTHER, Decimal(300)),
-    ]
     assert to_pay.total == Decimal("3850.00")
-
-
-def test_bills_to_pay_lists_the_months_bill_payments_with_who_paid(
-    session: Session, flat: Flat, funds: Funds, clock: MovableClock
-) -> None:
-    """
-    GIVEN today Rabbi paid ৳1,000 of the cook's bill from the home fund,
-          then Hijam paid the ৳1,050 internet top-up from his pocket, and
-          Shusil's ৳500 toward the cook was rejected
-    WHEN  November's Bills to pay is read
-    THEN  Already paid lists Hijam's ৳1,050 then Rabbi's ৳1,000, not the
-          rejected one
-    """
-    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
-    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
-    cook = cooks_bill(session, flat, clock)
-    service.record_bill_payment(
-        session, flat.rabbi, toward(session, flat.rabbi, cook, "1000"), clock()
-    )
-    service.record_bill_payment(
-        session,
-        flat.hijam,
-        bill_paid(a_receipt(session, flat.hijam), an_internet_bill(session, flat)),
-        clock(),
-    )
-    rejected, _ = service.record_bill_payment(
-        session, shusil, toward(session, shusil, cook, "500"), clock()
-    )
-    service.reject_entry(
-        session,
-        flat.rabbi,
-        rejected.id,
-        RejectIn(reason=RejectReason.RECEIPT_UNCLEAR),
-        clock(),
-    )
-
-    to_pay = service.bills_to_pay(session, flat.maruf, date(2026, 11, 1), clock())
-
-    assert [(each.member.name, each.amount) for each in to_pay.already_paid] == [
-        ("Hijam Shusil", Decimal("1050.00")),
-        ("Rabbi Hasan", Decimal("1000.00")),
-    ]
 
 
 @pytest.mark.parametrize("entered", ["nothing", "a bill", "a bill paid"])
@@ -8234,42 +8153,6 @@ def test_confirmed_returns_lower_the_months_groceries(
     assert groceries_total == Decimal(total)
 
 
-@pytest.mark.parametrize(
-    ("decision", "total"), [("waiting", "800.00"), ("confirmed", "350.00")]
-)
-def test_confirmed_returns_lower_the_months_bills_total(
-    session: Session, flat: Flat, clock: MovableClock, decision: str, total: str
-) -> None:
-    """
-    GIVEN Maruf paid ৳800 for wire on the spot, a Household bill Rabbi
-          confirmed, returned for a ৳350 plug, ৳450 back; the return waits,
-          or Rabbi confirms it
-    WHEN  November's bills are read
-    THEN  a confirmed return makes their total ৳350; a waiting one leaves ৳800
-    """
-    household = a_category(session, flat.home_id, "Household", BillClass.OTHER)
-    wire, _ = service.record_bill_payment(
-        session,
-        flat.maruf,
-        bill_paid(
-            a_receipt(session, flat.maruf),
-            household,
-            amount=Decimal(800),
-            note="Wire, 10 m",
-        ),
-        clock(),
-    )
-    confirm(session, flat.rabbi, wire.id, clock())
-    data = a_plug_for(session, flat.maruf)
-    service.record_return(session, flat.maruf, wire.id, data, clock())
-    if decision == "confirmed":
-        confirm(session, flat.rabbi, data.id, clock())
-
-    bills = service.month_bills(session, flat.maruf, date(2026, 11, 1), clock())
-
-    assert bills.total == Decimal(total)
-
-
 def test_an_entry_says_the_money_back_of_its_confirmed_returns(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
@@ -8765,16 +8648,14 @@ def test_a_waiting_correction_counts_nowhere(
     assert read() == before
 
 
-@pytest.mark.parametrize("reader", ["the bill's waiting", "Bills to pay's paid"])
 def test_a_waiting_correction_of_a_bill_paid_counts_nowhere(
-    session: Session, flat: Flat, funds: Funds, clock: MovableClock, reader: str
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
     """
     GIVEN Shusil keeps the home fund and paid ৳1,000 of the cook's bill from
           it, which Rabbi confirmed
     WHEN  she sends a correction of it
-    THEN  the bill waits on nothing more, and Bills to pay lists the payment
-          once
+    THEN  the bill waits on nothing more
     """
     shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
     bill_id = cooks_bill(session, flat, clock)
@@ -8782,18 +8663,6 @@ def test_a_waiting_correction_of_a_bill_paid_counts_nowhere(
         session, shusil, toward(session, shusil, bill_id, "1000"), clock()
     )
     confirm(session, flat.rabbi, paid.id, clock())
-    read = {
-        "the bill's waiting": lambda: service.paid_on_bills(session, [bill_id])[1][
-            bill_id
-        ],
-        "Bills to pay's paid": lambda: [
-            each.id
-            for each in service.bills_to_pay(
-                session, flat.rabbi, NOVEMBER, clock()
-            ).already_paid
-        ],
-    }[reader]
-    before = read()
 
     data = BillCorrectionIn(
         id=uuid.uuid7(),
@@ -8806,7 +8675,8 @@ def test_a_waiting_correction_of_a_bill_paid_counts_nowhere(
     )
     service.record_correction(session, shusil, paid.id, data, clock())
 
-    assert read() == before
+    _, waiting = service.paid_on_bills(session, [bill_id])
+    assert waiting[bill_id] == 0
 
 
 def test_a_payment_ins_correction_waits_for_its_holder(
@@ -10412,8 +10282,8 @@ def test_only_the_owner_and_managers_see_the_landlords_phone_on_bills(
     GIVEN the landlord, Mr Karim, is paid November's Service charge bill and
           Landlord rent, which shows Estimated; each contact has a phone,
           and Rahima, the cook, is paid the Cook bill
-    WHEN  Maruf (member) or Hijam (manager) reads the month's bills, the
-          Service charge bill and Bills to pay
+    WHEN  Maruf (member) or Hijam (manager) reads the Service charge bill and
+          Bills to pay
     THEN  each names Mr Karim, with his phone for the manager only; Rahima's
           phone shows for both (FR-112)
     """
@@ -10449,26 +10319,20 @@ def test_only_the_owner_and_managers_see_the_landlords_phone_on_bills(
     viewer = {"maruf": flat.maruf, "hijam": flat.hijam}[viewer_name]
     november = date(2026, 11, 1)
 
-    month = service.month_bills(session, viewer, november, clock())
     page = service.read_bill(session, viewer, charged.id)
     to_pay = service.bills_to_pay(session, viewer, november, clock())
 
-    phones = {
-        "Service charge": ("Mr Karim", landlords_phone),
-        "Cook": ("Rahima Begum", "01911-223344"),
-    }
-    assert {
-        bill.bill_category.name: bill.paid_to
-        and (bill.paid_to.name, bill.paid_to.phone)
-        for bill in month.bills
-    } == phones
     assert page.paid_to is not None
     assert (page.paid_to.name, page.paid_to.phone) == ("Mr Karim", landlords_phone)
     assert {
         line.bill_category.name: line.paid_to
         and (line.paid_to.name, line.paid_to.phone)
         for line in to_pay.lines
-    } == phones | {"Landlord rent": ("Mr Karim", landlords_phone)}
+    } == {
+        "Service charge": ("Mr Karim", landlords_phone),
+        "Cook": ("Rahima Begum", "01911-223344"),
+        "Landlord rent": ("Mr Karim", landlords_phone),
+    }
 
 
 @pytest.mark.parametrize(

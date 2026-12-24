@@ -19,7 +19,7 @@ from starlette.exceptions import HTTPException
 from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Role
 from app.modules.bills import service as bills_service
-from app.modules.bills.models import Bill, BillCategory, BillClass, StartingBill
+from app.modules.bills.models import Bill, BillCategory, StartingBill
 from app.modules.bills.schemas import BillCategoryIn, NewBillIn
 from app.modules.contacts.models import Contact
 from app.modules.files.models import Attachment, AttachmentPurpose
@@ -133,10 +133,8 @@ from app.modules.ledger.schemas import (
     BillPaymentIn,
     BillRef,
     BillRemoveIn,
-    BillsOut,
     BillStatus,
     BillsToPayOut,
-    ClassTotalOut,
     ConfirmEntryIn,
     CorrectionIn,
     DeleteIn,
@@ -4374,36 +4372,6 @@ def bill_history_row(session: Session, change: ChangeLog) -> HistoryOut:
     )
 
 
-def month_bills(
-    session: Session, viewer: Membership, month: date, now: datetime
-) -> BillsOut:
-    """A month's bills the home owes, for Expenses → Bills (B12).
-
-    Bills paid on the spot are entries, read with the month's entries.
-
-    Args:
-        session: The database session.
-        viewer: Who is asking.
-        month: The 1st of the month.
-        now: The current time.
-
-    Returns:
-        The month's bills, not removed, in the order added, and its total.
-
-    Raises:
-        HTTPException: 400 for a month the page doesn't offer.
-    """
-    home = session.get_one(Home, viewer.home_id)
-    check_month(home.first_month, home_today(session, home.id, now), month)
-    bills = bills_of(session, home.id, month)
-    return BillsOut(
-        month=month,
-        bills=bills_out(session, bills, viewer),
-        total=sum((bill.amount for bill in bills), Decimal("0.00"))
-        + bills_paid_on_the_spot(session, home.id, month),
-    )
-
-
 def left_to_pay(
     session: Session, viewer: Membership, bills: Sequence[Bill]
 ) -> list[ToPayLine]:
@@ -4524,37 +4492,6 @@ def bills_of(session: Session, home_id: uuid.UUID, month: date) -> Sequence[Bill
     ).all()
 
 
-def bills_paid_on_the_spot(
-    session: Session, home_id: uuid.UUID, month: date
-) -> Decimal:
-    """A month's confirmed bills paid on the spot: no bill they pay (B12).
-
-    Payments toward a bill the home owes aren't in it: the bill is. Less the
-    money back of their confirmed returns (Phase 5, B36).
-
-    Args:
-        session: The database session.
-        home_id: The home.
-        month: The 1st of the month.
-
-    Returns:
-        Their whole amounts, 0 with none.
-    """
-    total = session.exec(
-        select(func.sum(Entry.amount)).where(
-            Entry.home_id == home_id,
-            Entry.kind == EntryKind.BILL,
-            col(Entry.bill_id).is_(None),
-            Entry.status == EntryStatus.CONFIRMED,
-            Entry.occurred_on >= month,
-            Entry.occurred_on < next_month_start(month),
-        )
-    ).one()
-    # Only bills paid on the spot are returned (B38).
-    back = money_back_of(session, home_id, EntryKind.BILL, month)
-    return (total or Decimal(0)) - back
-
-
 def bills_to_pay(
     session: Session, viewer: Membership, month: date, now: datetime
 ) -> BillsToPayOut:
@@ -4567,7 +4504,7 @@ def bills_to_pay(
         now: The current time.
 
     Returns:
-        The month's bills with something left.
+        What is left of the month's bills and the earlier ones, and in all.
 
     Raises:
         HTTPException: 400 for a month the page doesn't offer.
@@ -4595,26 +4532,8 @@ def bills_to_pay(
         EarlierMonthOut(month=each, lines=month_lines)
         for each, month_lines in by_month.items()
     ]
-    paid = session.exec(
-        select(Entry)
-        .where(
-            Entry.home_id == home.id,
-            Entry.kind == EntryKind.BILL,
-            COUNTED,
-            Entry.occurred_on >= month,
-            Entry.occurred_on < next_month_start(month),
-        )
-        .order_by(
-            col(Entry.occurred_on).desc(),
-            col(Entry.created_at).desc(),
-            col(Entry.id).desc(),
-        )
-    ).all()
     every_line = [*lines, *(line for each in earlier for line in each.lines)]
-    by_class = {bill_class: Decimal("0.00") for bill_class in BillClass}
-    for line in every_line:
-        by_class[line.bill_category.bill_class] += line.amount
-    total = sum(by_class.values(), Decimal("0.00"))
+    total = sum((line.amount for line in every_line), Decimal("0.00"))
     # Every holder's home fund cash, until Phase 7 sets some aside (B15).
     home_fund = fund_by_kind(session, home.id, FundKind.HOME)
     free = sum(held_by_member(session, [home_fund.id]).values(), Decimal("0.00"))
@@ -4623,14 +4542,9 @@ def bills_to_pay(
         months=months,
         lines=lines,
         earlier=earlier,
-        by_class=[
-            ClassTotalOut(bill_class=bill_class, total=total)
-            for bill_class, total in by_class.items()
-        ],
         total=total,
         free_to_spend=free,
         short_by=total - free if total > free else None,
-        already_paid=entries_out(session, paid, viewer),
         can_pay=holds_home_fund(session, viewer),
     )
 

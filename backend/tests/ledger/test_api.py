@@ -3856,7 +3856,7 @@ def test_a_bill_added_unpaid_is_marked_paid_from_the_home_fund(
     WHEN  Rabbi (owner) adds the cook's ৳2,500 for November, not paid yet,
           and Hijam marks it paid in full from the cash he holds
     THEN  the bill is Paid with nothing left; Bills to pay listed it before
-          and no longer does, and its Already paid shows Hijam's ৳2,500
+          and no longer does, and its page shows Hijam's ৳2,500
     """
     log_in_member(client, redis_client, clock, flat.hijam)
     held = client.post(
@@ -3889,15 +3889,13 @@ def test_a_bill_added_unpaid_is_marked_paid_from_the_home_fund(
 
     assert paid.status_code == 201, paid.text
     assert paid.json()["data"]["status"] == "confirmed"
-    bills = client.get("/api/v1/bills", params={"month": "2026-11-01"}).json()["data"]
-    [bill] = bills["bills"]
+    bill = client.get(f"/api/v1/bills/{bill_id}").json()["data"]
     assert (bill["status"], bill["paid"], bill["left"]) == ("paid", "2500.00", "0.00")
+    assert [(each["member"]["name"], each["amount"]) for each in bill["payments"]] == [
+        ("Hijam Shusil", "2500.00")
+    ]
     to_pay = client.get("/api/v1/bills/to-pay", params={"month": "2026-11-01"})
-    answer = to_pay.json()["data"]
-    assert answer["lines"] == []
-    assert [
-        (each["member"]["name"], each["amount"]) for each in answer["already_paid"]
-    ] == [("Hijam Shusil", "2500.00")]
+    assert to_pay.json()["data"]["lines"] == []
 
 
 def test_a_bill_added_answers_201_and_the_same_save_again_200(
@@ -4352,7 +4350,7 @@ def test_a_member_adding_changing_removing_or_paying_a_bill_is_403(
     assert len(session.exec(select(Bill)).all()) == 1
 
 
-def test_a_months_bills_answer_200_and_a_month_not_offered_400(
+def test_bills_to_pay_of_a_month_not_offered_is_400(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -4360,23 +4358,15 @@ def test_a_months_bills_answer_200_and_a_month_not_offered_400(
     flat: Flat,
 ) -> None:
     """
-    GIVEN the cook's ৳2,500 for November; Our Flat starts in November 2026
-    WHEN  Maruf (member) sends GET /api/v1/bills for November, then for
-          October
-    THEN  November answers 200 with the cook's bill and ৳2,500 in all;
-          October answers 400
+    GIVEN Our Flat starts in November 2026
+    WHEN  Maruf (member) sends GET /api/v1/bills/to-pay for October
+    THEN  it answers 400
     """
-    cooks_bill(session, flat, clock)
     log_in_member(client, redis_client, clock, flat.maruf)
 
-    november = client.get("/api/v1/bills", params={"month": "2026-11-01"})
-    october = client.get("/api/v1/bills", params={"month": "2026-10-01"})
+    october = client.get("/api/v1/bills/to-pay", params={"month": "2026-10-01"})
 
-    assert november.status_code == 200, november.text
-    answer = november.json()["data"]
-    assert [bill["bill_category"]["name"] for bill in answer["bills"]] == ["Cook"]
-    assert (answer["month"], answer["total"]) == ("2026-11-01", "2500.00")
-    assert october.status_code == 400
+    assert october.status_code == 400, october.text
 
 
 def test_a_bill_paid_is_listed_with_its_category_bill_and_paid_to(
@@ -4458,11 +4448,9 @@ def test_bills_to_pay_answers_200_with_its_parts_and_never_another_homes_bills(
         "months",
         "lines",
         "earlier",
-        "by_class",
         "total",
         "free_to_spend",
         "short_by",
-        "already_paid",
         "can_pay",
     }
     assert [line["amount"] for line in answer["lines"]] == ["2500.00"]
@@ -4708,8 +4696,7 @@ def test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest(
     assert confirmed.status_code == 200, confirmed.text
     entry = confirmed.json()["data"]
     assert (entry["status"], entry["pocket_part"]) == ("confirmed", "100.00")
-    bills = client.get("/api/v1/bills", params={"month": "2026-11-01"}).json()["data"]
-    [bill] = bills["bills"]
+    bill = client.get(f"/api/v1/bills/{bill_id}").json()["data"]
     assert (bill["status"], bill["left"]) == ("paid", "0.00")
     home = next(
         fund
@@ -4795,7 +4782,7 @@ def test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part(
     WHEN  Maruf returns ৳800 of wire and takes a ৳350 plug instead, and
           Rabbi confirms the return
     THEN  the return waits with ৳450 back; once confirmed the wire shows
-          ৳450 back and counts ৳350 in the month's bills, Maruf's I paid
+          ৳450 back and counts ৳350 in what November spent, Maruf's I paid
           pocket is ৳50, and his money given left is still ৳0
     """
     log_in_member(client, redis_client, clock, flat.rabbi)
@@ -4870,8 +4857,8 @@ def test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part(
     assert confirmed.status_code == 200, confirmed.text
     entry = client.get(f"/api/v1/entries/{wire_id}").json()["data"]
     assert entry["money_back"] == "450.00"
-    bills = client.get("/api/v1/bills", params={"month": "2026-11-01"}).json()["data"]
-    assert bills["total"] == "1950.00"
+    november = client.get("/api/v1/entries", params={"month": "2026-11-01"})
+    assert november.json()["data"]["spent"]["bills"] == "350.00"
     log_in_member(client, redis_client, clock, flat.maruf)
     summary = client.get("/api/v1/home/summary").json()["data"]
     assert summary["i_paid"]["pocket"] == "50.00"
