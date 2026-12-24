@@ -153,6 +153,22 @@ export default class AppShell extends Component<AppShellSignature> {
               ><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path
                   d="M9 8h6M9 12h6M9 16h3"
                 /></NavItem>
+              <NavItem
+                @route="authenticated.i-paid"
+                @label="I paid"
+                data-test-nav-i-paid
+                {{on "click" this.closeMenu}}
+              ><circle cx="12" cy="12" r="9" /><path
+                  d="M12 8v8M8 12h8"
+                /></NavItem>
+              <NavItem
+                @route="authenticated.bills-to-pay"
+                @label="Bills to pay"
+                data-test-nav-bills-to-pay
+                {{on "click" this.closeMenu}}
+              ><rect x="4" y="3" width="16" height="18" rx="2" /><path
+                  d="M8 8h8M8 12h8M8 16h5"
+                /></NavItem>
             </ul>
             <div class="flex flex-col gap-1">
               <h2

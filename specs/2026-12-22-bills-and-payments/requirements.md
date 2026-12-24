@@ -1,0 +1,489 @@
+# Phase 5 — Bills and Payments: Requirements
+
+## Context
+
+Phase 5 follows Phase 4 in the [roadmap](../roadmap.md). Phases 1 to 3c
+delivered accounts, members and roles, the home's setup (rooms, rent, rules,
+contacts, bill categories with Paid to and default estimates), meals and
+the meal grid, corrected stays and away days. Phase 4 wrote the first money:
+the `ledger` module with groceries, the grocery fund and the home fund, fund
+keepers, money put in, money given to a shopper, split funding, handovers,
+the entry page, editing a waiting entry and deleting groceries.
+
+This phase makes **every money movement reported with proof and
+confirmed**:
+
+- **I paid:** one page for everything a member pays. Rent, utilities and
+  general payments go to a home fund holder who confirms them, with a
+  method and a transaction ID. The owner or a manager records a payment for
+  a member.
+- **Bills:** the bills the home owes (`bill`), **Bills to pay**, paying a
+  bill from the home fund, money given to a member to pay a bill, and a
+  member reporting a bill they paid.
+- **Returns and corrections:** a return or exchange on a grocery or bill
+  entry, a member's correction of their own confirmed entry, the owner's or
+  a manager's direct correction, fixing and resending a rejected entry, and
+  groceries recorded for another member.
+- **Refunds:** the home pays a member back; it counts once the member
+  confirms they received it.
+
+It serves the [mission](../mission.md)'s promises that "every payment has a
+receipt, so 'who paid what' is never argued about" and that members log
+their own payments, so the manager no longer types them in. It prepares
+Phase 6 (the statement and month close), which reads the same entries and
+bills for each member's credits (BR-6) and the bills to pay (BR-9).
+
+Design references:
+
+- `colivo-design/web/WebIPaid.html`: I paid (everyone).
+- `colivo-design/web/WebPayments.html`: Record a payment (the owner and
+  managers), refunds included.
+- `colivo-design/web/WebExpenses.html`: Expenses, its **Bills** tab and the
+  "Correction pending" status; the Bills tab's content follows
+  `colivo-design/mobile/Bazar.html` (the web design has none).
+- `colivo-design/web/WebBillsToPay.html`: Bills to pay.
+- `colivo-design/web/WebGiveMoney.html`: Give money, the **To pay a bill**
+  half.
+- `colivo-design/web/WebPayBill.html`: I paid a bill.
+- `colivo-design/web/WebReturn.html`: Return or exchange.
+- `colivo-design/web/WebEntryHistory.html`: the entry page, its **Return or
+  exchange** and **Edit** / "Send correction" on a confirmed entry.
+- `colivo-design/web/WebReject.html`: the reject dialog, now with "fix it
+  and send again".
+- `colivo-design/web/WebMyInbox.html`, `WebInbox.html`: what needs a member
+  or a holder (a refund to confirm, a correction or a return to confirm, a
+  payment to fix); shown on Home's Needs you and Your entries until the
+  Inbox (Phase 8).
+- `colivo-design/web/WebManagerHome.html`, `WebKeeperHome.html`,
+  `WebMemberHome.html`: Home's Quick actions (Record payment, Bills to pay),
+  Needs you and Your entries.
+
+Technical rules: [tech-stack.md](../tech-stack.md); schema:
+[data-model.md](../data-model.md).
+
+## Scope
+
+**In scope**
+
+- **I paid:** one page with a purpose picker: rent, prepaid utilities,
+  postpaid utilities, general payment, money put into the grocery fund,
+  groceries I bought and a bill I paid
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Payments into the home fund:** rent, utilities and general payments name
+  the home fund holder who got the money, a method (cash, bKash, Nagad,
+  bank) and an optional transaction ID; that holder confirms
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Record a payment:** the owner or a manager records a payment for any
+  current member, received by themselves or another holder
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Bills:** the owner or a manager adds the home's bills (not paid yet, or
+  paid by a member, from the home fund, or split) on Expenses → Bills
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Bills to pay:** what the home still owes, whom to, the free-to-spend
+  cash and "Short by"; Landlord rent and default estimates tagged
+  **Estimated**; earlier months' unpaid bills as "From \<month>"
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Paying a bill:** a home fund holder marks a bill paid from the cash they
+  hold, or gives money to a member to pay it; the member reports it paid on
+  I paid a bill, from money given, their pocket or both
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Bills paid on the spot:** a member reports a bill they paid themselves
+  (Household things, an internet top-up)
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Fix and resend:** the sender fixes a rejected entry and sends it again
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Groceries for another member:** a member records groceries another
+  member bought; the owner or a manager confirms
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Return or exchange** on a confirmed grocery or bill-paid-on-the-spot
+  entry ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Corrections** of confirmed groceries, bills paid and payments in: a
+  member's correction for confirmation, and the owner's or a manager's
+  direct **Edit** ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Refunds:** the owner or a manager pays a member back from the home fund
+  cash they hold; the member confirms receiving it, or answers "Not
+  received" ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Telling members:** Home's Your entries and Needs you show corrections,
+  returns, refunds and groceries recorded for someone, as in Phase 4
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+
+**Out of scope**
+
+- Deposits (I paid's Deposit purpose, Record a payment's Deposit category)
+  and the home fund's reserved deposit cash: Phase 7. Until then free to
+  spend is the home fund cash every holder holds.
+- Member balances (owes, credit, "Balances now", "Credits Maruf's balance",
+  FR-18's warning when a refund is above the member's balance), the
+  statement, month close, carried bills as stored records, changing one
+  month's estimate and the estimate adjustment after close: Phase 6. Earlier
+  months' unpaid bills are worked out live until then.
+- A member asking to remove a confirmed entry entered twice (FR-103's last
+  sentence): later; the owner or a manager deletes it.
+- Correcting money given, handovers and refunds; deleting money put in,
+  money given, handovers, bills paid, returns and refunds: later (each needs
+  a check that nobody's cash goes below ৳0). A wrong give is handed back; a
+  wrong refund is answered "Not received".
+- Changing an entry's kind by a correction (groceries that should have been
+  Household): the owner or a manager deletes the groceries and enters a
+  bill.
+- Priced item lines on bills (bills have a description).
+- The Inbox, notifications and messages: Phase 8.
+- The mobile app (`IPaid`, `Payments`, `PayBill`, `BillsToPay`, `GiveBill`,
+  `Return`, `Rejected`, `RejectPayment`).
+
+## Features
+
+### I paid and payments into the home fund (group 2)
+
+Who: every member reports their own; the owner and managers record for
+anyone (Record a payment).
+
+- **I paid** (`/i-paid`, `WebIPaid.html`): "What did you pay for?" Rent,
+  Prepaid utilities, Postpaid utilities, General payment, Put into grocery
+  fund, Groceries I bought, A bill I paid (group 4). Groceries and the
+  grocery fund open Phase 4's forms on this page; the bill purpose opens I
+  paid a bill (group 4).
+- **A payment to a person** (rent, utilities, general): amount (above ৳0,
+  paisa allowed), method (Cash, bKash, Nagad, Bank; required), transaction
+  ID (optional, up to 40 characters), date (from the home's first month to
+  today), a receipt (required, FR-74) and **Who got the money?**: the home
+  fund's holders, keepers first (Phase 4's order). It is `fund_in` into the
+  home fund with `paid_for` (`rent`, `prepaid`, `postpaid`, `general`).
+- **Who confirms (FR-75):** the holder who got it. Phase 4's rules stand:
+  saved confirmed when the recorder is the holder; when someone else records
+  a member's money, that member confirms first, then the holder.
+- **Credited** to the member once confirmed (BR-6); counted in the holder's
+  home fund cash (BR-23). The home fund now gets cash from members, not only
+  from the grocery fund.
+- **My recent** on I paid: my entries this month, latest first, with their
+  status, each opening its entry page.
+- **Record a payment** (`/expenses/payments/new`, `WebPayments.html`; the
+  owner and managers): Member, Received by (me, saved now; or another home
+  fund holder, who confirms), amount, category (General, Rent, Prepaid
+  utility, Postpaid utility; Refund in group 8), method, transaction ID,
+  receipt. **Recent payments** lists the month's payments in.
+- **Money put into the grocery fund** keeps no purpose; I paid's form may
+  also take a method and transaction ID for it.
+- **Home's I paid** (Phase 4 group 13) adds my confirmed payments into the
+  home fund to its fund part.
+- **Removing a holder** stays blocked while a payment to them waits for
+  their confirmation (Phase 4's check, now for the home fund too).
+
+### Bills and Bills to pay (group 3)
+
+Who: the owner and managers add and change bills; home fund holders pay
+them; everyone reads Expenses → Bills and Bills to pay.
+
+- **A bill** (`bill`): a bill category, the month it is charged in, the
+  amount owed (above ৳0), an optional due date and note ("October salary").
+  Several bills of one category in a month are allowed.
+- **Add a bill** on Expenses → Bills (the owner and managers): Bill, Month,
+  Amount, Due date, Note and **Who paid**:
+  - **Not paid yet:** a `bill` row; it shows on Bills to pay.
+  - **A member:** a bill paid on the spot (`entry` kind `bill`, no `bill`
+    row), bought by the member named, from their pocket, credited to them.
+  - **The home fund:** paid on the spot by the payer named from the home
+    fund cash they hold, or that cash plus their pocket (split, FR-98).
+  - A paid bill needs a receipt and records **Paid to** (FR-111), the
+    category's contact by default. Saved confirmed (an owner or a manager
+    records it).
+- **Expenses → Bills:** the month's bills owed, each with what is paid,
+  waiting and left (Paid, Part paid, Not paid, Payment waiting), and the
+  bills paid on the spot (with their status, like groceries), and the
+  month's bills total (worked out in the backend). Filters as Groceries.
+- **Bills to pay** (`/bills-to-pay`, `WebBillsToPay.html`), for a month:
+  - **Whom we owe:** each bill of the month with something left: bill, its
+    class tag, due date, Paid to's name and primary phone, amount left, and
+    **Mark paid** and **Give to a member** for home fund holders.
+  - **Worked-out lines:** the month's Landlord rent (from the home's rent)
+    while the month has no Landlord rent bill or bill paid, and each bill
+    category with a default estimate and no bill or bill paid that month,
+    tagged **Estimated**. They are not stored until paid or entered.
+  - **From \<month>:** bills of earlier months with something left, under
+    their month.
+  - **Total to pay**, the home fund's **free to spend** (every holder's
+    home fund cash; deposits come in Phase 7) and **Short by** when the
+    bills are more. Per class: Rent, Prepaid, Postpaid.
+  - **Already paid:** the month's bill payments and bills paid on the spot,
+    with who paid.
+- **Mark paid:** a home fund holder pays a bill from the cash they hold:
+  amount (up to what is left of the bill, and up to their cash), date, Paid
+  to, receipt. Saved confirmed for the owner or a manager; a home fund
+  keeper's waits for the owner or a manager, the cash locked meanwhile. On a
+  worked-out line, the dialog first asks the actual amount, which becomes
+  the month's bill.
+- **Edit and remove a bill** (the owner and managers): amount, due date and
+  note change in place, never below what is paid or waiting on it; a bill is
+  removed only while nothing on it is paid or waiting. Both are in its
+  history (`change_log`, `entity = bill`).
+- Groceries are paid from either fund (Phase 4); **bills only from the home
+  fund** (held cash or money given) and the payer's pocket.
+
+### Money given for a bill and I paid a bill (group 4)
+
+Who: home fund holders give; any member reports.
+
+- **Give money → To pay a bill** (`WebGiveMoney.html`): Which bill (the
+  bills to pay of this and earlier months), Who will pay it (current members
+  but me), Amount (defaults to what is left of the bill), never more than I
+  hold nor than free to spend. It is a `give` from the home fund naming the
+  bill; the member confirms it (Phase 4 group 15).
+- **I paid a bill** (`/i-paid/bill`, `WebPayBill.html`): Bill (a bill to
+  pay, or a bill category for a bill paid on the spot), amount actually
+  paid, Paid from: money given to me (home fund), given money + my pocket,
+  or all from my pocket; a receipt. Given money can't be exceeded; the extra
+  is the pocket part, credited to me. Waits for the owner or a manager. Once
+  confirmed, the bill's left drops; the bill shows Paid when nothing is
+  left.
+- A **bill paid on the spot** by a member (bulbs, an internet top-up):
+  category, amount, what it was (1–200 characters), Paid to, receipt; from
+  my pocket or money given from the home fund. Bills never count toward
+  the cost per meal.
+- **Leftover** money given for a bill is handed back to a home fund holder,
+  who confirms it (Phase 4's hand-back, from the home fund).
+- **Money with members now** on Give money lists money given for bills
+  too, with the bill.
+
+### Fix and resend, groceries for another member (group 5)
+
+- **Fix and send again (FR-91):** the sender of a rejected entry (groceries,
+  a payment in, a bill paid) opens it and fixes it: the same fields as
+  editing a waiting entry, with a **new receipt** required. It goes back to
+  waiting; its history keeps the rejection. Withdraw stays for a rejected
+  entry too.
+- **Groceries another member bought:** any member records groceries with
+  **Bought by** any current member, paid from the buyer's pocket only (no
+  fund, no money given). The owner or a manager confirms (not the sender).
+  The buyer sees "Maruf added groceries for you ৳450" on Your entries when
+  it is added; the buyer and the sender see it when it is confirmed or
+  rejected. Changes FR-75's "groceries they bought".
+
+### Return or exchange (group 6)
+
+Who: the person who paid (the entry's member), or the owner or a manager.
+
+- On a **confirmed** grocery entry or bill paid on the spot, the entry
+  page's **Return or exchange** (`/expenses/entries/:id/return`,
+  `WebReturn.html`): value returned (above ৳0, up to what is left of the
+  entry after earlier confirmed and waiting returns), **I took something
+  else instead** with what was taken and its price (up to the value
+  returned) and its own receipt, a reason (Not needed, Wrong item, Damaged,
+  Other) and the shop's return slip or a photo (required).
+- **Money back** = returned − taken instead, ৳0 allowed (all of a shop
+  credit used).
+- **Confirmed by** whoever confirms the original kind (FR-75): the owner or
+  a manager; saved confirmed when they record it. A waiting return changes
+  no balance; a rejected one follows FR-91.
+- Once confirmed, the entry counts **original − money back** in the cost
+  per meal or the bills total, and shows "Returned ৳450" linked to the
+  return. Money back lowers the payer's **pocket part first**; any shared
+  part that comes back returns to the cash it came from (the fund cash they
+  hold, or money given to them, which they hand back like leftover).
+- Not on payments of a bill on Bills to pay, money put in, money given,
+  handovers or refunds.
+
+### Corrections (group 7)
+
+Who: a member for their own entries; the owner and managers for any.
+
+- **What can be corrected:** a confirmed grocery entry, bill paid (on the
+  spot or toward a bill) or payment in. The entry page's button reads
+  **Send correction** for a member and **Edit** for the owner or a manager.
+- **A member's correction (FR-103):** new date, amount, items or
+  description, purpose (a payment's Rent, Prepaid, Postpaid, General) or
+  bill category and Paid to, a reason (required, up to 200 characters), and
+  a new receipt when the amount changes. Who it is for, the fund, the holder
+  and the shared part stay: an amount change moves the pocket part, and the
+  amount can't go below the shared part. It waits for whoever confirms that
+  kind (the owner or a manager; the holder for a payment in). Until then the
+  old values count and Expenses shows "Correction pending · ৳430". A
+  rejected correction leaves the entry as it was; the sender sees the
+  reason. One correction waits at a time.
+- **The owner's or a manager's correction:** any field but who it is for and
+  the kind, with a reason; the source and shared part too, the cap checked
+  again (not counting the version it replaces). It counts at once. The
+  member sees "Rabbi corrected your groceries ৳860 → ৳680" on Your entries.
+- **Versions:** a correction is a new entry; the one it replaces becomes
+  **Replaced** and counts nowhere. Expenses lists the current version; an
+  old link opens the replaced version with "Corrected · see the current one
+  ›". The history lists every version.
+- **Payments in:** lowering a confirmed payment can't take the holder's
+  cash below ৳0; the correction is refused until they hold enough.
+- A member never corrects someone else's entry.
+
+### Refunds (group 8)
+
+Who: the owner and managers pay; the member confirms.
+
+- **Record a payment → Refund** (`WebPayments.html`): member, amount, method,
+  transaction ID, receipt (FR-74, FR-17). Paid from the home fund cash I
+  hold: never more than I hold nor than free to spend (FR-18's balance
+  check). It is a `refund` entry, locked in my cash while it waits.
+- **The member confirms** they received it on Home's Needs you ("Did you get
+  ৳2,000 back?"); it then counts. **Not received** with a reason sends it
+  back: nothing counts. The payer can withdraw it while it waits. Recent
+  payments shows "Waiting for Hijam".
+- **Wording** (confirmed by the user, 24 Dec 2026): "Only the owner or a
+  manager refunds a member.", "You can't refund yourself.", "You can't
+  refund more than the cash you hold."; the Not received dialog names
+  "Rejecting a refund of ৳2,000 from Rabbi"; a withdrawn refund is tagged
+  "Withdrawn".
+
+### History
+
+- Every new kind, bill change, correction, return, refund, resend and
+  decision is in `change_log`, shown on the entry page as in Phase 4, with
+  each version of a corrected entry and each return.
+
+## Screens
+
+Every screen follows its design. The differences below are marked _(to
+approve at Gate 1)_; the user approves them with this spec. The product is
+called "Colivo", not "Mess Manager". Phase 1 to 4 differences still apply.
+
+| Screen                         | Design file                                                                           | Differences                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------------------ | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| I paid                         | `colivo-design/web/WebIPaid.html`                                                     | A nav item **I paid** for every role (the design shows it in the member's nav only); Expenses stays for everyone. No **Deposit** purpose (Phase 7). The Member / Fund keeper / Manager tabs are the design's demo, not built: the page shows the viewer's own line ("saved right away" or who confirms). "Sent to Rabbi Hasan (manager) · bKash/Nagad 01XXXXXXXXX or cash" is left out: the holder is chosen in **Who got the money?**. Method and Transaction ID show only for payments to a person and the grocery fund. **A date field**, which the design lacks (as Phase 4's Add groceries). Groceries I bought and A bill I paid show their own forms below the picker. **See my bill** is left out (Phase 6). My recent has a Status column (Gate 2, T5.1). _(to approve at Gate 1)_                                   |
+| Record a payment               | `colivo-design/web/WebPayments.html`                                                  | At `/expenses/payments/new`, from Home's Quick actions (**Record payment**) and Expenses → Funds. No **Balances now** card, no "owes ৳1,240" or "credit ৳293.65" beside members and no "Credits Maruf's balance…" line (Phase 6). No **Deposit** category (Phase 7). **Refund** (group 8): "Paid from: Home fund cash you hold (৳5,000)" replaces Received by, and I'm not in Member; the design's line about when a refund counts shows only for Refund, under the button. A refund's Recent payments row also has my **Withdraw** while it waits, and is tagged "Not received" or "Withdrawn" after; any other payment that doesn't count is tagged "Rejected" or "Withdrawn". Received by lists the home fund's holders ("Me (Rabbi) · saved now", "Hijam Shusil · they confirm", no pronoun); when someone else gets it the member confirms first (Phase 4's rule), said under the button. A date field, under Member. No month selector: Recent payments shows this month, with a waiting payment's "Waiting for Hijam" (to approve: built in group 2). _(to approve at Gate 1)_                                                                                                                    |
+| Expenses → Bills               | none on the web; `colivo-design/mobile/Bazar.html` (Bills tab) and `WebExpenses.html` | The **Bills** tab: the month's bills in the Groceries table's layout (Date, Bill, Paid by, Paid from, Amount, Status), owed bills with "Paid ৳1,000 of ৳2,500" and their status, bills paid on the spot with Waiting, Confirmed and Returned; the month's bills total; **Add a bill** for the owner and managers (the mobile form: Bill, Amount, Who paid: Not paid yet / A member / The home fund, with Month, Due date, Note, Paid to and a receipt, which the mobile form lacks). Rows open their bill or entry page. _(to approve at Gate 1)_                                                                                                                                                                                                                                                                             |
+| Bills to pay                   | `colivo-design/web/WebBillsToPay.html`                                                | At `/bills-to-pay`, in the nav for everyone after Expenses (the design reaches it from Home). The Short by line drops "Collecting Maruf's ৳1,240 due leaves ৳221 still short" (dues are Phase 6). **From September** is worked out from unpaid bills of earlier months, and its note reads "Unpaid from September." until Phase 6's month close (the design's "Members were charged for it in September…" needs close). Worked-out Landlord rent and estimate lines show **Estimated** and **Mark paid** asks the actual amount. Members see no Mark paid or Give to a member. Estimated lines have no **Give to a member**: there is no bill to name until one is entered (agreed in group 4). _(to approve at Gate 1)_                                                                                                      |
+| Give money                     | `colivo-design/web/WebGiveMoney.html`                                                 | The **To pay a bill** half arrives. The hint drops "৳1,039 stays free in the home fund" (money arithmetic on the web, Phase 4's D2) and reads "Maruf gets ৳581 to pay the service charge. When they pay, the bill is marked paid." (no pronoun); "Maruf confirms it before they can spend it." under the button (Phase 4 group 15). The footer becomes "Grocery fund holders give grocery money; home fund holders give money for bills." (FR-71: any home fund holder, not only a manager). Agreed in group 4: the hint reads "Maruf gets ৳581 for Service charge. When they pay, the bill is marked paid." (a category's name isn't lowercased); the card's figure is "You can give up to" with "you hold ৳3,120, free to spend ৳1,620" from the API; each card shows only to that fund's holders. Matched in group 4: as in the design, the figure's label carries the note, "You can give up to · you hold ৳3,120, free to spend ৳1,620". _(to approve at Gate 1)_ |
+| I paid a bill                  | `colivo-design/web/WebPayBill.html`                                                   | At `/i-paid/bill`, also opened from Home's money given and Bills to pay. The bill picker lists bills to pay and, for a bill paid on the spot, the bill categories with a "What was it?" field and Paid to. "From October" shows for earlier months' bills without "moved here when October closed. Members were already charged for it in October…" (Phase 6). A date field. Agreed in group 4: the line under Paid from says what each option does ("Paid with the money you were given.", "The extra above the money given is credited to you.", "All of it is credited to you."), not "Bill marked paid…", and the button is followed by "Waits for the owner or a manager." ("Saved right away" for them); Paid to is asked only for a bill paid on the spot. Matched in group 4: the design's card and its two side notes; the line under Paid from sits in a note box; "Report a bill you paid with money you were given" goes under the title, below "‹ I paid", as on Give money. Built in group 4: a category reads "Cook · Paid on the spot" in the picker, below the bills to pay; Paid to starts on the category's contact, its empty choice reading "Choose who got it". _(to approve at Gate 1)_                                    |
+| Entry page                     | `colivo-design/web/WebEntryHistory.html`                                              | **Return or exchange** for groceries and bills paid on the spot, once confirmed. **Edit** on a confirmed entry for the owner or a manager, **Send correction** for its member; a waiting correction shows "Correction pending · ৳430" with Confirm and Reject for its confirmer. A replaced version shows "Corrected · see the current one ›". Returns are listed under the entry with "Returned ৳450". A rejected entry has **Fix and send again** for its sender. Payments show their purpose, method and transaction ID; bills their bill and Paid to. The side note drops "A closed month can only be corrected…" until Phase 6. Its words since group 7, from the design's two notes: "Once an entry is confirmed, a member's change is sent for confirmation with Send correction; the owner or a manager changes it directly and the member is told. A rejected one can be fixed and sent again. Correcting or deleting asks for a reason. Nothing is really erased; it stays in the history." Corrections (group 7): "Correction pending · ৳430" takes the status tag's place and links to the correction's page, which has Confirm and Reject (agreed 24 Dec); on a replaced version "Corrected · see the current one ›" takes it. The form asks "Reason (required)" and its button reads "Send correction" or "Save correction". For a member, Paid from, the shared part and who got the money are shown but locked, with "A correction keeps this. A new amount changes only the pocket part." A payment's correction can change its Purpose; a bill's, for the owner or a manager, its category on the spot, and offers the payer's home fund cash. A return's own page, which has no design: eyebrow "Return · December", title "Return or exchange", money back as its amount, Value returned, Taken instead, Money back and Reason, "Open the entry it returns ›" and "Open receipt for what was taken" (group 6). _(to approve at Gate 1)_                                                                                                                                                                 |
+| Return or exchange             | `colivo-design/web/WebReturn.html`                                                    | The steppers' middles can be typed (Phase 4's Hand over). Of the design's live lines only **Money back** shows (returned − taken, display only, the agreed exception like the items' running sum); "This entry will count" and "Your credit for it" are shown on the entry page after saving, worked out by the backend. "until you hand it to a manager" reads "until you hand it back to a holder of that fund" (FR-102: any holder). A date field. The hints carry no worked-out amounts: "The money back comes out of your pocket part first…" or "Your pocket part is used up, so the rest of the money back belongs to the home fund. It shows as money with you until you hand it back to a holder of that fund." (by money back against `pocket_left`), or, for fund cash the payer holds, "Your pocket part is used up, so the rest of the money back goes back to the grocery fund cash you hold." (agreed 24 Dec); blocked, "Only ৳800 is left on this entry, so you can't return more than that." or "What you took costs more than you returned. Add the extra as a new entry.", with the button reading "Can't send: check the amounts", disabled. The button reads **Send for confirmation** with the footnote for a member, **Save return** with no footnote for the owner or a manager (agreed 23 Dec, group 6). The original entry card's parts read as the entry page lists them: "Grocery money given ৳300 + My pocket ৳500". _(to approve at Gate 1)_                                                                                                                                                                                                                                                                                                                                                |
+| Reject                         | `colivo-design/web/WebReject.html`                                                    | Its line becomes "Nothing is counted. Maruf sees your reason and can fix it and send it again." (Phase 4 left out the second half). A refund's reject is **Not received**. _(to approve at Gate 1)_                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Home (every role)              | `colivo-design/web/WebKeeperHome.html`, `WebManagerHome.html`, `WebMemberHome.html`   | **Needs you** also lists payments in to confirm, corrections and returns to confirm, bill payments and refunds to confirm ("Did you get ৳2,000 back?"). **Your entries** also lists corrections someone else made to my entries ("Rabbi corrected your groceries ৳860 → ৳680") and groceries I recorded for another member once decided. **Quick actions** gains **Record payment** (the owner and managers) and **Bills to pay**, as in WebManagerHome. **Money given to you** lists money given for a bill with **Pay ›** (the design's "I paid it ›") and **Hand back ›**; its line reads "From the home fund · due 5 Nov", without "by Rabbi", as the grocery row (agreed in group 4). Built in group 4: the bill row's Pay › and Hand back › stack on the right, so its line fits the side column; its Hand back › opens "Hand back home fund money", and Needs you reads "Maruf hands back ৳1,500 of home fund money". No Inbox (Phase 8). _(to approve at Gate 1)_                                                                                       |
+| Expenses → Groceries and Funds | `colivo-design/web/WebExpenses.html`, `WebGroceryFund.html`                           | Groceries rows show "Correction pending · ৳430" and "Returned ৳450". Funds' **Money put in** table's How shows the method ("bKash · credited to Maruf") and lists payments into the home fund with their purpose, each fund under its own heading with its own total, as Who holds the funds does (to approve: built in group 2); the home fund card lists money with members for bills. _(to approve at Gate 1)_                                                                                                                                                                                                                                                                                                                                                                                                             |
+
+## API
+
+All under `/api/v1/`, in the `StandardResponse` envelope
+([tech-stack.md → API response format](../tech-stack.md#api-response-format)).
+Every endpoint names its home in `X-Colivo-Home`. Saves, decisions and
+corrections of entries answer `SavedEntryOut` (Phase 4 group 14).
+
+`EntryOut` gains: `paid_for`, `method`, `transaction_ref` (group 2);
+`bill_category` (id, name, class), `bill` (id, month, note), `paid_to`
+(contact id and name) (group 3); `original_id`, `returned`, `taken`,
+`return_reason`, `taken_receipt_id`, and `returns` (the entry's returns,
+with `money_back` confirmed and `left_to_return`) and `can_return` in the
+answers about one entry (group 6); `replaced_by` (the current version's id),
+`pending_correction` (id and amount, in lists too) and `can_correct`
+(group 7). `BillOut` is `id`, `bill_category` (id, name, class), `month`,
+`amount`, `due_on`, `note`, `paid_to` (name, primary phone), `paid`,
+`waiting`, `left`, `status` (`not_paid`, `part_paid`, `paid`), `created_by`,
+`removed_at`, `can_edit`.
+
+| Method | Path                                                           | Role                               | Request                                                                                                                                                                                                                                                    | Response                                                                                                                                                                                                                                                                                                                                                                      |
+| ------ | -------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/entries/fund-in` _(changed)_                                 | everyone                           | as Phase 4, plus `paid_for?` (`rent`, `prepaid`, `postpaid`, `general`; required for the home fund, none for the grocery fund), `method?` (`cash`, `bkash`, `nagad`, `bank`; required for the home fund), `transaction_ref?` (1–40, only with a method)    | 201 `SavedEntryOut`. 400 the home fund without `paid_for` or `method`, the grocery fund with `paid_for`, the holder doesn't hold that fund; 404; 409; 422 a transaction ID over 40 or without a method (group 2)                                                                                                                                                              |
+| GET    | `/home/summary` _(changed)_                                    | everyone                           | —                                                                                                                                                                                                                                                          | `i_paid.fund` adds my confirmed payments into the home fund (group 2); `i_paid.pocket` adds bills from my pocket less their returns (groups 3, 6)                                                                                                                                                                                                                             |
+| POST   | `/bills`                                                       | owner, manager                     | `id`, `bill_category_id`, `month` (its 1st), `amount`, `due_on?`, `note?`                                                                                                                                                                                  | 201 `BillOut`; the same `id` again 200. 400 an archived category, a month before the home's first month or after next month; 403; 404 another home's category; 409 the `id` used for something else; 422 amount, month not a 1st, note (group 3)                                                                                                                              |
+| GET    | `/bills`                                                       | everyone                           | `month`                                                                                                                                                                                                                                                    | 200 `list[BillOut]`: the month's bills, not removed, with what is paid, waiting and left (group 3). Bills paid on the spot come from `GET /entries` (kind `bill`)                                                                                                                                                                                                             |
+| GET    | `/bills/to-pay`                                                | everyone                           | `month`                                                                                                                                                                                                                                                    | 200: `lines` (bills with something left, and worked-out Landlord rent and estimate lines with `estimated`, `bill_category`, `amount`), `earlier` (by month), `by_class`, `total`, `free_to_spend`, `short_by`, `already_paid` (the month's payments) (group 3)                                                                                                                |
+| PUT    | `/bills/{bill_id}`                                             | owner, manager                     | `amount`, `due_on?`, `note?`, `reason?`                                                                                                                                                                                                                    | 200 `BillOut`. 400 below what is paid or waiting; 403; 404; 409 removed; 422 (group 3)                                                                                                                                                                                                                                                                                        |
+| POST   | `/bills/{bill_id}/remove`                                      | owner, manager                     | `reason?`                                                                                                                                                                                                                                                  | 200 `BillOut`. 400 something paid or waiting on it; 403; 404; 409 already removed (group 3)                                                                                                                                                                                                                                                                                   |
+| POST   | `/entries/bills`                                               | everyone                           | `id`, `member_id?` (the payer; none = me), `occurred_on`, `bill_category_id`, `bill_id?`, `amount`, `note?` (required without `bill_id`), `paid_to_contact_id?`, `receipt_id`, `paid_from` (`pocket`, `home_fund`, `given`), `with_pocket`, `shared_part?` | 201 `SavedEntryOut` (confirmed for the owner or a manager, waiting otherwise). 400 more than left of the bill, more than the payer holds or was given, the grocery fund, a removed bill, date, receipt; 403 a member naming another; 404; 409; 422 (group 3; group 4: `given` and members)                                                                                    |
+| POST   | `/entries/give` _(changed)_                                    | fund holders                       | as Phase 4, plus `bill_id` (required from the home fund, none from the grocery fund)                                                                                                                                                                       | 201, waiting for the member. 400 more than I hold or than free to spend, a bill with nothing left; 403 not a home fund holder; 404 (group 4)                                                                                                                                                                                                                                  |
+| POST   | `/entries/handover` _(changed)_                                | holders; members for a hand-back   | as Phase 4; a hand-back of money given from the home fund                                                                                                                                                                                                  | as Phase 4 (group 4)                                                                                                                                                                                                                                                                                                                                                          |
+| POST   | `/entries/groceries` _(changed)_                               | everyone                           | as Phase 4; a member may name another member, paid from `pocket` only                                                                                                                                                                                      | as Phase 4. 400 a fund or money given for another member (group 5; the 403 goes)                                                                                                                                                                                                                                                                                              |
+| PUT    | `/entries/{entry_id}` _(changed)_                              | the sender, owner, manager         | the body of the entry's kind (`groceries`, `fund-in`, `bills`) without `id` and `member_id`, `reason?`                                                                                                                                                     | 200 `SavedEntryOut`. A **rejected** entry, by its sender, with a new `receipt_id`, goes back to waiting (group 5). 400 the same receipt on a resend; 403; 404; 409 confirmed, withdrawn, deleted or replaced (group 2: payments in; group 3: bills; group 5)                                                                                                                  |
+| POST   | `/entries/{entry_id}/returns`                                  | the entry's member, owner, manager | `id`, `occurred_on`, `returned`, `taken` (0 when none), `note?` (what was taken), `taken_receipt_id?`, `reason` (`not_needed`, `wrong_item`, `damaged`, `other`), `receipt_id`                                                                             | 201 `SavedEntryOut` (the return; confirmed for the owner or a manager). 400 more than left to return, not confirmed, not groceries or a bill paid on the spot, `taken` above `returned`; 403; 404; 409; 422 no taken receipt with `taken` above 0 (group 6)                                                                                                                   |
+| POST   | `/entries/{entry_id}/corrections`                              | the entry's member, owner, manager | `id`, the body of the entry's kind without `member_id`, `reason` (1–200)                                                                                                                                                                                   | 201 `SavedEntryOut` (the new version: waiting for a member's, confirmed for the owner's or a manager's). 400 a member changing the fund, holder or shared part, an amount below the shared part, no new receipt for a new amount, cash below ৳0; 403 another member's entry; 404; 409 not confirmed, a correction already waiting, a kind that isn't corrected; 422 (group 7) |
+| POST   | `/entries/refund`                                              | owner, manager                     | `id`, `member_id`, `occurred_on`, `amount`, `method`, `transaction_ref?`, `receipt_id`                                                                                                                                                            | 201 `SavedEntryOut`, waiting for the member. 400 more than I hold or than free to spend, to myself, a member who has left; 403; 404; 409; 422 (group 8)                                                                                                                                                                                                                       |
+| POST   | `/entries/{entry_id}/confirm`, `/reject` _(changed)_           | whose turn it is                   | as Phase 4                                                                                                                                                                                                                                                 | Payments in and corrections of them: the holder; bills, returns and corrections of groceries and bills: the owner or a manager; refunds: the member ("Not received" is a reject) (groups 2–8)                                                                                                                                                                                 |
+| GET    | `/entries`, `/entries/waiting`, `/entries/updates` _(changed)_ | everyone                           | as Phase 4                                                                                                                                                                                                                                                 | New kinds included; `GET /entries` lists current versions only; `waiting` adds payments, bills, returns, corrections and refunds waiting for me; `updates` adds corrections by someone else and groceries I recorded for another member, decided (groups 2–8)                                                                                                                 |
+| GET    | `/funds` _(changed)_                                           | everyone                           | `month`                                                                                                                                                                                                                                                    | `with_shoppers` names the bill of money given for a bill; money put in carries purpose and method (groups 2, 4)                                                                                                                                                                                                                                                               |
+
+## Data model changes
+
+Agreed with the user at Gate 0 on 22 Dec 2026. The full schema and the ER
+diagram are in [data-model.md](../data-model.md); the decision is under
+[Bills, payments, returns and corrections](../data-model.md#bills-payments-returns-and-corrections-agreed-22-dec-2026).
+
+- **New table `bill`** (group 3): a bill the home owes before it is paid
+  (category, month, amount, due date, note, who added it, removed). Bills
+  paid on the spot have no `bill` row (2A).
+- **`entry` kinds** gain `bill` (group 3), `return` (group 6) and `refund`
+  (group 8); **`entry.status`** gains `replaced` (group 7).
+- **New `entry` columns:** `paid_for`, `method`, `transaction_ref`
+  (group 2); `bill_category_id`, `bill_id`, `paid_to_contact_id` (group 3;
+  `bill_id` on `give` in group 4); `original_id`, `returned`, `taken`,
+  `taken_receipt_id`, `return_reason` (group 6). All on `entry` with
+  per-kind CHECKs (4A). Rejected: detail tables `entry_bill_payment` and
+  `entry_return` (a join in every list, and rules the database can't check).
+- **Payments in are `fund_in`** with `paid_for` (3A). Rejected: a new kind
+  `payment` (the same flow twice).
+- **Corrections are versions** (1A): a new entry with `original_id`; the
+  version it replaces becomes `replaced`. One version counts and one
+  correction waits at a time (two partial unique indexes); `receipt_id` is
+  unique only on first versions and returns. Rejected: applying a correction
+  in place (overturns "a confirmed entry is never overwritten") and delta
+  entries (can't express a changed date or items).
+- **A return's `amount` is the money back** (`returned − taken`, ৳0
+  allowed); its `pocket_part` is the pocket back.
+- **`change_log.entity`** gains `bill` (group 3).
+- **Migrations:** group 2 `<rev>_payments.py`; group 3 `<rev>_bills.py`;
+  group 4 `<rev>_bill_money.py`; group 6 `<rev>_returns.py`; group 7
+  `<rev>_corrections.py`; group 8 `<rev>_refunds.py`. Groups 5 and 9 change
+  no table. Phase 4 data is untouched: new columns are null and earlier
+  money put in keeps `paid_for` null.
+
+## Decisions
+
+| Decision                               | Choice                                                                                                                                                                                          | Why                                                                                                                                   |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Scope                                  | I paid and payments in; bills and Bills to pay; returns and corrections; refunds                                                                                                                | User's choice (22 Dec 2026): all four                                                                                                 |
+| Groups                                 | Groundwork → payments in + I paid → bills + Bills to pay + Mark paid → money given for a bill + I paid a bill → fix & resend + groceries for another → returns → corrections → refunds → verify | User's choice: one group per feature, one branch and pull request                                                                     |
+| Merge bar                              | Phase 4's checks, CI green and a `/security-review` of the branch                                                                                                                               | User's choice: money code                                                                                                             |
+| Telling members                        | Home's Your entries and Needs you, worked out from entries                                                                                                                                      | User's choice; the `notification` table waits for Phase 8's Inbox                                                                     |
+| Corrections                            | Versions: a new entry with `original_id`; the old one `replaced`                                                                                                                                | Gate 0 (1A): keeps "a confirmed entry is never overwritten"; totals already read only confirmed and waiting rows                      |
+| Bills                                  | `bill` rows only for bills owed; bills paid on the spot are `bill` entries                                                                                                                      | Gate 0 (2A): matches the design's Who paid (Not paid yet, a member, the home fund); a member's rejected payment leaves no bill behind |
+| Payments in                            | `fund_in` with `paid_for`                                                                                                                                                                       | Gate 0 (3A): the pay-a-holder flow already built                                                                                      |
+| Kind-specific columns                  | On `entry`, with per-kind CHECKs                                                                                                                                                                | Gate 0 (4A): revisits the 19 Nov sketch's detail tables; every rule in the database, every sum over one table                         |
+| Worked-out bill lines                  | Landlord rent and default estimates show on Bills to pay without a row until paid or entered                                                                                                    | Gate 0: no monthly job to create rows; Phase 6's one-month estimates change the amount, not the shape                                 |
+| Earlier unpaid bills                   | "From \<month>", worked out live                                                                                                                                                                | Gate 0: no month close yet; the carried-bills question stays open for Phase 6                                                         |
+| Editing a bill                         | In place, logged, never below what is paid or waiting; removed only with nothing paid or waiting                                                                                                | Gate 0: a bill is what the home owes, not a money movement (as rent rows)                                                             |
+| Bill payment cap                       | Up to what is left of the bill, under a lock on the bill row                                                                                                                                    | Gate 0: two payments at once can't overpay a bill                                                                                     |
+| Which fund pays bills                  | The home fund only, from held cash or money given, plus the pocket                                                                                                                              | Gate 0, FR-71                                                                                                                         |
+| Money given for a bill                 | Names its bill; not locked to that bill                                                                                                                                                         | Gate 0: the payer may pay a second bill with it; the cash per holder rules already hold                                               |
+| Returns                                | On groceries and bills paid on the spot; money back to the pocket first, the shared part back to the cash it came from                                                                          | Gate 0, FR-102; a bill owed to a provider isn't returned to a shop                                                                    |
+| A member's correction                  | Can't change who, the fund, the holder or the shared part                                                                                                                                       | Gate 0: a waiting correction then moves no cash, so the old values alone count until it is confirmed                                  |
+| Changing the kind                      | Not by a correction: delete the groceries and enter a bill                                                                                                                                      | Gate 0: a version keeps its kind, so returns and totals stay simple                                                                   |
+| Fix and resend                         | The sender edits the rejected entry, with a new receipt; it waits again                                                                                                                         | Gate 0, FR-91 and the design's "+ New receipt (required)"; a rejected entry never counted                                             |
+| Refund                                 | `holder_id` the payer, `member_id` the member; waits for the member, locked in the payer's cash                                                                                                 | Gate 0, FR-17; like money given                                                                                                       |
+| Lowering a payment in                  | Refused if the holder's cash would go below ৳0                                                                                                                                                  | Gate 0, BR-23                                                                                                                         |
+| Remove request                         | A member asking to remove a confirmed entry: later                                                                                                                                              | Gate 0: the owner or a manager deletes it meanwhile                                                                                   |
+| Method                                 | Required for new payments in and refunds; optional on money put into the grocery fund from Phase 4's form                                                                                       | FR-16; Phase 4's rows have none                                                                                                       |
+| Who confirms a fund keeper's Mark paid | The owner or a manager                                                                                                                                                                          | FR-75: anything a fund keeper adds                                                                                                    |
+| Groceries for another member           | From the buyer's pocket only                                                                                                                                                                    | Phase 4: whose cash a grocery spends is the buyer's own; the sender can't spend the buyer's held cash                                 |
+| Module                                 | `bill` in `bills/models.py` beside `BillCategory`; bills to pay, bill payments, returns, corrections and refunds in `ledger/service.py`                                                         | `ledger` owns every money rule and already reads bill categories; no service imports the other both ways                              |
+| Nav                                    | **I paid** and **Bills to pay** for every role; Expenses stays                                                                                                                                  | The design's member nav has I paid; Phase 4 gave Expenses to everyone                                                                 |
+| Money on the web                       | The web never adds or subtracts money, except the agreed displays: items' running sum and a return's Money back                                                                                 | Phase 4's rule; the backend answers the rest                                                                                          |
+| October 2026                           | Rabbi's ৳3,690 groceries from his pocket, ৳1,050 internet bill and ৳6,670 rent give Home's **I paid** ৳11,410                                                                                   | `colivo-design/mobile/MyBill.html`, BR-6; the first credits check to the paisa                                                        |
+
+## Constraints
+
+- Follow [tech-stack.md → Project conventions](../tech-stack.md#project-conventions)
+  and [Validation](../tech-stack.md#validation).
+- Fetch current docs with `ctx7` for every library the phase touches
+  (FastAPI, Pydantic, SQLModel and SQLAlchemy, Alembic, Ember, WarpDrive,
+  Tailwind CSS, MSW, Playwright) before coding, at the installed versions.
+- Every behaviour is built test-first, as in [testing.md](../testing.md).
+- The schema follows [data-model.md](../data-model.md); a change to it is
+  agreed with the user first.
+- Money is `Decimal`, never float, and every money change is one database
+  transaction. Every spend, give, refund, bill payment and correction checks
+  its cap under a lock (`SELECT … FOR UPDATE`): the spender's `membership`
+  row, and the bill row for a bill payment, the original entry for a return.
+- Balances are computed from entries, never stored.
+- Every query is scoped to the current home, and roles are checked in the
+  router; who confirms an entry is checked in the service.
+- Nothing is erased: entries are append-only (a correction is a new
+  version), bills are removed with `removed_at`, and every change is in
+  `change_log`.
+- `api/openapi.json` is exported and the web types regenerated
+  (`make api-types`) after any endpoint change.
+- Config comes from env vars, with `.env.example` updated and no secrets
+  committed (this phase adds none).
+- Alembic migrations apply cleanly to a Phase 4 database.

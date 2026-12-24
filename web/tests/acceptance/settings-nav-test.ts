@@ -15,7 +15,7 @@ import {
   newHomeSetup,
   OUR_FLAT_ID,
 } from 'colivo-web/tests/helpers/accounts';
-import { billsApi } from 'colivo-web/tests/helpers/bills';
+import { billCategoriesApi } from 'colivo-web/tests/helpers/bill-categories';
 import {
   publicContactsApi,
   publicHomeApi,
@@ -74,7 +74,7 @@ module('Acceptance | settings nav', function (hooks) {
       ...roomsApi([roomB]),
       publicMembersApi(),
       ...homeRulesApi(ourRules),
-      ...billsApi(),
+      ...billCategoriesApi(),
       ...publicContactsApi([rahima]),
     );
     await visit('/');
@@ -114,7 +114,7 @@ module('Acceptance | settings nav', function (hooks) {
       }),
       loggedInAs('member'),
       publicMembersApi(),
-      ...billsApi(),
+      ...billCategoriesApi(),
       ...roomsApi(),
       ...publicContactsApi(),
     );

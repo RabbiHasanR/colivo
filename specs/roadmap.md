@@ -327,9 +327,21 @@ After this phase, groceries are recorded with who paid and from where.
 - Each page of Expenses asks only for what it shows; Give money has a
   "‹ Funds" link; logging out asks nothing more.
 
-## Phase 5 — Bills, payments and confirmation ⏳ Not started
+## Phase 5 — Bills, payments and confirmation 🔎 Built, final manual check open
 
 `[backend] [web]`
+
+_As built (22–24 Dec 2026, `specs/2026-12-22-bills-and-payments/`, groups
+1–9): I paid is one page for every purpose, and the owner or a manager
+records a payment for anyone; whoever got the money confirms it. Expenses
+lists the month's bills, and Bills to pay shows what the home still owes,
+earlier months and estimates included, against the home fund's cash. A
+holder pays a bill or gives a member money for it. Rejected entries are
+fixed and sent again, groceries are recorded for another member, purchases
+are returned or exchanged, and confirmed entries are corrected with every
+version kept. A refund counts once the member confirms it. Rabbi's I paid
+matches October 2026 to the paisa. Deposits wait for Phase 7, balances and
+month close for Phase 6._
 
 After this phase, every money movement is reported with proof and confirmed.
 

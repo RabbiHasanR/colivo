@@ -1,6 +1,7 @@
 import type { TOC } from '@ember/component/template-only';
+import { LinkTo } from '@ember/routing';
 import type { Entry } from '../../services/entries';
-import { statusText } from '../../utils/entries';
+import { pendingText, returnedText, statusText } from '../../utils/entries';
 import Tag, { type TagTone } from '../ui/tag';
 
 const TONES: Record<Entry['status'], TagTone> = {
@@ -9,19 +10,41 @@ const TONES: Record<Entry['status'], TagTone> = {
   rejected: 'brown',
   withdrawn: 'grey',
   deleted: 'grey',
+  replaced: 'grey',
 };
 
 const toneOf = (entry: Entry): TagTone => TONES[entry.status];
 
 /**
  * An entry's status in its row (colivo-design/web/WebExpenses.html) and
- * on its page, with the note a rejection (B3) or a delete (B42) left.
+ * on its page, with the note a rejection (B3) or a delete (B42) left, and
+ * the money back of its returns (Phase 5, B36). While a correction waits
+ * it says so instead, linked to the correction (B39).
  */
 const EntryStatus: TOC<{ Args: { entry: Entry } }> = <template>
   <span class="flex flex-col items-start gap-1">
-    <Tag @tone={{toneOf @entry}} data-test-entry-status>{{statusText
-        @entry
-      }}</Tag>
+    {{#if @entry.pending_correction}}
+      <LinkTo
+        @route="authenticated.expenses.entry"
+        @model={{@entry.pending_correction.id}}
+        class="inline-flex min-h-touch items-center"
+        data-test-pending-correction
+      >
+        <Tag @tone="amber" data-test-entry-status>{{pendingText
+            @entry.pending_correction
+          }}</Tag>
+      </LinkTo>
+    {{else}}
+      <Tag @tone={{toneOf @entry}} data-test-entry-status>{{statusText
+          @entry
+        }}</Tag>
+    {{/if}}
+    {{#if (returnedText @entry.money_back)}}
+      <span
+        class="text-xs font-semibold text-primary"
+        data-test-entry-returned
+      >{{returnedText @entry.money_back}}</span>
+    {{/if}}
     {{#if @entry.reject_note}}
       <span
         class="text-xs whitespace-normal text-muted"

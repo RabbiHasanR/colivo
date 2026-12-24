@@ -2,6 +2,7 @@ import Service, { service } from '@ember/service';
 import { tracked } from '@glimmer/tracking';
 import {
   confirmEntry,
+  correctEntry,
   deleteEntry,
   editEntry,
   getEntries,
@@ -9,46 +10,66 @@ import {
   getEntryUpdates,
   getWaitingEntries,
   rejectEntry,
+  saveBillPayment,
   saveFundIn,
   saveGive,
   saveGroceries,
   saveHandover,
+  saveRefund,
+  saveReturn,
   withdrawEntry,
+  type BillPaymentFields,
+  type CorrectionFields,
   type EntriesMonth,
   type DeleteFields,
   type Entry,
+  type BillPaymentEditFields,
+  type FundInEditFields,
   type FundInFields,
   type GiveFields,
   type GroceryEditFields,
   type GroceryFields,
   type HandoverFields,
+  type RefundFields,
   type RejectFields,
+  type ReturnFields,
   type SavedEntry,
 } from '../data/builders/entries';
 import type { Doc } from '../data/builders/request';
 import { ApiError } from '../utils/api-error';
-import { placeOf } from '../utils/entries';
+import { isCorrection, placeOf } from '../utils/entries';
 import { monthOf } from '../utils/months';
+import type BillsService from './bills';
 import type FundsService from './funds';
 import type HomeSummaryService from './home-summary';
 import type Store from './store';
 
 // For components, which don't import the data layer.
 export type {
+  BillPaymentEditFields,
+  BillPaymentFields,
+  CorrectionFields,
   DeleteFields,
   EntriesMonth,
   Entry,
+  FundInEditFields,
   FundInFields,
   GiveFields,
   GroceryEditFields,
   GroceryFields,
   HandoverFields,
+  PaidFor,
+  PaymentMethod,
+  RefundFields,
   RejectFields,
   RejectReason,
+  ReturnFields,
+  ReturnReason,
 } from '../data/builders/entries';
 
 /** Money recorded in the home (Phase 4): groceries in group 2. */
 export default class EntriesService extends Service {
+  @service declare bills: BillsService;
   @service declare funds: FundsService;
   @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
@@ -99,8 +120,20 @@ export default class EntriesService extends Service {
    * this month's entries, which stay off screen.
    */
   async spendableBy(): Promise<EntriesMonth['spendable_by']> {
+    return (await this.thisMonth()).spendable_by;
+  }
+
+  /**
+   * This month's entries, off screen: for I paid's My recent and what each
+   * member can spend (Phase 5 B4, B5). Plain copies, like `waiting`.
+   */
+  async thisMonth(): Promise<EntriesMonth> {
     const { content } = await this.store.request<Doc<Entry[]>>(getEntries());
-    return (content.meta as Omit<EntriesMonth, 'entries'>).spendable_by;
+    const meta = content.meta as Omit<EntriesMonth, 'entries'>;
+    return {
+      ...meta,
+      entries: this.store.plainList<Entry>('entry', content.data),
+    };
   }
 
   /** Open an entry on its page, with its history (B40). */
@@ -148,10 +181,12 @@ export default class EntriesService extends Service {
     this.leaveWaiting(seen.id);
     await Promise.all([
       this.fundsChanged(confirmed),
-      this.homeSummary.changed(),
+      // A bill paid's is read again with the bills, below.
+      confirmed.kind === 'bill' ? undefined : this.homeSummary.changed(),
     ]);
     this.totalsChanged();
     this.showTotal(confirmed);
+    await this.decided(confirmed);
   }
 
   /**
@@ -165,6 +200,7 @@ export default class EntriesService extends Service {
     this.showOpened(content.data);
     this.leaveWaiting(id);
     await this.fundsChanged(content.data);
+    await this.decided(content.data);
   }
 
   /**
@@ -177,6 +213,7 @@ export default class EntriesService extends Service {
     );
     this.showOpened(content.data);
     await this.fundsChanged(content.data);
+    await this.decided(content.data);
   }
 
   /** Read an entry again where it is shown: its page, Needs you, its month. */
@@ -230,11 +267,15 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * Edit waiting groceries (B41): they still wait, so no total changes.
-   * The entry moves to its new place in the month on screen (or out of
-   * it), and its page shows the answer, with no read.
+   * Edit waiting groceries (B41), or a waiting payment in (Phase 5 B8):
+   * they still wait, so no total changes. The entry moves to its new place
+   * in the month on screen (or out of it), and its page shows the answer,
+   * with no read.
    */
-  async edit(id: string, fields: GroceryEditFields): Promise<Entry> {
+  async edit(
+    id: string,
+    fields: GroceryEditFields | FundInEditFields | BillPaymentEditFields,
+  ): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
       editEntry(id, fields),
     );
@@ -242,7 +283,11 @@ export default class EntriesService extends Service {
     this.showOpened(edited);
     this.leaveMonth(id);
     this.showSaved(edited);
-    await this.fundsChanged(edited);
+    await Promise.all([
+      this.fundsChanged(edited),
+      // A bill paid waits on its bill: the bills are read again (B28).
+      edited.kind === 'bill' ? this.bills.changed() : undefined,
+    ]);
     return edited;
   }
 
@@ -266,8 +311,9 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * Record money put in the grocery fund (B16, B17): the funds list it, and
-   * Home's I paid counts it (B58).
+   * Record money put in a fund (B16, B17; Phase 5 B1): the funds list it,
+   * Home's I paid counts it (B58), and it joins the month on screen, as
+   * Record a payment's Recent payments shows (Phase 5 B7).
    */
   async putMoneyIn(fields: FundInFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
@@ -277,7 +323,77 @@ export default class EntriesService extends Service {
       this.fundsChanged(content.data),
       this.homeSummary.changed(),
     ]);
+    this.showSaved(content.data);
     return content.data;
+  }
+
+  /**
+   * Record a bill paid (Phase 5, B11, B16): its cash leaves the funds at
+   * once, it joins the month on screen, and the bills and Home's summary
+   * are read again where shown.
+   */
+  async payBill(fields: BillPaymentFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      saveBillPayment(fields),
+    );
+    const saved = content.data;
+    await Promise.all([this.fundsChanged(saved), this.bills.changed()]);
+    this.showSaved(saved);
+    return saved;
+  }
+
+  /**
+   * Record a return on an entry (Phase 5, B34): the entry's page reads it
+   * again. Saved confirmed (by the owner or a manager), it lowers its
+   * entry's month at once.
+   */
+  async recordReturn(entryId: string, fields: ReturnFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      saveReturn(entryId, fields),
+    );
+    const saved = content.data;
+    await this.fundsChanged(saved);
+    if (saved.status === 'confirmed') this.totalsChanged();
+    return saved;
+  }
+
+  /**
+   * Correct a confirmed entry (Phase 5). A member's waits: the entry is read
+   * again, to say so (B39). The owner's or a manager's counts at once: it
+   * takes its entry's place in the month on screen (B42).
+   *
+   * @returns The new version.
+   */
+  async correct(entryId: string, fields: CorrectionFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      correctEntry(entryId, fields),
+    );
+    const saved = content.data;
+    if (saved.status === 'waiting') {
+      await this.open(entryId);
+      return saved;
+    }
+    this.leaveMonth(entryId);
+    await Promise.all([
+      this.fundsChanged(saved),
+      saved.kind === 'bill' ? this.bills.changed() : this.homeSummary.changed(),
+    ]);
+    this.showSaved(saved);
+    this.totalsChanged();
+    return saved;
+  }
+
+  /**
+   * What else a decision changed: a correction's entry, so the month on
+   * screen is read again (Phase 5, B40); a bill paid's bill, so the bills
+   * and Home's summary are.
+   */
+  private async decided(entry: Entry): Promise<void> {
+    if (isCorrection(entry)) {
+      this.store.markStale('entry');
+      if (this.month) await this.readMonth(this.asked);
+    }
+    if (entry.kind === 'bill') await this.bills.changed();
   }
 
   /**
@@ -289,6 +405,19 @@ export default class EntriesService extends Service {
       saveGive(fields),
     );
     await this.fundsChanged(content.data);
+    return content.data;
+  }
+
+  /**
+   * Refund a member (Phase 5, B47): it is locked in my cash until they
+   * confirm it, and joins the month on screen for Recent payments.
+   */
+  async refund(fields: RefundFields): Promise<Entry> {
+    const { content } = await this.store.request<Doc<SavedEntry>>(
+      saveRefund(fields),
+    );
+    await this.fundsChanged(content.data);
+    this.showSaved(content.data);
     return content.data;
   }
 

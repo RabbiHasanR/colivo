@@ -112,7 +112,7 @@ export default class HomeDetailsService extends Service {
     this.showLandlord(content.data.id);
     // Contacts lists them at once; Bills' "Paid to" is read when next shown.
     this.store.addToList(listContacts(), 'contact', content.data.id);
-    this.store.markStale('bill');
+    this.store.markStale('bill-category');
     return content.data;
   }
 

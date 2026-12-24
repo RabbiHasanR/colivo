@@ -11,11 +11,18 @@ GIVE_MORE_THAN_HELD = "You can't give more than the cash you hold."
 SEND_MORE_THAN_HELD = "Can't send: more than you hold."
 # Money given stays your own cash (B26).
 GIVE_TO_YOURSELF = "You can't give money to yourself."
-# Phase 5 gives money for a bill from the home fund.
-GIVEN_FROM_GROCERY_FUND = "Grocery money is given from the grocery fund."
+# Money from the home fund is given for a bill; grocery money for none (B23).
+GIVE_FOR_A_BILL = "Choose the bill this money is for."
+GROCERY_MONEY_NO_BILL = "Grocery money isn't given for a bill."
+NOT_A_BILL_GIVER = "Only a home fund holder gives money for a bill."
+NOTHING_LEFT_OF_BILL = "Nothing is left to pay of this bill."
 # A hand-back goes to another holder (B28).
 HAND_TO_YOURSELF = "You can't hand money to yourself."
 NOT_A_GIVER = "Only a grocery fund holder gives grocery money."
+# Paying a member back from the home fund cash you hold (FR-17).
+REFUND_FOR_STAFF = "Only the owner or a manager refunds a member."
+REFUND_TO_YOURSELF = "You can't refund yourself."
+REFUND_MORE_THAN_HELD = "You can't refund more than the cash you hold."
 # Moving cash between the grocery fund and the home fund (B31).
 MOVE_FOR_STAFF = "Only the owner or a manager moves cash between the funds."
 
@@ -34,15 +41,20 @@ RECEIPT_USED = "That receipt is already on another entry."
 AFTER_TODAY = "{what} can't be dated after today."
 BEFORE_FIRST_MONTH = "{what} can be recorded from {first}."
 ID_USED = "That entry was already saved with other details."
-NOT_YOUR_GROCERIES = "Only the owner or a manager records groceries for someone else."
+POCKET_FOR_OTHERS = "Groceries for someone else are paid from their pocket."
 NOT_CONFIRMER = "Only the owner or a manager confirms this."
 NOT_RECEIVER = "Only {name}, who got the money, confirms this."
 # Money someone else put in for them: they confirm before the holder (B68).
 NOT_THEIRS = "Only {name}, whose money it is, confirms this first."
 NOT_SENDER = "Only its sender withdraws an entry."
+NOT_SENDER_AGAIN = "Only its sender sends an entry again."
+NEW_RECEIPT = "Add a new receipt to send it again."
 # Editing waiting groceries (B41).
 NOT_YOUR_EDIT = "Only its sender, the owner or a manager edits an entry."
 GROCERIES_ONLY = "Only groceries can be {what}."
+# A payment's edit sent for an entry of another kind (B8).
+NOT_A_PAYMENT = "This entry isn't a payment."
+NOT_A_BILL_PAID = "This entry isn't a bill paid."
 # Deleting groceries (B42).
 NOT_YOUR_DELETE = (
     "Only the owner or a manager deletes this; its sender only while it waits."
@@ -53,7 +65,66 @@ ENTRY_NOT_FOUND = "Entry not found."
 # Home's Your entries: my entries rejected or deleted this many days back (B44).
 ENTRY_UPDATES_DAYS = 30
 FUND_NOT_FOUND = "Fund not found."
-# Phase 5 lets money be put into the home fund too.
-GROCERY_FUND_ONLY = "Money is put into the grocery fund."
 # {fund}: "grocery fund" or "home fund".
 NOT_A_HOLDER = "{name} doesn't hold the {fund}."
+
+# Bills, payments, returns and corrections (Phase 5).
+
+# A payment's transaction ID: 1 to 40 characters (B3).
+TRANSACTION_REF_MAX = 40
+# What money paid into a fund says about itself (B3).
+PURPOSE_NEEDED = "A payment into the home fund needs a purpose."
+METHOD_NEEDED = "A payment into the home fund needs a method."
+NO_PURPOSE = "Money put into the grocery fund has no purpose."
+TRANSACTION_WITHOUT_METHOD = "Say how it was paid to give a transaction ID."
+# Paying a bill past what is left of it (B16, B20).
+MORE_THAN_BILL_LEFT = "Can't pay more than is left of this bill."
+# Bills are paid from the home fund and the payer's pocket (B21).
+BILLS_FROM_HOME_FUND = "Bills are paid from the home fund."
+# A return past what is left of the entry (B35).
+MORE_THAN_LEFT_TO_RETURN = "Can't return more than is left on this entry."
+# Who records a return (B34).
+NOT_PAYER_RETURN = "Only who paid for it, the owner or a manager records its return."
+# What can go back to the shop (B38).
+NOT_RETURNABLE = "Only confirmed groceries or a bill paid on the spot can be returned."
+# A return dated before what it gives back was bought (B34).
+RETURN_BEFORE_ENTRY = "A return can't be dated before its entry."
+# Groceries a return was recorded on stay, so its return keeps its entry (B36).
+HAS_RETURNS = "Groceries with a return can't be deleted."
+# An exchange for something dearer than what went back (B35).
+TAKEN_ABOVE_RETURNED = (
+    "What was taken can't cost more than what was returned; "
+    "add the extra as a new entry."
+)
+# A correction with a new amount, or a resent entry (B28, B39).
+NEW_RECEIPT_NEEDED = "A new amount needs a new receipt."
+# Lowering a confirmed payment in (B44).
+BELOW_ZERO = "{name} would hold less than ৳0."
+# A member's correction keeps its source, shared part and holder (B41).
+KEEPS_SOURCE = "A correction keeps where it was paid from and who got it."
+# Only a bill paid on the spot changes its category (B42).
+BILL_KEEPS_CATEGORY = "A payment toward a bill keeps its bill's category."
+# A correction's body sent for an entry of another kind (B39).
+OTHER_KIND = "This correction is for another kind of entry."
+SAY_WHAT_WAS_PAID = "Say what was paid."
+# What can be corrected, and by whom (B45).
+NOT_YOUR_CORRECTION = "Only whose entry it is, the owner or a manager corrects it."
+NOT_CORRECTABLE = "Only confirmed groceries, bills paid and payments can be corrected."
+RETURNED_NOT_CORRECTED = "An entry with a return can't be corrected."
+CORRECTION_NOT_EDITED = "A correction isn't edited; withdraw it and send a new one."
+CORRECTION_PENDING = "A correction of this entry is waiting."
+ONLY_CURRENT_DELETED = "Only the version that counts can be deleted."
+# One waiting correction per entry (B43).
+CORRECTION_WAITING = "Only one correction can wait at a time."
+# A bill of a removed category, or for a month out of range (B10).
+CATEGORY_REMOVED = "{name} was removed; choose a current bill."
+BILL_BEFORE_FIRST_MONTH = "A bill can be added from {first}."
+BILL_AFTER_NEXT_MONTH = "A bill can be added up to {last}."
+BILL_NOT_FOUND = "Bill not found."
+BILL_REMOVED = "This bill was removed."
+# Lowering or removing a bill with payments on it (B18).
+BILL_BELOW_PAID = "This bill can't be less than the ৳{amount} paid or waiting on it."
+BILL_HAS_PAYMENTS = "Something is paid or waiting on this bill; it can't be removed."
+BILL_ALREADY_REMOVED = "This bill is already removed."
+# A member records the bills they paid; the owner or a manager anyone's (B24).
+NOT_YOUR_BILL = "Only the owner or a manager records a bill someone else paid."

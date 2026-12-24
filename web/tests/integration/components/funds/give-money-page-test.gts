@@ -14,6 +14,7 @@ import {
 import {
   GROCERY_FUND_ID,
   HIJAM,
+  HOME_FUND_ID,
   MARUF,
   SHUSIL,
   fundsApi,
@@ -24,6 +25,12 @@ import {
   shopper,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
+import {
+  COOK_BILL_ID,
+  COOK_BILL_REF,
+  billsToPay,
+  toPayLine,
+} from 'colivo-web/tests/helpers/bills';
 import GiveMoneyPage from 'colivo-web/components/funds/give-money-page';
 
 /** The home's current members. */
@@ -275,6 +282,42 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
     );
   });
 
+  test('Money with members now lists home fund money given for a bill beside the grocery money', async function (assert) {
+    // GIVEN Maruf has ৳500 of grocery money and ৳1,500 of home fund money
+    //       for the cook's bill
+    // WHEN  Give money shows
+    // THEN  Money with members now lists Maruf's groceries from the grocery
+    //       fund, then his Cook from the home fund
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: 'Shusil',
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({
+        holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL, '140.00')],
+        with_shoppers: [shopper(MARUF)],
+      }),
+      homeFund({
+        with_shoppers: [shopper(MARUF, '1500.00', { bill: COOK_BILL_REF })],
+      }),
+    ];
+    await render(
+      <template><GiveMoneyPage @members={{members}} @now={{now}} /></template>,
+    );
+
+    assert.deepEqual(
+      findAll('[data-test-with-members] tbody tr').map((row) =>
+        [...row.querySelectorAll('th, td')].map((cell) =>
+          cell.textContent?.trim(),
+        ),
+      ),
+      [
+        ['Maruf', 'Groceries', 'Grocery fund', '৳500'],
+        ['Maruf', 'Cook', 'Home fund', '৳1,500'],
+      ],
+    );
+  });
+
   const refusals = [
     // [status, the API's words]
     [400, "You can't give more than the cash you hold."],
@@ -317,4 +360,216 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
       assert.dom('[data-test-give-amount]').hasValue('5000');
     });
   }
+
+  test('a home fund holder gives money to pay a bill', async function (assert) {
+    // GIVEN Rabbi (owner) holds ৳3,120 of the home fund; the cook's ৳1,500
+    //       is left to pay this month, the cook's ৳300 from November, and
+    //       Internet is only estimated
+    // WHEN  To pay a bill shows, and he chooses the cook's bill and Maruf,
+    //       and gives it
+    // THEN  Which bill lists the cook's two bills, not the estimate;
+    //       Amount starts at ৳1,500; Who will pay lists the members but
+    //       him; the hint reads "Maruf gets ৳1,500 for Cook. When they pay,
+    //       the bill is marked paid."; one give is sent from the home fund
+    //       to Maruf, for the cook's bill, today, ৳1,500
+    const sent: GiveFields[] = [];
+    worker.use(
+      ...fundsApi(funds),
+      saveGiveApi((fields) => entry({ id: fields.id, kind: 'give' }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:funds').shown = [
+      funds[0]!,
+      homeFund({ holders: [holder(owner, '3120.00', 'owner')] }),
+    ];
+    this.owner.lookup('service:bills').toPay = billsToPay({
+      lines: [
+        toPayLine({ amount: '1500.00' }),
+        toPayLine({
+          bill_id: null,
+          bill_category: {
+            id: 'internet',
+            name: 'Internet',
+            bill_class: 'prepaid',
+          },
+          amount: '1050.00',
+          estimated: true,
+        }),
+      ],
+      earlier: [
+        {
+          month: '2026-11-01',
+          lines: [
+            toPayLine({
+              bill_id: 'november-cook',
+              month: '2026-11-01',
+              amount: '300.00',
+            }),
+          ],
+        },
+      ],
+      free_to_spend: '3120.00',
+      can_pay: true,
+    });
+    await render(
+      <template><GiveMoneyPage @members={{members}} @now={{now}} /></template>,
+    );
+
+    assert.deepEqual(texts('[data-test-give-bill] option'), [
+      'Choose the bill',
+      'Cook · ৳1,500 · Postpaid',
+      'Cook · ৳300 · From November',
+    ]);
+    await fillIn('[data-test-give-bill]', COOK_BILL_ID);
+    assert.dom('[data-test-give-bill-amount]').hasValue('1500');
+    assert.deepEqual(texts('[data-test-give-bill-member] option'), [
+      'Choose who will pay it',
+      'Hijam Shusil',
+      'Maruf',
+      'Shusil',
+    ]);
+    await fillIn('[data-test-give-bill-member]', MARUF.id);
+    assert
+      .dom('[data-test-give-bill-hint]')
+      .hasText(
+        'Maruf gets ৳1,500 for Cook. When they pay, the bill is marked paid.',
+      );
+    await click('[data-test-save-give-bill]');
+
+    assert.strictEqual(sent.length, 1);
+    const { id, ...fields } = sent[0]!;
+    assert.ok(id, 'a new id');
+    assert.deepEqual(fields, {
+      fund_id: HOME_FUND_ID,
+      member_id: MARUF.id,
+      occurred_on: '2026-12-12',
+      amount: '1500',
+      bill_id: COOK_BILL_ID,
+    });
+  });
+
+  test('To pay a bill shows the server’s refusal and keeps what was typed', async function (assert) {
+    // GIVEN Rabbi (owner) holds the home fund; the cook's ৳1,500 is left
+    // WHEN  he gives Maruf ৳1,500 for it, and the server refuses: "Nothing
+    //       is left to pay of this bill."
+    // THEN  the refusal shows on the card, which keeps the bill, Maruf and
+    //       ৳1,500
+    const words = 'Nothing is left to pay of this bill.';
+    worker.use(
+      http.post('*/api/v1/entries/give', () =>
+        HttpResponse.json(
+          { success: false, message: words, errors: [words] },
+          { status: 400 },
+        ),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:funds').shown = [
+      funds[0]!,
+      homeFund({ holders: [holder(owner, '3120.00', 'owner')] }),
+    ];
+    this.owner.lookup('service:bills').toPay = billsToPay({
+      lines: [toPayLine({ amount: '1500.00' })],
+      can_pay: true,
+    });
+    await render(
+      <template><GiveMoneyPage @members={{members}} @now={{now}} /></template>,
+    );
+    await fillIn('[data-test-give-bill]', COOK_BILL_ID);
+    await fillIn('[data-test-give-bill-member]', MARUF.id);
+
+    await click('[data-test-save-give-bill]');
+
+    assert.dom('[data-test-give-bill-error]').hasText(words);
+    assert.dom('[data-test-give-bill]').hasValue(COOK_BILL_ID);
+    assert.dom('[data-test-give-bill-member]').hasValue(MARUF.id);
+    assert.dom('[data-test-give-bill-amount]').hasValue('1500');
+  });
+
+  test('each card shows only to holders of its fund', async function (assert) {
+    // GIVEN Shusil keeps only the grocery fund; Maruf keeps only the home
+    //       fund
+    // WHEN  Give money shows to Shusil, then to Maruf
+    // THEN  Shusil sees For groceries only; Maruf sees To pay a bill only
+    const cases = [
+      { who: SHUSIL, groceries: true, bills: false },
+      { who: MARUF, groceries: false, bills: true },
+    ];
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({ holders: [holder(SHUSIL, '500.00')] }),
+      homeFund({ holders: [holder(MARUF, '1000.00')] }),
+    ];
+    this.owner.lookup('service:bills').toPay = billsToPay({ can_pay: true });
+    for (const { who, groceries, bills } of cases) {
+      this.owner.lookup('service:session').me = me('member', {
+        id: who.id,
+        name: who.name,
+      });
+      await render(
+        <template>
+          <GiveMoneyPage @members={{members}} @now={{now}} />
+        </template>,
+      );
+
+      assert
+        .dom('[aria-label="For groceries · from the grocery fund"]')
+        .exists({ count: groceries ? 1 : 0 }, `${who.name}: groceries`);
+      assert
+        .dom('[data-test-give-for-bill]')
+        .exists({ count: bills ? 1 : 0 }, `${who.name}: bills`);
+    }
+  });
+
+  test('To pay a bill says how much I can give, what I hold and what is free to spend', async function (assert) {
+    // GIVEN Rabbi (owner) holds ৳3,120 of the home fund; the home fund has
+    //       ৳3,120 free to spend
+    // WHEN  To pay a bill shows
+    // THEN  it reads "You can give up to ৳3,120" and "you hold ৳3,120, free
+    //       to spend ৳3,120"
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:funds').shown = [
+      funds[0]!,
+      homeFund({ holders: [holder(owner, '3120.00', 'owner')] }),
+    ];
+    this.owner.lookup('service:bills').toPay = billsToPay({
+      free_to_spend: '3120.00',
+      can_pay: true,
+    });
+    await render(
+      <template><GiveMoneyPage @members={{members}} @now={{now}} /></template>,
+    );
+
+    assert
+      .dom('[data-test-bill-cash-you-hold]')
+      .includesText('You can give up to')
+      .includesText('৳3,120')
+      .includesText('you hold ৳3,120, free to spend ৳3,120');
+  });
+  test('To pay a bill says who confirms the money before they can spend it', async function (assert) {
+    // GIVEN Rabbi (owner) holds ৳3,120 of the home fund
+    // WHEN  To pay a bill shows, and he chooses Maruf
+    // THEN  it says the member confirms it before they can spend it, then
+    //       names Maruf
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:funds').shown = [
+      funds[0]!,
+      homeFund({ holders: [holder(owner, '3120.00', 'owner')] }),
+    ];
+    this.owner.lookup('service:bills').toPay = billsToPay({
+      lines: [toPayLine()],
+      can_pay: true,
+    });
+    await render(
+      <template><GiveMoneyPage @members={{members}} @now={{now}} /></template>,
+    );
+
+    assert
+      .dom('[data-test-give-bill-who-confirms]')
+      .hasText('The member confirms it before they can spend it.');
+    await fillIn('[data-test-give-bill-member]', MARUF.id);
+
+    assert
+      .dom('[data-test-give-bill-who-confirms]')
+      .hasText('Maruf confirms it before they can spend it.');
+  });
 });

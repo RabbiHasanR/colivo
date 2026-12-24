@@ -1,7 +1,8 @@
 import { module, test } from 'qunit';
 import { render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
-import { ENTRY_ID, entry } from 'colivo-web/tests/helpers/entries';
+import { me } from 'colivo-web/tests/helpers/accounts';
+import { ENTRY_ID, MARUF, entry } from 'colivo-web/tests/helpers/entries';
 import YourEntries from 'colivo-web/components/home/your-entries';
 
 const FUND_IN_ID = '01a1fd00-0000-7000-8000-0000000e0010';
@@ -16,6 +17,7 @@ module('Integration | Component | home/your-entries', function (hooks) {
     // THEN  each row says who, what and why, with the note; the groceries
     //       have Details › to their page, the money put in none
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    this.owner.lookup('service:session').me = me('member', { id: MARUF.id });
     this.owner.lookup('service:entries').updates = [
       entry({
         status: 'deleted',

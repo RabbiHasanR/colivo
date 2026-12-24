@@ -4,18 +4,36 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.modules.accounts.models import Role
-from app.modules.ledger.constants import ITEM_NAME_MAX, ITEMS_MAX, NOTE_MAX
+from app.modules.bills.models import BillClass
+from app.modules.bills.schemas import BillPaidToOut
+from app.modules.ledger.constants import (
+    ITEM_NAME_MAX,
+    ITEMS_MAX,
+    NOTE_MAX,
+    TRANSACTION_REF_MAX,
+    TRANSACTION_WITHOUT_METHOD,
+)
 from app.modules.ledger.models import (
     DeleteReason,
     EntryKind,
     EntryStatus,
     FundKind,
+    PaidFor,
+    PaymentMethod,
     RejectReason,
+    ReturnReason,
     SharedFrom,
 )
 
@@ -26,6 +44,13 @@ Part = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 # Groceries' items, a note or a reject note: 1 to 200 characters, trimmed.
 Note = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NOTE_MAX)
+]
+# A payment's transaction ID: 1 to 40 characters, trimmed (B3).
+TransactionRef = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=TRANSACTION_REF_MAX
+    ),
 ]
 # A grocery item's name: 1 to 100 characters, trimmed.
 ItemName = Annotated[
@@ -53,7 +78,45 @@ class PaidFrom(StrEnum):
     HOME_FUND = "home_fund"
 
 
-class GroceryFields(BaseModel):
+class SpendFields(BaseModel):
+    """Where an amount was paid from, and a split with the pocket (FR-69, FR-98).
+
+    Groceries and bills paid share these rules.
+    """
+
+    paid_from: PaidFrom
+    # A shared source and the payer's pocket together, in one entry (FR-69).
+    with_pocket: bool = False
+    # How much of it the shared source pays; none means all the payer holds.
+    shared_part: Part | None = None
+
+    @property
+    def total(self) -> Decimal:
+        """The whole amount the split divides."""
+        raise NotImplementedError
+
+    @model_validator(mode="after")
+    def split_with_the_pocket(self) -> Self:
+        """Check that a split stays within the total (B21).
+
+        Returns:
+            The same fields.
+
+        Raises:
+            ValueError: For the pocket with itself, a shared part without the
+                pocket, or a shared part above the total.
+        """
+        if self.with_pocket and self.paid_from == PaidFrom.POCKET:
+            raise ValueError("The pocket is split with a shared source.")
+        if self.shared_part is not None:
+            if not self.with_pocket:
+                raise ValueError("A shared part is sent with the pocket.")
+            if self.shared_part > self.total:
+                raise ValueError("The shared part can't be more than the total.")
+        return self
+
+
+class GroceryFields(SpendFields):
     """What groceries are: saved new, or edited while they wait (B1, B41)."""
 
     occurred_on: date
@@ -64,11 +127,6 @@ class GroceryFields(BaseModel):
         None
     )
     receipt_id: uuid.UUID
-    paid_from: PaidFrom
-    # A shared source and the buyer's pocket together, in one entry (FR-69).
-    with_pocket: bool = False
-    # How much of it the shared source pays; none means all the buyer holds.
-    shared_part: Part | None = None
 
     @property
     def total(self) -> Decimal:
@@ -78,29 +136,20 @@ class GroceryFields(BaseModel):
         return sum((line.price for line in self.lines), Decimal(0))
 
     @model_validator(mode="after")
-    def split_with_the_pocket(self) -> Self:
-        """Check the groceries' form, and that a split stays within the total.
+    def written_out_or_priced(self) -> Self:
+        """Check the groceries' form: an amount and items, or priced items (B38).
 
         Returns:
             The same groceries.
 
         Raises:
-            ValueError: For both an amount and items, or neither (B38); for
-                the pocket with itself, a shared part without the pocket, or
-                a shared part above the total (B21).
+            ValueError: For both an amount and items, or neither.
         """
         written_out = self.amount is not None and self.items is not None
         if written_out == (self.lines is not None) or (
             self.lines is not None and (self.amount, self.items) != (None, None)
         ):
             raise ValueError("Send the amount and items, or priced items.")
-        if self.with_pocket and self.paid_from == PaidFrom.POCKET:
-            raise ValueError("The pocket is split with a shared source.")
-        if self.shared_part is not None:
-            if not self.with_pocket:
-                raise ValueError("A shared part is sent with the pocket.")
-            if self.shared_part > self.total:
-                raise ValueError("The shared part can't be more than the total.")
         return self
 
 
@@ -116,11 +165,32 @@ class GroceryIn(GroceryFields):
 class GroceryEditIn(GroceryFields):
     """Waiting groceries as edited: the buyer never changes (B41, FR-103)."""
 
+    kind: Literal["grocery"]
     # Why they were edited, for the history.
     reason: Note | None = None
 
 
-class FundInIn(BaseModel):
+class FundInFields(BaseModel):
+    """What money put in is: saved new, or edited while it waits (B1, B8)."""
+
+    occurred_on: date
+    amount: Amount
+    receipt_id: uuid.UUID
+    # What money paid into the home fund is for; none for the grocery fund.
+    paid_for: PaidFor | None = None
+    # How it was paid, and a bKash, Nagad or bank transaction ID (FR-16).
+    method: PaymentMethod | None = None
+    transaction_ref: TransactionRef | None = None
+
+    @model_validator(mode="after")
+    def check_transaction_method(self) -> Self:
+        """Refuse a transaction ID that names no method (B3)."""
+        if self.transaction_ref is not None and self.method is None:
+            raise ValueError(TRANSACTION_WITHOUT_METHOD)
+        return self
+
+
+class FundInIn(FundInFields):
     """Money a member put into a fund, received by a holder (FR-68)."""
 
     # Made by the client, so a retried save never counts twice (NFR-08).
@@ -130,21 +200,46 @@ class FundInIn(BaseModel):
     member_id: uuid.UUID | None = None
     # Who got it and holds it from now on; none means me.
     holder_id: uuid.UUID | None = None
-    occurred_on: date
-    amount: Amount
-    receipt_id: uuid.UUID
+
+
+class FundInEditIn(FundInFields):
+    """Waiting money put in as edited: whose money it is never changes (B8)."""
+
+    kind: Literal["fund_in"]
+    # Who got it: one of the fund's holders.
+    holder_id: uuid.UUID
+    # Why it was edited, for the history.
+    reason: Note | None = None
 
 
 class GiveIn(BaseModel):
-    """Grocery money a holder gives a shopper, from the cash they hold (FR-69)."""
+    """Money a holder gives a member from the cash they hold (FR-69, FR-71).
+
+    From the grocery fund for groceries; from the home fund for a bill.
+    """
 
     # Made by the client, so a retried save never counts twice (NFR-08).
     id: uuid.UUID
     fund_id: uuid.UUID
-    # The shopper.
+    # The shopper, or who will pay the bill.
     member_id: uuid.UUID
     occurred_on: date
     amount: Amount
+    # The bill it is for: needed from the home fund, none from the grocery fund.
+    bill_id: uuid.UUID | None = None
+
+
+class RefundIn(BaseModel):
+    """Money the home pays a member back, from the payer's home fund cash (FR-17)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    member_id: uuid.UUID
+    occurred_on: date
+    amount: Amount
+    method: PaymentMethod
+    transaction_ref: TransactionRef | None = None
+    receipt_id: uuid.UUID
 
 
 class HandoverFrom(StrEnum):
@@ -231,14 +326,20 @@ class HistoryAction(StrEnum):
 
     CREATED = "created"
     EDITED = "edited"
+    # A rejected entry fixed and sent again by its sender (B28).
+    SENT_AGAIN = "sent_again"
+    # A new version of a confirmed entry, its changes and why (Phase 5, B40).
+    CORRECTED = "corrected"
     CONFIRMED = "confirmed"
     REJECTED = "rejected"
     WITHDRAWN = "withdrawn"
     DELETED = "deleted"
+    # A bill the home owes taken away (B18).
+    REMOVED = "removed"
 
 
 class EntryField(StrEnum):
-    """A field of groceries an edit can change (B41)."""
+    """A field an edit changes: of groceries, money put in or a bill (B41, B8, B18)."""
 
     OCCURRED_ON = "occurred_on"
     AMOUNT = "amount"
@@ -250,6 +351,18 @@ class EntryField(StrEnum):
     # The form's Paid from: "pocket", "grocery_fund+pocket" and so on.
     PAID_FROM = "paid_from"
     SHARED_PART = "shared_part"
+    # Money put in: what for, how, its transaction ID, and who got it, by name.
+    PAID_FOR = "paid_for"
+    METHOD = "method"
+    TRANSACTION_REF = "transaction_ref"
+    HOLDER = "holder"
+    # A bill paid: whom it was paid to, by name.
+    PAID_TO = "paid_to"
+    # A bill paid on the spot, corrected: its bill category, by name.
+    BILL_CATEGORY = "bill_category"
+    # A bill the home owes: its due date and note.
+    DUE_ON = "due_on"
+    NOTE = "note"
 
 
 class ChangeOut(BaseModel):
@@ -298,6 +411,39 @@ class MemberSpendableOut(BaseModel):
     home_fund: Decimal
 
 
+class BillCategoryRef(BaseModel):
+    """The bill category a bill or a bill paid is for."""
+
+    id: uuid.UUID
+    name: str
+    bill_class: BillClass
+
+
+class BillRef(BaseModel):
+    """The bill a bill paid pays, or money given is for (B16, B23)."""
+
+    id: uuid.UUID
+    # Its bill category's name.
+    name: str
+    month: date
+    due_on: date | None
+    note: str | None
+
+
+class PaidToRef(BaseModel):
+    """Whom a bill was paid to (FR-111)."""
+
+    id: uuid.UUID
+    name: str
+
+
+class PendingCorrectionOut(BaseModel):
+    """A correction of an entry that waits, for "Correction pending · ৳430"."""
+
+    id: uuid.UUID
+    amount: Decimal
+
+
 class EntryOut(BaseModel):
     """One entry, as everyone in the home sees it."""
 
@@ -337,6 +483,27 @@ class EntryOut(BaseModel):
     # Why it was deleted, and a note (B42).
     delete_reason: DeleteReason | None
     delete_note: str | None
+    # A payment into a fund: what for, how, and its transaction ID (B1).
+    paid_for: PaidFor | None
+    method: PaymentMethod | None
+    transaction_ref: str | None
+    # A bill paid: its bill category, the bill it pays (none on the spot),
+    # and whom it was paid to.
+    bill_category: BillCategoryRef | None
+    bill: BillRef | None
+    paid_to: PaidToRef | None
+    # A return: the entry it gives back part of, the value given back, the
+    # value taken instead with its receipt, and why (FR-102).
+    original_id: uuid.UUID | None
+    # The kind of that entry, for "returned ৳800 of a bill".
+    original_kind: EntryKind | None
+    returned: Decimal | None
+    taken: Decimal | None
+    taken_receipt_id: uuid.UUID | None
+    return_reason: ReturnReason | None
+    # Groceries' or a bill paid's money back from their confirmed returns,
+    # for "Returned ৳450" (Phase 5, B36); none for other kinds.
+    money_back: Decimal | None
     # Whose turn it is to confirm money given, put in or handed over (B67);
     # none for groceries and once decided.
     waiting_for: MemberRef | None
@@ -358,6 +525,26 @@ class EntryOut(BaseModel):
     # this one entry (B47); none in lists.
     receipt_url: str | None = None
     receipt_type: str | None = None
+    # Groceries' or a bill paid's returns, the latest first, and what is
+    # left to give back, in an answer about this one entry (Phase 5, B35);
+    # none in lists and for other kinds.
+    returns: list[EntryOut] | None = None
+    left_to_return: Decimal | None = None
+    # What of its pocket part its returns haven't given back, so the return
+    # page says where money back goes (B37).
+    pocket_left: Decimal | None = None
+    # Whether the one asking may record a return of it (B38).
+    can_return: bool = False
+    # The correction of it that waits, on the version that counts now
+    # (Phase 5, B39); none when none waits.
+    pending_correction: PendingCorrectionOut | None = None
+    # Whether the one asking may correct it (Phase 5, B39, B42, B45).
+    can_correct: bool = False
+    # A replaced version: the one that took its place (B46).
+    replaced_by: uuid.UUID | None = None
+    # A correction: the amount of the version it replaces, for "৳340 →
+    # ৳430" (Phase 5, B39); none for every other entry.
+    previous_amount: Decimal | None = None
 
 
 class EntriesOut(BaseModel):
@@ -387,13 +574,13 @@ class HolderOut(BaseModel):
     id: uuid.UUID
     name: str
     role: HolderRole
-    # All they hold now, a give or handover still waiting included.
+    # All they hold now, a give, refund or handover still waiting included.
     cash: Decimal
     # Given or handed over, waiting for its receiver to confirm it: locked.
     locked: Decimal
     # What they can still spend, give or hand over: the cash, less what is locked.
     can_spend: Decimal
-    # Who their waiting gives and handovers go to, A to Z.
+    # Who their waiting gives, refunds and handovers go to, A to Z.
     handing_to: list[MemberRef]
 
 
@@ -404,17 +591,23 @@ class PaidOut(BaseModel):
     total: Decimal
     # Put in a fund.
     fund: Decimal
-    # Groceries' pocket parts.
+    # Groceries' and bills' pocket parts (B22).
     pocket: Decimal
     # Of either, still waiting to be confirmed; not in the total.
     waiting: Decimal
 
 
 class ShopperOut(BaseModel):
-    """Grocery money given to a shopper: the month's and what is left now (B29)."""
+    """Money given to a member: the month's and what is left now (B29, B27).
+
+    Grocery money from the grocery fund; money for bills from the home fund.
+    """
 
     id: uuid.UUID
     name: str
+    # The bill their latest money given from this fund was for; none for
+    # grocery money (B27).
+    bill: BillRef | None
     # Given in the month, and the day of the month's latest give.
     given: Decimal
     given_on: date | None
@@ -443,7 +636,8 @@ class FundOut(BaseModel):
     # The month's money put in, latest first; the total counts confirmed ones.
     put_in: list[EntryOut]
     put_in_total: Decimal
-    # The month's groceries paid from it, latest first, and its share of them.
+    # The month's groceries and bills paid from it, latest first, and its
+    # share of them.
     spent: list[EntryOut]
     spent_total: Decimal
     # The grocery fund's holders hold under ৳500 (FR-70).
@@ -472,3 +666,302 @@ class KeepersIn(BaseModel):
     """A fund's keepers from now on: the whole list (B13)."""
 
     membership_ids: list[uuid.UUID]
+
+
+class BillIn(BaseModel):
+    """A bill the home owes, not paid yet (Phase 5, B10)."""
+
+    # Made by the client, so a retried save is saved once (NFR-08).
+    id: uuid.UUID
+    bill_category_id: uuid.UUID
+    # The month it is charged in: its 1st.
+    month: date
+    amount: Amount
+    due_on: date | None = None
+    # "October salary".
+    note: Note | None = None
+
+    @field_validator("month")
+    @classmethod
+    def a_months_first(cls, month: date) -> date:
+        """Refuse a month that isn't its 1st (B19).
+
+        Returns:
+            The month.
+
+        Raises:
+            ValueError: For any other day.
+        """
+        if month.day != 1:
+            raise ValueError("A bill's month is its 1st.")
+        return month
+
+
+class BillEditIn(BaseModel):
+    """A bill the home owes as changed: never below what is paid or waiting (B18)."""
+
+    amount: Amount
+    due_on: date | None = None
+    note: Note | None = None
+    # Why it was changed, for the history.
+    reason: Note | None = None
+
+
+class BillRemoveIn(BaseModel):
+    """Why a bill the home owes is removed, for its history (B18)."""
+
+    reason: Note | None = None
+
+
+class BillStatus(StrEnum):
+    """How much of a bill the home owes is paid (B12)."""
+
+    NOT_PAID = "not_paid"
+    PART_PAID = "part_paid"
+    PAID = "paid"
+
+
+class BillOut(BaseModel):
+    """A bill the home owes, with what is paid, waiting and left (B12)."""
+
+    id: uuid.UUID
+    bill_category: BillCategoryRef
+    month: date
+    amount: Decimal
+    due_on: date | None
+    note: str | None
+    # Its category's Paid to now: name and primary phone (FR-111).
+    paid_to: BillPaidToOut | None
+    # Confirmed payments toward it, those waiting, and what neither covers.
+    paid: Decimal
+    waiting: Decimal
+    left: Decimal
+    status: BillStatus
+    # Who added it.
+    created_by: str
+    removed_at: datetime | None
+    # The owner and managers change and remove bills (B18).
+    can_edit: bool
+
+
+class BillPaymentIn(SpendFields):
+    """A bill paid: on the spot, or toward a bill the home owes (B11, B16)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    # Who paid it; none means me.
+    member_id: uuid.UUID | None = None
+    occurred_on: date
+    amount: Amount
+    # The bill it pays, or, paid on the spot, its bill category: one of them.
+    bill_id: uuid.UUID | None = None
+    bill_category_id: uuid.UUID | None = None
+    # What it was; needed on the spot (B19).
+    note: Note | None = None
+    # Whom it was paid to; none means the category's contact (FR-111).
+    paid_to_contact_id: uuid.UUID | None = None
+    receipt_id: uuid.UUID
+
+    @property
+    def total(self) -> Decimal:
+        """The whole amount the split divides."""
+        return self.amount
+
+    @model_validator(mode="after")
+    def names_its_bill(self) -> Self:
+        """Check it names its bill or its category, and what it was (B19).
+
+        Returns:
+            The same payment.
+
+        Raises:
+            ValueError: For both a bill and a category, or neither; for a bill
+                paid on the spot that doesn't say what it was.
+        """
+        if (self.bill_id is None) == (self.bill_category_id is None):
+            raise ValueError("Send the bill, or the bill category paid on the spot.")
+        if self.bill_id is None and self.note is None:
+            raise ValueError("Say what was paid.")
+        return self
+
+
+class BillPaymentFields(SpendFields):
+    """What a bill paid is, once saved: edited or corrected (B28; B39)."""
+
+    occurred_on: date
+    amount: Amount
+    # What it was, needed on the spot (B19).
+    note: Note | None = None
+    # Whom it was paid to; none means the category's contact (FR-111).
+    paid_to_contact_id: uuid.UUID | None = None
+    receipt_id: uuid.UUID
+
+    @property
+    def total(self) -> Decimal:
+        """The whole amount the split divides."""
+        return self.amount
+
+
+class BillPaymentEditIn(BillPaymentFields):
+    """A bill paid as edited: its payer and its bill never change (B28)."""
+
+    kind: Literal["bill"]
+    # Why it was edited, for the history.
+    reason: Note | None = None
+
+
+# An edit's body: groceries, money put in or a bill paid, told apart by its
+# kind (B41, B8, B28).
+EntryEditIn = Annotated[
+    GroceryEditIn | FundInEditIn | BillPaymentEditIn, Field(discriminator="kind")
+]
+
+
+class GroceryCorrectionIn(GroceryFields):
+    """A correction of confirmed groceries: a new version (Phase 5, B39, B42)."""
+
+    kind: Literal["grocery"]
+    # Made by the client, so a retried correction is saved once (NFR-08).
+    id: uuid.UUID
+    # Why it is corrected: required (FR-103).
+    reason: Note
+
+
+class FundInCorrectionIn(FundInFields):
+    """A correction of confirmed money put in: a new version (Phase 5, B39)."""
+
+    kind: Literal["fund_in"]
+    # Who got it: one of the fund's holders.
+    holder_id: uuid.UUID
+    id: uuid.UUID
+    reason: Note
+
+
+class BillCorrectionIn(BillPaymentFields):
+    """A correction of a confirmed bill paid: a new version (Phase 5, B39).
+
+    On the spot, it may name another bill category.
+    """
+
+    kind: Literal["bill"]
+    id: uuid.UUID
+    reason: Note
+    bill_category_id: uuid.UUID | None = None
+
+
+# A correction's body: groceries, money put in or a bill paid, told apart by
+# its kind (Phase 5, B39).
+CorrectionIn = Annotated[
+    GroceryCorrectionIn | FundInCorrectionIn | BillCorrectionIn,
+    Field(discriminator="kind"),
+]
+
+
+class ReturnIn(BaseModel):
+    """Something bought given back to the shop, perhaps for something else (FR-102)."""
+
+    # Made by the client, so a retried save never counts twice (NFR-08).
+    id: uuid.UUID
+    occurred_on: date
+    # The value given back to the shop.
+    returned: Amount
+    # The value taken instead, ৳0 for none; what it was, and its receipt.
+    taken: Part = Decimal(0)
+    note: Note | None = None
+    taken_receipt_id: uuid.UUID | None = None
+    reason: ReturnReason
+    # The shop's return slip, or a photo with a note.
+    receipt_id: uuid.UUID
+
+    @model_validator(mode="after")
+    def says_what_was_taken(self) -> Self:
+        """Check that something taken says what it was and has its receipt.
+
+        Returns:
+            The same return.
+
+        Raises:
+            ValueError: For something taken without both, or nothing taken
+                with either.
+        """
+        named = self.note is not None and self.taken_receipt_id is not None
+        unnamed = self.note is None and self.taken_receipt_id is None
+        if (self.taken > 0 and not named) or (self.taken == 0 and not unnamed):
+            raise ValueError("Say what was taken instead, with its receipt.")
+        return self
+
+
+class BillPageOut(BillOut):
+    """A bill the home owes on its page: its payments and history (B18)."""
+
+    # Every payment toward it, latest first.
+    payments: list[EntryOut]
+    # Added, changed, removed: latest first.
+    history: list[HistoryOut]
+
+
+class BillsOut(BaseModel):
+    """A month's bills the home owes, and the month's bills total (B12)."""
+
+    month: date
+    # Not removed, in the order they were added.
+    bills: list[BillOut]
+    # The bills charged in the month and the bills paid on the spot, confirmed.
+    total: Decimal
+
+
+class ToPayLine(BaseModel):
+    """One line of Bills to pay: a bill with something left, or worked out (B13, B14).
+
+    A worked-out line (Landlord rent from the home's rent, or a default
+    estimate) has no bill until it is entered or paid.
+    """
+
+    # The bill; none for a worked-out line.
+    bill_id: uuid.UUID | None
+    bill_category: BillCategoryRef
+    month: date
+    due_on: date | None
+    note: str | None
+    paid_to: BillPaidToOut | None
+    # What is left to pay of it.
+    amount: Decimal
+    # Worked out, not entered: shown "Estimated".
+    estimated: bool
+
+
+class EarlierMonthOut(BaseModel):
+    """An earlier month's bills with something left: "From September" (B13)."""
+
+    month: date
+    lines: list[ToPayLine]
+
+
+class ClassTotalOut(BaseModel):
+    """What is left to pay of one class of bills (B13)."""
+
+    bill_class: BillClass
+    total: Decimal
+
+
+class BillsToPayOut(BaseModel):
+    """What the home still owes in a month, and what it can pay it with (B13–B15)."""
+
+    month: date
+    # The months the page offers: the home's first month to this month.
+    months: list[date]
+    # The month's bills with something left, then its worked-out lines.
+    lines: list[ToPayLine]
+    # Earlier months' bills with something left, oldest month first.
+    earlier: list[EarlierMonthOut]
+    # Each class's share of all of them, in the classes' order.
+    by_class: list[ClassTotalOut]
+    total: Decimal
+    # Every holder's home fund cash they can spend now (deposits: Phase 7).
+    free_to_spend: Decimal
+    # How much more the bills are than that; none when they aren't.
+    short_by: Decimal | None
+    # The month's bills paid, latest first, with who paid.
+    already_paid: list[EntryOut]
+    # The one asking holds the home fund: Mark paid is theirs.
+    can_pay: bool

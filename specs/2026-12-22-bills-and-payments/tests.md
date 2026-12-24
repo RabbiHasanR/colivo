@@ -1,0 +1,596 @@
+# Phase 5 — Bills and Payments: Tests
+
+## Group 2 — Payments into the home fund and I paid
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_member_pays_rent_to_a_home_fund_holder_who_confirms_it`
+Web acceptance: `web/tests/acceptance/i-paid-test.ts` › a member reports rent on I paid and the holder confirms it on Home
+
+### B1 — A member reports a payment into the home fund; it waits for the holder named
+
+- [x] T1.1 unit — `test_a_members_rent_payment_waits_for_the_home_fund_holder_named` ✅
+- [x] T1.2 integration — `POST /api/v1/entries/fund-in` with the home fund, purpose, method and transaction ID returns 201, waiting, with `paid_for`, `method`, `transaction_ref` ✅
+- [x] T1.3 integration — `POST /api/v1/entries/fund-in` naming another home's fund or holder returns 404 ✅
+- [x] T1.4 unit — `test_a_payment_to_someone_who_doesnt_hold_the_home_fund_is_refused` ✅
+- [x] T1.5 unit — `test_the_same_payment_id_with_another_method_is_refused` (409; same id and values answers the saved one) ✅
+- Changed: Phase 4's `test_money_put_in_the_home_fund_is_refused` is removed; B1 reverses its rule, and T3.1 refuses a home fund payment without a purpose or method instead.
+- [x] T1.6 web integration — payment-form: Rent, amount, bKash, transaction ID, a holder and a receipt are sent; the line says "Hijam confirms it" ✅
+- [x] T1.7 web integration — payment-form shows the server's 400 refusal ✅ _(passed on its first run: the refusal handling came with T1.6's form; taking out the error line made it fail)_
+
+### B2 — The holder confirms or rejects it; confirmed, it counts in their cash and the member's I paid
+
+- [x] T2.1 unit — `test_a_confirmed_home_fund_payment_counts_in_the_holders_cash` ✅ _(passed on its first run: `held_cash` already sums per fund)_
+- [x] T2.2 unit — `test_a_confirmed_home_fund_payment_counts_in_the_members_i_paid` _(pins Phase 4's `paid_by`: expected to pass once B1 exists)_ ✅
+- [x] T2.3 web integration — Needs you names a payment's purpose: "Maruf paid you ৳3,887.50 · Rent", with Confirm and Reject ✅
+- [x] T2.6 web integration — Needs you names the fund of my payment someone else recorded: "Rabbi Hasan recorded ৳3,887.50 you put in the home fund" ✅ _(added while building: the line named the grocery fund for every fund, wrong for a payment recorded under B6)_
+- [ ] T2.4 integration — anyone but the holder confirming gets 403 _(skipped: Phase 4's B17 tests cover it; same code path for both funds)_
+- [ ] T2.5 web integration — Home's I paid card shows the amount _(skipped: Phase 4's group 13 test covers the card; the sum is backend, T2.2)_
+
+### B3 — Purpose and method rules; transaction ID rules
+
+- [x] T3.1 unit — `test_payment_purpose_and_method_rules_by_fund` (parametrized: home fund without purpose, home fund without method, grocery fund with a purpose → 400) ✅
+- [x] T3.2 integration — `POST /api/v1/entries/fund-in` with a transaction ID over 40 characters, or without a method, returns 422 ✅
+- [x] T3.3 unit — `test_the_database_refuses_payment_fields_on_other_kinds` (test_models: `paid_for` or `method` on groceries, `transaction_ref` without a method) ✅ _(passed on its first run: the CHECKs came with the group's migration in B1; dropping `ck_entry_method_kind` made it fail)_
+- [x] T3.4 unit — `test_every_check_matches_its_enum` gains `PaidFor` and `PaymentMethod` ✅ _(no change needed: it reads every StrEnum column from the models, so it covers both)_
+
+### B4 — I paid is one page for every purpose
+
+- [x] T4.1 web integration — i-paid-page lists Rent, Prepaid utilities, Postpaid utilities, General payment, Put into grocery fund, Groceries I bought (no Deposit, no A bill I paid); Groceries I bought shows Add groceries; Rent shows the payment form ✅
+- [x] T4.2 web integration — i-paid-page says who confirms for a member, and "Saved right away" for the owner and managers ✅ _(the form says who confirms by who got the money: "Saved right away: you got it." when the owner or a manager names themselves)_
+- Changed: `app-shell-test.gts` lists I paid after Expenses for every role (the nav item from requirements.md → Screens).
+
+### B5 — My recent
+
+- [x] T5.1 web integration — My recent lists only my entries this month, latest first, with their status, each linking to its entry page ✅
+- [x] T5.2 web integration — a payment saved on I paid joins My recent, and the form starts again ✅ _(added while building: without it a second press sent the same payment)_
+- [x] T5.3 web integration — groceries saved on I paid join My recent, and their form starts again ✅ _(added while building, as T5.2; Add groceries' `@onSaved` now passes the saved entry)_
+
+### B6 — The owner or a manager records a payment for any member
+
+- [x] T6.1 integration — `test_the_owner_records_rent_for_a_member_received_by_himself_saved_confirmed`: the owner records rent for Maruf received by themselves: 201, confirmed, credited to Maruf _(passes once B1 exists: Phase 4's rule)_ ✅
+- [x] T6.2 web integration — record-payment-page: Member, Received by ("Me · saved now", "Hijam Shusil · they confirm"), Category and method are sent for Maruf ✅
+- [x] T6.3 web acceptance — a member opening `/expenses/payments/new` is sent Home; Quick actions has no Record payment for them ✅ _(with the owner's way in from Quick actions and Expenses → Funds, `record-payment-test.ts`)_
+- [ ] T6.4 unit — received by another holder, the member confirms first _(skipped: Phase 4's B68 tests cover it; same code path)_
+
+### B7 — Purpose and method shown
+
+- [x] T7.1 web unit — `paidForText` and `methodText` in `utils/payments.ts` ✅ _(`paidForText`'s half passed on its first run: it came with T2.3)_
+- [x] T7.2 web integration — Recent payments shows "Rent · bKash" ✅
+- [x] T7.4 web integration — a payment recorded joins Recent payments ✅ _(added while building, as T5.2: `putMoneyIn` now puts the payment in the month on screen, as the other saves do)_
+- [x] T7.3 web integration — Funds' Money put in shows "bKash · credited to Maruf" and lists home fund payments with their purpose ✅ _(each fund under its own heading with its own total, as Who holds the funds does)_
+- [x] T7.5 web integration — the entry page says a payment's purpose, method, transaction ID and whom it was paid to ✅ _(added while building: requirements.md → Screens asks for it, and I paid's My recent links payments to their page, which read as groceries)_
+- [x] T7.6 web integration — a waiting payment in Recent payments says whom it waits for: "Rent Waiting for Hijam" ✅ _(added while matching the design: WebPayments.html tags a waiting payment)_
+- [x] T7.7 web integration — a rejected or withdrawn payment in Recent payments is tagged "Rejected" or "Withdrawn" ✅ _(added after group 8: untagged, it looked as if it counted)_
+- Changed: while matching WebPayments.html, Received by became a select that starts on "Me", and Category and Method became chips; T6.2 and T7.4 choose them that way, and T6.2 also checks Received by starts on "Me (Rabbi) · saved now".
+
+### B8 — A waiting payment in is edited by its sender, the owner or a manager
+
+- [x] T8.1 unit — `test_the_sender_edits_a_waiting_payment_and_the_history_keeps_both` ✅
+- [x] T8.2 unit — `test_editing_a_payment_the_member_confirmed_asks_them_again` ✅
+- [x] T8.3 integration — `PUT /api/v1/entries/{id}`: a member editing another's payment gets 403; another home's entry gets 404 ✅
+- [x] T8.4 integration — `PUT /api/v1/entries/{id}` returns 409 for a confirmed payment and for a body whose `kind` doesn't match (parametrized) ✅
+- [x] T8.5 integration — `PUT /api/v1/entries/{id}` with an unknown method returns 422 ✅ _(passed on its first run: Pydantic refuses the value through the union)_
+- [x] T8.8 unit — `test_a_payment_edit_keeps_the_rules_of_a_new_one` (a holder who doesn't hold the fund, a date after today, a used receipt, no purpose → 400) ✅ _(added while building: without it an edit could get around B1's and B3's rules)_
+- [x] T8.9 web unit — a payment edit's history row reads "Purpose Rent → General payment · Method bKash → Cash · Transaction ID 8F3K2Q → — · Who got the money Rabbi Hasan → Hijam Shusil" ✅ _(added while building: B8 says the history shows the old and new values; the row showed the raw field names; a new case in `entries-test.ts`' history table)_
+- [x] T8.10 unit — `test_a_waiting_payment_offers_edit_to_its_sender_the_owner_and_managers` ✅ _(added while building: T8.6 showed `may_edit` allowed groceries only, so the entry page never offered Edit on a payment)_
+- Changed: Phase 4's groceries edits send `kind: "grocery"` now that the `PUT` body is a tagged union: the `edited()` helper in `test_service.py` and five `PUT` bodies in `test_api.py`, nothing else.
+- [x] T8.6 web integration — entry page: Edit on a waiting payment opens the payment form filled in and saves it ✅
+- [x] T8.7 web integration — add-groceries' edit sends `kind: 'grocery'` _(changed test: Phase 4's edit test, `entry-page-test.gts` › Edit opens the form filled from the entry and sends the changes with why)_ ✅ _(built with the contract: the new types need it)_
+
+### B9 — Removing a holder is refused while a payment waits for them
+
+- [x] T9.1 unit — `test_a_holder_with_a_home_fund_payment_waiting_cant_be_removed` _(pins Phase 4's check: expected to pass once B1 exists)_ ✅
+
+## Group 3 — Bills and Bills to pay
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_bill_added_unpaid_is_marked_paid_from_the_home_fund` (the owner adds Cook ৳2,500 for this month; Bills to pay lists it; Hijam, a manager holding home fund cash, pays ৳2,500 toward it; `GET /bills` shows it Paid; Bills to pay no longer lists it, and Already paid shows Hijam)
+Web acceptance: `web/tests/acceptance/bills-to-pay-test.ts` › the owner adds the cook's bill on Expenses → Bills and a home fund holder marks it paid on Bills to pay
+
+Before the behaviours, a `refactor(web)` commit renames Phase 2's web `bill` (bill categories) to `bill-category`, so `bill` means a bill the home owes (sketch choice 1).
+
+### B10 — The owner or a manager adds a bill not paid yet; it shows on Bills to pay
+
+- [x] T10.1 unit — `test_the_owner_adds_a_bill_not_paid_yet_and_its_history_keeps_it` (left = amount, Not paid; a `create` row under `entity = bill`) ✅
+- [x] T10.2 integration — `POST /api/v1/bills` returns 201 `BillOut`; the same id with the same values again returns 200 and saves nothing new ✅
+- [x] T10.3 integration — `POST /api/v1/bills` with an id already used with other values returns 409 ✅
+- [x] T10.4 unit — `test_a_bill_for_an_archived_category_or_a_month_out_of_range_is_refused` (parametrized: archived category, before the first month, after next month → 400) ✅
+- [x] T10.5 integration — `POST /api/v1/bills` naming another home's bill category returns 404 ✅ _(passed on its first run: T10.4's category check reads the home; taking the home out of it made it fail)_
+- [x] T10.6 web integration — add-bill, Not paid yet: Bill, Month, Amount, Due date and Note are sent; no receipt or Paid to is asked ✅
+- [x] T10.7 web integration — add-bill shows the server's 400 refusal ✅
+
+### B11 — A bill paid on the spot: by a member's pocket, or a holder's home fund cash with or without their pocket
+
+- [x] T11.1 unit — `test_a_bill_a_member_paid_from_their_pocket_is_saved_confirmed_and_credited` (pocket part = amount; Paid to = the category's contact when none is sent) ✅ _(its first run failed on an import, not red; I wrote the code, then saw it fail by taking out the Paid to default)_
+- [x] T11.2 unit — `test_a_bill_paid_from_home_fund_cash_and_pocket_takes_the_shared_part` ✅
+- [x] T11.3 unit — `test_a_bill_paid_keeps_the_paid_to_sent_and_refuses_a_contact_who_left` (400) ✅
+- [x] T11.4 integration — `POST /api/v1/entries/bills` returns 201 `SavedEntryOut` with `bill_category`, `paid_to` and the home fund in `funds` ✅
+- [x] T11.5 unit — `test_the_same_bill_payment_id_with_another_amount_is_refused` (409; the same values answer the saved entry) ✅
+- [x] T11.6 integration — `POST /api/v1/entries/bills` naming another home's category, member, contact or receipt returns 404 (parametrized) ✅
+- [x] T11.7 unit — `test_a_bill_payment_keeps_the_rules_of_an_entry` (parametrized → 400: a payer who doesn't hold the home fund paying from it, a payer who left, a date after today, a used receipt) ✅
+- [x] T11.8 web integration — add-bill, A member: the member, date, amount, what it was, Paid to (starting on the category's contact) and the receipt are sent from the pocket ✅
+- [x] T11.9 web integration — add-bill, The home fund: only home fund holders are offered as payer; with my pocket, the shared part is sent ✅
+
+### B12 — Expenses → Bills: owed bills with paid, waiting, left and status; bills paid on the spot; the month's total
+
+- [x] T12.1 unit — `test_a_months_bills_show_what_is_paid_waiting_and_left` (৳2,500 with ৳1,000 confirmed and ৳500 waiting → Part paid, left ৳1,000; one paid in full → Paid; one untouched → Not paid; removed bills and other months' bills left out) ✅
+- [x] T12.2 unit — `test_the_months_bills_total_is_owed_bills_and_confirmed_bills_paid_on_the_spot` (a payment toward an owed bill isn't added again) ✅
+- [x] T12.3 integration — `GET /api/v1/bills?month=` returns 200 `{bills, total}`; a month the page doesn't offer returns 400 ✅
+- [x] T12.4 integration — `GET /api/v1/entries` lists a bill paid with `bill_category`, `bill` and `paid_to` ✅ _(passed on its first run: entries_out names a bill paid's category, bill and Paid to since T11.1; leaving the bill out made it fail)_
+- [x] T12.5 web unit — `billStatusText` in `utils/bills.ts` (Not paid, Part paid, Paid) ✅
+- [x] T12.6 web integration — bills-tab: an owed bill reads "Paid ৳1,000 of ৳2,500" with Part paid and Payment waiting; a bill paid on the spot shows its status; the month's total from the server ✅
+- [x] T12.7 web integration — bills-tab: an owed bill's row opens its bill page; a bill paid on the spot opens its entry page ✅
+
+### B13 — Bills to pay: what is left this month, earlier months, totals by class, already paid
+
+- [x] T13.1 unit — `test_bills_to_pay_lists_the_months_bills_with_something_left` (class, due date, Paid to's name and primary phone, left; paid bills left out) ✅
+- [x] T13.2 unit — `test_bills_to_pay_lists_earlier_months_unpaid_bills_by_month` ✅
+- [x] T13.3 unit — `test_bills_to_pay_totals_each_class_and_all_of_them` ✅
+- [x] T13.4 unit — `test_bills_to_pay_lists_the_months_bill_payments_with_who_paid` ✅
+- [x] T13.5 integration — `GET /api/v1/bills/to-pay?month=` returns 200 with `lines`, `earlier`, `by_class`, `total`, `free_to_spend`, `short_by`, `already_paid`, `can_pay`; another home's bills are never listed ✅
+- [x] T13.6 web integration — bills-to-pay-page: Whom we owe (bill, class tag, due, "To Rahima Begum · 01911-223344", amount), From September, the class totals with Household only above ৳0, and Already paid ✅
+- [x] T13.7 web integration — the nav lists Bills to pay after I paid for every role; Home's Quick actions has Bills to pay ✅
+- [x] T13.8 integration — `GET /api/v1/home/summary` carries this month's total to pay, and Home's Bills to pay card shows it _(added at Gate 2: the card showed Phase 2's "৳0 · Add bills in settings" placeholder)_ ✅
+- [x] T13.9 unit — `test_only_the_owner_and_managers_see_the_landlords_phone_on_bills` (the month's bills, a bill and Bills to pay, Estimated lines included) ✅ _(added in the security review: members got the landlord's phone, against FR-112)_
+
+### B14 — Worked-out Landlord rent and estimate lines, tagged Estimated, until a bill of that kind is entered or paid
+
+- [x] T14.1 unit — `test_landlord_rent_shows_from_the_homes_rent_until_a_rent_bill_is_entered_or_paid` (parametrized: nothing → a line at the home's rent, estimated; a bill row → gone; a bill paid → gone) ✅
+- [x] T14.2 unit — `test_a_default_estimate_shows_until_a_bill_of_that_kind_is_entered_or_paid` (archived categories and "Actual only" have no line) ✅
+- [x] T14.3 web integration — an estimated line is tagged Estimated ✅ _(passed on its first run: the Estimated tag came with the row in B13; verified by removing it)_
+
+### B15 — Free to spend and Short by
+
+- [x] T15.1 unit — `test_free_to_spend_is_every_holders_home_fund_cash_and_short_by_the_rest` (two holders; short when the bills are more, none when not) ✅
+- [x] T15.2 web integration — Short by "৳1,461" with "Bills to pay ৳3,081, free to spend ৳1,620."; no Short by card when not short ✅
+
+### B16 — Mark paid from held cash: capped, Paid to named; staff confirmed, a fund keeper's waits with its cash held
+
+- [x] T16.1 unit — `test_the_owner_marks_a_bill_paid_from_held_cash_saved_confirmed` (the bill's left drops; Paid at ৳0 left) ✅
+- [x] T16.2 unit — `test_a_fund_keepers_bill_payment_waits_for_staff_with_its_cash_held` (their cash drops at once; a reject gives it back) ✅
+- [x] T16.3 integration — `POST /api/v1/entries/{id}/confirm` on a fund keeper's bill payment by that fund keeper returns 403; by the owner returns 200 ✅ _(passed on its first run: T16.2 brought the rule; taking bills out of it made it fail)_
+- [x] T16.4 unit — `test_paying_more_than_is_left_of_the_bill_or_than_is_held_is_refused` (parametrized → 400: more than left, more than held, a removed bill) ✅
+- [x] T16.5 unit — `test_a_bill_paid_from_held_cash_shows_in_the_home_funds_spent` ✅
+- [x] T16.6 web integration — mark-paid-dialog: amount (starting on what is left), date, Paid to (starting on the line's contact) and receipt are sent with `bill_id` from the home fund; Bills to pay shows the new answer ✅
+- [x] T16.7 web integration — mark-paid-dialog shows the server's 400 refusal ✅
+- [x] T16.8 web integration — Needs you names a fund keeper's bill payment: "Hijam paid ৳1,000 · Cook", with Confirm and Reject ✅
+
+### B17 — Mark paid on a worked-out line asks the actual amount first
+
+- [x] T17.1 web integration — Mark paid on Landlord rent asks the actual amount, sends `POST /bills` with it, then `POST /entries/bills` with that bill's id ✅
+- No backend test: it is two existing endpoints (sketch choice 5), covered by B10 and B16.
+
+### B18 — Edit and remove a bill, never below what is paid or waiting; both kept in its history
+
+- [x] T18.1 unit — `test_the_owner_changes_a_bills_amount_due_date_and_note_and_the_history_keeps_both` ✅
+- [x] T18.2 unit — `test_a_bill_cant_go_below_what_is_paid_or_waiting_on_it` (400; a waiting payment counts) ✅
+- [x] T18.3 unit — `test_a_bill_is_removed_only_while_nothing_is_paid_or_waiting_on_it` (400 with one waiting; removed with its history; removed again → 409) ✅
+- [x] T18.4 integration — `PUT /api/v1/bills/{id}`: a removed bill returns 409; another home's returns 404; amount 0 returns 422 (parametrized) ✅
+- [x] T18.5 integration — `GET /api/v1/bills/{id}` returns the bill with its payments and history; another home's returns 404 ✅
+- [x] T18.6 web integration — the bill page shows its payments and history; Edit sends amount, due date, note and why ✅
+- [x] T18.7 web integration — Remove sends why and goes back to Expenses → Bills; a refusal shows in the dialog ✅
+
+### B19 — A bill above ৳0 on a month's 1st; a bill paid names its bill and has a receipt; only bills have Paid to
+
+- [x] T19.1 integration — `POST /api/v1/bills` returns 422 for amount 0, a month not a 1st, a note over 200 (parametrized) ✅
+- [x] T19.2 integration — `POST /api/v1/entries/bills` returns 422 for both `bill_id` and `bill_category_id`, neither, or no note without `bill_id` (parametrized) ✅ _(passed on its first run: the validator came with BillPaymentIn in T11.1; taking it out made all three fail)_
+- [x] T19.3 unit — `test_the_database_refuses_bill_fields_on_other_kinds` (test_models: a bill without its category or receipt, or with a holder; `bill_id` on groceries; Paid to on money put in) ✅ _(passed on its first run: the CHECKs came with the group's migration in B10; dropping ck_entry_bill_category made it fail)_
+- [x] T19.4 unit — `test_the_database_refuses_a_bill_of_zero_or_a_month_not_a_first` (test_models) ✅ _(passed on its first run, as T19.3; dropping ck_bill_month made it fail)_
+- [x] T19.5 unit — `test_every_check_matches_its_enum` covers `EntryKind.BILL` and `ChangeEntity.BILL` _(expected to pass unchanged: it reads every StrEnum column)_ ✅
+
+### B20 — Two payments of one bill at once can't pay more than is left
+
+- [x] T20.1 unit — `test_two_payments_of_one_bill_at_once_cannot_pay_more_than_is_left` (two threads, as Phase 4's cap test) ✅ _(passed on its first run: T16.1 locks the bill row; without the lock it failed 3 runs of 3)_
+
+### B21 — Bills only from the home fund and the pocket; members read-only
+
+- [x] T21.1 unit — `test_a_bill_paid_from_the_grocery_fund_is_refused` (400) ✅
+- [x] T21.2 integration — a member adding, changing or removing a bill, or recording a bill payment, returns 403 (parametrized; the last one changes in group 4, B25) ✅
+- [x] T21.3 web integration — a member sees Expenses → Bills, the bill page and Bills to pay without Add a bill, Edit, Remove or Mark paid ✅ _(passed on its first run: the buttons were gated by role, can_edit and can_pay as they were built; verified by breaking each gate)_
+
+### B22 — October 2026: Rabbi's I paid is ৳11,410.00
+
+- [x] T22.1 unit — `test_october_2026_rabbis_i_paid_matches_the_spreadsheet` (৳3,690 groceries from his pocket, the ৳1,050 internet bill from his pocket, ৳6,670 rent → total 11,410.00, pocket 4,740.00, fund 6,670.00) ✅
+
+### Not selected
+
+- [ ] T16.9 web integration — Mark paid shows the cash I hold _(not selected: the backend refuses more than held (T16.4), and the design shows no cash line)_
+- [ ] T11.10 web integration — add-bill's refusal on a paid bill _(not selected: the same form and error line as T10.7)_
+
+### Tests that change (approved at Gate 2)
+
+- The rename: Phase 2 web tests that import `services/bills` or `builders/bills`, or name the `'bill'` resource, take the new names; no assertion changes.
+- `app-shell-test.gts`: the nav lists Bills to pay after I paid.
+- `quick-actions-test.gts`: Bills to pay for every role.
+- Tests listing Expenses' tabs gain Bills; tests pinning `EntryOut`'s fields gain `bill_category`, `bill` and `paid_to`.
+
+## Group 4 — Money given for a bill and I paid a bill
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest` (Cook ৳1,600 this month; Rabbi holds ৳2,000 of home fund cash and gives Maruf ৳1,500 for Cook; Maruf confirms it; Maruf records ৳1,600 toward Cook from the money given and his pocket; Rabbi confirms it; `GET /bills` shows Cook Paid with nothing left; the entry's pocket part is ৳100; `GET /funds` shows Maruf with ৳0 of home fund money left)
+Web acceptance: `web/tests/acceptance/pay-a-bill-test.ts` › a member given money for the cook pays it on I paid a bill (Home's Money given to you shows "Cook · ৳1,500"; Pay › opens I paid a bill with Cook chosen; Given money + my pocket, ৳1,600 and a receipt send the bill payment; I paid's My recent lists it Waiting)
+
+### B23 — A home fund holder gives money to pay a bill; the member confirms it
+
+- [x] T23.1 unit — `test_a_home_fund_holder_gives_money_for_a_bill_which_waits_for_the_member` (waiting, names the bill; locked in the giver's cash; once Maruf confirms, it is his home fund money given) ✅ _(the group's migration came with it: the give names its bill)_
+- [x] T23.2 unit — `test_a_give_that_cannot_pay_a_bill_is_refused` (parametrized → 400: the home fund without a bill, the grocery fund with a bill, a removed bill, a bill with nothing left, more than the giver holds) ✅ _(the last case passed on its first run: Phase 4's cap)_
+- [x] T23.3 unit — `test_only_a_home_fund_holder_gives_money_for_a_bill` (a grocery fund keeper who doesn't keep the home fund → 403) ✅
+- [x] T23.4 unit — `test_the_same_give_id_for_another_bill_is_refused` (409; the same values answer the saved entry) ✅
+- [x] T23.5 integration — `POST /api/v1/entries/give` with the home fund and a bill returns 201, waiting, with `bill` (id, name, due date) ✅ _(passed on its first run: T23.1 brought it; leaving the bill off the entry made it fail)_
+- [x] T23.6 integration — `POST /api/v1/entries/give` naming another home's bill returns 404 ✅ _(passed on its first run: T23.2's bill check reads the home; taking the home out of `get_bill` made it fail)_
+- [x] T23.7 unit — `test_the_database_lets_only_bills_and_gives_name_a_bill` (test_models: a give with a bill is saved; money put in or a handover with a bill is refused) ✅ _(passed on its first run: the migration came with T23.1; without it the give was refused)_
+- [ ] T23.8 integration — `POST /api/v1/entries/give` 422 _(not selected: Phase 4's give 422 test covers the body; `bill_id` is a plain UUID)_
+- [x] T23.9 web integration — give-money-page, To pay a bill: Which bill lists this month's bills and earlier months' bills to pay; choosing Cook starts Amount at ৳1,500; Who will pay lists the current members but me; fund, bill, member and amount are sent; the hint reads "Maruf gets ৳1,500 for Cook. When they pay, the bill is marked paid." ✅
+- [x] T23.10 web integration — the To pay a bill card shows the server's 400 refusal ✅ _(passed on its first run: the refusal came with T23.9's form; taking out the error line made it fail)_
+- [x] T23.11 web integration — give-money-page shows the groceries card only to grocery fund holders and the bill card only to home fund holders; "You can give up to" with "you hold …, free to spend …" ✅ _(two tests: the cards by holder, and the figure)_
+- [x] T23.12 web acceptance — a home fund keeper who doesn't keep the grocery fund opens Give money and sees only To pay a bill ✅ _(beside Phase 4's "a member who holds no fund … lands on the Funds tab", unchanged)_
+- [x] T23.13 web integration — Bills to pay: Give to a member on a bill's line for a holder opens Give money with that bill chosen; none on Estimated lines; none for members ✅
+- [x] T23.14 web integration — Needs you names money given for a bill: "Rabbi Hasan gave you ৳1,500 · Cook", with Confirm and Reject ✅ _(a give's reject reads Not received, as Phase 4's)_
+- [x] T23.15 web integration — To pay a bill says "Maruf confirms it before they can spend it." under its button ✅ _(added in the design match: requirements.md → Screens lists it, and the card lacked it)_
+
+### B24 — The member reports the bill paid from money given, the pocket or both; it waits for the owner or a manager
+
+- [x] T24.1 unit — `test_a_member_pays_a_bill_from_money_given_and_their_pocket_in_one_entry` (৳1,600 with ৳1,500 given: shared ৳1,500 from home fund money given, pocket ৳100, waiting; his money given left ৳0) ✅
+- [x] T24.2 unit — `test_paying_more_than_is_left_of_money_given_is_refused` (parametrized → 400: ৳1,600 from the money given alone; with the pocket, a shared part of ৳1,600) ✅ _(passed on its first run: Phase 4's cap on what you hold; taking it out made both fail)_
+- [x] T24.3 unit — `test_bill_money_is_the_home_funds_money_given_not_the_grocery_funds` (Maruf has ৳500 of grocery money given only: a bill paid from money given → 400) ✅ _(passed on its first run: T24.1 brought the home fund's money given; spending grocery money given made it fail. That groceries still spend grocery money given is pinned by Phase 4's tests)_
+- [x] T24.4 unit — `test_a_members_bill_payment_counts_once_the_owner_confirms_it` (Cook shows Paid, nothing left) _(expected to pass once T24.1 lets members pay: group 3's rule)_ ✅ _(taking bills out of who staff confirm made it fail)_
+- [x] T24.5 integration — `POST /api/v1/entries/bills` by a member, from money given, returns 201, waiting for the owner or a manager ✅ _(passed on its first run: T24.1 brought it; a 403 for every member made it fail)_
+- [x] T24.12 unit — `test_a_bills_page_lists_its_payments_not_money_given_for_it` ✅ _(added while building: once a give names a bill, the bill page listed it as a payment, and T24.1 showed money given counted as paid on the bill)_
+- [x] T24.6 web integration — pay-bill-page: Cook with "Due 31 Oct · you were given ৳1,500", amount, date, Given money + my pocket and a receipt are sent with `bill_id`, `paid_from: given`, `with_pocket`; "Waits for the owner or a manager." ✅
+- [x] T24.7 web integration — pay-bill-page offers Money given to me and Given money + my pocket only while I have home fund money given; each option says its line ("Paid with the money you were given.", …) ✅
+- [x] T24.8 web integration — pay-bill-page lists earlier months' bills under "From October" ✅
+- [x] T24.9 web integration — pay-bill-page shows the server's 400 refusal ✅
+- [x] T24.10 web integration — I paid lists A bill I paid, which shows the bill form below the picker ✅ _(changed test: T4.1 said no A bill I paid)_
+- [x] T24.13 web integration — pay-bill-page says "Saved right away." and Save for the owner or a manager ✅ _(added while building: D's line under the button differs by role)_
+- [x] T24.14 web integration — a bill paid on I paid joins My recent, named by its bill ("12 Dec | Cook | ৳1,600 | Waiting") ✅ _(added while building: My recent listed only payments and groceries)_
+- [ ] T24.11 web integration — a save on `/i-paid/bill` goes to I paid _(not selected: the web acceptance test walks it)_
+
+### B25 — A member reports a bill paid on the spot; it waits and never counts toward the cost per meal
+
+- [x] T25.1 unit — `test_a_members_bill_paid_on_the_spot_waits_and_never_counts_in_the_cost_per_meal` (bulbs ৳300, Household, from his pocket; confirmed, the cost per meal is unchanged) _(expected to pass once B24 lets members pay)_ ✅ _(counting bills in the groceries total made it fail)_
+- [x] T25.2 web integration — pay-bill-page, a category paid on the spot: What was it? and Paid to (starting on the category's contact) are sent with `bill_category_id`, `note` and `paid_to_contact_id` from the pocket ✅
+- [ ] T25.3 integration — `POST /api/v1/entries/bills` 422 _(not selected: T19.2 covers the body)_
+
+### B26 — Money given for a bill that is left over is handed back to a home fund holder
+
+- [x] T26.1 unit — `test_money_given_for_a_bill_left_over_is_handed_back_to_a_home_fund_holder` (Maruf pays ৳1,400 of ৳1,500 and hands ৳100 back to Hijam; Hijam confirms it: his home fund cash grows ৳100, Maruf's money given is ৳0) _(may pass on its first run: Phase 4's hand-back reads per fund)_ ✅ _(it did; making the hand-back read grocery money given only made it fail. No code change: `POST /entries/handover` already takes the home fund)_
+- [x] T26.2 web integration — money-given-card: Hand back › on the bill row opens the hand-back dialog for the home fund, with its holders ✅
+- [x] T26.4 web unit — Needs you reads "Maruf hands back ৳1,500 of home fund money" for a home fund hand-back ✅ _(added while building: it said "of grocery money" for both funds)_
+- [ ] T26.3 unit — a hand-back of more than is left is refused _(not selected: Phase 4's B28 tests cover it; same code path for both funds)_
+
+### B27 — Money with members, the Funds page and Home's Money given to you name the bill
+
+- [x] T27.1 unit — `test_money_with_members_names_the_bill_money_was_given_for` (home fund `with_shoppers`: Maruf, Cook, given, spent counting his bill paid from it, left) ✅
+- [ ] T27.2 integration — `GET /api/v1/funds` carries the bill _(not selected: T27.1 covers it; the field is plain schema)_
+- [x] T27.3 web integration — give-money-page, Money with members now: "Maruf | Cook | Home fund | ৳1,500" beside the grocery rows ✅
+- [x] T27.4 web integration — money-given-card: "Cook · ৳1,500", "From the home fund · due 31 Oct", Pay › opens `/i-paid/bill?bill=<id>` ✅
+- [x] T27.5 web integration — Funds page: a home fund shopper's row in Who holds the funds names the bill ("Given for Cook, not spent") ✅ _(reworded while building: "· spent ৳1,500" is Home's grocery fund in and out, which lists the grocery fund only; Who holds the funds is the row that said "groceries" for home fund money)_
+
+### Tests that change (approved at Gate 2)
+
+- Phase 4's `test_a_give_from_the_home_fund_is_refused` is removed: T23.2's "home fund without a bill" case replaces it, with the new message.
+- T21.2's `pay` case: a member records a bill **someone else** paid → 403 (members now pay their own). Done with B24; the router refuses it, as for groceries.
+- `test_api.py`'s pin of a bill paid's `bill` gains `name` and `due_on` (done with B23); no test pinned `ShopperOut`'s fields, so none changed for `bill`.
+- `i-paid-page-test.gts` (T4.1) lists A bill I paid.
+- `expenses-test.ts`' request count for Give money: unchanged after all; its user holds only the grocery fund, so Give money doesn't read Bills to pay.
+
+## Group 5 — Fix and resend, groceries for another member
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_rejected_payment_is_fixed_and_sent_again` (Hijam pays Rabbi ৳3,887.50 rent; Rabbi rejects it as Amount doesn't match; Hijam's `PUT` with ৳4,000 and a new receipt answers 200, waiting; Rabbi confirms it and his home fund cash grows ৳4,000; the history reads created, rejected (Amount doesn't match), sent again, confirmed)
+Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes a rejected payment and sends it again (the entry page of Hijam's rejected rent shows Fix and send again; he changes the amount, adds a new receipt and presses Send again; the page reads Waiting and its history shows Rejected and Sent again)
+
+### B28 — The sender fixes rejected groceries, a payment in or a bill paid and sends it again with a new receipt; it waits again and the history keeps the rejection
+
+- [x] T28.1 unit — `test_a_rejected_entry_sent_again_waits_again_and_its_history_keeps_the_rejection` (parametrized: groceries, payment in, bill paid; waiting with `decided_by`, `decided_at`, `reject_reason` and `reject_note` empty; the last two history rows are rejected, with its reason, and sent again, with what changed) ✅
+- [x] T28.2 unit — `test_rejected_fund_groceries_sent_again_hold_the_cash_again` (Shusil's ৳800 of grocery fund groceries is rejected and he has ৳500 left since: sending ৳800 again → 400, ৳500 holds it again; a rejected entry gives nothing back to the cap) ✅ _(the code came with T28.1; spending the entry's own cash again made it fail)_
+- [x] T28.3 unit — `test_a_rejected_entry_offers_edit_to_its_sender_only` (`can_edit` true for the sender, false for the owner and a manager) ✅
+- [x] T28.4 unit — `test_the_sender_withdraws_their_rejected_entry` (`can_withdraw` true; withdrawn, reject fields cleared, the history keeps the rejection) ✅
+- [x] T28.5 unit — `test_the_sender_edits_a_waiting_bill_paid_and_the_history_keeps_both` (amount and Paid from change; the bill stays) ✅
+- [x] T28.6 unit — `test_a_bill_paid_edit_keeps_the_rules_of_a_new_one` (parametrized → 400: more than the bill has left, not counting this entry; more than the money given) ✅ _(with the grocery fund and a used receipt added: the edit keeps all of a new one's rules; the money given case passed on its first run, Phase 4's cap)_ _(a day after today added on 24 Dec: an edit never checked the date)_
+- [x] T28.7 unit — `test_a_waiting_bill_paid_offers_edit_to_its_sender_the_owner_and_managers` ✅
+- [x] T28.8 integration — `PUT /api/v1/entries/{id}` with `kind: bill` returns 200, waiting, with the history ✅
+- [x] T28.15 unit — `test_a_rejected_entrys_page_offers_what_the_buyer_can_spend_now` ✅ _(added while building: the page counted the rejected entry's own cash as not spent, so Paid from offered too much)_
+- [x] T28.16 unit — `test_a_bill_paids_page_offers_the_home_fund_money_given` ✅ _(added while building: the bill form edits from the entry page's `spendable`, whose money given was the grocery fund's)_
+- [ ] T28.9 integration — `PUT` 422 for a bill body _(not selected: Pydantic; the PUT 422 test exists)_
+- [x] T28.10 web integration — entry page, my rejected groceries: Fix and send again, not Edit; it opens Add groceries with the receipt empty ("+ New receipt (required)"), Send again disabled until a receipt is added; it sends `PUT` with the new `receipt_id` and the page reads Waiting ✅
+- [x] T28.11 web integration — entry page, my rejected bill paid: Fix and send again opens the I paid a bill form with the bill fixed and sends `PUT` with `kind: bill` ✅
+- [x] T28.12 web integration — the entry page of a bill paid reads "Bill entry" and names the bill (Cook) and Paid to ✅
+- [x] T28.13 web unit — `historyText`: a sent-again row reads "Sent again · Receipt replaced · Amount ৳450 → ৳400" ✅ _(with a bill paid's note and Paid to: Paid to had no words)_
+- [ ] T28.14 web — Withdraw on a rejected entry _(not selected: the button follows `can_withdraw`, covered by Phase 4's entry-actions tests; T28.4 sets the flag)_
+- [x] T28.17 web unit — a bill paid confirmed, rejected or withdrawn has the bills on screen read again ✅ _(added 24 Dec: they kept showing the old amounts)_
+- [x] T28.18 unit — `test_a_bill_paid_edited_to_name_a_contact_the_home_cant_pay_is_refused` (another home's → 404; one who left → 400) ✅ _(added in the security review: the edit didn't check whom it was paid to)_
+
+### B29 — Sending again with the old receipt is refused (400); only the sender can (403)
+
+- [x] T29.1 unit — `test_sending_a_rejected_entry_again_with_its_old_receipt_is_refused` (400 "Add a new receipt to send it again.") ✅ _(passed on its first run: B28's `check_editable` brought it; taking the check out made it fail)_
+- [x] T29.2 unit — `test_only_its_sender_sends_a_rejected_entry_again` (parametrized, the owner and a manager → 403 "Only its sender sends an entry again.") ✅ _(passed on its first run: B28's `check_editable` brought it; taking the check out made it fail)_
+- [ ] T29.3 integration — another home's rejected entry → 404 _(not selected: Phase 4's 404 test covers `PUT`)_
+
+### B30 — The reject dialog says the sender can fix it and send it again
+
+- [x] T30.1 web integration — the reject dialog for groceries, a payment in and a bill paid reads "Nothing is counted. Maruf sees your reason and can fix it and send it again." _(entry-actions-test's line changes; Needs you's give and hand-back lines keep theirs)_ ✅
+
+### B31 — A member records groceries another current member bought, from the buyer's pocket; the owner or a manager confirms them
+
+- [x] T31.1 unit — `test_a_member_records_groceries_another_member_bought_from_their_pocket` (waiting, buyer Hijam, recorded by Maruf; Rabbi confirms them and they count in Hijam's I paid) ✅ _(passed on its first run: the service already took any buyer, and the 403 was the router's (T31.3); recording it as the recorder's made it fail)_
+- [x] T31.2 unit — `test_the_buyer_cannot_confirm_groceries_recorded_for_them` (Hijam → 403) _(may pass on its first run: Phase 4's `check_confirmer`)_ ✅ _(passed on its first run: Phase 4's `check_confirmer`; taking out its staff check made it fail)_
+- [x] T31.3 integration — `POST /api/v1/entries/groceries` by a member naming Hijam, from the pocket, returns 201, waiting, `member` Hijam _(replaces Phase 4's 403 test)_ ✅
+- [x] T31.4 web integration — add-groceries, a member: Bought by shows, me first; choosing Hijam leaves Paid from with only "Their pocket"; `member_id` and `pocket` are sent ✅ _(`member_id` now goes only for someone else's groceries: none means mine)_
+- [x] T31.5 web integration — Needs you, groceries a member recorded for someone else: "Hijam Shusil · ৳450 · Rice, oil · added by Maruf" ✅
+- [ ] T31.6 unit — naming someone who left → 400 _(not selected: Phase 4's staff check covers it; same code path)_
+
+### B32 — Groceries for another member can't come from a fund or money given (400)
+
+- [x] T32.1 unit — `test_groceries_a_member_records_for_someone_else_come_from_their_pocket_only` (parametrized → 400 "Groceries for someone else are paid from their pocket.": grocery fund, home fund, money given) ✅
+- [x] T32.3 unit — `test_editing_groceries_a_member_recorded_for_someone_else_keeps_their_pocket` ✅ _(added while building: an edit could move them onto the buyer's fund cash)_
+- [ ] T32.2 unit — staff still choose a fund _(not selected: Phase 4's tests pin it)_
+
+### B33 — The buyer sees them on Your entries; the buyer and the sender see them once decided
+
+- [x] T33.1 unit — `test_the_sender_sees_groceries_they_recorded_for_someone_else_once_decided` (parametrized: confirmed, rejected; the confirmed row is new, the rejected one already shows) ✅
+- [x] T33.2 unit — `test_the_buyer_sees_groceries_recorded_for_them_once_by_its_latest_change` (one row per entry, waiting then confirmed, sorted by when it was decided) ✅ _(the buyer is Shusil, a member: a manager's own groceries save confirmed)_
+- [x] T33.3 web unit — `updateText`: the sender's "Rabbi confirmed your groceries for Hijam ৳450" and "Rabbi rejected your groceries for Hijam ৳450 · Amount doesn't match"; the buyer's, decided by someone other than the recorder, "Rabbi confirmed groceries Maruf added for you ৳450" and its rejected line ✅
+
+### Choices (approved at Gate 2)
+
+- The resend is a history action of its own, `sent_again`, with its changes.
+- A bill paid's edit keeps its bill; amount, date, Paid from, note, Paid to and receipt change.
+- The buyer's decided wording shows only when someone other than the recorder decided it.
+- The entry page names a bill paid ("Bill entry", the bill, Paid to), laid out as WebEntryHistory.
+
+### Tests that change (approved at Gate 2)
+
+- Phase 4's `test_a_member_recording_groceries_for_someone_else_answers_403` is removed; T31.3 replaces it.
+- `test_editing_an_entry_not_waiting_or_not_groceries_is_refused` loses its `rejected` case (T28.1 covers it).
+- entry-actions-test's reject line reads "…and can fix it and send it again."
+- needs-you-test's "lists my money someone else recorded…" reject line reads the same _(found while building: Gate 2 took it for a hand-back, but it is a payment in, which its sender can fix)_
+- add-groceries-test's "a member's form has no Bought by…" becomes T31.4.
+- quick-actions-test: a member gets Bought by, and a member's reads gain `GET members`; any acceptance test counting a member's requests gains `GET members` too.
+- entries-test's `updateText` confirmed case recorded by Shusil stays "Rabbi added groceries for you ৳450" (the recorder decided it). The `updateText` tests pass who is looking (`myId`), which it now needs to tell the sender from the buyer; their texts are unchanged.
+- Setup only, found while building: entry-test's and groceries-test's acceptance tests log Maruf in with Maruf's id, and your-entries-test sets Maruf as who is looking; their GIVEN already said so, and Your entries now reads who is looking.
+
+### Added after group 5 (review fix, 23 Dec)
+
+A bill paid from money given showed "Grocery money given"; it is the home fund's.
+
+- [x] web unit — `paidParts`: a bill paid from home fund money given and the payer's pocket reads "Home fund money given 800.00", "Hijam's pocket 440.00" ✅
+- [x] web unit — `paidFromText` names "Home fund money given" and "Home fund money given + pocket" for a bill paid from it ✅
+- [x] web unit — a bill paid's history reads "Paid from Home fund money given → Home fund money given + pocket" ✅
+
+## Group 6 — Return or exchange
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part` ✅ (passes with B37; Maruf, a member, is the payer, as Hijam is a manager in the test flat) (Hijam pays a ৳800 Household bill on the spot, wire, ৳300 from home fund money given + ৳500 pocket; Rabbi confirms it. Hijam `POST`s a return: returned ৳800, took a plug ৳350 with its receipt, reason Wrong item → 201, waiting, `amount` ৳450. Rabbi confirms it: the entry's `money_back` is ৳450, the month's bills total counts ৳350 for it, Hijam's I paid pocket goes ৳500 → ৳50, his money given left is unchanged)
+Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire for a plug and the owner confirms it (on Hijam's confirmed wire entry he presses Return or exchange, sets ৳800 returned, turns on I took something else, Plug, 2-pin ৳350 with its receipt, sees Money back ৳450, adds the slip and sends; the entry page lists the return Waiting; as Rabbi, Needs you reads "Hijam Shusil returned ৳800 of a bill · ৳450 back", he confirms, and the entry page reads "Returned ৳450") ✅ _(Money back reads ৳450, not ৳450.00, as `formatTaka` shows taka; its waiting return says it is on a bill, `original_kind` from T34.21. It found the return page losing its entry when the entry page closed after it: the page now takes the route's model)_
+
+### B34 — The payer, the owner or a manager records a return or exchange on confirmed groceries or a confirmed bill paid on the spot; it waits for the owner or a manager, or is saved confirmed when they record it
+
+- [x] T34.1 unit — `test_a_members_return_waits_and_mirrors_its_entry` (Maruf's ৳450 grocery fund groceries, returned ৳200, nothing taken → waiting, kind return, `original_id`, `member_id` Maruf, `amount` 200, returned, taken, reason and receipt saved) ✅ _(Maruf's ৳800 of wire from his pocket rather than grocery fund groceries: the fund case is T37.2)_
+- [x] T34.2 unit — `test_a_return_the_owner_or_a_manager_records_is_saved_confirmed` (parametrized: the owner on Maruf's entry; a manager on their own) ✅
+- [x] T34.3 unit — `test_only_the_payer_the_owner_or_a_manager_records_a_return` (a fund keeper or another member → 403; the sender of groceries recorded for someone else is not the payer) ✅
+- [x] T34.4 unit — `test_the_owner_or_a_manager_confirms_a_return_never_its_sender` (member → 403, sender → 403, owner confirms) ✅
+- [x] T34.5 unit — `test_a_return_is_dated_from_its_entrys_day_to_today` (parametrized → 400: before the original's day, after today) ✅
+- [x] T34.6 unit — `test_a_return_needs_unused_receipts` (parametrized → 400: the slip already a receipt, the taken receipt already used, the same file for both) ✅
+- [x] T34.7 unit — `test_a_returns_taken_receipt_is_a_receipt_everyone_sees` (`is_receipt` is true for a `taken_receipt_id`) ✅
+- [x] T34.8 unit — `test_the_same_return_sent_twice_is_saved_once` (same id and details → the saved one; other details → 409) ✅
+- [x] T34.9 integration — `POST /api/v1/entries/{id}/returns` returns 201 with the return's fields; sent again, 200 ✅
+- [x] T34.10 integration — `POST …/returns` on another home's entry, or naming another home's receipt, returns 404 ✅ _(passed on its first run once the route existed: `get_entry` and `ready_attachment`, the latter added with T34.6, answer it; checked the bodies: "Entry not found.", "File not found.")_
+- [x] T34.11 integration — `POST …/returns` with taken above 0 and no taken receipt or note returns 422 (the endpoint's one 422) ✅
+- [x] T34.12 model — `test_return_checks_refuse_impossible_rows` (parametrized, one per new CHECK: a return without `original_id`, `returned`, `taken` or `return_reason`; `returned` ≤ 0; `taken` < 0; `amount ≠ returned − taken`; taken without a taken receipt and the reverse; return fields on groceries; a return with a holder; ৳0 on another kind) ✅ _(plus `test_a_return_with_0_back_is_saved` for the widened amount rule, and `test_return_fields_are_refused_on_groceries`; the base return row first broke the old holder rule, so each case went red before its CHECK)_
+- [x] T34.13 model — `test_a_taken_receipt_is_used_once` (`uq_entry_taken_receipt_id`) ✅
+- [x] T34.14 web integration — return page as a member: "Up to ৳800 left on this entry", the original entry card, the shop-credit note; the date, Value returned stepper (typed), the I took something else switch showing What you took, Its price and "+ Receipt for what you took (required)", reasons Not needed, Wrong item, Damaged, Other, the slip; sends `POST` with the fields and opens the entry page; the button reads Send for confirmation with the footnote ✅
+- [x] T34.15 web integration — the return page as the owner reads "Save return" and has no footnote ✅ _(passed on its first run: the label was written with T34.14's button; checked it fails with the member's label kept for the owner)_
+- [x] T34.16 web integration — a return's entry page: eyebrow "Return", a link to its entry, Value returned, Taken instead (Plug, 2-pin ৳350), Money back ৳450, Reason, both receipts; Confirm and Reject for the owner ✅
+- [x] T34.17 web integration — Needs you lists a waiting return: "Hijam Shusil returned ৳800 of a bill · ৳450 back" ✅ _(needed the original's kind from the API: T34.21)_
+- [x] T34.18 web unit — `updateText`: a rejected return reads "Rabbi rejected your return ৳450 · Amount doesn't match" ✅ _(its own test, not a case added to the existing loop)_
+- [ ] T34.19 integration — 403 through the API _(not selected: T34.3 at service level; the router only passes the member)_
+- [ ] T34.20 web — Withdraw on a return _(not selected: follows `can_withdraw`, Phase 4's tests)_
+- [x] T34.21 unit — `test_a_return_says_what_kind_of_entry_it_returns` (`original_kind` in `EntryOut`, one query for all the originals; added while building T34.17) ✅
+
+### B35 — A return can't be more than is left after earlier returns, waiting ones included, even two at once; what is taken can't be more than what is returned, and needs its own receipt
+
+- [x] T35.1 unit — `test_a_return_can_be_no_more_than_is_left_of_its_entry` (parametrized on ৳800 with an earlier ৳500 return: waiting → ৳301 400, ৳300 passes; confirmed → same; rejected → ৳800 passes) ✅
+- [x] T35.2 unit — `test_taking_more_than_was_returned_is_refused` (400) ✅
+- [x] T35.3 unit — `test_an_entrys_page_says_what_is_left_to_return` (`left_to_return` and `returns`, latest first, every status) ✅
+- [x] T35.4 unit, slow — `test_two_returns_sent_at_once_cant_return_more_than_is_left` (two sessions, ৳500 each on ৳800: one passes, one 400; the lock on the original row, as Phase 4's concurrent spend test) ✅ _(passed on its first run: the lock on the original row came with T34.1; without it both returns saved, 3 runs of 3. Not tagged slow, as Phase 4's race tests, which run in about 0.5 s)_
+- [x] T35.5 web integration — return page blocks sending: Value returned above what is left → "Only ৳800 is left on this entry, so you can't return more than that."; price above the value returned → "What you took costs more than you returned. Add the extra as a new entry."; both read "Can't send: check the amounts", disabled ✅ _(blocked, the hint shows instead of the money back, as the design hides its lines)_
+- [x] T35.6 web integration — a 400 from the API shows on the return page under the form ✅ _(passed on its first run: the refusal came with T34.14's submit; checked it fails with the error hidden)_
+- [ ] T35.7 web — Money back display _(not selected: the one agreed display, shown ৳450 in T34.14; no logic branches on it)_
+
+### B36 — A confirmed return lowers what its entry counts by the money back, in the cost per meal or the bills total, and the entry shows "Returned ৳450"; a waiting or rejected one changes nothing
+
+- [x] T36.1 unit — `test_confirmed_returns_lower_the_months_groceries` (৳800 groceries, a ৳450-back return: waiting → 800, confirmed → 350, rejected → 800; counted in the original's month though recorded in the next) ✅
+- [x] T36.2 unit — `test_confirmed_returns_lower_the_months_bills_total` (bills paid on the spot less money back; waiting not) ✅
+- [x] T36.3 unit (meals) — `test_meal_month_cost_per_meal_counts_groceries_less_their_returns` ✅ _(passed on its first run: meals reads `confirmed_groceries`, which T36.1 made net; without that it read ৳500 and ৳166.67)_
+- [x] T36.4 unit — `test_an_entry_says_the_money_back_of_its_confirmed_returns` (`money_back` in `GET /entries` lists; a waiting return doesn't count; no query per entry, as B62's query count) ✅ _(`returned_entries` answers both `money_back` and T36.5's "has a return" in one query)_
+- [x] T36.5 unit — `test_groceries_with_a_return_cant_be_deleted` (409; `can_delete` false) ✅
+- [x] T36.6 web integration — entry page: "Returned ৳450", the Returns list with each return (status, "৳450 back") linking to it; Return or exchange shows only with `can_return` ✅
+- [x] T36.7 web integration — a Groceries row and a Bills row (paid on the spot) show "Returned ৳450"; ৳0 money back shows nothing ✅ _(written at `EntryStatus`, which both rows and the entry page use, as the rejected and deleted notes are)_
+
+### B37 — Money back lowers the payer's pocket part first; any shared part comes back to the cash it came from, and money given goes back to a holder as a hand-back
+
+- [x] T37.1 unit — `test_money_back_lowers_the_pocket_part_first` (parametrized on ৳300 money given + ৳500 pocket: back ৳450 → pocket part 450, no shared; back ৳650 → pocket 500, shared 150, given) ✅
+- [x] T37.2 unit — `test_a_confirmed_returns_shared_part_goes_back_to_its_cash` (parametrized: held home fund cash → the holder's cash +150; money given → given left +150 and a hand-back of it is allowed; waiting → nothing moves) ✅ _(the hand-back itself isn't sent again: it reads the same money given left, Phase 4's cap)_
+- [x] T37.3 unit — `test_i_paid_counts_the_pocket_less_confirmed_returns` (`paid_by` pocket 500 → 50; a waiting return changes neither pocket nor waiting) ✅
+- [x] T37.4 unit — `test_an_earlier_returns_pocket_part_is_used_before_the_next` (two returns, ৳400 then ৳300 back on a ৳500 pocket part: the second takes pocket 100, shared 200) ✅
+- [x] T37.5 unit — `test_an_entrys_page_says_how_much_of_its_pocket_part_is_left` (`pocket_left`, for the return page's hint) ✅
+- [x] T37.6 web integration — the return page's hint by money back against `pocket_left`: "The money back comes out of your pocket part first…" or "Your pocket part is used up, so the rest of the money back belongs to the home fund. It shows as money with you until you hand it back to a holder of that fund." ✅ _(the fund named by the entry's fund; a shared part from fund cash the payer holds: T37.7)_
+- [x] T37.7 web integration — money back beyond the pocket part on an entry paid from fund cash the payer holds reads "Your pocket part is used up, so the rest of the money back goes back to the grocery fund cash you hold." ✅ _(wording agreed 24 Dec, after the group)_
+
+### B38 — Returns aren't offered, and are refused (400), on unconfirmed entries, payments toward a bill, money put in, money given, handovers and refunds
+
+- [x] T38.1 unit — `test_a_return_on_anything_but_bought_groceries_or_bills_is_refused` (parametrized → 400: waiting, rejected or deleted groceries; a payment toward a bill; money put in; money given; a handover; a return; refunds come in group 8) ✅
+- [x] T38.2 unit — `test_can_return_is_offered_only_where_a_return_is_allowed` (true for the payer, owner, manager on confirmed groceries with something left; false for another member, with nothing left, on a payment toward a bill) ✅ _(written as two tests: `test_can_return_is_offered_to_the_payer_the_owner_and_managers` and `test_can_return_isnt_offered_with_nothing_left_or_on_a_bill_owed`; `may_return` now holds the rule `record_return` and `can_return` share)_
+- [x] T38.3 web — the return route sends back to the entry page when `can_return` is false ✅
+- [ ] T38.4 web — no button on these kinds _(not selected: follows `can_return`, T36.6; set by T38.2)_
+
+### Choices (approved at the sketch)
+
+- A return counts in its original's month.
+- A rejected return isn't sent again: withdraw it or record a new one.
+- Groceries with a waiting or confirmed return can't be deleted.
+- "Returned ৳X" shows only when money back is above ৳0.
+- The Funds page lists stay as they are.
+- Your entries shows a return only when someone rejected it.
+- The return page's hints have no worked-out amounts (`pocket_left`); the button reads Send for confirmation for a member, Save return for the owner or a manager.
+
+### Tests that change
+
+- None expected. `test_every_check_matches_its_enum` picks up `return` and `ReturnReason` by itself.
+
+## Group 7 — Corrections
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_members_correction_counts_only_once_confirmed` (Maruf, a member, has confirmed ৳340 "Eggs, bread" from his pocket; he sends a correction to ৳430 with a new receipt and "Receipt says 430"; November's groceries total stays ৳340 and `GET /entries` lists the entry with `pending_correction` ৳430; Rabbi confirms it; the total is ৳430, `GET /entries` lists only the new version, and the old one's page has `replaced_by`)
+Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a correction and the owner confirms it (on his confirmed ৳340 entry Maruf presses Send correction, types ৳430, a new receipt and a reason, sends it; the page shows "Correction pending · ৳430"; he logs out, Rabbi logs in, Needs you reads `Maruf sent a correction "Eggs, bread" ৳340 → ৳430`, he confirms; the old entry's page reads "Corrected · see the current one ›")
+
+### B39 — A member sends a correction of their own confirmed groceries, bill paid or payment in; it waits for whoever confirms that kind; until then the old values count and Expenses shows "Correction pending · ৳430"
+
+- [x] T39.1 unit — `test_a_members_correction_waits_as_a_new_version` ✅ (Maruf's confirmed ৳340 groceries corrected to ৳430 → a new grocery entry, waiting, `original_id` the entry, `created_by` Maruf, its items; the old one stays confirmed)
+- [x] T39.2 unit — `test_a_waiting_correction_counts_nowhere` ✅ and `test_a_waiting_correction_of_a_bill_paid_counts_nowhere` ✅ (parametrized by reader, `COUNTED`: the month's groceries total, the grocery fund cash Maruf holds, money given left to him, Home's I paid, a bill's waiting sum, Bills to pay's paid on the spot; each reads as before the correction)
+- [x] T39.3 unit — `test_a_payment_ins_correction_waits_for_its_holder` ✅ (Maruf's confirmed ৳1,000 put in, received by Hijam; his correction waits for Hijam: on Hijam's Needs you, and Rabbi confirming it → 403)
+- [x] T39.4 unit — `test_a_members_correction_checks_its_receipt` ✅ (parametrized → 400: a new amount with the old receipt; a receipt already on another entry; a new date with the old receipt is saved)
+- [x] T39.5 unit — `test_a_correction_sent_twice_is_saved_once` ✅ (the same id again → the same correction, 200; an id another entry uses → 409)
+- [x] T39.6 unit — `test_an_entry_says_its_pending_correction` ✅ (`pending_correction` id and amount on the current version in `GET /entries` and on its page; the waiting correction isn't listed itself; no query per entry)
+- [x] T39.7 unit — `test_a_correction_says_the_amount_it_replaces` ✅ (`previous_amount` ৳340 on the waiting correction in Needs you, and on an owner's confirmed correction in Your entries)
+- [x] T39.8 integration — `test_a_correction_of_another_homes_entry_or_with_its_receipt_answers_404` ✅ — `POST /entries/{id}/corrections` on another home's entry, or naming another home's receipt → 404
+- [x] T39.9 integration — `test_a_correction_with_no_reason_answers_422` ✅ — `POST …/corrections` with no reason → 422 (the endpoint's one 422)
+- [ ] T39.10 integration — 403 through the API _(not selected: T45.1 at service level; the router only passes the member)_
+- [x] T39.11 web integration — the groceries form correcting a member's confirmed entry: "Reason (required)", Paid from and the split locked, the button reads Send correction; sends `POST …/corrections` with a new id, kind, the fields and the reason ✅
+- [x] T39.12 web integration — the payment form correcting a member's confirmed payment in: the holder locked; sends the payment's correction ✅
+- [x] T39.13 web integration — the bill paid form correcting a member's confirmed bill paid: sends the bill's correction ✅
+- [x] T39.14 web integration — entry page: Send correction for its member with `can_correct` opens the form titled "Send correction"; after sending, the entry is read again ✅
+- [x] T39.15 web integration — `EntryStatus`: an entry with `pending_correction` reads "Correction pending · ৳430", linked to the correction's page (rows and the entry page use it) ✅
+- [x] T39.16 web unit — `waitingText`: `Maruf sent a correction "Eggs, bread" ৳340 → ৳430` ✅
+- [x] T39.17 web unit — service `correct` ✅ (added while building: a member's correction is sent and its entry read again, the month on screen showing it pending; T42.13 for the owner's)
+- [x] T39.18 web unit — `entryRefusal` ✅ (added while building: the API names an edit's or a correction's fields under its kind, "body.grocery.amount", which no form showed; one about several fields is the form's message)
+- [x] T39.19 web integration — the groceries form: a new amount on groceries all from a fund sends the fund's part as it was, with the pocket ✅ (added while building)
+
+### B40 — Once a correction is confirmed the new values count everywhere and the history shows both; a rejected or withdrawn correction leaves the entry as it was, and the sender sees the reason
+
+- [x] T40.1 unit — `test_confirming_a_correction_replaces_its_entry` ✅ (Rabbi confirms → the correction confirmed, the old version replaced, the month's total ৳430, the cash it shares from the new shared part)
+- [x] T40.2 unit — `test_a_rejected_or_withdrawn_correction_leaves_its_entry` ✅ (parametrized: rejected by Rabbi, withdrawn by Maruf → the old version confirmed and counting, no `pending_correction`)
+- [x] T40.3 unit — `test_an_entrys_history_lists_every_version` ✅ (on either version's page: created, confirmed, a Corrected row with "amount ৳340 → ৳430" and its reason, then its confirmation; the old version's `replaced` status isn't a row)
+- [x] T40.4 unit — `test_my_rejected_correction_is_on_my_updates` ✅ (Maruf's Your entries lists it with Rabbi's reason)
+- [x] T40.5 web unit — `historyText`: a Correction row by Maruf with "Amount ৳340 → ৳430" and its reason ✅ (the page already renders `historyText`)
+- [x] T40.6 web unit — `updateText`: a rejected correction reads "Rabbi rejected your correction ৳430 · Amount doesn't match" ✅
+- [x] T40.7 web unit — a correction confirmed, rejected or withdrawn has the month on screen read again ✅ (added while building)
+
+### B41 — A member's correction keeps who it is for, the fund, the holder and the shared part; a new amount changes the pocket part and can't go below the shared part
+
+- [x] T41.1 unit — `test_a_members_correction_keeps_where_it_was_paid_from` ✅ (parametrized → 400: another Paid from, another shared part, another holder on a payment in)
+- [x] T41.2 unit — `test_a_members_new_amount_moves_the_pocket_part` ✅ (৳300 of grocery fund + ৳500 pocket, corrected to ৳700 → shared ৳300, pocket ৳400. To ৳250: the form sends the locked ৳300, which the body's split rule already refuses, 422 "The shared part can't be more than the total."; a body without the pocket gets T41.1's 400)
+- [ ] T41.3 web — the locked Paid from _(not selected: in T39.11)_
+
+### B42 — The owner or a manager changes any confirmed groceries, bill paid or payment in directly with a reason, the source and shared part included, the cap checked again; it counts at once, and the member sees "Rabbi corrected your groceries ৳860 → ৳680"
+
+- [x] T42.1 unit — `test_a_correction_by_the_owner_or_a_manager_counts_at_once` ✅ (parametrized: owner, manager → saved confirmed, the old version replaced, the month's total at once)
+- [x] T42.2 unit — `test_the_owners_correction_checks_the_cap_without_the_old_version` ✅ (Maruf holds ৳500 of the grocery fund and spent ৳400 of it; corrected to ৳500 all from it → saved; to ৳600 → 400 not enough)
+- [x] T42.3 unit — `test_the_owner_may_keep_the_receipt_for_a_new_amount` ✅ (choice 9)
+- [x] T42.4 unit — `test_a_bill_paid_on_the_spot_may_change_its_category` ✅ (a payment toward a bill the home owes naming another category → 400; choice 10)
+- [x] T42.5 unit — `test_a_correction_by_someone_else_is_on_my_updates` ✅ (Rabbi's correction of Maruf's ৳860 to ৳680 on Maruf's Your entries, not on Rabbi's)
+- [x] T42.8 unit — `test_the_owners_correction_follows_its_kinds_rules` ✅ (added while building: a bill paid moved to the grocery fund → 400 "Bills are paid from the home fund."; money put in moved to someone who doesn't hold its fund → 400, as when saved)
+- [x] T42.9 unit — `test_a_correction_follows_the_rules_its_entry_was_saved_with` ✅ (added while building: a day after today, a purpose on grocery fund money, no note on the spot, a contact who left → 400; a body of another kind → 409)
+- [x] T42.10 unit — `test_a_correction_of_a_bill_paid_by_someone_else_is_on_my_updates` ✅ (added while building: T42.5 for bills and payments in)
+- [x] T42.11 unit — `test_a_saved_correction_answers_with_the_total_and_funds_it_changed` ✅ (added while building: the month's total, and the old version's fund when the source moves)
+- [x] T42.12 unit — `test_an_entrys_page_says_what_its_buyer_can_spend_on_a_correction` ✅ (added while building: the owner's form needs the cap; T42.4 also checks the category change in the history)
+- [x] T42.6 web integration — entry page as the owner: Edit on a confirmed entry opens the form with "Reason (required)", Paid from open, Save correction; after saving, the new version's page opens ✅
+- [x] T42.7 web unit — `updateText`: "Rabbi corrected your groceries ৳860 → ৳680" ✅
+- [x] T42.13 web unit — service `correct`, the owner's ✅ (added while building: the new version takes its entry's place in the month on screen, with the answer's total and no read)
+- [x] T42.14 web integration — the owner's payment form: who got it is open, and a payment that doesn't say how it was paid stays so ✅ (added while building)
+- [x] T42.15 web integration — the owner's bill form on the spot: another category, the home fund and its shared part, in "their" words ✅ (added while building)
+
+### B43 — Only one version of an entry ever counts, and only one correction of it waits at a time (409, and by the database)
+
+- [x] T43.1 unit — `test_only_one_correction_waits_at_a_time` ✅ (a second → 409, and the owner's direct one too)
+- [x] T43.2 unit — `test_a_corrected_entry_is_corrected_again_from_its_first` ✅ (corrected twice → `original_id` the first entry, both older versions replaced, one confirmed)
+- [x] T43.3 model — `test_one_version_of_an_entry_counts` ✅ (`uq_entry_counting_version`: two confirmed in one chain refused; a confirmed return on it saved)
+- [x] T43.4 model — `test_one_correction_waits_per_entry` ✅ (`uq_entry_waiting_correction`: two waiting in one chain refused; two waiting returns saved)
+- [x] T43.5 model — `test_a_correction_may_keep_its_versions_receipt` ✅ (the partial unique on `receipt_id`: a correction with its version's receipt saved; two first entries with one receipt refused: the existing `test_two_entries_never_share_a_receipt`)
+- [ ] T43.6 unit — two corrections at the same moment _(not selected: the entry row lock and T43.4's index)_
+
+### B44 — Lowering a confirmed payment in is refused when it would take the holder's cash below ৳0
+
+- [x] T44.1 unit — `test_lowering_a_payment_in_cant_take_its_holder_below_0` ✅ (Hijam received Maruf's ৳1,000 and spent ৳800 of it; parametrized → 400: Rabbi's correction to ৳700, Hijam confirming Maruf's correction to ৳700; ৳800 is saved, leaving ৳0. The first draft's ৳100 and ৳200 were miscounted)
+- [x] T44.2 unit — `test_a_correction_cant_pay_more_than_is_left_of_its_bill` ✅ (added while building, choice 11: at send and at confirm)
+
+### B45 — A member can't correct someone else's entry (403), nor money given, a handover, a return or a refund (409)
+
+- [x] T45.1 unit — `test_a_member_cant_correct_someone_elses_entry` ✅ (403; groceries Maruf recorded for Hijam too, choice 2)
+- [x] T45.2 unit — `test_only_current_confirmed_groceries_bills_and_payments_are_corrected` ✅ (parametrized → 409, `can_correct` false: waiting, rejected, a replaced version, money given, a handover, a return, an entry with a return, choice 4)
+- [x] T45.3 unit — `test_a_correction_is_never_edited` ✅ (`PUT` on a waiting or rejected correction → 409, `can_edit` false; choice 3)
+- [x] T45.4 unit — `test_an_entry_with_a_waiting_correction_isnt_deleted_or_returned` ✅ and `test_a_replaced_version_isnt_deleted` ✅ (`can_delete` and `can_return` false, delete → 409, return → 400; a replaced version isn't deleted; choices 4, 5)
+
+### B46 — Expenses lists the current version of a corrected entry; the old version's page says "Corrected · see the current one ›", and the history lists every version
+
+- [x] T46.1 unit — `test_expenses_list_the_current_version` ✅ (after the correction is confirmed, `GET /entries` lists the new version, not the old)
+- [x] T46.2 unit — `test_a_replaced_version_names_its_current_one` ✅ (`replaced_by` the current version, after two corrections too)
+- [ ] T46.3 — the history of every version _(not selected: T40.3)_
+- [x] T46.4 web integration — entry page of a replaced version: "Corrected · see the current one ›" linking to `replaced_by`; no Edit ✅
+
+### Choices (approved at the sketch)
+
+- What counts lives once: `COUNTED` (confirmed, or waiting but not a waiting correction) replaces the "waiting or confirmed" filters.
+- A member's own entry is one whose `member_id` is theirs.
+- A correction is never edited: waiting or rejected, its sender withdraws it and sends a new one.
+- No correction while the entry has a waiting or confirmed return; no return while a correction waits.
+- Only the current version is deleted, and not while a correction waits.
+- `EntryOut.previous_amount`: the amount of the version a correction replaces, worked out from the chain.
+- Confirm and Reject are on the correction's own page; "Correction pending · ৳430" links there (agreed 24 Dec).
+- After saving, the owner or a manager opens the new version; a member's entry is read again.
+- Only a member's new amount needs a new receipt.
+- Only a bill paid on the spot changes its category.
+- `check_correction` (a payment in's holder above ৳0, a bill's left) runs at send and at confirm.
+
+### Tests that change
+
+- Queries that read "waiting or confirmed" move to `COUNTED`; their tests should pass unchanged. `test_every_check_matches_its_enum` picks up `replaced` by itself.
+
+## Group 8 — Refunds
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_refund_counts_once_the_member_confirms_it` (Rabbi holds ৳5,000 of the home fund and refunds Hijam ৳2,000 by bKash; it waits for Hijam: Rabbi can spend ৳3,000, the fund's total is still ৳5,000; Hijam finds it in `GET /entries/waiting` and confirms it; the total is ৳3,000)
+Web acceptance: `web/tests/acceptance/refund-test.ts` › the owner refunds a member who confirms it on Home (on Record a payment Rabbi chooses Refund, Hijam, ৳2,000 and a receipt, and saves; Recent payments shows "Waiting for Hijam" and −৳2,000; he logs out, Hijam logs in, Needs you reads "Did you get ৳2,000 back? · Refund from Rabbi"; he confirms it and it leaves the list)
+
+### B47 — The owner or a manager records a refund from the home fund cash they hold; it waits for the member, locked in the payer's cash
+
+- [x] T47.1 unit — `test_a_refund_waits_for_the_member_locked_in_the_payers_cash` ✅ (owner, manager → a `refund` entry with holder the payer and member Hijam, from held home fund cash, keeping its method and transaction ID; the payer still holds it but can't spend it)
+- [x] T47.2 unit — `test_a_refund_is_never_more_than_the_payer_can_spend` ✅ (Rabbi holds ৳5,000, ৳1,000 of it locked in a waiting handover: ৳4,000 is saved; ৳4,001 → 400, even while Hijam holds more)
+- [x] T47.3 unit — `test_a_refund_checks_its_date_and_receipt` ✅ (→ 400: a day after today, a receipt already on another entry)
+- [x] T47.4 unit — `test_a_refund_sent_twice_is_saved_once` ✅ (the same id → the same refund, 200; the id with another amount → 409)
+- [x] T47.5 model — `test_a_refund_needs_a_receipt_and_two_people` ✅ (the database refuses one with no receipt, or with the payer as the member)
+- [x] T47.6 integration — `POST /entries/refund` with no method → 422 (the endpoint's one 422) ✅
+- [x] T47.7 integration — another home's member or receipt → 404 ✅
+- [x] T47.8 web integration — Record a payment form, Refund chosen: "Paid from" shows the home fund cash I hold in place of Received by, I'm not in Member, and the design's line shows; it sends the refund with a new id ✅
+- [x] T47.9 web integration — the form shows the API's refusal (400) and keeps what was typed, with the same id on the next try ✅
+- [x] T47.10 web integration — Recent payments: a refund reads "Refund", "Waiting for Hijam", "−৳2,000", with Withdraw for its payer only ✅
+- [x] T47.11 web unit — service `refund`: only the save is sent; the refund joins the month on screen and the funds take the answer ✅
+- [ ] T47.12 unit — two refunds at the same moment _(not selected: the same lock on the payer's row as money given)_
+
+### B48 — It counts only once the member confirms; "Not received" or a withdrawal gives the cash back
+
+- [x] T48.1 unit — `test_only_the_member_confirms_their_refund` ✅ (it is in Hijam's waiting list; Hijam confirms → confirmed, and the payer holds ৳2,000 less; Rabbi or another manager confirming → 403)
+- [x] T48.2 unit — `test_a_refund_not_received_or_withdrawn_gives_the_cash_back` ✅ (rejected by Hijam, withdrawn by Rabbi → Rabbi can spend all ৳5,000 again)
+- [x] T48.3 unit — `test_a_refund_not_received_is_on_its_payers_updates` ✅ (with the reason and note)
+- [x] T48.4 unit — `test_a_refund_isnt_edited_corrected_or_deleted` ✅ (each → 409; `can_edit`, `can_correct` and `can_delete` false, once rejected too)
+- [x] T48.5 unit — `test_a_refund_doesnt_change_what_the_member_paid` ✅ (Home's I paid stays the same once confirmed)
+- [x] T48.6 web unit — `waitingText`: "Did you get ৳2,000 back? · Refund from Rabbi" for the member; "Rabbi Hasan refunds Hijam Shusil ৳2,000" for others ✅
+- [x] T48.7 web unit — `updateText`: "Hijam rejected your refund ৳2,000 · Money not received" ✅
+- [x] T48.8 web integration — `EntryActions` on a refund: Confirm and **Not received**; the dialog starts at "Money not received" and doesn't offer to fix it and send it again ✅
+- [x] T48.9 web integration — Recent payments: a rejected refund is tagged "Not received", with no "Waiting for" ✅
+- [x] T48.11 unit — `test_a_refund_not_received_isnt_withdrawn` ✅ (`can_withdraw` false, 409; added while building: other rejected entries can be withdrawn instead of sent again, B28)
+- [ ] T48.10 web — the Funds tab's Waiting to be confirmed lists it _(not selected: the tab lists whatever the API sends; T47.1 covers it being sent, T48.6 the words)_
+
+### B49 — A refund to yourself or to a member who has left is refused (400); a member or fund keeper recording one is refused (403)
+
+- [x] T49.1 unit — `test_a_refund_to_yourself_or_a_past_member_is_refused` ✅ (→ 400)
+- [x] T49.2 unit — `test_a_member_or_fund_keeper_cant_record_a_refund` ✅ (→ 403, even for a keeper who holds home fund cash)
+- [ ] T49.3 integration — 403 through the API _(not selected: T49.2; the router only passes the member)_
+- [ ] T49.4 web — Record a payment hidden from members _(not selected: covered in group 2)_
+
+### End-to-end (the phase's one)
+
+- [x] `web/e2e/bills-and-payments.spec.ts` ✅ — a member pays rent to a holder, who confirms it; the owner adds the cook's bill and gives money for it; the member pays it with that money and their pocket; the owner confirms; Bills to pay shows it paid
+
+### Choices (approved at the sketch)
+
+- For a refund, "Paid from: Home fund cash you hold (৳5,000)" replaces the design's Received by, and the payer isn't in Member.
+- No `note`: the design's form has none (the API table in requirements.md listed an optional one).
+- Withdraw is on the Funds tab and on the refund's row in Recent payments.
+- A refund not received isn't fixed and sent again: the payer records a new one.
+- Home's I paid doesn't change; a refund lowers the member's balance (Phase 6).
+- Free to spend is all the home fund's cash until Phase 7, so the cap is what the payer holds.

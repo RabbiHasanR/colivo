@@ -2,8 +2,9 @@ import Component from '@glimmer/component';
 import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
+import type { Entry } from '../../services/entries';
 import type MealsService from '../../services/meals';
-import { waitingText } from '../../utils/entries';
+import { isCorrection, waitingText } from '../../utils/entries';
 import EntryActions from '../expenses/entry-actions';
 import RequestRows from '../meals/request-rows';
 import { buttonClasses } from '../ui/button';
@@ -13,9 +14,9 @@ import Tag from '../ui/tag';
 /** Details ›: a link that looks like the design's link button. */
 const DETAILS = buttonClasses('link');
 
-/** Only groceries have a page (B40). */
-const isGroceries = (entry: { kind: string }): boolean =>
-  entry.kind === 'grocery';
+/** Groceries (B40), and a correction, whose page has its reason (Phase 5 B39). */
+const hasDetails = (entry: Entry): boolean =>
+  entry.kind === 'grocery' || isCorrection(entry);
 
 /**
  * Needs you on Home (colivo-design/web/WebManagerHome.html): the entries
@@ -57,7 +58,7 @@ export default class NeedsYou extends Component<{
           <span class="text-sm">{{waitingText entry}}</span>
           <span class="flex flex-wrap items-center gap-2">
             <EntryActions @entry={{entry}} />
-            {{#if (isGroceries entry)}}
+            {{#if (hasDetails entry)}}
               <LinkTo
                 @route="authenticated.expenses.entry"
                 @model={{entry.id}}

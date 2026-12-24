@@ -2,6 +2,7 @@ import { dayMonth } from './dates';
 import { fundWords } from './funds';
 import { formatTaka } from './money';
 import { firstName } from './names';
+import { methodText, paidForText, purposeText } from './payments';
 
 /** An entry as these helpers need it. */
 interface Dated {
@@ -108,13 +109,46 @@ function waitsForItsMember(entry: {
 }
 
 /**
+ * A later version of groceries, money put in or a bill paid (Phase 5,
+ * B39); a return names its entry too, but isn't one.
+ */
+export function isCorrection(entry: {
+  kind: string;
+  original_id?: string | null;
+}): boolean {
+  return Boolean(entry.original_id) && entry.kind !== 'return';
+}
+
+/** "৳340 → ৳430", or just the amount when a correction keeps it. */
+function amountChange(entry: {
+  amount: string;
+  previous_amount?: string | null;
+}): string {
+  const { amount, previous_amount: before } = entry;
+  return before && before !== amount
+    ? `${formatTaka(before)} → ${formatTaka(amount)}`
+    : formatTaka(amount);
+}
+
+/** What a correction is of: the items, a bill's name, "Rent". */
+function correctedText(entry: Parameters<typeof waitingText>[0]): string {
+  return entry.kind === 'grocery' ? itemsText(entry) : purposeText(entry);
+}
+
+/**
  * A waiting entry on Needs you and the Funds tab: "Maruf · ৳450 · Potatoes, onions, eggs"
- * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18), or
- * "Hijam Shusil recorded ৳1,000 you put in the grocery fund" while it asks
- * me about my own (B68); money given, "Hijam Shusil gave you ৳500 for
- * groceries", or who got it when that isn't me (B65); a hand-back, "Maruf hands back ৳80 of grocery money" (B28); a handover,
+ * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18), or a
+ * payment, "Maruf paid you ৳3,887.50 · Rent" (Phase 5 B2), or "Hijam Shusil
+ * recorded ৳1,000 you put in the grocery fund" while it asks me about my
+ * own (B68); money given, "Hijam Shusil gave you ৳500 for
+ * groceries" or "Rabbi Hasan gave you ৳1,500 · Cook" (Phase 5 B23), or who
+ * got it when that isn't me (B65); a hand-back, "Maruf hands back ৳80 of grocery money" (B28); a handover,
  * "Hijam Shusil hands over ৳1,000 of the home fund" (B30), or a move,
- * "Rabbi Hasan moves ৳300 from the grocery fund to the home fund" (B31).
+ * "Rabbi Hasan moves ৳300 from the grocery fund to the home fund" (B31); a
+ * bill paid, "Hijam Shusil paid ৳1,000 · Cook" (Phase 5 B16); a refund,
+ * "Did you get ৳2,000 back? · Refund from Rabbi", or "Rabbi Hasan refunds
+ * Hijam Shusil ৳2,000" when it isn't mine to confirm (Phase 5 B48); a
+ * correction, 'Maruf sent a correction "Eggs, bread" ৳340 → ৳430' (B39).
  */
 export function waitingText(entry: {
   kind: string;
@@ -129,21 +163,51 @@ export function waitingText(entry: {
   shared_from: string | null;
   fund: string | null;
   to_fund: string | null;
+  paid_for?: string | null;
+  bill_category?: { name: string } | null;
+  bill?: { name: string } | null;
+  original_kind?: string | null;
+  returned?: string | null;
+  original_id?: string | null;
+  previous_amount?: string | null;
 }): string {
   const { name } = entry.member;
   const amount = formatTaka(entry.amount);
+  if (isCorrection(entry)) {
+    return `${entry.created_by} sent a correction "${correctedText(entry)}" ${amountChange(entry)}`;
+  }
+  if (entry.kind === 'return') {
+    const of = entry.original_kind === 'bill' ? 'a bill' : 'groceries';
+    return `${name} returned ${formatTaka(entry.returned ?? '0')} of ${of} · ${amount} back`;
+  }
   if (waitsForItsMember(entry)) {
-    return `${entry.created_by} recorded ${amount} you put in the grocery fund`;
+    return `${entry.created_by} recorded ${amount} you put in the ${fundWords(entry.fund)}`;
   }
   if (entry.kind === 'give') {
     const shopper = entry.can_confirm ? 'you' : name;
-    return `${entry.holder?.name} gave ${shopper} ${amount} for groceries`;
+    const given = `${entry.holder?.name} gave ${shopper} ${amount}`;
+    return entry.bill
+      ? `${given} · ${entry.bill.name}`
+      : `${given} for groceries`;
+  }
+  if (entry.kind === 'refund') {
+    const payer = entry.holder?.name ?? '';
+    return entry.can_confirm
+      ? `Did you get ${amount} back? · Refund from ${firstName(payer)}`
+      : `${payer} refunds ${name} ${amount}`;
+  }
+  if (entry.kind === 'bill') {
+    return `${name} paid ${amount} · ${entry.bill_category?.name ?? ''}`;
+  }
+  if (entry.kind === 'fund_in' && entry.paid_for) {
+    return `${name} paid you ${amount} · ${paidForText(entry.paid_for)}`;
   }
   if (entry.kind === 'fund_in') {
     return `${name} put ${amount} in the grocery fund`;
   }
   if (entry.kind === 'handover' && entry.shared_from === 'given') {
-    return `${name} hands back ${amount} of grocery money`;
+    const money = entry.fund === 'home' ? 'home fund money' : 'grocery money';
+    return `${name} hands back ${amount} of ${money}`;
   }
   if (entry.kind === 'handover' && entry.to_fund) {
     return `${name} moves ${amount} from the ${fundWords(entry.fund)} to the ${fundWords(entry.to_fund)}`;
@@ -151,7 +215,10 @@ export function waitingText(entry: {
   if (entry.kind === 'handover') {
     return `${name} hands over ${amount} of the ${fundWords(entry.fund)}`;
   }
-  return [name, amount, itemsText(entry)].filter(Boolean).join(' · ');
+  // Groceries a member recorded for someone else name who added them (B31).
+  const addedBy =
+    entry.created_by !== name && `added by ${firstName(entry.created_by)}`;
+  return [name, amount, itemsText(entry), addedBy].filter(Boolean).join(' · ');
 }
 
 /** The reasons to reject an entry, in the design's order (FR-91). */
@@ -191,6 +258,8 @@ const STATUS_WORDS: Record<string, string> = {
   rejected: 'Rejected',
   withdrawn: 'Withdrawn',
   deleted: 'Deleted',
+  removed: 'Removed',
+  replaced: 'Replaced',
 };
 
 /**
@@ -275,11 +344,19 @@ export function filterEntries<T extends Row>(
   );
 }
 
-/** A row's Paid from, for the person looking (B6, B19). */
+/** A shared source's words; money given for a bill is the home fund's. */
+function sourceWords(source: string, fund: string | null): string {
+  if (source === 'given' && fund === 'home') {
+    return 'Home fund money given';
+  }
+  return SOURCE_WORDS[source] ?? source;
+}
+
+/** A row's Paid from, for the person looking (B6, B19; Phase 5 B24). */
 export function paidFromText(entry: Row, myId: string): string {
   const source = sourceOf(entry);
   if (source === 'pocket') return pocketText(entry.member.id === myId);
-  const words = SOURCE_WORDS[source] ?? source;
+  const words = sourceWords(source, entry.fund);
   return Number(entry.pocket_part) > 0 ? `${words} + pocket` : words;
 }
 
@@ -308,7 +385,7 @@ export function paidParts(
   };
   if (source === 'pocket') return [pocket];
   const shared = {
-    source: SOURCE_WORDS[source] ?? source,
+    source: sourceWords(source, entry.fund),
     amount: entry.shared_part,
   };
   return Number(entry.pocket_part) > 0 ? [shared, pocket] : [shared];
@@ -331,14 +408,32 @@ const PRICE = /^(\d+)(?:\.(\d{1,2}))?$/;
  */
 export function linesSum(prices: readonly string[]): string {
   let paisa = 0;
-  for (const price of prices) {
-    const match = PRICE.exec(price.trim());
-    if (match) {
-      paisa += Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
-    }
-  }
-  const taka = Math.floor(paisa / 100);
-  return `${taka}.${String(paisa % 100).padStart(2, '0')}`;
+  for (const price of prices) paisa += paisaOf(price);
+  return takaOf(paisa);
+}
+
+/** An amount as typed, in whole paisa; what isn't an amount counts as 0. */
+function paisaOf(typed: string): number {
+  const match = PRICE.exec(typed.trim());
+  if (!match) return 0;
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+}
+
+/** Whole paisa as the API writes taka: "450.00", "-50.00". */
+function takaOf(paisa: number): string {
+  const sign = paisa < 0 ? '-' : '';
+  const whole = Math.abs(paisa);
+  const rest = String(whole % 100).padStart(2, '0');
+  return `${sign}${Math.floor(whole / 100)}.${rest}`;
+}
+
+/**
+ * A return's money back as it is typed, for showing (Phase 5, B34): the
+ * value returned less what was taken instead, as the API works it out
+ * again. In whole paisa, never floats.
+ */
+export function moneyBack(returned: string, taken: string): string {
+  return takaOf(paisaOf(returned) - paisaOf(taken));
 }
 
 /** An entry's items: written out, or its priced items' names (B39). */
@@ -378,27 +473,40 @@ const FIELD_WORDS: Record<string, string> = {
   amount: 'Amount',
   paid_from: 'Paid from',
   shared_part: 'Shared part',
+  paid_for: 'Purpose',
+  method: 'Method',
+  transaction_ref: 'Transaction ID',
+  holder: 'Who got the money',
+  due_on: 'Due date',
+  note: 'Note',
+  paid_to: 'Paid to',
+  bill_category: 'Bill',
 };
 
 /** Paid from as rows say it: "My pocket", "Grocery fund + pocket" (B6). */
-function paidFromWords(value: string, mine: boolean): string {
+function paidFromWords(
+  value: string,
+  mine: boolean,
+  fund: string | null,
+): string {
   const [source = '', pocket] = value.split('+');
   if (source === 'pocket') return pocketText(mine);
-  const words = SOURCE_WORDS[source] ?? source;
+  const words = sourceWords(source, fund);
   return pocket ? `${words} + pocket` : words;
 }
 
 /** One side of an edited field, or "—" for none. */
-function valueText(field: string, value: ChangeValue, mine: boolean): string {
+function valueText(field: string, value: ChangeValue): string {
   if (value === null || value.length === 0) return '—';
   if (typeof value !== 'string') {
     return value
       .map((line) => `${line.name} ${formatTaka(line.price)}`)
       .join(', ');
   }
-  if (field === 'occurred_on') return dayMonth(value);
+  if (field === 'occurred_on' || field === 'due_on') return dayMonth(value);
   if (field === 'amount' || field === 'shared_part') return formatTaka(value);
-  if (field === 'paid_from') return paidFromWords(value, mine);
+  if (field === 'paid_for') return paidForText(value);
+  if (field === 'method') return methodText(value);
   return value;
 }
 
@@ -406,10 +514,9 @@ function valueText(field: string, value: ChangeValue, mine: boolean): string {
 function itemsSide(
   changes: HistoryRow['changes'],
   side: 'old' | 'new',
-  mine: boolean,
 ): string {
   const values = changes
-    .map((change) => valueText(change.field, change[side], mine))
+    .map((change) => valueText(change.field, change[side]))
     .filter((text) => text !== '—');
   return values.join(', ') || '—';
 }
@@ -418,28 +525,39 @@ function itemsSide(
  * A history row's Change cell (B40): what happened, or for an edit each
  * field "old → new" in the form's order, "Amount ৳1,420 → ৳1,240"; items
  * written out and priced items read as one "Items" change. `mine`: the
- * entry's buyer is the person looking (Paid from's "My pocket").
+ * entry's buyer is the person looking (Paid from's "My pocket"); `fund`:
+ * the entry's, so money given for a bill reads as the home fund's.
  */
-export function historyText(row: HistoryRow, mine: boolean): string {
-  if (row.action !== 'edited') return ACTION_WORDS[row.action] ?? row.action;
+export function historyText(
+  row: HistoryRow,
+  mine: boolean,
+  fund: string | null = null,
+): string {
+  const edited = ['edited', 'sent_again', 'corrected'].includes(row.action);
+  if (!edited) return ACTION_WORDS[row.action] ?? row.action;
   const isItems = (field: string) => field === 'items' || field === 'lines';
   const items = row.changes.filter((change) => isItems(change.field));
   const pieces: string[] = [];
   for (const change of row.changes) {
     if (isItems(change.field)) {
       if (change !== items[0]) continue;
-      const before = itemsSide(items, 'old', mine);
-      pieces.push(`Items ${before} → ${itemsSide(items, 'new', mine)}`);
+      const before = itemsSide(items, 'old');
+      pieces.push(`Items ${before} → ${itemsSide(items, 'new')}`);
     } else if (change.field === 'receipt') {
       pieces.push('Receipt replaced');
     } else {
       const words = FIELD_WORDS[change.field] ?? change.field;
-      const before = valueText(change.field, change.old, mine);
-      pieces.push(
-        `${words} ${before} → ${valueText(change.field, change.new, mine)}`,
-      );
+      const side = (value: ChangeValue): string =>
+        change.field === 'paid_from' && typeof value === 'string'
+          ? paidFromWords(value, mine, fund)
+          : valueText(change.field, value);
+      pieces.push(`${words} ${side(change.old)} → ${side(change.new)}`);
     }
   }
+  // A rejected entry fixed and sent again says so first (B28).
+  if (row.action === 'sent_again') pieces.unshift('Sent again');
+  // So does a later version of the entry (Phase 5, B40).
+  if (row.action === 'corrected') pieces.unshift('Correction');
   return pieces.join(' · ');
 }
 
@@ -458,7 +576,11 @@ export function historyReason(row: HistoryRow): string {
 /**
  * What someone else did with my entry, as Home's Your entries says it: "Hijam
  * rejected your groceries ৳450 · Receipt not clear" (B44), or, while it
- * waits or counts, who recorded it for me (B50).
+ * waits or counts, who recorded it for me (B50). Groceries recorded for
+ * someone else, once decided, say whom they were for to their sender and
+ * who added them to their buyer (Phase 5 B33). My entry corrected by the
+ * owner or a manager reads "Rabbi corrected your groceries ৳860 → ৳680"
+ * (Phase 5 B42).
  */
 export function updateText(
   entry: Decided & {
@@ -466,17 +588,39 @@ export function updateText(
     amount: string;
     shared_from: string | null;
     fund: string | null;
+    member: { id: string; name: string };
     created_by: string;
     decided_by: string | null;
+    original_id?: string | null;
+    previous_amount?: string | null;
   },
+  myId: string,
 ): string {
-  if (entry.status === 'waiting' || entry.status === 'confirmed') {
-    return recordedText(entry);
-  }
-  const verb = entry.status === 'deleted' ? 'deleted' : 'rejected';
-  const what = `your ${updateWords(entry)} ${formatTaka(entry.amount)}`;
+  const amount = formatTaka(entry.amount);
   const who = firstName(entry.decided_by ?? '');
-  return [`${who} ${verb} ${what}`, reasonLabel(entry)]
+  const groceries = entry.kind === 'grocery';
+  const decidedByAnother =
+    entry.decided_by !== null && entry.decided_by !== entry.created_by;
+  let what: string;
+  if (isCorrection(entry) && entry.status === 'confirmed') {
+    return `${firstName(entry.created_by)} corrected your ${updateWords(entry)} ${amountChange(entry)}`;
+  }
+  if (isCorrection(entry) && entry.status === 'rejected') {
+    what = `your correction ${amount}`;
+  } else if (groceries && entry.member.id !== myId) {
+    what = `your groceries for ${firstName(entry.member.name)} ${amount}`;
+  } else if (
+    groceries &&
+    entry.created_by !== entry.member.name &&
+    decidedByAnother
+  ) {
+    what = `groceries ${firstName(entry.created_by)} added for you ${amount}`;
+  } else if (entry.status === 'waiting' || entry.status === 'confirmed') {
+    return recordedText(entry);
+  } else {
+    what = `your ${updateWords(entry)} ${amount}`;
+  }
+  return [`${who} ${entry.status} ${what}`, reasonLabel(entry)]
     .filter(Boolean)
     .join(' · ');
 }
@@ -503,8 +647,104 @@ function recordedText(entry: {
 function updateWords(entry: { kind: string; shared_from: string | null }) {
   if (entry.kind === 'fund_in') return 'money put in';
   if (entry.kind === 'give') return 'money given';
+  if (entry.kind === 'refund') return 'refund';
+  if (entry.kind === 'return') return 'return';
+  if (entry.kind === 'bill') return 'bill paid';
   if (entry.kind === 'handover' && entry.shared_from === 'given') {
     return 'hand-back';
   }
   return entry.kind === 'handover' ? 'handover' : 'groceries';
+}
+
+/**
+ * A rejected entry is fixed and sent again by its sender, with a new
+ * receipt: its edit form says so (B28, B29).
+ */
+export function sendsAgain(entry?: { status: string } | null): boolean {
+  return entry?.status === 'rejected';
+}
+
+/** The receipt picker of an entry sent again: the old receipt won't do. */
+export const NEW_RECEIPT_LABEL = '+ New receipt (required)';
+
+/**
+ * A confirmed entry is never edited: its form sends a correction, a new
+ * version of it (Phase 5, B39).
+ */
+export function corrects(entry?: { status: string } | null): boolean {
+  return entry?.status === 'confirmed';
+}
+
+/**
+ * Whether an entry's form keeps where it was paid from and who got it: a
+ * member's correction does, the owner's or a manager's doesn't (B41, B42).
+ */
+export function keepsSource(
+  entry: { status: string } | undefined,
+  isOwnerOrManager: boolean,
+): boolean {
+  return corrects(entry) && !isOwnerOrManager;
+}
+
+/** The button of the form an entry is changed on (B28, B39, B42). */
+export function saveChangeText(
+  entry: { status: string } | undefined,
+  isOwnerOrManager: boolean,
+): string {
+  if (sendsAgain(entry)) return 'Send again';
+  if (!corrects(entry)) return 'Save changes';
+  return isOwnerOrManager ? 'Save correction' : 'Send correction';
+}
+
+/** The label of why an entry is changed: a correction must say (FR-103). */
+export function reasonLabelText(entry?: { status: string }): string {
+  return corrects(entry) ? 'Reason (required)' : 'Why (optional)';
+}
+
+/** The form's check that a correction says why; nothing for an edit. */
+export function reasonCheck(
+  entry: { status: string } | undefined,
+  reason: string,
+): Record<string, string[]> {
+  return corrects(entry) && !reason.trim()
+    ? { reason: ['Say why it is corrected.'] }
+    : {};
+}
+
+/** Under Paid from, when a member's correction keeps it (B41). */
+export const KEEPS_SOURCE_HINT =
+  'A correction keeps this. A new amount changes only the pocket part.';
+
+/** The shared part's label, by Paid from's source. */
+export const PART_LABELS: Record<string, string> = {
+  grocery_fund: 'From the grocery fund (৳)',
+  given: 'From the money given (৳)',
+  home_fund: 'From the home fund (৳)',
+};
+
+/** A return's reasons, in the design's order (WebReturn.html; Phase 5, B34). */
+export const RETURN_REASONS = [
+  { value: 'not_needed', label: 'Not needed' },
+  { value: 'wrong_item', label: 'Wrong item' },
+  { value: 'damaged', label: 'Damaged' },
+  { value: 'other', label: 'Other' },
+] as const;
+
+/** A return's reason in words: "Wrong item". */
+export function returnReasonText(reason: string): string {
+  return RETURN_REASONS.find((each) => each.value === reason)?.label ?? reason;
+}
+
+/**
+ * Groceries' or a bill paid's money back from confirmed returns, as rows
+ * and its page say it: "Returned ৳450"; nothing for none or ৳0 (B36).
+ */
+export function returnedText(moneyBack: string | null | undefined): string {
+  if (!moneyBack || /^0+(\.0+)?$/.test(moneyBack)) return '';
+  return `Returned ${formatTaka(moneyBack)}`;
+}
+
+/** "Correction pending · ৳430", while a correction of an entry waits (B39). */
+export function pendingText(correction: { amount: string }): string {
+  return `Correction pending · ${formatTaka(correction.amount)}`;
 }

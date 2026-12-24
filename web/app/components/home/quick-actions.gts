@@ -2,6 +2,7 @@ import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
+import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type { EntriesMonth } from '../../services/entries';
@@ -12,8 +13,9 @@ import Card from '../ui/card';
 import FormDialog from '../ui/form-dialog';
 
 /**
- * Home's Quick actions (colivo-design/web/WebManagerHome.html): only Add
- * groceries in Phase 4, opening the Expenses form in a dialog (B43).
+ * Home's Quick actions (colivo-design/web/WebManagerHome.html): Add
+ * groceries, opening the Expenses form in a dialog (B43), for the owner
+ * and managers Record payment (Phase 5 B6), and Bills to pay (Phase 5 B13).
  */
 export default class QuickActions extends Component {
   @service declare entries: EntriesService;
@@ -22,7 +24,7 @@ export default class QuickActions extends Component {
 
   @tracked adding = false;
 
-  /** Bought by's choices: read on opening, for the owner and managers (B2). */
+  /** Bought by's choices: read on opening, for everyone (B2; Phase 5 B31). */
   @tracked buyers: Array<{ id: string; name: string }> = [];
 
   /** What each member can spend, for Paid from: read on opening (B60). */
@@ -31,7 +33,8 @@ export default class QuickActions extends Component {
   @action async open(): Promise<void> {
     [this.spendableBy, this.buyers] = await Promise.all([
       this.entries.spendableBy(),
-      this.session.isOwnerOrManager ? this.members.current() : [],
+      // Anyone records groceries someone else bought (Phase 5 B31).
+      this.members.current(),
     ]);
     this.adding = true;
   }
@@ -50,6 +53,18 @@ export default class QuickActions extends Component {
           data-test-quick-add-groceries
           {{on "click" this.open}}
         >Add groceries</button>
+        {{#if this.session.isOwnerOrManager}}
+          <LinkTo
+            @route="authenticated.expenses.payments"
+            class="inline-flex min-h-11 items-center justify-center rounded-field bg-primary-tint px-2 text-[13px] font-semibold text-primary"
+            data-test-quick-record-payment
+          >Record payment</LinkTo>
+        {{/if}}
+        <LinkTo
+          @route="authenticated.bills-to-pay"
+          class="inline-flex min-h-11 items-center justify-center rounded-field bg-primary-tint px-2 text-[13px] font-semibold text-primary"
+          data-test-quick-bills-to-pay
+        >Bills to pay</LinkTo>
       </div>
     </Card>
     {{#if this.adding}}

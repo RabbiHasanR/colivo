@@ -148,9 +148,9 @@ module('Acceptance | expenses', function (hooks) {
     // GIVEN Maruf (a member) is logged in
     // WHEN  he opens Expenses, then Funds, then switches to Groceries and
     //       back
-    // THEN  opening Expenses reads the entries (only the owner and managers
-    //       choose who bought, so no members); opening Funds reads the
-    //       funds; switching tabs reads nothing
+    // THEN  opening Expenses reads the entries and the members (anyone
+    //       chooses who bought: Phase 5 B31); opening Funds reads the funds;
+    //       switching tabs reads nothing
     const log = requestLog();
     worker.use(
       log.handler,
@@ -169,7 +169,7 @@ module('Acceptance | expenses', function (hooks) {
     await click('[data-test-expenses-tab="groceries"]');
     await click('[data-test-expenses-tab="funds"]');
 
-    assert.deepEqual(opening.sort(), ['GET entries', 'GET me']);
+    assert.deepEqual(opening.sort(), ['GET entries', 'GET me', 'GET members']);
     assert.deepEqual(funds, ['GET funds']);
     assert.deepEqual(await log.sent(), []);
   });

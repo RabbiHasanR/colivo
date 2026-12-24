@@ -21,6 +21,7 @@ import Card from '../ui/card';
 import Field from '../ui/field';
 import ScrollBox from '../ui/scroll-box';
 import FormError from '../ui/form-error';
+import GiveForBill from './give-for-bill';
 import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
@@ -35,8 +36,10 @@ const CELL = 'px-3.5 py-2.5 text-left whitespace-nowrap';
 
 interface GiveMoneyPageSignature {
   Args: {
-    /** The home's current members, to choose who is shopping. */
+    /** The home's current members, to choose who is shopping or will pay. */
     members?: Array<{ id: string; name: string }>;
+    /** The bill chosen for To pay a bill, from Bills to pay. */
+    billId?: string | null;
     /** The current time; tests fix it. */
     now?: Date;
   };
@@ -65,6 +68,16 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
     return fundOf(this.funds.shown, 'grocery');
   }
 
+  /** Grocery money is given by the grocery fund's holders. */
+  get givesGroceries(): boolean {
+    return Boolean(heldBy(this.fund, this.myId));
+  }
+
+  /** Money for bills is given by the home fund's holders (FR-71). */
+  get givesForBills(): boolean {
+    return Boolean(heldBy(fundOf(this.funds.shown, 'home'), this.myId));
+  }
+
   /** The grocery fund cash I hold and can give: none locked (B30). */
   get held(): string {
     return formatTaka(heldBy(this.fund, this.myId)?.can_spend ?? '0');
@@ -79,11 +92,32 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
       : `You ${upTo}`;
   }
 
-  /** Money with members now: each shopper with grocery money left (B29). */
-  get withMembers(): Fund['with_shoppers'] {
-    return (this.fund?.with_shoppers ?? []).filter(
-      (each) => !isNone(each.left),
-    );
+  /**
+   * Money with members now: each shopper with grocery money left (B29),
+   * then each with home fund money left for a bill (Phase 5, B27).
+   */
+  get withMembers(): Array<{
+    name: string;
+    for: string;
+    from: string;
+    left: string;
+  }> {
+    const left = (fund: Fund | undefined) =>
+      (fund?.with_shoppers ?? []).filter((each) => !isNone(each.left));
+    return [
+      ...left(this.fund).map(({ name, left }) => ({
+        name,
+        for: 'Groceries',
+        from: 'Grocery fund',
+        left,
+      })),
+      ...left(fundOf(this.funds.shown, 'home')).map(({ name, bill, left }) => ({
+        name,
+        for: bill?.name ?? '',
+        from: 'Home fund',
+        left,
+      })),
+    ];
   }
 
   /** Who is shopping: the current members but me, A to Z. */
@@ -170,73 +204,84 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
 
   <template>
     <div class="flex flex-wrap items-start gap-4">
-      <Card
-        class="flex min-w-0 flex-[999_1_640px] flex-col"
-        aria-label="For groceries · from the grocery fund"
-      >
-        <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">
-          For groceries · from the grocery fund
-        </h2>
-        <form class="px-4 pt-1 pb-4" {{on "submit" this.submit}}>
-          <Stack>
-            <div class="flex flex-wrap gap-3">
-              <StatCard
-                @label="Grocery fund cash you hold"
-                @value={{this.held}}
-                @note={{this.heldNote}}
-                data-test-cash-you-hold
-              />
-            </div>
-            <Field
-              @label="Who is shopping"
-              @errors={{get this.fieldErrors "member_id"}}
-              data-test-field="member_id"
-              as |id|
-            >
-              <Select
-                id={{id}}
-                @options={{this.shoppers}}
-                @value={{this.shopperId}}
-                @onChange={{this.setShopper}}
-                data-test-give-shopper
-              />
-            </Field>
-            <Field
-              @label="Amount (৳)"
-              @errors={{get this.fieldErrors "amount"}}
-              data-test-field="amount"
-              as |id|
-            >
-              <TextInput
-                id={{id}}
-                inputmode="decimal"
-                @value={{this.amount}}
-                @onInput={{this.setAmount}}
-                data-test-give-amount
-              />
-            </Field>
-            <p
-              class="rounded-field bg-tag-rent px-3.5 py-3 text-sm text-tag-rent-ink"
-              data-test-give-hint
-            >{{this.hint}}</p>
-            {{#if this.refusal.message}}
-              <FormError
-                data-test-give-error
-              >{{this.refusal.message}}</FormError>
-            {{/if}}
-            <div>
-              <Button
-                type="submit"
-                data-test-save-give
-              >{{this.giveLabel}}</Button>
-            </div>
-            <p
-              class="text-[13px] text-muted"
-              data-test-give-who-confirms
-            >{{this.whoConfirms}}</p>
-          </Stack>
-        </form>
-      </Card>
+      <div class="flex min-w-0 flex-[999_1_640px] flex-col gap-4">
+        {{#if this.givesGroceries}}
+          <Card
+            class="flex min-w-0 flex-col"
+            aria-label="For groceries · from the grocery fund"
+          >
+            <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">
+              For groceries · from the grocery fund
+            </h2>
+            <form class="px-4 pt-1 pb-4" {{on "submit" this.submit}}>
+              <Stack>
+                <div class="flex flex-wrap gap-3">
+                  <StatCard
+                    @label="Grocery fund cash you hold"
+                    @value={{this.held}}
+                    @note={{this.heldNote}}
+                    data-test-cash-you-hold
+                  />
+                </div>
+                <Field
+                  @label="Who is shopping"
+                  @errors={{get this.fieldErrors "member_id"}}
+                  data-test-field="member_id"
+                  as |id|
+                >
+                  <Select
+                    id={{id}}
+                    @options={{this.shoppers}}
+                    @value={{this.shopperId}}
+                    @onChange={{this.setShopper}}
+                    data-test-give-shopper
+                  />
+                </Field>
+                <Field
+                  @label="Amount (৳)"
+                  @errors={{get this.fieldErrors "amount"}}
+                  data-test-field="amount"
+                  as |id|
+                >
+                  <TextInput
+                    id={{id}}
+                    inputmode="decimal"
+                    @value={{this.amount}}
+                    @onInput={{this.setAmount}}
+                    data-test-give-amount
+                  />
+                </Field>
+                <p
+                  class="rounded-field bg-tag-rent px-3.5 py-3 text-sm text-tag-rent-ink"
+                  data-test-give-hint
+                >{{this.hint}}</p>
+                {{#if this.refusal.message}}
+                  <FormError
+                    data-test-give-error
+                  >{{this.refusal.message}}</FormError>
+                {{/if}}
+                <div>
+                  <Button
+                    type="submit"
+                    data-test-save-give
+                  >{{this.giveLabel}}</Button>
+                </div>
+                <p
+                  class="text-[13px] text-muted"
+                  data-test-give-who-confirms
+                >{{this.whoConfirms}}</p>
+              </Stack>
+            </form>
+          </Card>
+        {{/if}}
+        {{#if this.givesForBills}}
+          <GiveForBill
+            @members={{@members}}
+            @billId={{@billId}}
+            @now={{@now}}
+          />
+        {{/if}}
+      </div>
       <div class="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
         {{#if this.withMembers.length}}
           <Card
@@ -265,8 +310,8 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
                       <th scope="row" class="{{CELL}} font-medium">
                         {{firstName shopper.name}}
                       </th>
-                      <td class={{CELL}}>Groceries</td>
-                      <td class={{CELL}}>Grocery fund</td>
+                      <td class={{CELL}}>{{shopper.for}}</td>
+                      <td class={{CELL}}>{{shopper.from}}</td>
                       <td class="{{CELL}} text-right">
                         {{formatTaka shopper.left}}
                       </td>
@@ -278,7 +323,8 @@ export default class GiveMoneyPage extends Component<GiveMoneyPageSignature> {
           </Card>
         {{/if}}
         <p class="rounded-card bg-tag-rent p-4 text-sm text-muted">
-          Only the fund keeper or a manager gives grocery money.
+          Grocery fund holders give grocery money; home fund holders give money
+          for bills.
         </p>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -11,23 +11,36 @@ from sqlmodel import Session, select
 
 from app.modules.accounts.constants import HOME_HEADER
 from app.modules.accounts.models import Membership, MembershipPeriod, Role
+from app.modules.bills.models import Bill, BillClass
+from app.modules.contacts.models import HomeContactKind
 from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
 from app.modules.ledger.models import Entry, Fund, FundKeeper, FundKind, RejectReason
 from app.modules.ledger.schemas import (
+    BillEditIn,
+    BillIn,
+    BillPaymentIn,
+    BillRemoveIn,
     ConfirmEntryIn,
     FundInIn,
     GiveIn,
     GroceryIn,
     HandoverIn,
     RejectIn,
+    SavedEntryOut,
 )
 from app.modules.meals import service as meals_service
 from app.modules.meals.schemas import ConfirmIn, MealEntryIn
 from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owner
 from tests.conftest import MovableClock, a_file, new_member, upload
-from tests.ledger.conftest import Funds
+from tests.ledger.conftest import Funds, a_category, a_contact
+from tests.ledger.test_service import (
+    cooks_bill,
+    holds_home_fund,
+    shusil_keeps_the_home_fund,
+    toward,
+)
 from tests.meals.conftest import TODAY, Flat
 from tests.meals.test_api import log_in_member
 
@@ -235,6 +248,7 @@ def test_a_waiting_entry_is_edited_then_deleted_and_its_history_keeps_both(
     edited = client.put(
         f"/api/v1/entries/{entry_id}",
         json={
+            "kind": "grocery",
             "occurred_on": TODAY.isoformat(),
             "lines": [
                 {"name": "Rice", "price": "300"},
@@ -357,7 +371,9 @@ def test_an_edit_answers_200_still_waiting_with_history_and_spendable(
         "/api/v1/entries/groceries", json=body | {"id": str(uuid.uuid7())}
     ).json()["data"]["id"]
 
-    edited = client.put(f"/api/v1/entries/{entry_id}", json=body | {"amount": "400"})
+    edited = client.put(
+        f"/api/v1/entries/{entry_id}", json=body | {"kind": "grocery", "amount": "400"}
+    )
 
     assert edited.status_code == 200, edited.text
     entry = edited.json()["data"]
@@ -397,7 +413,7 @@ def test_an_edit_with_both_written_out_and_priced_items_answers_422(
 
     edited = client.put(
         f"/api/v1/entries/{entry_id}",
-        json=body | {"lines": [{"name": "Rice", "price": "300"}]},
+        json=body | {"kind": "grocery", "lines": [{"name": "Rice", "price": "300"}]},
     )
 
     assert edited.status_code == 422, edited.text
@@ -1093,7 +1109,7 @@ def test_a_save_sent_again_answers_200_with_the_saved_entry(
     assert again.json()["data"] == first.json()["data"]
 
 
-def test_a_member_recording_groceries_for_someone_else_answers_403(
+def test_a_member_records_groceries_another_member_bought_answers_201_waiting(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -1102,9 +1118,9 @@ def test_a_member_recording_groceries_for_someone_else_answers_403(
 ) -> None:
     """
     GIVEN Maruf (member) is logged in
-    WHEN  he records groceries bought by Hijam
-    THEN  it answers 403 "Only the owner or a manager records groceries for
-          someone else.", and nothing is saved
+    WHEN  he records groceries Hijam bought, from Hijam's pocket
+    THEN  it answers 201 with them waiting for the owner or a manager,
+          Hijam's
     """
     log_in_member(client, redis_client, clock, flat.maruf)
 
@@ -1113,11 +1129,9 @@ def test_a_member_recording_groceries_for_someone_else_answers_403(
         json=groceries_body(flat.maruf, session, member_id=str(flat.hijam.id)),
     )
 
-    assert (response.status_code, response.json()["message"]) == (
-        403,
-        "Only the owner or a manager records groceries for someone else.",
-    )
-    assert session.exec(select(Entry)).all() == []
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (entry["status"], entry["member"]["name"]) == ("waiting", "Hijam Shusil")
 
 
 @pytest.mark.parametrize(
@@ -1294,7 +1308,9 @@ def test_reading_editing_or_deleting_another_homes_entry_answers_404(
 
     response = {
         "read": lambda: client.get(path),
-        "edit": lambda: client.put(path, json=edit | {"amount": "1.00"}),
+        "edit": lambda: client.put(
+            path, json=edit | {"kind": "grocery", "amount": "1.00"}
+        ),
         "delete": lambda: client.post(f"{path}/delete", json={"reason": "other"}),
     }[action]()
 
@@ -1535,6 +1551,425 @@ def fund_in_body(
         "amount": "2000.00",
         "receipt_id": str(receipt.id),
     } | changes
+
+
+def test_a_member_pays_rent_to_a_home_fund_holder_who_confirms_it(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) and Hijam (manager), who holds the home fund
+    WHEN  Maruf reports ৳3,887.50 of rent he paid Hijam today by bKash
+          (TrxID 8K2Q91), and Hijam confirms it
+    THEN  the payment is confirmed as Rent by bKash, Hijam holds ৳3,887.50
+          of the home fund, and Maruf's I paid this month is ৳3,887.50
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.maruf,
+            session,
+            funds,
+            flat.hijam,
+            fund_id=str(funds.home.id),
+            amount="3887.50",
+            paid_for="rent",
+            method="bkash",
+            transaction_ref="8K2Q91",
+        ),
+    )
+    assert sent.status_code == 201, sent.text
+    entry_id = sent.json()["data"]["id"]
+
+    log_in_member(client, redis_client, clock, flat.hijam)
+    confirmed = confirm(client, entry_id)
+
+    assert confirmed.status_code == 200, confirmed.text
+    entry = confirmed.json()["data"]
+    assert (entry["status"], entry["paid_for"], entry["method"]) == (
+        "confirmed",
+        "rent",
+        "bkash",
+    )
+    home_fund = client.get("/api/v1/funds", params={"month": "2026-11-01"}).json()[
+        "data"
+    ][1]
+    assert {each["name"]: each["cash"] for each in home_fund["holders"]}[
+        "Hijam Shusil"
+    ] == "3887.50"
+    log_in_member(client, redis_client, clock, flat.maruf)
+    summary = client.get("/api/v1/home/summary").json()["data"]
+    assert summary["i_paid"]["total"] == "3887.50"
+
+
+def test_rent_paid_into_the_home_fund_answers_201_with_its_purpose_and_method(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he sends POST /api/v1/entries/fund-in for rent he paid Hijam into
+          the home fund, by bKash, TrxID 8K2Q91
+    THEN  it answers 201 with the waiting entry: home fund, Rent, bKash,
+          TrxID 8K2Q91
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.maruf,
+            session,
+            funds,
+            flat.hijam,
+            fund_id=str(funds.home.id),
+            paid_for="rent",
+            method="bkash",
+            transaction_ref="8K2Q91",
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (entry["status"], entry["fund"]) == ("waiting", "home")
+    assert (entry["paid_for"], entry["method"], entry["transaction_ref"]) == (
+        "rent",
+        "bkash",
+        "8K2Q91",
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {
+            "fund": "home",
+            "paid_for": "rent",
+            "method": "bkash",
+            "transaction_ref": "8" * 41,
+        },
+        {"fund": "grocery", "transaction_ref": "8K2Q91"},
+    ],
+    ids=["a 41-character transaction ID", "a transaction ID without a method"],
+)
+def test_a_bad_transaction_id_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    changes: dict[str, str],
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he reports money paid to Hijam with a transaction ID of 41
+          characters, or with a transaction ID but no method
+    THEN  it answers 422, and nothing is saved
+    """
+    fund = funds.home if changes.pop("fund") == "home" else funds.grocery
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.maruf, session, funds, flat.hijam, fund_id=str(fund.id), **changes
+        ),
+    )
+
+    assert response.status_code == 422, response.text
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize("other_homes", ["fund", "holder"])
+def test_rent_paid_to_another_homes_fund_or_holder_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+) -> None:
+    """
+    GIVEN Karim is a member of "Old Fort", which has its own home fund
+    WHEN  Maruf reports rent paid into Old Fort's home fund, or to Karim
+    THEN  it answers 404, Karim's name is never shown, and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_fort_home = session.exec(
+        select(Fund).where(Fund.home_id == karim.home_id, Fund.kind == FundKind.HOME)
+    ).one()
+    changes = {
+        "fund": {"fund_id": str(old_fort_home.id), "holder_id": str(flat.hijam.id)},
+        "holder": {"fund_id": str(funds.home.id), "holder_id": str(karim.id)},
+    }[other_homes]
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.maruf,
+            session,
+            funds,
+            flat.hijam,
+            paid_for="rent",
+            method="cash",
+            **changes,
+        ),
+    )
+
+    assert response.status_code == 404
+    assert "Karim" not in response.text
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_the_owner_records_rent_for_a_member_received_by_himself_saved_confirmed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner), who holds the home fund, is logged in
+    WHEN  he records ৳3,887.50 rent Maruf paid him in cash
+    THEN  it answers 201, saved confirmed and credited to Maruf
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.rabbi,
+            session,
+            funds,
+            flat.rabbi,
+            fund_id=str(funds.home.id),
+            member_id=str(flat.maruf.id),
+            amount="3887.50",
+            paid_for="rent",
+            method="cash",
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (entry["status"], entry["member"]["name"], entry["paid_for"]) == (
+        "confirmed",
+        "Maruf",
+        "rent",
+    )
+
+
+def hijams_rent(
+    session: Session, funds: Funds, flat: Flat, clock: MovableClock
+) -> SavedEntryOut:
+    """Hijam's ৳3,887.50 rent he paid Rabbi by bKash, waiting for Rabbi."""
+    body = fund_in_body(
+        flat.hijam,
+        session,
+        funds,
+        flat.rabbi,
+        fund_id=str(funds.home.id),
+        amount="3887.50",
+        paid_for="rent",
+        method="bkash",
+    )
+    saved, _ = ledger.record_fund_in(session, flat.hijam, FundInIn(**body), clock())
+    return saved
+
+
+def rent_edit_body(
+    entry: SavedEntryOut, holder: Membership, **changes: Any
+) -> dict[str, Any]:
+    """``entry`` edited into ৳4,000 of rent paid today by Nagad, received by
+    ``holder``, with its receipt, and any field changed."""
+    return {
+        "kind": "fund_in",
+        "occurred_on": TODAY.isoformat(),
+        "amount": "4000.00",
+        "paid_for": "rent",
+        "method": "nagad",
+        "holder_id": str(holder.id),
+        "receipt_id": str(entry.receipt_id),
+    } | changes
+
+
+def test_a_rejected_payment_is_fixed_and_sent_again(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Hijam's ৳3,887.50 rent he paid Rabbi, which Rabbi rejected as
+          "Amount doesn't match"
+    WHEN  Hijam sends it again as ৳4,000 with a new receipt, and Rabbi
+          confirms it
+    THEN  sending it again answers 200, waiting; once confirmed Rabbi holds
+          ৳4,000 of the home fund, and its history reads created, rejected
+          (amount doesn't match), sent again, confirmed
+    """
+    rent = hijams_rent(session, funds, flat, clock)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    rejected = client.post(
+        f"/api/v1/entries/{rent.id}/reject", json={"reason": "amount_mismatch"}
+    )
+    assert rejected.status_code == 200, rejected.text
+    log_in_member(client, redis_client, clock, flat.hijam)
+    receipt = a_file(session, flat.hijam, purpose=AttachmentPurpose.RECEIPT)
+
+    sent = client.put(
+        f"/api/v1/entries/{rent.id}",
+        json=rent_edit_body(rent, flat.rabbi, receipt_id=str(receipt.id)),
+    )
+    assert sent.status_code == 200, sent.text
+    assert sent.json()["data"]["status"] == "waiting"
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    confirmed = confirm(client, str(rent.id))
+
+    assert confirmed.status_code == 200, confirmed.text
+    home_fund = client.get("/api/v1/funds", params={"month": "2026-11-01"}).json()[
+        "data"
+    ][1]
+    assert {each["name"]: each["cash"] for each in home_fund["holders"]}[
+        "Rabbi Hasan"
+    ] == "4000.00"
+    history = client.get(f"/api/v1/entries/{rent.id}").json()["data"]["history"]
+    assert [(row["action"], row.get("reason")) for row in history] == [
+        ("confirmed", None),
+        ("sent_again", None),
+        ("rejected", "amount_mismatch"),
+        ("created", None),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("whose", "status", "message"),
+    [
+        ("Hijam's", 403, "Only its sender, the owner or a manager edits an entry."),
+        ("another home's", 404, "Entry not found."),
+    ],
+)
+def test_a_member_editing_anothers_payment_answers_403_and_another_homes_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    whose: str,
+    status: int,
+    message: str,
+) -> None:
+    """
+    GIVEN Hijam's ৳3,887.50 rent he paid Rabbi waits; Karim, in "Old Fort",
+          sent groceries, waiting
+    WHEN  Maruf (member) edits Hijam's payment, or Karim's entry, as rent
+    THEN  it answers 403 for Hijam's and 404 for Karim's, and Hijam's is
+          still ৳3,887.50
+    """
+    karim = member_of_old_fort(session)
+    body = groceries_body(karim, session)
+    karims, _ = ledger.record_groceries(session, karim, GroceryIn(**body), clock())
+    hijams = hijams_rent(session, funds, flat, clock)
+    entry = hijams if whose == "Hijam's" else karims
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.put(
+        f"/api/v1/entries/{entry.id}", json=rent_edit_body(entry, flat.rabbi)
+    )
+
+    assert (response.status_code, response.json()["message"]) == (status, message)
+    assert session.get_one(Entry, hijams.id).amount == Decimal("3887.50")
+
+
+@pytest.mark.parametrize(
+    ("case", "message"),
+    [
+        ("a confirmed payment", "This entry is already confirmed."),
+        ("groceries", "This entry isn't a payment."),
+    ],
+)
+def test_editing_a_confirmed_payment_or_groceries_as_a_payment_answers_409(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    case: str,
+    message: str,
+) -> None:
+    """
+    GIVEN Hijam's ৳3,887.50 rent he paid Rabbi, which Rabbi confirmed; or
+          Hijam's groceries, waiting
+    WHEN  Hijam edits it as rent of ৳4,000
+    THEN  it answers 409 with that message, and nothing changes
+    """
+    if case == "a confirmed payment":
+        entry = hijams_rent(session, funds, flat, clock)
+        ledger.confirm_entry(
+            session,
+            flat.rabbi,
+            entry.id,
+            ConfirmEntryIn(updated_at=entry.updated_at),
+            clock(),
+        )
+    else:
+        body = groceries_body(flat.hijam, session)
+        entry, _ = ledger.record_groceries(
+            session, flat.hijam, GroceryIn(**body), clock()
+        )
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put(
+        f"/api/v1/entries/{entry.id}", json=rent_edit_body(entry, flat.rabbi)
+    )
+
+    assert (response.status_code, response.json()["message"]) == (409, message)
+    assert session.get_one(Entry, entry.id).amount == entry.amount
+
+
+def test_a_payment_edit_with_an_unknown_method_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Hijam's ৳3,887.50 rent he paid Rabbi waits
+    WHEN  Hijam edits it to say it was paid by "cheque"
+    THEN  it answers 422, and it is still ৳3,887.50 by bKash
+    """
+    entry = hijams_rent(session, funds, flat, clock)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put(
+        f"/api/v1/entries/{entry.id}",
+        json=rent_edit_body(entry, flat.rabbi, method="cheque"),
+    )
+
+    assert response.status_code == 422
+    saved = session.get_one(Entry, entry.id)
+    assert (saved.amount, saved.method) == (Decimal("3887.50"), "bkash")
 
 
 def test_a_members_money_put_in_answers_201_waiting_and_his_to_withdraw(
@@ -3317,6 +3752,7 @@ def test_groceries_edited_after_the_manager_saw_them_are_not_confirmed(
     edited = client.put(
         f"/api/v1/entries/{entry_id}",
         json={
+            "kind": "grocery",
             "occurred_on": seen["occurred_on"],
             "amount": "5000.00",
             "items": seen["note"],
@@ -3364,3 +3800,1426 @@ def test_confirming_without_the_version_seen_is_422(
 
     assert response.status_code == 422
     assert session.get_one(Entry, uuid.UUID(entry_id)).status == "waiting"
+
+
+# Bills and Bills to pay (Phase 5, group 3).
+
+
+def a_bill_category(
+    client: TestClient, name: str = "Cook", bill_class: str = "postpaid"
+) -> str:
+    """Add a bill category as the logged-in owner or manager; its id."""
+    response = client.post(
+        "/api/v1/bill-categories", json={"name": name, "bill_class": bill_class}
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["data"]["id"]
+
+
+def bill_body(category_id: str, **changes: Any) -> dict[str, Any]:
+    """Cook's ৳2,500 for November, due 30 Nov, "November salary", with changes."""
+    return {
+        "id": str(uuid.uuid7()),
+        "bill_category_id": category_id,
+        "month": "2026-11-01",
+        "amount": "2500.00",
+        "due_on": "2026-11-30",
+        "note": "November salary",
+    } | changes
+
+
+def bill_paid_body(
+    payer: Membership, session: Session, **changes: Any
+) -> dict[str, Any]:
+    """A bill ``payer`` paid today from the home fund cash they hold, with a
+    ready receipt they uploaded, and any field changed."""
+    receipt = a_file(session, payer, purpose=AttachmentPurpose.RECEIPT)
+    return {
+        "id": str(uuid.uuid7()),
+        "occurred_on": TODAY.isoformat(),
+        "amount": "2500.00",
+        "receipt_id": str(receipt.id),
+        "paid_from": "home_fund",
+    } | changes
+
+
+def test_a_bill_added_unpaid_is_marked_paid_from_the_home_fund(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Hijam (manager) holds ৳6,670 of the home fund, his own rent
+    WHEN  Rabbi (owner) adds the cook's ৳2,500 for November, not paid yet,
+          and Hijam marks it paid in full from the cash he holds
+    THEN  the bill is Paid with nothing left; Bills to pay listed it before
+          and no longer does, and its Already paid shows Hijam's ৳2,500
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    held = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.hijam,
+            session,
+            funds,
+            flat.hijam,
+            fund_id=str(funds.home.id),
+            amount="6670.00",
+            paid_for="rent",
+            method="cash",
+        ),
+    )
+    assert held.status_code == 201, held.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    cook = a_bill_category(client)
+    added = client.post("/api/v1/bills", json=bill_body(cook))
+    assert added.status_code == 201, added.text
+    bill_id = added.json()["data"]["id"]
+    before = client.get("/api/v1/bills/to-pay", params={"month": "2026-11-01"})
+    assert [line["amount"] for line in before.json()["data"]["lines"]] == ["2500.00"]
+
+    log_in_member(client, redis_client, clock, flat.hijam)
+    paid = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(flat.hijam, session, bill_id=bill_id),
+    )
+
+    assert paid.status_code == 201, paid.text
+    assert paid.json()["data"]["status"] == "confirmed"
+    bills = client.get("/api/v1/bills", params={"month": "2026-11-01"}).json()["data"]
+    [bill] = bills["bills"]
+    assert (bill["status"], bill["paid"], bill["left"]) == ("paid", "2500.00", "0.00")
+    to_pay = client.get("/api/v1/bills/to-pay", params={"month": "2026-11-01"})
+    answer = to_pay.json()["data"]
+    assert answer["lines"] == []
+    assert [
+        (each["member"]["name"], each["amount"]) for each in answer["already_paid"]
+    ] == [("Hijam Shusil", "2500.00")]
+
+
+def test_a_bill_added_answers_201_and_the_same_save_again_200(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in and Our Flat pays a cook
+    WHEN  he sends POST /api/v1/bills for the cook's ৳2,500, then sends the
+          same save again
+    THEN  the first answers 201 with the bill, Not paid; the second 200 with
+          the same bill, and only one bill is saved
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    body = bill_body(a_bill_category(client))
+
+    first = client.post("/api/v1/bills", json=body)
+    again = client.post("/api/v1/bills", json=body)
+
+    assert first.status_code == 201, first.text
+    assert again.status_code == 200, again.text
+    bill = first.json()["data"]
+    assert (bill["id"], bill["status"], bill["left"]) == (
+        body["id"],
+        "not_paid",
+        "2500.00",
+    )
+    assert again.json()["data"]["id"] == body["id"]
+    assert len(session.exec(select(Bill)).all()) == 1
+
+
+def test_a_bill_id_saved_with_other_values_is_409(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Rabbi (owner) added the cook's ৳2,500 for November
+    WHEN  he sends POST /api/v1/bills with the same id and ৳3,000
+    THEN  it answers 409: that id is saved with other details
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    body = bill_body(a_bill_category(client))
+    client.post("/api/v1/bills", json=body)
+
+    response = client.post("/api/v1/bills", json=body | {"amount": "3000.00"})
+
+    assert response.status_code == 409, response.text
+
+
+def test_a_bill_of_another_homes_category_is_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Old Fort, another home, pays its own cook
+    WHEN  Rabbi (owner of Our Flat) sends POST /api/v1/bills naming Old
+          Fort's Cook
+    THEN  it answers 404 and no bill is saved
+    """
+    theirs = a_category(session, member_of_old_fort(session).home_id)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post("/api/v1/bills", json=bill_body(str(theirs.id)))
+
+    assert response.status_code == 404, response.text
+    assert session.exec(select(Bill)).all() == []
+
+
+def test_a_bill_paid_from_the_home_fund_answers_201_with_its_bill_and_fund(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Hijam (manager) holds ৳6,670 of the home fund; Our Flat's Internet
+          bill is paid to Link3
+    WHEN  he sends POST /api/v1/entries/bills for the ৳1,050 internet top-up
+          he paid today from that cash
+    THEN  it answers 201: confirmed, Internet, paid to Link3, with the home
+          fund as it is now (Hijam holds ৳5,620)
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.hijam,
+            session,
+            funds,
+            flat.hijam,
+            fund_id=str(funds.home.id),
+            amount="6670.00",
+            paid_for="rent",
+            method="cash",
+        ),
+    )
+    link3 = a_contact(session, flat.home_id, "Link3", HomeContactKind.INTERNET)
+    internet = a_category(
+        session,
+        flat.home_id,
+        "Internet",
+        BillClass.PREPAID,
+        paid_to_contact_id=link3.id,
+    )
+
+    response = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(
+            flat.hijam,
+            session,
+            amount="1050.00",
+            bill_category_id=str(internet.id),
+            note="November top-up",
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    entry = response.json()["data"]
+    assert (
+        entry["status"],
+        entry["bill_category"]["name"],
+        entry["paid_to"]["name"],
+    ) == (
+        "confirmed",
+        "Internet",
+        "Link3",
+    )
+    [home_fund] = entry["funds"]
+    assert home_fund["kind"] == "home"
+    assert {each["name"]: each["cash"] for each in home_fund["holders"]}[
+        "Hijam Shusil"
+    ] == "5620.00"
+
+
+@pytest.mark.parametrize(
+    "theirs", ["bill_category_id", "member_id", "paid_to_contact_id", "receipt_id"]
+)
+def test_a_bill_paid_naming_another_homes_records_is_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    theirs: str,
+) -> None:
+    """
+    GIVEN Karim lives in Old Fort, another home, with its own Internet bill,
+          its own internet provider and a receipt he uploaded
+    WHEN  Rabbi (owner of Our Flat) sends POST /api/v1/entries/bills naming
+          one of them
+    THEN  it answers 404 and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    old_fort = {
+        "bill_category_id": a_category(session, karim.home_id, "Internet").id,
+        "member_id": karim.id,
+        "paid_to_contact_id": a_contact(session, karim.home_id, "Their ISP").id,
+        "receipt_id": a_file(session, karim, purpose=AttachmentPurpose.RECEIPT).id,
+    }
+    ours = a_category(session, flat.home_id, "Internet", BillClass.PREPAID)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(
+            flat.rabbi,
+            session,
+            amount="1050.00",
+            bill_category_id=str(ours.id),
+            note="November top-up",
+            paid_from="pocket",
+        )
+        | {theirs: str(old_fort[theirs])},
+    )
+
+    assert response.status_code == 404, response.text
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_a_fund_keepers_bill_payment_is_confirmed_by_the_owner_not_by_them(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Shusil keeps the home fund and paid ৳1,000 of the cook's bill from
+          the cash he holds: it waits
+    WHEN  Shusil confirms it, then Rabbi (owner) does
+    THEN  Shusil's answers 403 and Rabbi's 200, confirmed
+    """
+    shusil = shusil_keeps_the_home_fund(session, flat, funds, clock)
+    bill_id = cooks_bill(session, flat, clock)
+    entry, _ = ledger.record_bill_payment(
+        session, shusil, toward(session, shusil, bill_id, "1000"), clock()
+    )
+
+    log_in_member(client, redis_client, clock, shusil)
+    by_shusil = confirm(client, str(entry.id))
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    by_rabbi = confirm(client, str(entry.id))
+
+    assert by_shusil.status_code == 403, by_shusil.text
+    assert by_rabbi.status_code == 200, by_rabbi.text
+    assert by_rabbi.json()["data"]["status"] == "confirmed"
+
+
+@pytest.mark.parametrize(
+    ("case", "status"), [("removed", 409), ("another home's", 404), ("৳0", 422)]
+)
+def test_changing_a_removed_or_another_homes_bill_or_to_zero_is_refused(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    case: str,
+    status: int,
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 for November; Old Fort, another home, has a bill
+          too
+    WHEN  Rabbi sends PUT /api/v1/bills/{id} for the cook's bill once it was
+          removed, for Old Fort's bill, or with ৳0
+    THEN  it answers 409, 404 or 422, and the bill is unchanged
+    """
+    bill_id = cooks_bill(session, flat, clock)
+    if case == "removed":
+        ledger.remove_bill(session, flat.rabbi, bill_id, BillRemoveIn(), clock())
+    if case == "another home's":
+        karim = member_of_old_fort(session)
+        theirs = Bill(
+            home_id=karim.home_id,
+            bill_category_id=a_category(session, karim.home_id).id,
+            month=date(2026, 11, 1),
+            amount=Decimal(2500),
+            created_by=karim.id,
+        )
+        session.add(theirs)
+        session.flush()
+        bill_id = theirs.id
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.put(
+        f"/api/v1/bills/{bill_id}",
+        json={"amount": "0.00" if case == "৳0" else "2800.00"},
+    )
+
+    assert response.status_code == status, response.text
+    session.expire_all()
+    assert session.get_one(Bill, bill_id).amount == Decimal("2500.00")
+
+
+def test_a_bills_page_answers_its_payments_and_history_and_404_for_another_home(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi added the cook's ৳2,500, changed it to ৳2,800 for the Eid
+          bonus, and paid ৳1,000 of it from the home fund cash he holds
+    WHEN  he sends GET /api/v1/bills/{id}, then for a bill of Old Fort
+    THEN  the first answers the bill with its payment and its history,
+          latest first: changed ৳2,500 → ৳2,800 with why, then added; the
+          second answers 404
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    ledger.edit_bill(
+        session,
+        flat.rabbi,
+        bill_id,
+        BillEditIn(
+            amount=Decimal(2800),
+            due_on=date(2026, 11, 30),
+            note="November salary",
+            reason="Eid bonus",
+        ),
+        clock(),
+    )
+    paid, _ = ledger.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, bill_id, "1000"), clock()
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.get(f"/api/v1/bills/{bill_id}")
+    theirs = client.get(f"/api/v1/bills/{uuid.uuid7()}")
+
+    assert response.status_code == 200, response.text
+    bill = response.json()["data"]
+    assert (bill["amount"], bill["left"]) == ("2800.00", "1800.00")
+    assert [each["id"] for each in bill["payments"]] == [str(paid.id)]
+    assert [
+        (row["action"], row["changes"], row["note"]) for row in bill["history"]
+    ] == [
+        (
+            "edited",
+            [{"field": "amount", "old": "2500.00", "new": "2800.00"}],
+            "Eid bonus",
+        ),
+        ("created", [], None),
+    ]
+    assert theirs.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"amount": "0.00"}, {"month": "2026-11-15"}, {"note": "x" * 201}],
+    ids=["৳0", "not a 1st", "long note"],
+)
+def test_a_bill_of_zero_a_month_not_a_first_or_a_long_note_is_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    change: dict[str, str],
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in and Our Flat pays a cook
+    WHEN  he sends POST /api/v1/bills with ৳0, the month as 15 Nov, or a
+          note of 201 characters
+    THEN  it answers 422 and no bill is saved
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/bills", json=bill_body(a_bill_category(client)) | change
+    )
+
+    assert response.status_code == 422, response.text
+    assert session.exec(select(Bill)).all() == []
+
+
+@pytest.mark.parametrize(
+    "names", ["both", "neither", "no note"], ids=["both", "neither", "no note"]
+)
+def test_a_bill_paid_naming_both_or_neither_or_not_saying_what_is_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    names: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner) added the cook's bill; Our Flat pays for internet
+    WHEN  he sends POST /api/v1/entries/bills naming both the cook's bill
+          and the Internet category, neither, or Internet with no note of
+          what it was
+    THEN  it answers 422 and nothing is saved
+    """
+    bill_id = cooks_bill(session, flat, clock)
+    internet = a_category(session, flat.home_id, "Internet", BillClass.PREPAID)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    body = bill_paid_body(flat.rabbi, session, paid_from="pocket")
+    if names in ("both", "no note"):
+        body["bill_category_id"] = str(internet.id)
+    if names == "both":
+        body["bill_id"] = str(bill_id)
+
+    response = client.post("/api/v1/entries/bills", json=body)
+
+    assert response.status_code == 422, response.text
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    "action", ["add", "change", "remove", "pay"], ids=["add", "change", "remove", "pay"]
+)
+def test_a_member_adding_changing_removing_or_paying_a_bill_is_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    action: str,
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 bill; Maruf is a member and keeps no fund
+    WHEN  he adds a bill, changes or removes the cook's, or records a bill
+          Hijam paid from his pocket
+    THEN  it answers 403 and nothing changes (members record only the bills
+          they paid themselves, B24)
+    """
+    bill_id = cooks_bill(session, flat, clock)
+    cook_id = session.get_one(Bill, bill_id).bill_category_id
+    log_in_member(client, redis_client, clock, flat.maruf)
+    requests = {
+        "add": lambda: client.post("/api/v1/bills", json=bill_body(str(cook_id))),
+        "change": lambda: client.put(
+            f"/api/v1/bills/{bill_id}", json={"amount": "2800.00"}
+        ),
+        "remove": lambda: client.post(f"/api/v1/bills/{bill_id}/remove", json={}),
+        "pay": lambda: client.post(
+            "/api/v1/entries/bills",
+            json=bill_paid_body(
+                flat.maruf,
+                session,
+                member_id=str(flat.hijam.id),
+                bill_id=str(bill_id),
+                paid_from="pocket",
+            ),
+        ),
+    }
+
+    response = requests[action]()
+
+    assert response.status_code == 403, response.text
+    assert session.exec(select(Entry)).all() == []
+    assert len(session.exec(select(Bill)).all()) == 1
+
+
+def test_a_months_bills_answer_200_and_a_month_not_offered_400(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 for November; Our Flat starts in November 2026
+    WHEN  Maruf (member) sends GET /api/v1/bills for November, then for
+          October
+    THEN  November answers 200 with the cook's bill and ৳2,500 in all;
+          October answers 400
+    """
+    cooks_bill(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    november = client.get("/api/v1/bills", params={"month": "2026-11-01"})
+    october = client.get("/api/v1/bills", params={"month": "2026-10-01"})
+
+    assert november.status_code == 200, november.text
+    answer = november.json()["data"]
+    assert [bill["bill_category"]["name"] for bill in answer["bills"]] == ["Cook"]
+    assert (answer["month"], answer["total"]) == ("2026-11-01", "2500.00")
+    assert october.status_code == 400
+
+
+def test_a_bill_paid_is_listed_with_its_category_bill_and_paid_to(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi paid ৳1,000 of the cook's November bill, paid to Rahima
+          Begum, from the home fund cash he holds
+    WHEN  Maruf (member) sends GET /api/v1/entries for November
+    THEN  the bill paid is listed with its category (Cook, Postpaid), its
+          bill (November, "November salary") and Rahima Begum
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    ledger.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, bill_id, "1000"), clock()
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries", params={"month": "2026-11-01"})
+
+    [paid] = [
+        each for each in response.json()["data"]["entries"] if each["kind"] == "bill"
+    ]
+    assert (paid["bill_category"]["name"], paid["bill_category"]["bill_class"]) == (
+        "Cook",
+        "postpaid",
+    )
+    assert paid["bill"] == {
+        "id": str(bill_id),
+        "name": "Cook",
+        "month": "2026-11-01",
+        "due_on": "2026-11-30",
+        "note": "November salary",
+    }
+    assert paid["paid_to"]["name"] == "Rahima Begum"
+
+
+def test_bills_to_pay_answers_200_with_its_parts_and_never_another_homes_bills(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 for November; Old Fort, another home, owes its
+          own ৳900 bill for November
+    WHEN  Rabbi (owner) sends GET /api/v1/bills/to-pay for November
+    THEN  it answers 200 with every part, the cook's bill alone in its
+          lines, and Mark paid his (he holds the home fund)
+    """
+    cooks_bill(session, flat, clock)
+    karim = member_of_old_fort(session)
+    session.add(
+        Bill(
+            home_id=karim.home_id,
+            bill_category_id=a_category(session, karim.home_id).id,
+            month=date(2026, 11, 1),
+            amount=Decimal(900),
+            created_by=karim.id,
+        )
+    )
+    session.flush()
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.get("/api/v1/bills/to-pay", params={"month": "2026-11-01"})
+
+    assert response.status_code == 200, response.text
+    answer = response.json()["data"]
+    assert set(answer) == {
+        "month",
+        "months",
+        "lines",
+        "earlier",
+        "by_class",
+        "total",
+        "free_to_spend",
+        "short_by",
+        "already_paid",
+        "can_pay",
+    }
+    assert [line["amount"] for line in answer["lines"]] == ["2500.00"]
+    assert answer["can_pay"] is True
+
+
+def test_home_summary_carries_this_months_total_to_pay(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 for November, ৳1,000 of it paid from the home
+          fund
+    WHEN  Maruf (member) sends GET /api/v1/home/summary on 21 Nov
+    THEN  its bills to pay is ৳1,500
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    ledger.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, bill_id, "1000"), clock()
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/home/summary")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["bills_to_pay"] == "1500.00"
+
+
+def test_money_given_for_a_bill_answers_201_waiting_with_the_bill(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳3,000 of the home fund and added the cook's
+          ৳2,500 for November, due 30 Nov
+    WHEN  he sends POST /api/v1/entries/give for ৳1,500 of the home fund to
+          Maruf, naming the cook's bill
+    THEN  it answers 201 with the give waiting for Maruf, naming the bill:
+          Cook, November, due 30 Nov
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/give",
+        json=give_body(
+            funds,
+            flat.maruf,
+            fund_id=str(funds.home.id),
+            amount="1500.00",
+            bill_id=str(bill_id),
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    given = response.json()["data"]
+    assert (given["status"], given["waiting_for"]["name"]) == ("waiting", "Maruf")
+    assert given["bill"] == {
+        "id": str(bill_id),
+        "name": "Cook",
+        "month": "2026-11-01",
+        "due_on": "2026-11-30",
+        "note": "November salary",
+    }
+
+
+def test_money_given_for_another_homes_bill_is_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳3,000 of the home fund; Old Fort owes its
+          cook ৳2,500 for November
+    WHEN  he sends POST /api/v1/entries/give for ৳1,500 of the home fund to
+          Maruf, naming Old Fort's bill
+    THEN  it answers 404 "Bill not found.", and nothing is given
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    karim = member_of_old_fort(session)
+    their_cook = a_category(session, karim.home_id)
+    theirs, _ = ledger.add_bill(
+        session,
+        karim,
+        BillIn(
+            id=uuid.uuid7(),
+            bill_category_id=their_cook.id,
+            month=date(2026, 11, 1),
+            amount=Decimal(2500),
+        ),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/give",
+        json=give_body(
+            funds,
+            flat.maruf,
+            fund_id=str(funds.home.id),
+            amount="1500.00",
+            bill_id=str(theirs.id),
+        ),
+    )
+
+    assert response.status_code == 404, response.text
+    assert response.json()["message"] == "Bill not found."
+    gives = select(Entry).where(Entry.kind == "give")
+    assert session.exec(gives).all() == []
+
+
+def test_a_members_bill_paid_from_money_given_answers_201_waiting(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi gave Maruf ৳1,500 of the home fund for the cook's ৳2,500,
+          which Maruf confirmed
+    WHEN  Maruf sends POST /api/v1/entries/bills for ৳1,000 toward it from
+          the money given
+    THEN  it answers 201 with the bill paid waiting for the owner or a
+          manager, ৳1,000 from home fund money given
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    give_confirmed(
+        session,
+        flat.rabbi,
+        GiveIn(
+            id=uuid.uuid7(),
+            fund_id=funds.home.id,
+            member_id=flat.maruf.id,
+            occurred_on=TODAY,
+            amount=Decimal(1500),
+            bill_id=bill_id,
+        ),
+        clock(),
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(
+            flat.maruf,
+            session,
+            bill_id=str(bill_id),
+            amount="1000.00",
+            paid_from="given",
+        ),
+    )
+
+    assert response.status_code == 201, response.text
+    paid = response.json()["data"]
+    assert (paid["status"], paid["waiting_for"]) == ("waiting", None)
+    assert (paid["fund"], paid["shared_from"], paid["shared_part"]) == (
+        "home",
+        "given",
+        "1000.00",
+    )
+
+
+def test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the home fund and added the cook's
+          ৳1,600 for November
+    WHEN  he gives Maruf ৳1,500 for it, Maruf confirms it and records ৳1,600
+          paid toward it from the money given and his pocket, and Rabbi
+          confirms that
+    THEN  the payment's pocket part is ৳100; the cook's bill is Paid with
+          nothing left, and Maruf has ৳0 of home fund money left
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    held = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.rabbi,
+            session,
+            funds,
+            flat.rabbi,
+            fund_id=str(funds.home.id),
+            paid_for="rent",
+            method="cash",
+        ),
+    )
+    assert held.status_code == 201, held.text
+    cook = a_bill_category(client)
+    added = client.post("/api/v1/bills", json=bill_body(cook, amount="1600.00"))
+    assert added.status_code == 201, added.text
+    bill_id = added.json()["data"]["id"]
+    given = client.post(
+        "/api/v1/entries/give",
+        json=give_body(
+            funds,
+            flat.maruf,
+            fund_id=str(funds.home.id),
+            amount="1500.00",
+            bill_id=bill_id,
+        ),
+    )
+    assert given.status_code == 201, given.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    assert confirm(client, given.json()["data"]["id"]).status_code == 200
+
+    paid = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(
+            flat.maruf,
+            session,
+            bill_id=bill_id,
+            amount="1600.00",
+            paid_from="given",
+            with_pocket=True,
+        ),
+    )
+    assert paid.status_code == 201, paid.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    confirmed = confirm(client, paid.json()["data"]["id"])
+
+    assert confirmed.status_code == 200, confirmed.text
+    entry = confirmed.json()["data"]
+    assert (entry["status"], entry["pocket_part"]) == ("confirmed", "100.00")
+    bills = client.get("/api/v1/bills", params={"month": "2026-11-01"}).json()["data"]
+    [bill] = bills["bills"]
+    assert (bill["status"], bill["left"]) == ("paid", "0.00")
+    home = next(
+        fund
+        for fund in client.get("/api/v1/funds").json()["data"]
+        if fund["kind"] == "home"
+    )
+    assert [
+        (shopper["name"], shopper["left"]) for shopper in home["with_shoppers"]
+    ] == [("Maruf", "0.00")]
+
+
+def test_a_bill_paid_edit_answers_200_still_waiting_with_its_history(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf's ৳1,000 paid toward the cook's bill from his pocket waits
+    WHEN  he sends PUT /api/v1/entries/{id} with it as a bill paid of ৳1,200
+    THEN  it answers 200 with it still waiting at ৳1,200, and its history
+          reads edited, created
+    """
+    bill_id = cooks_bill(session, flat, clock)
+    body = bill_paid_body(
+        flat.maruf, session, bill_id=str(bill_id), amount="1000.00", paid_from="pocket"
+    )
+    saved, _ = ledger.record_bill_payment(
+        session, flat.maruf, BillPaymentIn(**body), clock()
+    )
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.put(
+        f"/api/v1/entries/{saved.id}",
+        json={
+            "kind": "bill",
+            "occurred_on": TODAY.isoformat(),
+            "amount": "1200.00",
+            "paid_from": "pocket",
+            "receipt_id": body["receipt_id"],
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    entry = response.json()["data"]
+    assert (entry["status"], entry["amount"]) == ("waiting", "1200.00")
+    assert [row["action"] for row in entry["history"]] == ["edited", "created"]
+
+
+# Return or exchange (Phase 5, group 6).
+
+
+def return_body(
+    returner: Membership, session: Session, **changes: Any
+) -> dict[str, Any]:
+    """A return today of ``returned`` ৳800, nothing taken, Not needed, with a
+    ready slip ``returner`` uploaded, and any field changed."""
+    slip = a_file(session, returner, purpose=AttachmentPurpose.RECEIPT)
+    return {
+        "id": str(uuid.uuid7()),
+        "occurred_on": TODAY.isoformat(),
+        "returned": "800.00",
+        "taken": "0.00",
+        "reason": "not_needed",
+        "receipt_id": str(slip.id),
+    } | changes
+
+
+def test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) paid ৳800 for wire on the spot, a Household bill:
+          ৳300 of home fund money Rabbi (owner) gave him and ৳500 from his
+          pocket; Rabbi confirmed it
+    WHEN  Maruf returns ৳800 of wire and takes a ৳350 plug instead, and
+          Rabbi confirms the return
+    THEN  the return waits with ৳450 back; once confirmed the wire shows
+          ৳450 back and counts ৳350 in the month's bills, Maruf's I paid
+          pocket is ৳50, and his money given left is still ৳0
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    held = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.rabbi,
+            session,
+            funds,
+            flat.rabbi,
+            fund_id=str(funds.home.id),
+            paid_for="rent",
+            method="cash",
+        ),
+    )
+    assert held.status_code == 201, held.text
+    cook = a_bill_category(client)
+    household = a_bill_category(client, "Household", "other")
+    added = client.post("/api/v1/bills", json=bill_body(cook, amount="1600.00"))
+    assert added.status_code == 201, added.text
+    given = client.post(
+        "/api/v1/entries/give",
+        json=give_body(
+            funds,
+            flat.maruf,
+            fund_id=str(funds.home.id),
+            amount="300.00",
+            bill_id=added.json()["data"]["id"],
+        ),
+    )
+    assert given.status_code == 201, given.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    assert confirm(client, given.json()["data"]["id"]).status_code == 200
+    wire = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(
+            flat.maruf,
+            session,
+            bill_category_id=household,
+            note="Wire, 10 m",
+            amount="800.00",
+            paid_from="given",
+            with_pocket=True,
+        ),
+    )
+    assert wire.status_code == 201, wire.text
+    wire_id = wire.json()["data"]["id"]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    assert confirm(client, wire_id).status_code == 200
+    log_in_member(client, redis_client, clock, flat.maruf)
+    plug_receipt = a_file(session, flat.maruf, purpose=AttachmentPurpose.RECEIPT)
+
+    returned = client.post(
+        f"/api/v1/entries/{wire_id}/returns",
+        json=return_body(
+            flat.maruf,
+            session,
+            taken="350.00",
+            note="Plug, 2-pin",
+            taken_receipt_id=str(plug_receipt.id),
+            reason="wrong_item",
+        ),
+    )
+    assert returned.status_code == 201, returned.text
+    assert (returned.json()["data"]["status"], returned.json()["data"]["amount"]) == (
+        "waiting",
+        "450.00",
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    confirmed = confirm(client, returned.json()["data"]["id"])
+
+    assert confirmed.status_code == 200, confirmed.text
+    entry = client.get(f"/api/v1/entries/{wire_id}").json()["data"]
+    assert entry["money_back"] == "450.00"
+    bills = client.get("/api/v1/bills", params={"month": "2026-11-01"}).json()["data"]
+    assert bills["total"] == "1950.00"
+    log_in_member(client, redis_client, clock, flat.maruf)
+    summary = client.get("/api/v1/home/summary").json()["data"]
+    assert summary["i_paid"]["pocket"] == "50.00"
+    home = next(
+        fund
+        for fund in client.get("/api/v1/funds").json()["data"]
+        if fund["kind"] == "home"
+    )
+    assert [
+        (shopper["name"], shopper["left"]) for shopper in home["with_shoppers"]
+    ] == [("Maruf", "0.00")]
+
+
+def marufs_wire(session: Session, flat: Flat, clock: MovableClock) -> uuid.UUID:
+    """Maruf's ৳800 of wire today from his pocket, confirmed by Rabbi; its id."""
+    body = groceries_body(flat.maruf, session, amount="800.00", items="Wire, 10 m")
+    wire, _ = ledger.record_groceries(session, flat.maruf, GroceryIn(**body), clock())
+    seen = ConfirmEntryIn(updated_at=wire.updated_at)
+    ledger.confirm_entry(session, flat.rabbi, wire.id, seen, clock())
+    return wire.id
+
+
+def test_a_return_answers_201_with_its_fields_and_200_sent_again(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire
+    WHEN  he returns ৳800 of it for a ৳350 plug, then sends the same again
+    THEN  the first answers 201, waiting, with ৳450 back and what was
+          returned, taken and why; the second 200 with the same return
+    """
+    wire_id = marufs_wire(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    plugs = a_file(session, flat.maruf, purpose=AttachmentPurpose.RECEIPT)
+    body = return_body(
+        flat.maruf,
+        session,
+        taken="350.00",
+        note="Plug, 2-pin",
+        taken_receipt_id=str(plugs.id),
+        reason="wrong_item",
+    )
+
+    first = client.post(f"/api/v1/entries/{wire_id}/returns", json=body)
+    again = client.post(f"/api/v1/entries/{wire_id}/returns", json=body)
+
+    assert first.status_code == 201, first.text
+    saved = first.json()["data"]
+    assert {
+        key: saved[key]
+        for key in (
+            "kind",
+            "status",
+            "original_id",
+            "amount",
+            "returned",
+            "taken",
+            "note",
+            "taken_receipt_id",
+            "return_reason",
+        )
+    } == {
+        "kind": "return",
+        "status": "waiting",
+        "original_id": str(wire_id),
+        "amount": "450.00",
+        "returned": "800.00",
+        "taken": "350.00",
+        "note": "Plug, 2-pin",
+        "taken_receipt_id": str(plugs.id),
+        "return_reason": "wrong_item",
+    }
+    assert (again.status_code, again.json()["data"]["id"]) == (200, saved["id"])
+
+
+@pytest.mark.parametrize("whose", ["entry", "receipt"])
+def test_a_return_of_another_homes_entry_or_with_its_receipt_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    whose: str,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire; Karim, in "Old Fort", has
+          groceries and a receipt
+    WHEN  Maruf returns Karim's groceries, or his own wire with Karim's
+          receipt as the slip
+    THEN  it answers 404 and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    body = groceries_body(karim, session)
+    karims, _ = ledger.record_groceries(session, karim, GroceryIn(**body), clock())
+    wire_id = marufs_wire(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = return_body(flat.maruf, session, returned="400.00")
+    if whose == "receipt":
+        karims_file = a_file(session, karim, purpose=AttachmentPurpose.RECEIPT)
+        sent["receipt_id"] = str(karims_file.id)
+    entry_id = karims.id if whose == "entry" else wire_id
+
+    response = client.post(f"/api/v1/entries/{entry_id}/returns", json=sent)
+
+    assert response.status_code == 404, response.text
+    assert session.get(Entry, uuid.UUID(sent["id"])) is None
+
+
+def test_a_return_taking_something_without_its_receipt_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire
+    WHEN  he returns it for a ৳350 plug without saying what or its receipt
+    THEN  it answers 422 and nothing is saved
+    """
+    wire_id = marufs_wire(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = return_body(flat.maruf, session, taken="350.00")
+
+    response = client.post(f"/api/v1/entries/{wire_id}/returns", json=sent)
+
+    assert response.status_code == 422, response.text
+    assert session.get(Entry, uuid.UUID(sent["id"])) is None
+
+
+# Corrections (Phase 5, group 7).
+
+
+def test_a_members_correction_counts_only_once_confirmed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) bought ৳340 of eggs and bread from his pocket, and
+          Rabbi (owner) confirmed them
+    WHEN  Maruf sends a correction to ৳430 with a new receipt, "Receipt says
+          430", and Rabbi confirms it
+    THEN  until then November counts ৳340 and lists the entry with a ৳430
+          correction pending; once confirmed it counts ৳430, lists only the
+          new version, and the old one names it as its replacement
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    bought = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.maruf, session, amount="340.00", items="Eggs, bread"),
+    )
+    entry_id = bought.json()["data"]["id"]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    assert confirm(client, entry_id).status_code == 200
+    log_in_member(client, redis_client, clock, flat.maruf)
+    receipt = a_file(session, flat.maruf, purpose=AttachmentPurpose.RECEIPT)
+    month = {"month": "2026-11-01"}
+
+    sent = client.post(
+        f"/api/v1/entries/{entry_id}/corrections",
+        json={
+            "id": str(uuid.uuid7()),
+            "kind": "grocery",
+            "occurred_on": TODAY.isoformat(),
+            "amount": "430.00",
+            "items": "Eggs, bread",
+            "receipt_id": str(receipt.id),
+            "paid_from": "pocket",
+            "reason": "Receipt says 430",
+        },
+    )
+    assert sent.status_code == 201, sent.text
+    correction_id = sent.json()["data"]["id"]
+    before = client.get("/api/v1/entries", params=month).json()["data"]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    assert confirm(client, correction_id).status_code == 200
+    after = client.get("/api/v1/entries", params=month).json()["data"]
+    old = client.get(f"/api/v1/entries/{entry_id}").json()["data"]
+
+    assert before["total"] == "340.00"
+    assert [(each["id"], each["pending_correction"]) for each in before["entries"]] == [
+        (entry_id, {"id": correction_id, "amount": "430.00"})
+    ]
+    assert after["total"] == "430.00"
+    assert [each["id"] for each in after["entries"]] == [correction_id]
+    assert (old["status"], old["replaced_by"]) == ("replaced", correction_id)
+
+
+def correction_body(
+    sender: Membership, session: Session, **changes: str
+) -> dict[str, str]:
+    """Groceries corrected to ৳430 of eggs and bread today from the pocket,
+    with a new receipt ``sender`` uploaded, "Receipt says 430", with changes."""
+    receipt = a_file(session, sender, purpose=AttachmentPurpose.RECEIPT)
+    body = {
+        "id": str(uuid.uuid7()),
+        "kind": "grocery",
+        "occurred_on": TODAY.isoformat(),
+        "amount": "430.00",
+        "items": "Eggs, bread",
+        "receipt_id": str(receipt.id),
+        "paid_from": "pocket",
+        "reason": "Receipt says 430",
+    }
+    return body | changes
+
+
+@pytest.mark.parametrize("whose", ["entry", "receipt"])
+def test_a_correction_of_another_homes_entry_or_with_its_receipt_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    whose: str,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire; Karim, in "Old Fort", has
+          groceries and a receipt
+    WHEN  Maruf corrects Karim's groceries, or his own wire with Karim's
+          receipt
+    THEN  it answers 404 and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    body = groceries_body(karim, session)
+    karims, _ = ledger.record_groceries(session, karim, GroceryIn(**body), clock())
+    wire_id = marufs_wire(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = correction_body(flat.maruf, session)
+    if whose == "receipt":
+        karims_file = a_file(session, karim, purpose=AttachmentPurpose.RECEIPT)
+        sent["receipt_id"] = str(karims_file.id)
+    entry_id = karims.id if whose == "entry" else wire_id
+
+    response = client.post(f"/api/v1/entries/{entry_id}/corrections", json=sent)
+
+    assert response.status_code == 404, response.text
+    assert session.get(Entry, uuid.UUID(sent["id"])) is None
+
+
+def test_a_correction_with_no_reason_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of wire
+    WHEN  he sends a correction of it without saying why
+    THEN  it answers 422 and nothing is saved
+    """
+    wire_id = marufs_wire(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    sent = correction_body(flat.maruf, session)
+    del sent["reason"]
+
+    response = client.post(f"/api/v1/entries/{wire_id}/corrections", json=sent)
+
+    assert response.status_code == 422, response.text
+    assert session.get(Entry, uuid.UUID(sent["id"])) is None
+
+
+def refund_body(
+    session: Session, payer: Membership, member: Membership, **changes: Any
+) -> dict[str, Any]:
+    """৳2,000 refunded to ``member`` today by bKash, with a ready receipt
+    ``payer`` uploaded, and any field changed."""
+    receipt = a_file(session, payer, purpose=AttachmentPurpose.RECEIPT)
+    return {
+        "id": str(uuid.uuid7()),
+        "member_id": str(member.id),
+        "occurred_on": TODAY.isoformat(),
+        "amount": "2000.00",
+        "method": "bkash",
+        "receipt_id": str(receipt.id),
+    } | changes
+
+
+def test_a_refund_counts_once_the_member_confirms_it(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳5,000 of the home fund
+    WHEN  he refunds Hijam (manager) ৳2,000 by bKash, and Hijam finds it
+          waiting for him and confirms it
+    THEN  while it waits Rabbi can spend ৳3,000 and the fund's total is still
+          ৳5,000; once confirmed the total is ৳3,000
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+
+    def home_fund() -> dict[str, Any]:
+        return client.get("/api/v1/funds").json()["data"][1]
+
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    sent = client.post(
+        "/api/v1/entries/refund", json=refund_body(session, flat.rabbi, flat.hijam)
+    )
+    assert sent.status_code == 201, sent.text
+    waiting = home_fund()
+    can_spend = {each["name"]: each["can_spend"] for each in waiting["holders"]}
+    assert (can_spend["Rabbi Hasan"], waiting["total"]) == ("3000.00", "5000.00")
+
+    log_in_member(client, redis_client, clock, flat.hijam)
+    [mine] = client.get("/api/v1/entries/waiting").json()["data"]
+    assert (mine["kind"], mine["can_confirm"]) == ("refund", True)
+    confirmed = confirm(client, mine["id"])
+
+    assert confirmed.status_code == 200, confirmed.text
+    assert home_fund()["total"] == "3000.00"
+
+
+def test_a_refund_with_no_method_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in
+    WHEN  he sends POST /api/v1/entries/refund without how it was paid
+    THEN  it answers 422 about the method, and nothing is saved
+    """
+    body = refund_body(session, flat.rabbi, flat.hijam)
+    del body["method"]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post("/api/v1/entries/refund", json=body)
+
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == ["body.method: Field required"]
+    assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize("other_homes", ["member", "receipt"])
+def test_a_refund_naming_another_homes_member_or_receipt_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    other_homes: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner of "Our Flat") holds ৳5,000 of its home fund; Karim is
+          a member of "Old Fort"
+    WHEN  Rabbi refunds Karim, or refunds Hijam with Karim's receipt
+    THEN  it answers 404, Karim's name is never shown, and no refund is saved
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    karim = member_of_old_fort(session)
+    body = refund_body(session, flat.rabbi, flat.hijam)
+    if other_homes == "member":
+        body["member_id"] = str(karim.id)
+    else:
+        receipt = a_file(session, karim, purpose=AttachmentPurpose.RECEIPT)
+        body["receipt_id"] = str(receipt.id)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post("/api/v1/entries/refund", json=body)
+
+    assert response.status_code == 404, response.text
+    assert "Karim" not in response.text
+    assert session.get(Entry, uuid.UUID(body["id"])) is None

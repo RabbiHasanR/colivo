@@ -65,13 +65,32 @@ export const schemas = [
     photo_url: true,
     documents: true,
   }),
-  resource<Schemas['BillCategoryOut']>('bill', {
+  resource<Schemas['BillCategoryOut']>('bill-category', {
     name: true,
     bill_class: true,
     split: true,
     default_estimate: true,
     paid_to: true,
     removable: true,
+  }),
+  // A bill the home owes (Phase 5, group 3); on its page with its payments
+  // and history.
+  resource<Schemas['BillPageOut']>('bill', {
+    bill_category: true,
+    month: true,
+    amount: true,
+    due_on: true,
+    note: true,
+    paid_to: true,
+    paid: true,
+    waiting: true,
+    left: true,
+    status: true,
+    created_by: true,
+    removed_at: true,
+    can_edit: true,
+    payments: true,
+    history: true,
   }),
   // Owners and managers get everything; members the public fields.
   resource<Schemas['HomeDetailsOut'] & Schemas['HomeDetailsPublicOut']>(
@@ -199,6 +218,23 @@ export const schemas = [
     decided_at: true,
     reject_reason: true,
     reject_note: true,
+    // A payment into a fund: what for, how, its transaction ID (Phase 5).
+    paid_for: true,
+    method: true,
+    transaction_ref: true,
+    // A bill paid: which bill, the owed bill it pays and whom (Phase 5).
+    bill_category: true,
+    bill: true,
+    paid_to: true,
+    // A return: its entry, what went back, what was taken and why; on
+    // groceries and bills paid, the money back of their returns (Phase 5).
+    original_id: true,
+    original_kind: true,
+    returned: true,
+    taken: true,
+    taken_receipt_id: true,
+    return_reason: true,
+    money_back: true,
     waiting_for: true,
     can_confirm: true,
     can_withdraw: true,
@@ -219,6 +255,16 @@ export const schemas = [
     // its answer only (group 14).
     funds: true,
     spendable_by: true,
+    // On its page: its returns, what is left to give back and of its pocket
+    // part, and whether the viewer may record a return (Phase 5).
+    returns: true,
+    left_to_return: true,
+    pocket_left: true,
+    can_return: true,
+    can_correct: true,
+    pending_correction: true,
+    previous_amount: true,
+    replaced_by: true,
   }),
   // A fund, its keepers (group 3), its holders' cash and a month's money in
   // and out (group 4), and the money with shoppers (group 5); each member's

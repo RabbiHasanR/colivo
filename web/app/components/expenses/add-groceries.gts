@@ -14,10 +14,21 @@ import type {
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import {
+  corrects,
   itemsText,
+  KEEPS_SOURCE_HINT,
+  keepsSource,
   linesSum,
+  NEW_RECEIPT_LABEL,
   paidFromOptions,
+  paidFromText,
   paidFromValue,
+  PART_LABELS,
+  pocketText,
+  reasonCheck,
+  reasonLabelText,
+  saveChangeText,
+  sendsAgain,
   twoPlacesHint,
   type Spendable,
   whoConfirmsText,
@@ -27,7 +38,7 @@ import { newId } from '../../utils/ids';
 import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { byName } from '../../utils/names';
-import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
+import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
 import DateInput from '../ui/date-input';
@@ -35,13 +46,6 @@ import Field from '../ui/field';
 import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import TextInput from '../ui/text-input';
-
-/** The shared part's label, by Paid from's source. */
-const PART_LABELS: Record<string, string> = {
-  grocery_fund: 'From the grocery fund (৳)',
-  given: 'From the money given (৳)',
-  home_fund: 'From the home fund (৳)',
-};
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
@@ -60,10 +64,10 @@ interface AddGroceriesSignature {
     spendableBy?: EntriesMonth['spendable_by'];
     /** The current time; tests fix it. */
     now?: Date;
-    /** Waiting groceries to edit, instead of new ones (B41). */
+    /** Groceries to edit (B41) or correct (Phase 5 B39), not new ones. */
     entry?: Entry;
-    /** Called once the groceries are saved. */
-    onSaved?: () => void;
+    /** Called once the groceries are saved, with them as saved. */
+    onSaved?: (saved: Entry) => void;
   };
 }
 
@@ -96,7 +100,28 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   /** Why an edit was made, for its history row (B41). */
   @tracked reason = '';
 
-  readonly receiptLabel = RECEIPT_LABEL;
+  /** A rejected entry fixed and sent again, with a new receipt (B28). */
+  get again(): boolean {
+    return sendsAgain(this.args.entry);
+  }
+
+  get receiptLabel(): string {
+    return this.again ? NEW_RECEIPT_LABEL : RECEIPT_LABEL;
+  }
+
+  get editLabel(): string {
+    return saveChangeText(this.args.entry, this.session.isOwnerOrManager);
+  }
+
+  /** A member's correction keeps where it was paid from (Phase 5 B41). */
+  get sourceKept(): boolean {
+    return keepsSource(this.args.entry, this.session.isOwnerOrManager);
+  }
+
+  /** Sent again, it waits for its new receipt (B29). */
+  get waitsForReceipt(): boolean {
+    return this.again && !this.receipt;
+  }
 
   /** An edit starts from the entry as it is (B41). */
   constructor(owner: Owner, args: AddGroceriesSignature['Args']) {
@@ -114,9 +139,10 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       this.amount = amountToType(entry.amount);
       this.items = itemsText(entry);
     }
-    this.receipt = entry.receipt_id
-      ? { id: entry.receipt_id, name: 'Current receipt' }
-      : null;
+    this.receipt =
+      entry.receipt_id && !sendsAgain(entry)
+        ? { id: entry.receipt_id, name: 'Current receipt' }
+        : null;
   }
 
   get date(): string {
@@ -129,9 +155,12 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     return this.session.me?.membership.id ?? '';
   }
 
-  /** The owner and managers record groceries for anyone (B2); an edit keeps its buyer (B41). */
+  /**
+   * Anyone records groceries another member bought (B2; Phase 5 B31); an
+   * edit keeps its buyer (B41).
+   */
   get choosesBuyer(): boolean {
-    return this.session.isOwnerOrManager && !this.args.entry;
+    return !this.args.entry;
   }
 
   get boughtBy(): string {
@@ -165,11 +194,22 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   }
 
   get paidFrom(): SelectOption[] {
-    return paidFromOptions(this.boughtBy === this.myId, this.spendable);
+    const { entry } = this.args;
+    if (entry && this.sourceKept) {
+      const label = paidFromText(entry, this.myId);
+      return [{ value: this.paidFromValue, label }];
+    }
+    const mine = this.boughtBy === this.myId;
+    // A member's groceries for someone else are from their pocket (B32).
+    if (!mine && !this.session.isOwnerOrManager) {
+      return [{ value: 'pocket', label: pocketText(false) }];
+    }
+    return paidFromOptions(mine, this.spendable);
   }
 
   /** How to pay from two places, once a "+ pocket" option is offered (B21). */
   get paidFromHint(): string | undefined {
+    if (this.sourceKept) return KEEPS_SOURCE_HINT;
     return this.paidFrom.some(({ value }) => value.endsWith('+pocket'))
       ? twoPlacesHint(this.boughtBy === this.myId)
       : undefined;
@@ -190,6 +230,8 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
 
   /** Paid from shared money and the buyer's pocket together (B21, B27). */
   get withPocket(): boolean {
+    // Kept, the shared part stays: a new amount is the pocket's (B41).
+    if (this.sourceKept) return this.source !== 'pocket';
     return this.paidFromValue.endsWith('+pocket');
   }
 
@@ -281,10 +323,11 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     // Every entry needs its receipt (FR-74, B7).
-    this.refusal = this.receipt
-      ? null
-      : checksRefusal({ receipt_id: [NO_RECEIPT] });
-    if (!this.receipt) return;
+    this.refusal = checksRefusal({
+      ...(this.receipt ? {} : { receipt_id: [NO_RECEIPT] }),
+      ...reasonCheck(this.args.entry, this.reason),
+    });
+    if (this.refusal || !this.receipt) return;
     const fields = {
       occurred_on: this.date,
       ...(this.hasLines
@@ -299,28 +342,38 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         : {}),
     };
     const { entry } = this.args;
+    let saved: Entry;
     try {
-      if (entry) {
-        await this.entries.edit(entry.id, {
+      if (entry && corrects(entry)) {
+        saved = await this.entries.correct(entry.id, {
+          kind: 'grocery',
+          id: this.id,
+          ...fields,
+          reason: this.reason,
+        });
+      } else if (entry) {
+        saved = await this.entries.edit(entry.id, {
+          kind: 'grocery',
           ...fields,
           reason: this.reason || null,
         });
       } else {
-        await this.entries.saveGroceries({
+        saved = await this.entries.saveGroceries({
           id: this.id,
-          ...(this.choosesBuyer ? { member_id: this.boughtBy } : {}),
+          // None means mine (B2).
+          ...(this.boughtBy !== this.myId ? { member_id: this.boughtBy } : {}),
           ...fields,
         });
       }
     } catch (error) {
       // Not saved: the same id goes with the next try, so a save whose
       // answer was lost is saved once (B9).
-      this.refusal = refusalFrom(error);
+      this.refusal = entryRefusal(error, 'grocery');
       if (!this.refusal) throw error;
       return;
     }
     this.startAfresh();
-    this.args.onSaved?.();
+    this.args.onSaved?.(saved);
   }
 
   /** Saved: the next groceries are a new entry, with an id of their own. */
@@ -444,6 +497,8 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           @options={{this.paidFrom}}
           @value={{this.paidFromValue}}
           @onChange={{this.setPaidFrom}}
+          class="disabled:bg-page disabled:text-ink-soft"
+          disabled={{this.sourceKept}}
           data-test-groceries-paid-from
         />
       </Field>
@@ -457,6 +512,8 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           <TextInput
             id={{id}}
             inputmode="decimal"
+            class="read-only:bg-page read-only:text-ink-soft"
+            readonly={{this.sourceKept}}
             placeholder={{this.upTo}}
             @value={{this.sharedPart}}
             @onInput={{this.setSharedPart}}
@@ -481,7 +538,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       {{/if}}
       {{#if @entry}}
         <Field
-          @label="Why (optional)"
+          @label={{reasonLabelText @entry}}
           @errors={{get this.fieldErrors "reason"}}
           data-test-field="reason"
           as |id|
@@ -494,7 +551,11 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
             data-test-groceries-reason
           />
         </Field>
-        <Button type="submit" data-test-save-groceries>Save changes</Button>
+        <Button
+          type="submit"
+          disabled={{this.waitsForReceipt}}
+          data-test-save-groceries
+        >{{this.editLabel}}</Button>
       {{else}}
         <Button type="submit" data-test-save-groceries>Save groceries</Button>
         <p

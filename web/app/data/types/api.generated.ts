@@ -1603,6 +1603,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entries/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Bill Payment
+         * @description Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16).
+         *
+         *     A member records their own; the owner or a manager anyone's (B24).
+         */
+        post: operations["record_bill_payment_api_v1_entries_bills_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/{entry_id}/returns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Return
+         * @description Record a return or exchange: 201, or 200 for a retry (Phase 5, B34).
+         *
+         *     Who may record it depends on its entry: checked in the service.
+         */
+        post: operations["record_return_api_v1_entries__entry_id__returns_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/{entry_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Correction
+         * @description Correct a confirmed entry: 201, or 200 for a retry (Phase 5, B39).
+         *
+         *     Who may correct it, and whether it waits, is checked in the service.
+         */
+        post: operations["record_correction_api_v1_entries__entry_id__corrections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entries/give": {
         parameters: {
             query?: never;
@@ -1620,6 +1686,26 @@ export interface paths {
          *     keepers.
          */
         post: operations["record_give_api_v1_entries_give_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Refund
+         * @description Pay a member back from the home fund: 201, or 200 for a retry (B47).
+         */
+        post: operations["record_refund_api_v1_entries_refund_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1721,12 +1807,12 @@ export interface paths {
          */
         get: operations["read_entry_api_v1_entries__entry_id__get"];
         /**
-         * Edit Groceries
-         * @description Edit waiting groceries; they still wait (B41).
+         * Edit Entry
+         * @description Edit waiting groceries, money put in or a bill paid (B41, B8, B28).
          *
          *     Who may edit them is checked in the service: it depends on the entry.
          */
-        put: operations["edit_groceries_api_v1_entries__entry_id__put"];
+        put: operations["edit_entry_api_v1_entries__entry_id__put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1853,6 +1939,94 @@ export interface paths {
          * @description Choose a fund's keepers: the whole list; the owner or a manager (B52).
          */
         put: operations["set_keepers_api_v1_funds__fund_id__keepers_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Month Bills
+         * @description A month's bills the home owes, by its 1st; this month when none (B12).
+         */
+        get: operations["month_bills_api_v1_bills_get"];
+        put?: never;
+        /**
+         * Add Bill
+         * @description Add a bill not paid yet: 201, or 200 for a retry (B10).
+         */
+        post: operations["add_bill_api_v1_bills_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bills/{bill_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Bill
+         * @description A bill the home owes, with its payments and history; everyone (B18).
+         */
+        get: operations["read_bill_api_v1_bills__bill_id__get"];
+        /**
+         * Edit Bill
+         * @description Change a bill's amount, due date or note (B18).
+         */
+        put: operations["edit_bill_api_v1_bills__bill_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bills/{bill_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove Bill
+         * @description Remove a bill while nothing is paid or waiting on it (B18).
+         */
+        post: operations["remove_bill_api_v1_bills__bill_id__remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/bills/to-pay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bills To Pay
+         * @description What the home still owes in a month, by its 1st; this month when none (B13).
+         */
+        get: operations["bills_to_pay_api_v1_bills_to_pay_get"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2030,11 +2204,190 @@ export interface components {
             paid_to_contact_id?: string | null;
         };
         /**
+         * BillCategoryRef
+         * @description The bill category a bill or a bill paid is for.
+         */
+        BillCategoryRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            bill_class: components["schemas"]["BillClass"];
+        };
+        /**
          * BillClass
          * @description A bill's group (FR-05): how it is split and shown on the statement.
          * @enum {string}
          */
         BillClass: "rent" | "prepaid" | "postpaid" | "other";
+        /**
+         * BillCorrectionIn
+         * @description A correction of a confirmed bill paid: a new version (Phase 5, B39).
+         *
+         *     On the spot, it may name another bill category.
+         */
+        BillCorrectionIn: {
+            paid_from: components["schemas"]["PaidFrom"];
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /** Note */
+            note?: string | null;
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "bill";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+            /** Bill Category Id */
+            bill_category_id?: string | null;
+        };
+        /**
+         * BillEditIn
+         * @description A bill the home owes as changed: never below what is paid or waiting (B18).
+         */
+        BillEditIn: {
+            /** Amount */
+            amount: number | string;
+            /** Due On */
+            due_on?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * BillIn
+         * @description A bill the home owes, not paid yet (Phase 5, B10).
+         */
+        BillIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Bill Category Id
+             * Format: uuid
+             */
+            bill_category_id: string;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Amount */
+            amount: number | string;
+            /** Due On */
+            due_on?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /**
+         * BillOut
+         * @description A bill the home owes, with what is paid, waiting and left (B12).
+         */
+        BillOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            bill_category: components["schemas"]["BillCategoryRef"];
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Amount */
+            amount: string;
+            /** Due On */
+            due_on: string | null;
+            /** Note */
+            note: string | null;
+            paid_to: components["schemas"]["BillPaidToOut"] | null;
+            /** Paid */
+            paid: string;
+            /** Waiting */
+            waiting: string;
+            /** Left */
+            left: string;
+            status: components["schemas"]["BillStatus"];
+            /** Created By */
+            created_by: string;
+            /** Removed At */
+            removed_at: string | null;
+            /** Can Edit */
+            can_edit: boolean;
+        };
+        /**
+         * BillPageOut
+         * @description A bill the home owes on its page: its payments and history (B18).
+         */
+        BillPageOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            bill_category: components["schemas"]["BillCategoryRef"];
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Amount */
+            amount: string;
+            /** Due On */
+            due_on: string | null;
+            /** Note */
+            note: string | null;
+            paid_to: components["schemas"]["BillPaidToOut"] | null;
+            /** Paid */
+            paid: string;
+            /** Waiting */
+            waiting: string;
+            /** Left */
+            left: string;
+            status: components["schemas"]["BillStatus"];
+            /** Created By */
+            created_by: string;
+            /** Removed At */
+            removed_at: string | null;
+            /** Can Edit */
+            can_edit: boolean;
+            /** Payments */
+            payments: components["schemas"]["EntryOut"][];
+            /** History */
+            history: components["schemas"]["HistoryOut"][];
+        };
         /**
          * BillPaidToOut
          * @description Whom a bill is paid to, as Bills to pay shows them (FR-111).
@@ -2055,6 +2408,120 @@ export interface components {
             left: boolean;
         };
         /**
+         * BillPaymentEditIn
+         * @description A bill paid as edited: its payer and its bill never change (B28).
+         */
+        BillPaymentEditIn: {
+            paid_from: components["schemas"]["PaidFrom"];
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /** Note */
+            note?: string | null;
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "bill";
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * BillPaymentIn
+         * @description A bill paid: on the spot, or toward a bill the home owes (B11, B16).
+         */
+        BillPaymentIn: {
+            paid_from: components["schemas"]["PaidFrom"];
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Member Id */
+            member_id?: string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /** Bill Id */
+            bill_id?: string | null;
+            /** Bill Category Id */
+            bill_category_id?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+        };
+        /**
+         * BillRef
+         * @description The bill a bill paid pays, or money given is for (B16, B23).
+         */
+        BillRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Due On */
+            due_on: string | null;
+            /** Note */
+            note: string | null;
+        };
+        /**
+         * BillRemoveIn
+         * @description Why a bill the home owes is removed, for its history (B18).
+         */
+        BillRemoveIn: {
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
+         * BillStatus
+         * @description How much of a bill the home owes is paid (B12).
+         * @enum {string}
+         */
+        BillStatus: "not_paid" | "part_paid" | "paid";
+        /**
          * BillableOut
          * @description A member's billable meals in a month (BR-2).
          */
@@ -2066,6 +2533,50 @@ export interface components {
             membership_id: string;
             /** Billable */
             billable: string;
+        };
+        /**
+         * BillsOut
+         * @description A month's bills the home owes, and the month's bills total (B12).
+         */
+        BillsOut: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Bills */
+            bills: components["schemas"]["BillOut"][];
+            /** Total */
+            total: string;
+        };
+        /**
+         * BillsToPayOut
+         * @description What the home still owes in a month, and what it can pay it with (B13–B15).
+         */
+        BillsToPayOut: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Months */
+            months: string[];
+            /** Lines */
+            lines: components["schemas"]["ToPayLine"][];
+            /** Earlier */
+            earlier: components["schemas"]["EarlierMonthOut"][];
+            /** By Class */
+            by_class: components["schemas"]["ClassTotalOut"][];
+            /** Total */
+            total: string;
+            /** Free To Spend */
+            free_to_spend: string;
+            /** Short By */
+            short_by: string | null;
+            /** Already Paid */
+            already_paid: components["schemas"]["EntryOut"][];
+            /** Can Pay */
+            can_pay: boolean;
         };
         /**
          * ChangeOut
@@ -2151,6 +2662,15 @@ export interface components {
          * @enum {string}
          */
         Channel: "sms" | "email";
+        /**
+         * ClassTotalOut
+         * @description What is left to pay of one class of bills (B13).
+         */
+        ClassTotalOut: {
+            bill_class: components["schemas"]["BillClass"];
+            /** Total */
+            total: string;
+        };
         /**
          * CodeErrorOut
          * @description The ``data`` of a refused code: why, and what the person can do next.
@@ -2499,6 +3019,19 @@ export interface components {
             attachment_ids: string[];
         };
         /**
+         * EarlierMonthOut
+         * @description An earlier month's bills with something left: "From September" (B13).
+         */
+        EarlierMonthOut: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Lines */
+            lines: components["schemas"]["ToPayLine"][];
+        };
+        /**
          * EntriesOut
          * @description A month's entries, latest first, and its confirmed groceries (B6).
          */
@@ -2519,16 +3052,16 @@ export interface components {
         };
         /**
          * EntryField
-         * @description A field of groceries an edit can change (B41).
+         * @description A field an edit changes: of groceries, money put in or a bill (B41, B8, B18).
          * @enum {string}
          */
-        EntryField: "occurred_on" | "amount" | "items" | "lines" | "receipt" | "paid_from" | "shared_part";
+        EntryField: "occurred_on" | "amount" | "items" | "lines" | "receipt" | "paid_from" | "shared_part" | "paid_for" | "method" | "transaction_ref" | "holder" | "paid_to" | "bill_category" | "due_on" | "note";
         /**
          * EntryKind
          * @description What an entry records.
          * @enum {string}
          */
-        EntryKind: "grocery" | "fund_in" | "give" | "handover";
+        EntryKind: "grocery" | "fund_in" | "give" | "handover" | "bill" | "return" | "refund";
         /**
          * EntryOut
          * @description One entry, as everyone in the home sees it.
@@ -2589,6 +3122,25 @@ export interface components {
             delete_reason: components["schemas"]["DeleteReason"] | null;
             /** Delete Note */
             delete_note: string | null;
+            paid_for: components["schemas"]["PaidFor"] | null;
+            method: components["schemas"]["PaymentMethod"] | null;
+            /** Transaction Ref */
+            transaction_ref: string | null;
+            bill_category: components["schemas"]["BillCategoryRef"] | null;
+            bill: components["schemas"]["BillRef"] | null;
+            paid_to: components["schemas"]["PaidToRef"] | null;
+            /** Original Id */
+            original_id: string | null;
+            original_kind: components["schemas"]["EntryKind"] | null;
+            /** Returned */
+            returned: string | null;
+            /** Taken */
+            taken: string | null;
+            /** Taken Receipt Id */
+            taken_receipt_id: string | null;
+            return_reason: components["schemas"]["ReturnReason"] | null;
+            /** Money Back */
+            money_back: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
@@ -2607,13 +3159,34 @@ export interface components {
             receipt_url?: string | null;
             /** Receipt Type */
             receipt_type?: string | null;
+            /** Returns */
+            returns?: components["schemas"]["EntryOut"][] | null;
+            /** Left To Return */
+            left_to_return?: string | null;
+            /** Pocket Left */
+            pocket_left?: string | null;
+            /**
+             * Can Return
+             * @default false
+             */
+            can_return: boolean;
+            pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            /**
+             * Can Correct
+             * @default false
+             */
+            can_correct: boolean;
+            /** Replaced By */
+            replaced_by?: string | null;
+            /** Previous Amount */
+            previous_amount?: string | null;
         };
         /**
          * EntryStatus
          * @description Where an entry is: only `confirmed` counts (FR-75).
          * @enum {string}
          */
-        EntryStatus: "waiting" | "confirmed" | "rejected" | "withdrawn" | "deleted";
+        EntryStatus: "waiting" | "confirmed" | "rejected" | "withdrawn" | "deleted" | "replaced";
         /**
          * FundHolderOut
          * @description Someone who holds the home fund, for its card on Home (B58).
@@ -2625,10 +3198,99 @@ export interface components {
             cash: string;
         };
         /**
+         * FundInCorrectionIn
+         * @description A correction of confirmed money put in: a new version (Phase 5, B39).
+         */
+        FundInCorrectionIn: {
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            paid_for?: components["schemas"]["PaidFor"] | null;
+            method?: components["schemas"]["PaymentMethod"] | null;
+            /** Transaction Ref */
+            transaction_ref?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "fund_in";
+            /**
+             * Holder Id
+             * Format: uuid
+             */
+            holder_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * FundInEditIn
+         * @description Waiting money put in as edited: whose money it is never changes (B8).
+         */
+        FundInEditIn: {
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            paid_for?: components["schemas"]["PaidFor"] | null;
+            method?: components["schemas"]["PaymentMethod"] | null;
+            /** Transaction Ref */
+            transaction_ref?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "fund_in";
+            /**
+             * Holder Id
+             * Format: uuid
+             */
+            holder_id: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /**
          * FundInIn
          * @description Money a member put into a fund, received by a holder (FR-68).
          */
         FundInIn: {
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            paid_for?: components["schemas"]["PaidFor"] | null;
+            method?: components["schemas"]["PaymentMethod"] | null;
+            /** Transaction Ref */
+            transaction_ref?: string | null;
             /**
              * Id
              * Format: uuid
@@ -2643,18 +3305,6 @@ export interface components {
             member_id?: string | null;
             /** Holder Id */
             holder_id?: string | null;
-            /**
-             * Occurred On
-             * Format: date
-             */
-            occurred_on: string;
-            /** Amount */
-            amount: number | string;
-            /**
-             * Receipt Id
-             * Format: uuid
-             */
-            receipt_id: string;
         };
         /**
          * FundKind
@@ -2700,7 +3350,9 @@ export interface components {
         };
         /**
          * GiveIn
-         * @description Grocery money a holder gives a shopper, from the cash they hold (FR-69).
+         * @description Money a holder gives a member from the cash they hold (FR-69, FR-71).
+         *
+         *     From the grocery fund for groceries; from the home fund for a bill.
          */
         GiveIn: {
             /**
@@ -2725,6 +3377,8 @@ export interface components {
             occurred_on: string;
             /** Amount */
             amount: number | string;
+            /** Bill Id */
+            bill_id?: string | null;
         };
         /**
          * GridAwayOut
@@ -2817,10 +3471,18 @@ export interface components {
             closed_today: boolean;
         };
         /**
-         * GroceryEditIn
-         * @description Waiting groceries as edited: the buyer never changes (B41, FR-103).
+         * GroceryCorrectionIn
+         * @description A correction of confirmed groceries: a new version (Phase 5, B39, B42).
          */
-        GroceryEditIn: {
+        GroceryCorrectionIn: {
+            paid_from: components["schemas"]["PaidFrom"];
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
             /**
              * Occurred On
              * Format: date
@@ -2837,6 +3499,24 @@ export interface components {
              * Format: uuid
              */
             receipt_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "grocery";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * GroceryEditIn
+         * @description Waiting groceries as edited: the buyer never changes (B41, FR-103).
+         */
+        GroceryEditIn: {
             paid_from: components["schemas"]["PaidFrom"];
             /**
              * With Pocket
@@ -2845,6 +3525,27 @@ export interface components {
             with_pocket: boolean;
             /** Shared Part */
             shared_part?: number | string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount?: number | string | null;
+            /** Items */
+            items?: string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][] | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "grocery";
             /** Reason */
             reason?: string | null;
         };
@@ -2853,6 +3554,14 @@ export interface components {
          * @description Groceries someone bought (FR-74, FR-75).
          */
         GroceryIn: {
+            paid_from: components["schemas"]["PaidFrom"];
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
             /**
              * Occurred On
              * Format: date
@@ -2869,14 +3578,6 @@ export interface components {
              * Format: uuid
              */
             receipt_id: string;
-            paid_from: components["schemas"]["PaidFrom"];
-            /**
-             * With Pocket
-             * @default false
-             */
-            with_pocket: boolean;
-            /** Shared Part */
-            shared_part?: number | string | null;
             /**
              * Id
              * Format: uuid
@@ -2942,7 +3643,7 @@ export interface components {
          * @description What happened to an entry, in its history (B40).
          * @enum {string}
          */
-        HistoryAction: "created" | "edited" | "confirmed" | "rejected" | "withdrawn" | "deleted";
+        HistoryAction: "created" | "edited" | "sent_again" | "corrected" | "confirmed" | "rejected" | "withdrawn" | "deleted" | "removed";
         /**
          * HistoryOut
          * @description One row of an entry's history, latest first (B40, FR-27).
@@ -3190,6 +3891,8 @@ export interface components {
             /** Groceries */
             groceries: string;
             i_paid: components["schemas"]["PaidOut"];
+            /** Bills To Pay */
+            bills_to_pay: string;
         };
         /**
          * IdDocType
@@ -3906,6 +4609,12 @@ export interface components {
             closes_at: string;
         };
         /**
+         * PaidFor
+         * @description What a payment into the home fund is for (FR-75, FR-16).
+         * @enum {string}
+         */
+        PaidFor: "rent" | "prepaid" | "postpaid" | "general";
+        /**
          * PaidFrom
          * @description Where groceries were paid from.
          * @enum {string}
@@ -3924,6 +4633,38 @@ export interface components {
             pocket: string;
             /** Waiting */
             waiting: string;
+        };
+        /**
+         * PaidToRef
+         * @description Whom a bill was paid to (FR-111).
+         */
+        PaidToRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * PaymentMethod
+         * @description How money was paid to a holder (FR-16).
+         * @enum {string}
+         */
+        PaymentMethod: "cash" | "bkash" | "nagad" | "bank";
+        /**
+         * PendingCorrectionOut
+         * @description A correction of an entry that waits, for "Correction pending · ৳430".
+         */
+        PendingCorrectionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Amount */
+            amount: string;
         };
         /**
          * PhotoIn
@@ -4009,6 +4750,37 @@ export interface components {
              * Format: date
              */
             on: string;
+        };
+        /**
+         * RefundIn
+         * @description Money the home pays a member back, from the payer's home fund cash (FR-17).
+         */
+        RefundIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            method: components["schemas"]["PaymentMethod"];
+            /** Transaction Ref */
+            transaction_ref?: string | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
         };
         /**
          * RejectIn
@@ -4117,6 +4889,45 @@ export interface components {
          * @enum {string}
          */
         RequestStatus: "pending" | "approved" | "declined";
+        /**
+         * ReturnIn
+         * @description Something bought given back to the shop, perhaps for something else (FR-102).
+         */
+        ReturnIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Returned */
+            returned: number | string;
+            /**
+             * Taken
+             * @default 0
+             */
+            taken: number | string;
+            /** Note */
+            note?: string | null;
+            /** Taken Receipt Id */
+            taken_receipt_id?: string | null;
+            reason: components["schemas"]["ReturnReason"];
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+        };
+        /**
+         * ReturnReason
+         * @description Why something went back to the shop (FR-102).
+         * @enum {string}
+         */
+        ReturnReason: "not_needed" | "wrong_item" | "damaged" | "other";
         /**
          * Role
          * @description A member's role in their home (specs/data-model.md → Roles).
@@ -4368,6 +5179,25 @@ export interface components {
             delete_reason: components["schemas"]["DeleteReason"] | null;
             /** Delete Note */
             delete_note: string | null;
+            paid_for: components["schemas"]["PaidFor"] | null;
+            method: components["schemas"]["PaymentMethod"] | null;
+            /** Transaction Ref */
+            transaction_ref: string | null;
+            bill_category: components["schemas"]["BillCategoryRef"] | null;
+            bill: components["schemas"]["BillRef"] | null;
+            paid_to: components["schemas"]["PaidToRef"] | null;
+            /** Original Id */
+            original_id: string | null;
+            original_kind: components["schemas"]["EntryKind"] | null;
+            /** Returned */
+            returned: string | null;
+            /** Taken */
+            taken: string | null;
+            /** Taken Receipt Id */
+            taken_receipt_id: string | null;
+            return_reason: components["schemas"]["ReturnReason"] | null;
+            /** Money Back */
+            money_back: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
@@ -4386,6 +5216,27 @@ export interface components {
             receipt_url?: string | null;
             /** Receipt Type */
             receipt_type?: string | null;
+            /** Returns */
+            returns?: components["schemas"]["EntryOut"][] | null;
+            /** Left To Return */
+            left_to_return?: string | null;
+            /** Pocket Left */
+            pocket_left?: string | null;
+            /**
+             * Can Return
+             * @default false
+             */
+            can_return: boolean;
+            pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            /**
+             * Can Correct
+             * @default false
+             */
+            can_correct: boolean;
+            /** Replaced By */
+            replaced_by?: string | null;
+            /** Previous Amount */
+            previous_amount?: string | null;
             /** Funds */
             funds: components["schemas"]["FundOut"][] | null;
             /** Spendable By */
@@ -4466,7 +5317,9 @@ export interface components {
         SharedFrom: "held" | "given";
         /**
          * ShopperOut
-         * @description Grocery money given to a shopper: the month's and what is left now (B29).
+         * @description Money given to a member: the month's and what is left now (B29, B27).
+         *
+         *     Grocery money from the grocery fund; money for bills from the home fund.
          */
         ShopperOut: {
             /**
@@ -4476,6 +5329,7 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            bill: components["schemas"]["BillRef"] | null;
             /** Given */
             given: string;
             /** Given On */
@@ -4583,6 +5437,46 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["BillCategoryOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[BillOut] */
+        StandardResponse_BillOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["BillOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[BillPageOut] */
+        StandardResponse_BillPageOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["BillPageOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[BillsOut] */
+        StandardResponse_BillsOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["BillsOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[BillsToPayOut] */
+        StandardResponse_BillsToPayOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["BillsToPayOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -5145,6 +6039,32 @@ export interface components {
             editable: boolean;
             /** Stays */
             stays: components["schemas"]["StayOut"][];
+        };
+        /**
+         * ToPayLine
+         * @description One line of Bills to pay: a bill with something left, or worked out (B13, B14).
+         *
+         *     A worked-out line (Landlord rent from the home's rent, or a default
+         *     estimate) has no bill until it is entered or paid.
+         */
+        ToPayLine: {
+            /** Bill Id */
+            bill_id: string | null;
+            bill_category: components["schemas"]["BillCategoryRef"];
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Due On */
+            due_on: string | null;
+            /** Note */
+            note: string | null;
+            paid_to: components["schemas"]["BillPaidToOut"] | null;
+            /** Amount */
+            amount: string;
+            /** Estimated */
+            estimated: boolean;
         };
         /**
          * TodayAwayOut
@@ -8456,6 +9376,115 @@ export interface operations {
             };
         };
     };
+    record_bill_payment_api_v1_entries_bills_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillPaymentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_return_api_v1_entries__entry_id__returns_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_correction_api_v1_entries__entry_id__corrections_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroceryCorrectionIn"] | components["schemas"]["FundInCorrectionIn"] | components["schemas"]["BillCorrectionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     record_give_api_v1_entries_give_post: {
         parameters: {
             query?: never;
@@ -8468,6 +9497,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GiveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_refund_api_v1_entries_refund_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundIn"];
             };
         };
         responses: {
@@ -8654,7 +9718,7 @@ export interface operations {
             };
         };
     };
-    edit_groceries_api_v1_entries__entry_id__put: {
+    edit_entry_api_v1_entries__entry_id__put: {
         parameters: {
             query?: never;
             header?: {
@@ -8667,7 +9731,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GroceryEditIn"];
+                "application/json": components["schemas"]["GroceryEditIn"] | components["schemas"]["FundInEditIn"] | components["schemas"]["BillPaymentEditIn"];
             };
         };
         responses: {
@@ -8892,6 +9956,214 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_FundOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    month_bills_api_v1_bills_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_BillsOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_bill_api_v1_bills_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_BillOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_bill_api_v1_bills__bill_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_BillPageOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_bill_api_v1_bills__bill_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillEditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_BillOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_bill_api_v1_bills__bill_id__remove_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                bill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillRemoveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_BillOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bills_to_pay_api_v1_bills_to_pay_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_BillsToPayOut_"];
                 };
             };
             /** @description Validation Error */

@@ -521,6 +521,175 @@ const ENTRY_PAGE = grocery(
   },
 );
 
+/** Rabbi's groceries, rejected by Hijam as Amount doesn't match (group 5). */
+const REJECTED_ENTRY = {
+  ...ENTRY_PAGE,
+  status: 'rejected',
+  decided_by: 'Hijam Shusil',
+  decided_at: '2026-12-12T16:10:00Z',
+  reject_reason: 'amount_mismatch',
+  reject_note: 'The receipt shows ৳1,200.',
+  can_delete: false,
+  history: [
+    {
+      at: '2026-12-12T16:10:00Z',
+      by: 'Hijam Shusil',
+      action: 'rejected',
+      changes: [],
+      reason: 'amount_mismatch',
+      note: 'The receipt shows ৳1,200.',
+    },
+    ...ENTRY_PAGE.history,
+  ],
+};
+
+/** Maruf's ৳450 back for wire, a plug taken instead (group 6). */
+const A_RETURN = {
+  ...grocery('r1', '2026-12-14', 'Plug, 2-pin', MARUF, '450.00', 'confirmed'),
+  kind: 'return',
+  original_id: 'e1',
+  original_kind: 'grocery',
+  returned: '800.00',
+  taken: '350.00',
+  taken_receipt_id: 'rc-r1-taken',
+  return_reason: 'wrong_item',
+  money_back: null,
+  history: [],
+};
+
+/**
+ * Maruf's confirmed ৳1,240 of wire and more: ৳300 of grocery money given
+ * to him and ৳940 of his pocket, with ৳450 back from a return (group 6).
+ */
+const RETURNED_ENTRY = {
+  ...ENTRY_PAGE,
+  note: 'Wire, 10 m and more',
+  member: { id: MARUF[0], name: MARUF[1] },
+  shared_part: '300.00',
+  pocket_part: '940.00',
+  shared_from: 'given',
+  fund: 'grocery',
+  status: 'confirmed',
+  decided_by: 'Rabbi Hasan',
+  decided_at: '2026-12-12T18:00:00+06:00',
+  can_withdraw: false,
+  can_edit: false,
+  can_delete: false,
+  money_back: '450.00',
+  returns: [A_RETURN],
+  left_to_return: '440.00',
+  pocket_left: '490.00',
+  can_return: true,
+};
+
+/** Maruf's confirmed ৳340: ৳200 of the grocery fund, his pocket (group 7). */
+const CORRECTABLE = {
+  ...ENTRY_PAGE,
+  note: 'Eggs, bread',
+  member: { id: MARUF[0], name: MARUF[1] },
+  amount: '340.00',
+  shared_part: '200.00',
+  pocket_part: '140.00',
+  shared_from: 'held',
+  fund: 'grocery',
+  status: 'confirmed',
+  can_withdraw: false,
+  can_edit: false,
+  can_delete: false,
+  can_return: true,
+  can_correct: true,
+  history: ENTRY_PAGE.history.slice(1).map((row) => ({ ...row, by: 'Maruf' })),
+};
+
+/** The same, once Maruf sent a correction to ৳430. */
+const CORRECTED = {
+  ...CORRECTABLE,
+  can_correct: false,
+  can_return: false,
+  pending_correction: { id: 'k1', amount: '430.00' },
+};
+
+/** That correction, waiting for Rabbi. */
+const CORRECTION = {
+  ...CORRECTABLE,
+  id: 'k1',
+  original_id: 'e1',
+  created_by: 'Maruf',
+  amount: '430.00',
+  previous_amount: '340.00',
+  pocket_part: '230.00',
+  status: 'waiting',
+  can_confirm: true,
+  can_correct: false,
+  can_return: false,
+  history: [
+    {
+      at: '2026-12-14T15:02:00Z',
+      by: 'Maruf',
+      action: 'corrected',
+      changes: [
+        { field: 'amount', old: '340.00', new: '430.00' },
+        { field: 'receipt', old: 'rc1', new: 'rc2' },
+      ],
+      reason: null,
+      note: 'Receipt says 430',
+    },
+    ...CORRECTABLE.history,
+  ],
+};
+
+/** Maruf's confirmed rent, which Rabbi got (group 7). */
+const CORRECTABLE_PAYMENT = {
+  ...CORRECTABLE,
+  id: 'p1',
+  kind: 'fund_in',
+  note: null,
+  amount: '3887.50',
+  shared_part: '0.00',
+  pocket_part: '3887.50',
+  shared_from: null,
+  fund: 'home',
+  holder: { id: RABBI[0], name: RABBI[1] },
+  paid_for: 'rent',
+  method: 'bkash',
+  transaction_ref: '8F3K2Q',
+  can_return: false,
+};
+
+/** Maruf's confirmed bulbs, paid on the spot under a bill (group 7). */
+const CORRECTABLE_BILL = {
+  ...CORRECTABLE,
+  id: 'b1',
+  kind: 'bill',
+  note: 'Bulbs',
+  shared_from: 'given',
+  fund: 'home',
+  bill: null,
+  bill_category: { id: 'b8', name: 'Household', bill_class: 'other' },
+  spendable: { grocery_fund: '0.00', given: '500.00', home_fund: '0.00' },
+};
+
+/** Rabbi's ৳2,000 refund to Hijam by bKash, waiting for him (group 8). */
+const REFUND = {
+  ...CORRECTABLE_PAYMENT,
+  id: 'x1',
+  kind: 'refund',
+  amount: '2000.00',
+  shared_part: '2000.00',
+  pocket_part: '0.00',
+  shared_from: 'held',
+  member: { id: 'm2', name: 'Hijam Shusil' },
+  created_by: 'Rabbi Hasan',
+  created_by_role: 'owner',
+  paid_for: null,
+  status: 'waiting',
+  waiting_for: { id: 'm2', name: 'Hijam Shusil' },
+  decided_by: null,
+  decided_at: null,
+  can_correct: false,
+  can_withdraw: true,
+};
+
 const API = {
   // Phase 4: December's groceries, and Maruf's waiting for the owner.
   entries: {
@@ -1427,6 +1596,82 @@ function asMember(name, path) {
  * as [selector, value]) first, if anything;
  * `widths` and `height` when not the usual ones.
  */
+/**
+ * Phase 5, group 4 (WebGiveMoney.html, WebPayBill.html, WebMemberHome.html):
+ * Rabbi holds the home fund; he gave Maruf ৳581 for October's service
+ * charge, due 5 Nov. The cook's ৳2,500 is due this month.
+ */
+const SERVICE_CHARGE = {
+  id: 'bl2',
+  name: 'Service charge',
+  month: '2026-10-01',
+  due_on: '2026-11-05',
+  note: null,
+};
+const BILL_FUNDS = [
+  SHOPPER_FUNDS[0],
+  fund('f2', 'home', {
+    total: '5581.00',
+    held: '5000.00',
+    holders: [holder(RABBI, 'owner', '5000.00')],
+    with_shoppers: [
+      shopper(MARUF, '581.00', {
+        given_on: '2026-12-10',
+        bill: SERVICE_CHARGE,
+      }),
+    ],
+    with_shoppers_total: '581.00',
+  }),
+];
+const toPayLine = (billId, category, month, dueOn, amount) => ({
+  bill_id: billId,
+  bill_category: {
+    id: category.id,
+    name: category.name,
+    bill_class: category.bill_class,
+  },
+  month,
+  due_on: dueOn,
+  note: null,
+  paid_to: category.paid_to,
+  amount,
+  estimated: false,
+});
+const [COOK_CATEGORY] = API['bill-categories'];
+const SERVICE_CATEGORY = API['bill-categories'][6];
+const BILLS_TO_PAY = {
+  month: '2026-12-01',
+  months: ['2026-11-01', '2026-12-01'],
+  lines: [
+    toPayLine('bl1', COOK_CATEGORY, '2026-12-01', '2026-12-31', '2500.00'),
+  ],
+  earlier: [
+    {
+      month: '2026-10-01',
+      lines: [
+        toPayLine(
+          'bl2',
+          SERVICE_CATEGORY,
+          '2026-10-01',
+          '2026-11-05',
+          '581.00',
+        ),
+      ],
+    },
+  ],
+  by_class: [
+    { bill_class: 'rent', total: '0.00' },
+    { bill_class: 'prepaid', total: '0.00' },
+    { bill_class: 'postpaid', total: '3081.00' },
+    { bill_class: 'other', total: '0.00' },
+  ],
+  total: '3081.00',
+  free_to_spend: '5500.00',
+  short_by: null,
+  already_paid: [],
+  can_pay: true,
+};
+
 const PAGES = [
   // Phase 4, group 2: Expenses' groceries, the reject dialog, and Meals'
   // cost per meal once groceries are confirmed.
@@ -1487,6 +1732,24 @@ const PAGES = [
     ...asMember('hand-back', '/'),
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
     click: '[data-test-hand-back]',
+  },
+  // Phase 5, group 4: money given for a bill, on Give money, I paid a bill
+  // and Maruf's Home.
+  {
+    name: 'give-bill',
+    path: '/expenses/give?bill=bl1',
+    loggedIn: true,
+    height: 1100,
+    api: { funds: BILL_FUNDS, 'bills/to-pay': BILLS_TO_PAY },
+  },
+  {
+    ...asMember('pay-bill', '/i-paid/bill?bill=bl2'),
+    api: { ...MEMBER, funds: BILL_FUNDS, 'bills/to-pay': BILLS_TO_PAY },
+  },
+  {
+    ...asMember('home-given-bill', '/'),
+    height: 1200,
+    api: { ...MEMBER, 'entries/waiting': [], funds: BILL_FUNDS },
   },
   {
     ...asMember('expenses-funds-shopper', '/expenses/funds'),
@@ -1592,6 +1855,151 @@ const PAGES = [
     path: '/expenses/entries/e1',
     loggedIn: true,
     click: '[data-test-delete-entry]',
+  },
+  // Phase 5, group 5: a rejected entry has Fix and send again for its
+  // sender, opening its form with a new receipt required.
+  ...['entry-rejected', 'entry-fix'].map((name) => ({
+    name,
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    ...(name === 'entry-fix' ? { click: '[data-test-fix-entry]' } : {}),
+    api: { 'entries/e1': REJECTED_ENTRY },
+  })),
+  // Phase 5, group 6: an entry with a return, its Return or exchange
+  // (WebReturn.html) with something taken instead, and the return's page.
+  {
+    name: 'entry-returns',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: { 'entries/e1': RETURNED_ENTRY },
+  },
+  {
+    name: 'return-page',
+    path: '/expenses/entries/e1/return',
+    loggedIn: true,
+    click: '[data-test-return-took]',
+    api: { 'entries/e1': RETURNED_ENTRY },
+  },
+  {
+    name: 'entry-return',
+    path: '/expenses/entries/r1',
+    loggedIn: true,
+    api: { 'entries/r1': A_RETURN },
+  },
+  // Phase 5, group 7: a member's Send correction, its correction pending
+  // on the entry and in Expenses, the correction's own page, the replaced
+  // version, and the owner's Edit of a payment and a bill paid.
+  ...['entry-confirmed', 'entry-correct'].map((name) => ({
+    ...asMember(name, '/expenses/entries/e1'),
+    ...(name === 'entry-correct' ? { click: '[data-test-correct-entry]' } : {}),
+    api: { ...MEMBER, 'entries/e1': CORRECTABLE },
+  })),
+  {
+    ...asMember('entry-correction-pending', '/expenses/entries/e1'),
+    api: { ...MEMBER, 'entries/e1': CORRECTED },
+  },
+  {
+    name: 'expenses-correction-pending',
+    path: '/expenses',
+    loggedIn: true,
+    height: 1000,
+    api: {
+      entries: { ...API.entries, entries: [CORRECTED, ...GROCERIES.slice(1)] },
+    },
+  },
+  {
+    name: 'entry-correction',
+    path: '/expenses/entries/k1',
+    loggedIn: true,
+    api: { 'entries/k1': CORRECTION },
+  },
+  {
+    name: 'entry-replaced',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: {
+      'entries/e1': { ...CORRECTED, status: 'replaced', replaced_by: 'k1' },
+    },
+  },
+  {
+    name: 'home-correction',
+    path: '/',
+    loggedIn: true,
+    api: { 'entries/waiting': [CORRECTION] },
+  },
+  {
+    ...asMember('home-corrected', '/'),
+    api: {
+      ...MEMBER,
+      'entries/updates': [
+        {
+          ...CORRECTION,
+          amount: '680.00',
+          previous_amount: '860.00',
+          status: 'confirmed',
+          created_by: 'Rabbi Hasan',
+        },
+      ],
+    },
+  },
+  {
+    name: 'entry-correct-payment',
+    path: '/expenses/entries/p1',
+    loggedIn: true,
+    click: '[data-test-edit-entry]',
+    api: { 'entries/p1': CORRECTABLE_PAYMENT },
+  },
+  {
+    name: 'entry-correct-bill',
+    path: '/expenses/entries/b1',
+    loggedIn: true,
+    click: '[data-test-edit-entry]',
+    api: { 'entries/b1': CORRECTABLE_BILL },
+  },
+  // Phase 5, group 8: a refund on Record a payment, in Recent payments
+  // (waiting, and not received) and on the member's Home.
+  {
+    name: 'record-refund',
+    path: '/expenses/payments/new',
+    loggedIn: true,
+    click: '[data-test-category="refund"]',
+    api: {
+      funds: HANDOVER_FUNDS,
+      entries: {
+        ...API.entries,
+        entries: [
+          REFUND,
+          CORRECTABLE_PAYMENT,
+          {
+            ...REFUND,
+            id: 'x2',
+            status: 'rejected',
+            waiting_for: null,
+            reject_reason: 'not_received',
+            can_withdraw: false,
+          },
+        ],
+      },
+    },
+  },
+  {
+    ...asMember('home-refund', '/'),
+    api: {
+      ...MEMBER,
+      'entries/waiting': [
+        { ...REFUND, can_confirm: true, can_withdraw: false },
+      ],
+    },
+  },
+  {
+    ...asMember('home-refund-not-received', '/'),
+    click: '[data-test-reject-entry="x1"]',
+    api: {
+      ...MEMBER,
+      'entries/waiting': [
+        { ...REFUND, can_confirm: true, can_withdraw: false },
+      ],
+    },
   },
   // Group 11: a PDF receipt shows as a tile.
   {

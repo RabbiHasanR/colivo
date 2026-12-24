@@ -14,6 +14,8 @@ export type FundInFields = Schemas['FundInIn'];
 export type RejectFields = Schemas['RejectIn'];
 export type GiveFields = Schemas['GiveIn'];
 export type HandoverFields = Schemas['HandoverIn'];
+export type ReturnFields = Schemas['ReturnIn'];
+export type RefundFields = Schemas['RefundIn'];
 
 /** Maruf's membership, as the owner sees him on an entry. */
 export const MARUF = {
@@ -58,11 +60,29 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     reject_note: null,
     delete_reason: null,
     delete_note: null,
+    paid_for: null,
+    method: null,
+    transaction_ref: null,
+    bill_category: null,
+    bill: null,
+    paid_to: null,
+    original_id: null,
+    original_kind: null,
+    returned: null,
+    taken: null,
+    taken_receipt_id: null,
+    return_reason: null,
+    money_back: '0.00',
     waiting_for: null,
     can_confirm: false,
     can_withdraw: false,
     can_edit: false,
     can_delete: false,
+    can_return: false,
+    can_correct: false,
+    pending_correction: null,
+    previous_amount: null,
+    replaced_by: null,
     ...fields,
   };
 }
@@ -210,6 +230,11 @@ export function saveHandoverApi(
 }
 
 export type GroceryEditFields = Schemas['GroceryEditIn'];
+export type FundInEditFields = Schemas['FundInEditIn'];
+export type BillPaymentEditFields = Schemas['BillPaymentEditIn'];
+/** Any edit's body: groceries, money put in or a bill paid. */
+export type EditFields =
+  GroceryEditFields | FundInEditFields | BillPaymentEditFields;
 export type DeleteFields = Schemas['DeleteIn'];
 export type History = Schemas['HistoryOut'];
 
@@ -218,6 +243,7 @@ export function groceryEdit(
   fields: Partial<GroceryEditFields> = {},
 ): GroceryEditFields {
   return {
+    kind: 'grocery',
     occurred_on: '2026-12-12',
     amount: '450',
     items: 'Potatoes, onions, eggs',
@@ -280,9 +306,9 @@ export function editedSinceApi(sent: ConfirmFields[] = []) {
 }
 
 /** `PUT /entries/:id` answering `edited`; each body sent goes into `sent`. */
-export function editEntryApi(edited: Saved, sent: GroceryEditFields[] = []) {
+export function editEntryApi(edited: Saved, sent: EditFields[] = []) {
   return http.put('*/api/v1/entries/:id', async ({ request }) => {
-    sent.push((await request.json()) as GroceryEditFields);
+    sent.push((await request.json()) as EditFields);
     return savedAnswer(edited);
   });
 }
@@ -295,5 +321,130 @@ export function deleteEntryApi(deleted: Saved, sent: DeleteFields[] = []) {
   return http.post('*/api/v1/entries/:id/delete', async ({ request }) => {
     sent.push((await request.json()) as DeleteFields);
     return savedAnswer(deleted);
+  });
+}
+
+export const RETURN_ID = '01a1fd00-0000-7000-8000-0000000e0e01';
+
+/**
+ * Maruf's return of ৳800 of the entry for a ৳350 plug on 14 Dec, ৳450
+ * back, Wrong item, waiting, with any field changed.
+ */
+export function returnEntry(fields: Partial<Entry> = {}): Entry {
+  return entry({
+    id: RETURN_ID,
+    kind: 'return',
+    original_id: ENTRY_ID,
+    original_kind: 'grocery',
+    occurred_on: '2026-12-14',
+    amount: '450.00',
+    pocket_part: '450.00',
+    note: 'Plug, 2-pin',
+    receipt_id: '01a1fd00-0000-7000-8000-0000000f0e01',
+    returned: '800.00',
+    taken: '350.00',
+    taken_receipt_id: '01a1fd00-0000-7000-8000-0000000f0e02',
+    return_reason: 'wrong_item',
+    money_back: null,
+    created_at: '2026-12-14T10:00:00Z',
+    updated_at: '2026-12-14T10:00:00Z',
+    ...fields,
+  });
+}
+
+/**
+ * `POST /entries/:id/returns` answering 201 with `saved(fields)`; each body
+ * sent goes into `sent`.
+ */
+export function saveReturnApi(
+  saved: (fields: ReturnFields) => Saved,
+  sent: ReturnFields[] = [],
+) {
+  return http.post('*/api/v1/entries/:id/returns', async ({ request }) => {
+    const fields = (await request.json()) as ReturnFields;
+    sent.push(fields);
+    return savedAnswer(saved(fields), 201);
+  });
+}
+
+export type GroceryCorrection = Schemas['GroceryCorrectionIn'];
+export type FundInCorrection = Schemas['FundInCorrectionIn'];
+export type BillCorrection = Schemas['BillCorrectionIn'];
+/** Any correction's body: groceries, money put in or a bill paid. */
+export type CorrectionFields =
+  GroceryCorrection | FundInCorrection | BillCorrection;
+
+export const CORRECTION_ID = '01a1fd00-0000-7000-8000-0000000e0c01';
+
+/**
+ * Maruf's correction of his ৳340 of eggs and bread to ৳430, waiting, with
+ * any field changed.
+ */
+export function correctionEntry(fields: Partial<Entry> = {}): Entry {
+  return entry({
+    id: CORRECTION_ID,
+    original_id: ENTRY_ID,
+    original_kind: 'grocery',
+    amount: '430.00',
+    pocket_part: '430.00',
+    previous_amount: '340.00',
+    note: 'Eggs, bread',
+    ...fields,
+  });
+}
+
+/**
+ * `POST /entries/:id/corrections` answering 201 with `saved(fields)`; each
+ * body sent goes into `sent`.
+ */
+export function correctEntryApi(
+  saved: (fields: CorrectionFields) => Saved,
+  sent: CorrectionFields[] = [],
+) {
+  return http.post('*/api/v1/entries/:id/corrections', async ({ request }) => {
+    const fields = (await request.json()) as CorrectionFields;
+    sent.push(fields);
+    return savedAnswer(saved(fields), 201);
+  });
+}
+
+export const REFUND_ID = '01a1fd00-0000-7000-8000-0000000e0d01';
+
+/**
+ * Rabbi's refund of ৳2,000 to Hijam by bKash on 12 Dec, from the home fund
+ * cash he holds, waiting for Hijam, with any field changed.
+ */
+export function refundEntry(fields: Partial<Entry> = {}): Entry {
+  return entry({
+    id: REFUND_ID,
+    kind: 'refund',
+    amount: '2000.00',
+    pocket_part: '0.00',
+    shared_part: '2000.00',
+    shared_from: 'held',
+    fund: 'home',
+    member: HIJAM,
+    holder: { id: ME_ID, name: 'Rabbi Hasan' },
+    note: null,
+    method: 'bkash',
+    created_by: 'Rabbi Hasan',
+    created_by_role: 'owner',
+    waiting_for: HIJAM,
+    ...fields,
+  });
+}
+
+/**
+ * `POST /entries/refund` answering 201 with `saved(fields)`; each body sent
+ * goes into `sent`.
+ */
+export function saveRefundApi(
+  saved: (fields: RefundFields) => Saved,
+  sent: RefundFields[] = [],
+) {
+  return http.post('*/api/v1/entries/refund', async ({ request }) => {
+    const fields = (await request.json()) as RefundFields;
+    sent.push(fields);
+    return savedAnswer(saved(fields), 201);
   });
 }

@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session
 
 from app.modules.accounts.models import Membership
+from app.modules.bills.models import Bill
 from app.modules.files.models import AttachmentPurpose
 from app.modules.ledger.models import (
     DeleteReason,
@@ -18,10 +19,14 @@ from app.modules.ledger.models import (
     Fund,
     FundKeeper,
     FundKind,
+    PaidFor,
+    PaymentMethod,
     RejectReason,
+    ReturnReason,
+    SharedFrom,
 )
 from tests.conftest import TEST_NOW, a_file
-from tests.ledger.conftest import Funds
+from tests.ledger.conftest import Funds, a_category, a_contact
 from tests.meals.conftest import TODAY, Flat
 
 
@@ -92,6 +97,34 @@ def test_entry_checks_refuse_impossible_rows(
 ) -> None:
     """
     GIVEN Maruf's waiting ৳450 grocery entry, with one thing made impossible
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    session.add(grocery_row(session, flat.maruf, **changes))
+
+    with pytest.raises(IntegrityError, match=check):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("changes", "check"),
+    [
+        ({"paid_for": PaidFor.RENT}, "ck_entry_paid_for_kind"),
+        ({"method": PaymentMethod.BKASH}, "ck_entry_method_kind"),
+        ({"transaction_ref": "8K2Q91"}, "ck_entry_transaction_method"),
+    ],
+    ids=[
+        "groceries with a purpose",
+        "groceries with a method",
+        "a transaction ID without a method",
+    ],
+)
+def test_the_database_refuses_payment_fields_on_other_kinds(
+    session: Session, flat: Flat, changes: dict[str, Any], check: str
+) -> None:
+    """
+    GIVEN Maruf's waiting ৳450 grocery entry, given a payment's purpose, a
+          method, or a transaction ID with no method
     WHEN  it is saved
     THEN  the database refuses it, naming the rule broken
     """
@@ -350,4 +383,424 @@ def test_only_money_put_in_has_a_members_confirmation(
     session.add(grocery_row(session, flat.maruf, member_confirmed_at=TEST_NOW))
 
     with pytest.raises(IntegrityError, match="ck_entry_member_confirmed"):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("kind", "changes", "check"),
+    [
+        (EntryKind.BILL, {"bill_category_id": None}, "ck_entry_bill_category"),
+        (EntryKind.BILL, {"receipt_id": None}, "ck_entry_receipt"),
+        (EntryKind.BILL, {"holder_id": "maruf"}, "ck_entry_holder"),
+        (EntryKind.GROCERY, {"bill_id": "bill"}, "ck_entry_bill_kind"),
+        (EntryKind.GROCERY, {"paid_to_contact_id": "contact"}, "ck_entry_paid_to_kind"),
+    ],
+    ids=[
+        "a bill paid without its category",
+        "a bill paid without a receipt",
+        "a bill paid with a holder",
+        "groceries paying a bill",
+        "groceries with a Paid to",
+    ],
+)
+def test_the_database_refuses_bill_fields_on_other_kinds(
+    session: Session,
+    flat: Flat,
+    kind: EntryKind,
+    changes: dict[str, Any],
+    check: str,
+) -> None:
+    """
+    GIVEN Maruf's ৳450 bill paid for the cook, or his ৳450 groceries, with
+          one bill rule broken
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    cook = a_category(session, flat.home_id)
+    bill = Bill(
+        home_id=flat.home_id,
+        bill_category_id=cook.id,
+        month=TODAY.replace(day=1),
+        amount=Decimal(2500),
+        created_by=flat.rabbi.id,
+    )
+    session.add(bill)
+    session.flush()
+    named = {
+        "maruf": flat.maruf.id,
+        "bill": bill.id,
+        "contact": a_contact(session, flat.home_id).id,
+    }
+    fields: dict[str, Any] = {"kind": kind}
+    if kind == EntryKind.BILL:
+        fields["bill_category_id"] = cook.id
+    fields |= {key: named.get(value, value) for key, value in changes.items()}
+    session.add(grocery_row(session, flat.maruf, **fields))
+
+    with pytest.raises(IntegrityError, match=check):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("changes", "check"),
+    [({"amount": Decimal(0)}, "ck_bill_amount"), ({"month": TODAY}, "ck_bill_month")],
+    ids=["৳0", "not a 1st"],
+)
+def test_the_database_refuses_a_bill_of_zero_or_a_month_not_a_first(
+    session: Session, flat: Flat, changes: dict[str, Any], check: str
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 bill for November, at ৳0 or for 21 Nov
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    fields: dict[str, Any] = {
+        "home_id": flat.home_id,
+        "bill_category_id": a_category(session, flat.home_id).id,
+        "month": TODAY.replace(day=1),
+        "amount": Decimal(2500),
+        "created_by": flat.rabbi.id,
+    }
+    session.add(Bill(**(fields | changes)))
+
+    with pytest.raises(IntegrityError, match=check):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("kind", "check"),
+    [
+        (EntryKind.GIVE, None),
+        (EntryKind.FUND_IN, "ck_entry_bill_kind"),
+        (EntryKind.HANDOVER, "ck_entry_bill_kind"),
+    ],
+    ids=["money given", "money put in", "a handover"],
+)
+def test_the_database_lets_only_bills_and_gives_name_a_bill(
+    session: Session, flat: Flat, funds: Funds, kind: EntryKind, check: str | None
+) -> None:
+    """
+    GIVEN the cook's ৳2,500 bill for November
+    WHEN  ৳450 of the home fund that Rabbi gives Maruf, that Maruf puts in
+          with Rabbi, or that Maruf hands Rabbi, is saved naming it
+    THEN  the money given is saved; the others are refused, naming the rule
+    """
+    bill = Bill(
+        home_id=flat.home_id,
+        bill_category_id=a_category(session, flat.home_id).id,
+        month=TODAY.replace(day=1),
+        amount=Decimal(2500),
+        created_by=flat.rabbi.id,
+    )
+    session.add(bill)
+    session.flush()
+    from_cash = kind != EntryKind.FUND_IN
+    row = grocery_row(
+        session,
+        flat.maruf,
+        kind=kind,
+        fund_id=funds.home.id,
+        holder_id=flat.rabbi.id,
+        pocket_part=Decimal(0) if from_cash else Decimal(450),
+        shared_from=SharedFrom.HELD if from_cash else None,
+        bill_id=bill.id,
+    )
+    session.add(row)
+
+    if check is None:
+        session.flush()
+        assert session.get_one(Entry, row.id).bill_id == bill.id
+    else:
+        with pytest.raises(IntegrityError, match=check):
+            session.flush()
+
+
+# Return or exchange (Phase 5, group 6).
+
+
+def return_row(session: Session, original: Entry, **changes: Any) -> Entry:
+    """A waiting return of ৳800 of ``original`` for a ৳350 plug, ৳450 back
+    to the pocket, Not needed, with a new slip and plug receipt, with
+    changes (unsaved)."""
+    returner = original.member_id
+    uploader = session.get_one(Membership, returner)
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "home_id": original.home_id,
+        "kind": EntryKind.RETURN,
+        "original_id": original.id,
+        "occurred_on": TODAY,
+        "amount": Decimal(450),
+        "pocket_part": Decimal(450),
+        "returned": Decimal(800),
+        "taken": Decimal(350),
+        "note": "Plug, 2-pin",
+        "taken_receipt_id": a_file(
+            session, uploader, purpose=AttachmentPurpose.RECEIPT
+        ).id,
+        "return_reason": ReturnReason.NOT_NEEDED,
+        "member_id": returner,
+        "receipt_id": a_file(session, uploader, purpose=AttachmentPurpose.RECEIPT).id,
+        "status": EntryStatus.WAITING,
+        "created_by": returner,
+    }
+    return Entry(**(fields | changes))
+
+
+def confirmed_wire(session: Session, flat: Flat) -> Entry:
+    """Maruf's confirmed ৳800 of groceries from his pocket, saved."""
+    wire = grocery_row(
+        session,
+        flat.maruf,
+        amount=Decimal(800),
+        pocket_part=Decimal(800),
+        status=EntryStatus.CONFIRMED,
+    )
+    session.add(wire)
+    session.flush()
+    return wire
+
+
+def test_a_return_with_0_back_is_saved(session: Session, flat: Flat) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of groceries
+    WHEN  a return of all of it for something of the same price is saved
+    THEN  the database keeps it, with ৳0 back
+    """
+    wire = confirmed_wire(session, flat)
+    session.add(
+        return_row(
+            session, wire, amount=Decimal(0), pocket_part=Decimal(0), taken=Decimal(800)
+        )
+    )
+
+    session.flush()
+
+
+@pytest.mark.parametrize(
+    ("changes", "check"),
+    [
+        ({"original_id": None}, "ck_entry_original"),
+        ({"returned": None}, "ck_entry_return_fields"),
+        ({"taken": None}, "ck_entry_return_fields"),
+        ({"return_reason": None}, "ck_entry_return_fields"),
+        (
+            {
+                "returned": Decimal(0),
+                "taken": Decimal(0),
+                "amount": Decimal(0),
+                "pocket_part": Decimal(0),
+                "taken_receipt_id": None,
+            },
+            "ck_entry_returned",
+        ),
+        (
+            {
+                "taken": Decimal(-50),
+                "amount": Decimal(850),
+                "pocket_part": Decimal(850),
+                "taken_receipt_id": None,
+            },
+            "ck_entry_taken",
+        ),
+        ({"amount": Decimal(500)}, "ck_entry_money_back"),
+        ({"taken_receipt_id": None}, "ck_entry_taken_receipt"),
+        (
+            {"taken": Decimal(0), "amount": Decimal(800), "pocket_part": Decimal(800)},
+            "ck_entry_taken_receipt",
+        ),
+        ({"holder_id": "rabbi"}, "ck_entry_holder"),
+        ({"receipt_id": None}, "ck_entry_receipt"),
+        (
+            {"pocket_part": Decimal(300), "shared_from": SharedFrom.GIVEN},
+            "ck_entry_fund",
+        ),
+    ],
+    ids=[
+        "a return of no entry",
+        "no value returned",
+        "nothing said taken",
+        "no reason",
+        "৳0 returned",
+        "taken below ৳0",
+        "money back not returned less taken",
+        "something taken without its receipt",
+        "a taken receipt with nothing taken",
+        "a holder on a return",
+        "no slip",
+        "a shared part back with no fund",
+    ],
+)
+def test_return_checks_refuse_impossible_rows(
+    session: Session, flat: Flat, changes: dict[str, Any], check: str
+) -> None:
+    """
+    GIVEN a return of Maruf's confirmed ৳800 of groceries, with one thing
+          made impossible
+    WHEN  it is saved
+    THEN  the database refuses it, naming the rule broken
+    """
+    wire = confirmed_wire(session, flat)
+    if changes.get("holder_id") == "rabbi":
+        changes = changes | {"holder_id": flat.rabbi.id}
+    session.add(return_row(session, wire, **changes))
+
+    with pytest.raises(IntegrityError, match=check):
+        session.flush()
+
+
+def test_return_fields_are_refused_on_groceries(session: Session, flat: Flat) -> None:
+    """
+    GIVEN Maruf's waiting ৳450 of groceries, said to return ৳800
+    WHEN  it is saved
+    THEN  the database refuses it: only a return has a value returned
+    """
+    session.add(grocery_row(session, flat.maruf, returned=Decimal(800)))
+
+    with pytest.raises(IntegrityError, match="ck_entry_return_fields"):
+        session.flush()
+
+
+def test_a_taken_receipt_is_used_once(session: Session, flat: Flat) -> None:
+    """
+    GIVEN a return of Maruf's confirmed ৳800 of groceries, with its plug
+          receipt
+    WHEN  a second return is saved with the same plug receipt
+    THEN  the database refuses it
+    """
+    wire = confirmed_wire(session, flat)
+    first = return_row(
+        session,
+        wire,
+        returned=Decimal(400),
+        amount=Decimal(50),
+        pocket_part=Decimal(50),
+    )
+    session.add(first)
+    session.flush()
+
+    session.add(
+        return_row(
+            session,
+            wire,
+            returned=Decimal(400),
+            amount=Decimal(50),
+            pocket_part=Decimal(50),
+            taken_receipt_id=first.taken_receipt_id,
+        )
+    )
+
+    with pytest.raises(IntegrityError, match="uq_entry_taken_receipt_id"):
+        session.flush()
+
+
+# Corrections (Phase 5, group 7).
+
+
+@pytest.mark.parametrize(("kind", "saved"), [("correction", False), ("return", True)])
+def test_one_version_of_an_entry_counts(
+    session: Session, flat: Flat, kind: str, saved: bool
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of groceries
+    WHEN  a confirmed correction of it, or a confirmed return, is saved
+          while it is still confirmed
+    THEN  the correction is refused: one version counts; the return is kept
+    """
+    wire = confirmed_wire(session, flat)
+    if kind == "correction":
+        row = grocery_row(
+            session, flat.maruf, original_id=wire.id, status=EntryStatus.CONFIRMED
+        )
+    else:
+        row = return_row(session, wire, status=EntryStatus.CONFIRMED)
+    session.add(row)
+
+    if saved:
+        session.flush()
+        return
+    with pytest.raises(IntegrityError, match="uq_entry_counting_version"):
+        session.flush()
+
+
+@pytest.mark.parametrize(("kind", "saved"), [("correction", False), ("return", True)])
+def test_one_correction_waits_per_entry(
+    session: Session, flat: Flat, kind: str, saved: bool
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of groceries
+    WHEN  two waiting corrections of it, or two waiting returns, are saved
+    THEN  the second correction is refused; both returns are kept
+    """
+    wire = confirmed_wire(session, flat)
+    for _ in range(2):
+        if kind == "correction":
+            row = grocery_row(session, flat.maruf, original_id=wire.id)
+        else:
+            row = return_row(
+                session,
+                wire,
+                returned=Decimal(400),
+                amount=Decimal(50),
+                pocket_part=Decimal(50),
+            )
+        session.add(row)
+
+    if saved:
+        session.flush()
+        return
+    with pytest.raises(IntegrityError, match="uq_entry_waiting_correction"):
+        session.flush()
+
+
+def test_a_correction_may_keep_its_versions_receipt(
+    session: Session, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of groceries with their receipt
+    WHEN  a waiting correction of them is saved with the same receipt
+    THEN  the database keeps it
+    """
+    wire = confirmed_wire(session, flat)
+    session.add(
+        grocery_row(
+            session, flat.maruf, original_id=wire.id, receipt_id=wire.receipt_id
+        )
+    )
+
+    session.flush()
+
+
+@pytest.mark.parametrize(
+    ("case", "check"),
+    [
+        ("no receipt", "ck_entry_receipt"),
+        ("to its payer", "ck_entry_two_people"),
+    ],
+)
+def test_a_refund_needs_a_receipt_and_two_people(
+    session: Session, flat: Flat, funds: Funds, case: str, check: str
+) -> None:
+    """
+    GIVEN a ৳500 refund by bKash from the home fund cash Rabbi holds
+    WHEN  it is saved with no receipt, or to Rabbi himself
+    THEN  the database refuses it, naming the rule broken
+    """
+    changes: dict[str, Any] = {
+        "no receipt": {"receipt_id": None},
+        "to its payer": {"holder_id": flat.maruf.id},
+    }[case]
+    fields = {
+        "kind": EntryKind.REFUND,
+        "note": None,
+        "amount": Decimal(500),
+        "pocket_part": Decimal(0),
+        "shared_from": SharedFrom.HELD,
+        "fund_id": funds.home.id,
+        "holder_id": flat.rabbi.id,
+        "method": PaymentMethod.BKASH,
+    }
+    session.add(grocery_row(session, flat.maruf, **(fields | changes)))
+
+    with pytest.raises(IntegrityError, match=check):
         session.flush()

@@ -489,6 +489,40 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
 - **Backend tests run on 4 workers** (`pytest-xdist`), each with its own
   test database.
 
+## Decided in Phase 5
+
+The shapes are in
+[data-model.md → Bills, payments, returns and corrections](data-model.md#bills-payments-returns-and-corrections-agreed-22-dec-2026);
+these are the choices later phases build on.
+
+- **A payment in is money put into the home fund** (`fund_in`) with a
+  purpose (rent, prepaid, postpaid, general) and a method. It keeps Phase
+  4's confirmations; there is no separate payment kind.
+- **A bill owed is a `bill` row; a bill paid on the spot is only an entry.**
+  What is left of a bill is summed from its payments, never stored, and a
+  payment is capped by it under a lock on the bill's row.
+- **Bills to pay works out what nobody has entered:** Landlord rent and
+  bills with a default estimate show until the month has a bill, or a bill
+  paid, of that kind. Nothing is stored until someone enters or pays it.
+- **A correction is a new version** of its entry (`original_id` names the
+  first). Confirming it marks the old version `replaced` in the same
+  transaction, and two unique indexes allow one counting version and one
+  waiting correction.
+- **What counts is one expression, `COUNTED`,** in `ledger/service.py`:
+  confirmed entries, and waiting ones except corrections. Every sum of cash
+  uses it.
+- **A return mirrors what it returns:** its amount is the money back, which
+  lowers the pocket part first; the rest goes back to the cash it came from.
+  Totals subtract it.
+- **A refund works as money given does:** locked in the payer's cash until
+  the member confirms it. One not received stays rejected; the payer records
+  a new one.
+- **A rejected entry is sent again in place,** with a new receipt. It never
+  counted, so nothing confirmed is overwritten.
+- **An edit's body is tagged by kind,** so a refusal names its fields
+  `body.<kind>.<field>`; the web's entry forms read them with
+  `entryRefusal`.
+
 ## Project conventions
 
 Every phase follows this layout. Update this section when a convention changes.
@@ -717,13 +751,21 @@ Add each one as it's discovered: **<Area>:** <limitation>.
   asks for no meals: days it adds are 0.
 - **The Deactivate dialog doesn't say** that meals from a past day are
   removed.
-- **Entries (Phase 4):** only a waiting entry is edited, and only groceries
-  are deleted, until Phase 5's corrections. A member records only groceries
-  they bought, until Phase 5.
-- **Paying from a fund (Phase 4):** an entry has one shared source plus the
-  pocket, and only cash the buyer holds. Money put in has no payment method
-  (cash, bKash). The home fund gets cash only from the grocery fund until
-  Phase 5's payments.
+- **Only groceries are deleted.** Money put in, money given, handovers,
+  bills paid, returns and refunds aren't: each needs a check that nobody's
+  cash goes below ৳0 (later).
+- **Paying from a fund:** an entry has one shared source plus the pocket,
+  and only cash the payer holds.
+- **Corrections (Phase 5):** money given, handovers, returns and refunds
+  can't be corrected; a correction keeps the entry's kind, so groceries that
+  should be a bill are deleted and entered again. A member can't ask for a
+  confirmed entry to be removed; the owner or a manager deletes it.
+- **Free to spend is all the home fund's cash** its holders have, until
+  Phase 7 sets deposits aside.
+- **Earlier months' unpaid bills are worked out live** until month close
+  carries them over (Phase 6).
+- **A refund above the member's balance gives no warning:** balances come
+  in Phase 6.
 - **Nobody is notified of money entries** until the Inbox (Phase 8); Home's
   Needs you and Your entries show them when Home is opened.
 - **Who added an entry shows their role now,** not the role they had when

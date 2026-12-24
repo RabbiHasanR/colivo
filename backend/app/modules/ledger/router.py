@@ -16,22 +16,35 @@ from app.modules.homes.dates import home_today, month_start
 from app.modules.ledger import service
 from app.modules.ledger.constants import (
     MOVE_FOR_STAFF,
-    NOT_YOUR_GROCERIES,
+    NOT_YOUR_BILL,
 )
 from app.modules.ledger.schemas import (
+    BillEditIn,
+    BillIn,
+    BillOut,
+    BillPageOut,
+    BillPaymentEditIn,
+    BillPaymentIn,
+    BillRemoveIn,
+    BillsOut,
+    BillsToPayOut,
     ConfirmEntryIn,
+    CorrectionIn,
     DeleteIn,
     EntriesOut,
+    EntryEditIn,
     EntryOut,
+    FundInEditIn,
     FundInIn,
     FundOut,
     GiveIn,
-    GroceryEditIn,
     GroceryIn,
     HandoverFrom,
     HandoverIn,
     KeepersIn,
+    RefundIn,
     RejectIn,
+    ReturnIn,
     SavedEntryOut,
 )
 
@@ -48,8 +61,6 @@ def record_groceries(
     clock: ClockDep,
 ) -> SavedEntryOut:
     """Record groceries: 201, or 200 with the saved entry for a retry (B1, B9)."""
-    if data.member_id not in (None, membership.id) and membership.role not in STAFF:
-        raise HTTPException(403, NOT_YOUR_GROCERIES)
     entry, saved_now = service.record_groceries(session, membership, data, clock())
     set_response_message(request, "Groceries saved")
     response.status_code = 201 if saved_now else 200
@@ -72,6 +83,71 @@ def record_fund_in(
     return entry
 
 
+@router.post("/entries/bills")
+def record_bill_payment(
+    request: Request,
+    response: Response,
+    data: BillPaymentIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> SavedEntryOut:
+    """Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16).
+
+    A member records their own; the owner or a manager anyone's (B24).
+    """
+    if data.member_id not in (None, membership.id) and membership.role not in STAFF:
+        raise HTTPException(403, NOT_YOUR_BILL)
+    entry, saved_now = service.record_bill_payment(session, membership, data, clock())
+    set_response_message(request, "Bill paid saved")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/{entry_id}/returns")
+def record_return(
+    request: Request,
+    response: Response,
+    entry_id: uuid.UUID,
+    data: ReturnIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> SavedEntryOut:
+    """Record a return or exchange: 201, or 200 for a retry (Phase 5, B34).
+
+    Who may record it depends on its entry: checked in the service.
+    """
+    entry, saved_now = service.record_return(
+        session, membership, entry_id, data, clock()
+    )
+    set_response_message(request, "Return saved")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/{entry_id}/corrections")
+def record_correction(
+    request: Request,
+    response: Response,
+    entry_id: uuid.UUID,
+    data: CorrectionIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> SavedEntryOut:
+    """Correct a confirmed entry: 201, or 200 for a retry (Phase 5, B39).
+
+    Who may correct it, and whether it waits, is checked in the service.
+    """
+    entry, saved_now = service.record_correction(
+        session, membership, entry_id, data, clock()
+    )
+    set_response_message(request, "Correction sent")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
 @router.post("/entries/give")
 def record_give(
     request: Request,
@@ -88,6 +164,22 @@ def record_give(
     """
     entry, saved_now = service.record_give(session, membership, data, clock())
     set_response_message(request, "Money given")
+    response.status_code = 201 if saved_now else 200
+    return entry
+
+
+@router.post("/entries/refund")
+def record_refund(
+    request: Request,
+    response: Response,
+    data: RefundIn,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> SavedEntryOut:
+    """Pay a member back from the home fund: 201, or 200 for a retry (B47)."""
+    entry, saved_now = service.record_refund(session, membership, data, clock())
+    set_response_message(request, "Refund recorded")
     response.status_code = 201 if saved_now else 200
     return entry
 
@@ -153,20 +245,27 @@ def read_entry(
 
 
 @router.put("/entries/{entry_id}")
-def edit_groceries(
+def edit_entry(
     request: Request,
     entry_id: uuid.UUID,
-    data: GroceryEditIn,
+    data: EntryEditIn,
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
 ) -> SavedEntryOut:
-    """Edit waiting groceries; they still wait (B41).
+    """Edit waiting groceries, money put in or a bill paid (B41, B8, B28).
 
     Who may edit them is checked in the service: it depends on the entry.
     """
-    edited = service.edit_groceries(session, membership, entry_id, data, clock())
-    set_response_message(request, "Groceries saved")
+    if isinstance(data, FundInEditIn):
+        edited = service.edit_fund_in(session, membership, entry_id, data, clock())
+        set_response_message(request, "Payment saved")
+    elif isinstance(data, BillPaymentEditIn):
+        edited = service.edit_bill_payment(session, membership, entry_id, data, clock())
+        set_response_message(request, "Bill paid saved")
+    else:
+        edited = service.edit_groceries(session, membership, entry_id, data, clock())
+        set_response_message(request, "Groceries saved")
     return edited
 
 
@@ -272,3 +371,84 @@ def set_keepers(
     fund = service.set_keepers(session, membership, fund_id, data, clock())
     set_response_message(request, "Fund keepers saved")
     return fund
+
+
+@router.post("/bills")
+def add_bill(
+    request: Request,
+    response: Response,
+    data: BillIn,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> BillOut:
+    """Add a bill not paid yet: 201, or 200 for a retry (B10)."""
+    bill, saved_now = service.add_bill(session, membership, data, clock())
+    set_response_message(request, "Bill added")
+    response.status_code = 201 if saved_now else 200
+    return bill
+
+
+@router.put("/bills/{bill_id}")
+def edit_bill(
+    request: Request,
+    bill_id: uuid.UUID,
+    data: BillEditIn,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> BillOut:
+    """Change a bill's amount, due date or note (B18)."""
+    bill = service.edit_bill(session, membership, bill_id, data, clock())
+    set_response_message(request, "Bill changed")
+    return bill
+
+
+@router.post("/bills/{bill_id}/remove")
+def remove_bill(
+    request: Request,
+    bill_id: uuid.UUID,
+    data: BillRemoveIn,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> BillOut:
+    """Remove a bill while nothing is paid or waiting on it (B18)."""
+    bill = service.remove_bill(session, membership, bill_id, data, clock())
+    set_response_message(request, "Bill removed")
+    return bill
+
+
+@router.get("/bills")
+def month_bills(
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+    month: date | None = None,
+) -> BillsOut:
+    """A month's bills the home owes, by its 1st; this month when none (B12)."""
+    now = clock()
+    chosen = month or month_start(home_today(session, membership.home_id, now))
+    return service.month_bills(session, membership, chosen, now)
+
+
+# Before /bills/{bill_id}, which would read "to-pay" as a bill's id.
+@router.get("/bills/to-pay")
+def bills_to_pay(
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+    month: date | None = None,
+) -> BillsToPayOut:
+    """What the home still owes in a month, by its 1st; this month when none (B13)."""
+    now = clock()
+    chosen = month or month_start(home_today(session, membership.home_id, now))
+    return service.bills_to_pay(session, membership, chosen, now)
+
+
+@router.get("/bills/{bill_id}")
+def read_bill(
+    bill_id: uuid.UUID, membership: CurrentMemberDep, session: SessionDep
+) -> BillPageOut:
+    """A bill the home owes, with its payments and history; everyone (B18)."""
+    return service.read_bill(session, membership, bill_id)

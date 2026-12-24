@@ -3,9 +3,12 @@ import { click, fillIn, render, select } from '@ember/test-helpers';
 import { http, HttpResponse } from 'msw';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
-import { bill, type Bill } from 'colivo-web/tests/helpers/bills';
+import {
+  billCategory,
+  type BillCategory,
+} from 'colivo-web/tests/helpers/bill-categories';
 import { rahima } from 'colivo-web/tests/helpers/contacts';
-import BillForm from 'colivo-web/components/bills/bill-form';
+import BillForm from 'colivo-web/components/bill-categories/bill-form';
 
 module('Integration | Component | bills/bill-form', function (hooks) {
   setupRenderingTest(hooks);
@@ -20,14 +23,14 @@ module('Integration | Component | bills/bill-form', function (hooks) {
       http.post('*/api/v1/bill-categories', async ({ request }) => {
         sent.push(await request.json());
         return HttpResponse.json(
-          { success: true, message: 'Bill added', data: bill() },
+          { success: true, message: 'Bill added', data: billCategory() },
           { status: 201 },
         );
       }),
     );
     const contacts = [rahima];
-    let saved: Bill | null = null;
-    const onSaved = (added: Bill) => (saved = added);
+    let saved: BillCategory | null = null;
+    const onSaved = (added: BillCategory) => (saved = added);
     await render(
       <template>
         <BillForm @contacts={{contacts}} @onSaved={{onSaved}} />
@@ -51,7 +54,7 @@ module('Integration | Component | bills/bill-form', function (hooks) {
         paid_to_contact_id: rahima.id,
       },
     ]);
-    assert.strictEqual((saved as Bill | null)?.name, 'Cook');
+    assert.strictEqual((saved as BillCategory | null)?.name, 'Cook');
   });
 
   test('shows "There\'s already a bill called Cook." when the name is taken', async function (assert) {
@@ -87,7 +90,7 @@ module('Integration | Component | bills/bill-form', function (hooks) {
     // GIVEN the Cook bill's edit form
     // WHEN  it opens, then its estimate changes to 2800
     // THEN  Save is off at first, and on after the change
-    const cook = bill();
+    const cook = billCategory();
     const contacts = [rahima];
     const onSaved = () => {};
     await render(
@@ -143,11 +146,11 @@ module('Integration | Component | bills/bill-form', function (hooks) {
         return HttpResponse.json({
           success: true,
           message: 'Bill saved',
-          data: bill({ default_estimate: '2800.00' }),
+          data: billCategory({ default_estimate: '2800.00' }),
         });
       }),
     );
-    const cook = bill();
+    const cook = billCategory();
     const contacts: never[] = [];
     const onSaved = () => {};
     await render(

@@ -19,8 +19,13 @@ import {
   MARUF,
   ME_ID,
   RECEIPT_ID,
+  type CorrectionFields,
+  type GroceryCorrection,
   type GroceryFields,
+  correctEntryApi,
+  correctionEntry,
   entry,
+  entryApi,
   groceries,
   saveGroceriesApi,
   spends,
@@ -35,24 +40,45 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test("a member's form has no Bought by and sends groceries from their pocket", async function (assert) {
-    // GIVEN Maruf (a member) is logged in
-    // WHEN  he adds ৳450 of "Potatoes, onions, eggs" bought on 12 Dec, with
-    //       a receipt, and presses Save groceries
-    // THEN  the form has no Bought by and says who confirms it; one save is
-    //       sent with a new id, the date, amount, items, receipt and his pocket
+  test("a member's form has Bought by, me first; another's groceries come from their pocket only", async function (assert) {
+    // GIVEN Maruf (a member) is logged in; Hijam holds ৳1,000 of the grocery
+    //       fund
+    // WHEN  he adds ৳450 of "Potatoes, onions, eggs" bought by Hijam on
+    //       12 Dec, with a receipt, and presses Save groceries
+    // THEN  Bought by lists him first; the form says who confirms it; with
+    //       Hijam chosen, Paid from offers only "Their pocket"; one save is
+    //       sent with a new id, Hijam, the date, amount, items, receipt and
+    //       the pocket
     const sent: GroceryFields[] = [];
     worker.use(
       ...uploadsApi(),
       saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
     );
     this.owner.lookup('service:session').me = me('member');
-    await render(<template><AddGroceries /></template>);
+    const members = [HIJAM, { id: ME_ID, name: 'Maruf' }];
+    const spendableBy = [spends(HIJAM, { grocery_fund: '1000.00' })];
+    await render(
+      <template>
+        <AddGroceries @members={{members}} @spendableBy={{spendableBy}} />
+      </template>,
+    );
 
-    assert.dom('[data-test-groceries-bought-by]').doesNotExist();
+    assert.deepEqual(
+      [
+        ...document.querySelectorAll('[data-test-groceries-bought-by] option'),
+      ].map((option) => option.textContent?.trim()),
+      ['Maruf', 'Hijam Shusil'],
+    );
     assert
       .dom('[data-test-groceries-who-confirms]')
       .hasText('The owner or a manager confirms it before it counts.');
+    await fillIn('[data-test-groceries-bought-by]', HIJAM.id);
+    assert.deepEqual(
+      [
+        ...document.querySelectorAll('[data-test-groceries-paid-from] option'),
+      ].map((option) => option.textContent?.trim()),
+      ['Their pocket'],
+    );
     await fillIn('[data-test-groceries-date]', '2026-12-12');
     await fillIn('[data-test-groceries-amount]', '450');
     await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
@@ -65,6 +91,7 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     const { id, ...fields } = sent[0]!;
     assert.true(UUID.test(id), `${id} is a UUIDv7`);
     assert.deepEqual(fields, {
+      member_id: HIJAM.id,
       occurred_on: '2026-12-12',
       amount: '450',
       items: 'Potatoes, onions, eggs',
@@ -760,5 +787,102 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       assert.dom(where).hasText(words, `${status}`);
     }
     assert.strictEqual(closed, 0);
+  });
+
+  /** Maruf's confirmed ৳800: ৳300 of the grocery fund and his pocket. */
+  const confirmed = entry({
+    member: { id: ME_ID, name: 'Maruf' },
+    amount: '800.00',
+    pocket_part: '500.00',
+    shared_part: '300.00',
+    shared_from: 'held',
+    fund: 'grocery',
+    receipt_id: '01a1fd00-0000-7000-8000-0000000f00aa',
+    status: 'confirmed',
+    can_correct: true,
+    spendable: { grocery_fund: '1000.00', given: '0.00', home_fund: '0.00' },
+  });
+
+  test("a member's correction needs a reason and keeps where it was paid from", async function (assert) {
+    // GIVEN Maruf's confirmed ৳800, ৳300 of it from the grocery fund
+    // WHEN  he corrects it to ৳700 with a new receipt, and presses Send
+    //       correction before and after giving a reason
+    // THEN  Paid from and the ৳300 can't be changed; with no reason nothing
+    //       is sent and it says so; then one correction is sent with a new
+    //       id, the same source and shared part, and the reason
+    const sent: CorrectionFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      correctEntryApi(() => correctionEntry(), sent),
+      entryApi(confirmed),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries @entry={{confirmed}} /></template>);
+
+    assert
+      .dom('[data-test-groceries-paid-from]')
+      .isDisabled()
+      .hasText('Grocery fund + pocket');
+    assert
+      .dom('[data-test-groceries-shared-part]')
+      .hasValue('300')
+      .hasAttribute('readonly');
+    assert.dom('[data-test-field="reason"] label').hasText('Reason (required)');
+    assert.dom('[data-test-save-groceries]').hasText('Send correction');
+    await fillIn('[data-test-groceries-amount]', '700');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-groceries]');
+    assert
+      .dom('[data-test-field="reason"] [data-test-field-error]')
+      .hasText('Say why it is corrected.');
+    assert.deepEqual(sent, []);
+    await fillIn('[data-test-groceries-reason]', 'Receipt says 700');
+    await click('[data-test-save-groceries]');
+
+    assert.strictEqual(sent.length, 1);
+    const { id, ...fields } = sent[0]!;
+    assert.true(UUID.test(id), 'a new id');
+    assert.deepEqual(fields, {
+      kind: 'grocery',
+      occurred_on: '2026-12-12',
+      amount: '700',
+      items: 'Potatoes, onions, eggs',
+      receipt_id: RECEIPT_ID,
+      paid_from: 'grocery_fund',
+      with_pocket: true,
+      shared_part: '300',
+      reason: 'Receipt says 700',
+    });
+  });
+
+  test("a member's new amount on groceries all from a fund is paid from their pocket", async function (assert) {
+    // GIVEN Maruf's confirmed ৳300, all from the grocery fund
+    // WHEN  he corrects it to ৳350
+    // THEN  ৳300 stays from the fund, with his pocket for the rest
+    const sent: CorrectionFields[] = [];
+    const allFund = entry({
+      ...confirmed,
+      amount: '300.00',
+      pocket_part: '0.00',
+    });
+    worker.use(
+      correctEntryApi(() => correctionEntry(), sent),
+      entryApi(allFund),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><AddGroceries @entry={{allFund}} /></template>);
+
+    await fillIn('[data-test-groceries-amount]', '350');
+    await fillIn('[data-test-groceries-reason]', 'Typo');
+    await click('[data-test-save-groceries]');
+
+    const [{ paid_from, with_pocket, shared_part } = {}] =
+      sent as GroceryCorrection[];
+    assert.deepEqual(
+      { paid_from, with_pocket, shared_part },
+      { paid_from: 'grocery_fund', with_pocket: true, shared_part: '300' },
+    );
   });
 });

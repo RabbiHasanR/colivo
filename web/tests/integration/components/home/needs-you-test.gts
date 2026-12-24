@@ -8,10 +8,12 @@ import {
   EDITED_SINCE,
   ENTRY_ID,
   HIJAM,
+  RETURN_ID,
   type ConfirmFields,
   decideEntryApi,
   editedSinceApi,
   entry,
+  returnEntry,
 } from 'colivo-web/tests/helpers/entries';
 import { MARUF, SHUSIL, keeper } from 'colivo-web/tests/helpers/funds';
 import NeedsYou from 'colivo-web/components/home/needs-you';
@@ -50,6 +52,27 @@ module('Integration | Component | home/needs-you', function (hooks) {
     assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
     assert.dom(`[data-test-waiting-entry="${ENTRY_ID}"]`).doesNotExist();
     assert.dom('[data-test-waiting]').hasText('2');
+  });
+
+  test('groceries a member recorded for someone else say who added them', async function (assert) {
+    // GIVEN Maruf recorded ৳450 of "Rice, oil" that Hijam Shusil bought,
+    //       waiting for me
+    // WHEN  Needs you lists them
+    // THEN  the row reads "Hijam Shusil · ৳450 · Rice, oil · added by Maruf"
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        member: HIJAM,
+        note: 'Rice, oil',
+        created_by: 'Maruf',
+        can_confirm: true,
+      }),
+    ];
+
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Hijam Shusil · ৳450 · Rice, oil · added by Maruf');
   });
 
   test('acceptance: groceries edited since are not confirmed, and the row shows them as they are now', async function (assert) {
@@ -105,6 +128,62 @@ module('Integration | Component | home/needs-you', function (hooks) {
 
     assert.dom('[data-test-reject-reason="not_received"] input').isChecked();
   });
+  test('lists a payment waiting for its holder by its purpose', async function (assert) {
+    // GIVEN Maruf paid Hijam ৳3,887.50 of rent into the home fund; Hijam
+    //       is looking
+    // WHEN  Hijam sees Needs you
+    // THEN  it reads "Maruf paid you ৳3,887.50 · Rent", with Confirm and
+    //       Reject
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'fund_in',
+        amount: '3887.50',
+        pocket_part: '3887.50',
+        fund: 'home',
+        holder: HIJAM,
+        note: null,
+        paid_for: 'rent',
+        method: 'bkash',
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Maruf paid you ৳3,887.50 · Rent');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).hasText('Confirm');
+    assert.dom(`[data-test-reject-entry="${ENTRY_ID}"]`).hasText('Reject');
+  });
+
+  test('lists my payment someone else recorded, naming its fund', async function (assert) {
+    // GIVEN Rabbi Hasan recorded ৳3,887.50 of Maruf's rent that Hijam got;
+    //       Maruf is looking
+    // WHEN  he sees Needs you
+    // THEN  it reads "Rabbi Hasan recorded ৳3,887.50 you put in the home
+    //       fund"
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'fund_in',
+        amount: '3887.50',
+        pocket_part: '3887.50',
+        fund: 'home',
+        holder: HIJAM,
+        note: null,
+        paid_for: 'rent',
+        method: 'cash',
+        created_by: 'Rabbi Hasan',
+        waiting_for: MARUF,
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Rabbi Hasan recorded ৳3,887.50 you put in the home fund');
+  });
+
   test('lists grocery money handed back to its holder; Not received starts at "Money not received"', async function (assert) {
     // GIVEN Maruf Hasan hands ৳80 of grocery money given to him back to
     //       Shusil, who is looking
@@ -195,6 +274,44 @@ module('Integration | Component | home/needs-you', function (hooks) {
     assert.dom('[data-test-away-request]').doesNotExist();
   });
 
+  test('names the bill money given to me is for', async function (assert) {
+    // GIVEN Rabbi Hasan gave Maruf ৳1,500 of the home fund for the cook's
+    //       bill; Maruf is looking
+    // WHEN  he sees Needs you
+    // THEN  it reads "Rabbi Hasan gave you ৳1,500 · Cook", with Confirm and
+    //       Not received
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'give',
+        amount: '1500.00',
+        pocket_part: '0.00',
+        shared_from: 'held',
+        fund: 'home',
+        holder: { id: 'rabbi', name: 'Rabbi Hasan' },
+        note: null,
+        created_by: 'Rabbi Hasan',
+        waiting_for: MARUF,
+        can_confirm: true,
+        bill: {
+          id: 'cook-bill',
+          name: 'Cook',
+          month: '2026-12-01',
+          due_on: '2026-12-31',
+          note: 'December salary',
+        },
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Rabbi Hasan gave you ৳1,500 · Cook');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).hasText('Confirm');
+    assert
+      .dom(`[data-test-reject-entry="${ENTRY_ID}"]`)
+      .hasText('Not received');
+  });
+
   test('lists money given to me, with Confirm and Not received, which names the giver', async function (assert) {
     // GIVEN Hijam Shusil gave Maruf ৳500 for groceries; Maruf is looking
     // WHEN  he sees Needs you and presses Not received on it
@@ -240,7 +357,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
     // WHEN  he sees Needs you and presses Reject on it
     // THEN  it reads "Hijam Shusil recorded ৳1,000 you put in the grocery
     //       fund", with Confirm; the dialog has "Amount doesn't match"
-    //       chosen and says Hijam Shusil sees the reason
+    //       chosen and says Hijam Shusil sees the reason and can fix it
     this.owner.lookup('service:entries').waiting = [
       entry({
         kind: 'fund_in',
@@ -267,7 +384,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
     assert
       .dom('[data-test-reject-line]')
       .hasText(
-        'Nothing is counted. Hijam Shusil sees your reason on the entry.',
+        'Nothing is counted. Hijam Shusil sees your reason and can fix it and send it again.',
       );
   });
 
@@ -286,5 +403,58 @@ module('Integration | Component | home/needs-you', function (hooks) {
       .dom(`[data-test-entry-details="${ENTRY_ID}"]`)
       .hasText('Details ›')
       .hasAttribute('href', `/expenses/entries/${ENTRY_ID}`);
+  });
+
+  test("lists a fund keeper's bill payment by its bill", async function (assert) {
+    // GIVEN Hijam, a home fund keeper, paid ৳1,000 of the cook's bill from
+    //       the home fund; the owner is looking
+    // WHEN  the owner sees Needs you
+    // THEN  it reads "Hijam Shusil paid ৳1,000 · Cook", with Confirm and
+    //       Reject
+    this.owner.lookup('service:entries').waiting = [
+      entry({
+        kind: 'bill',
+        amount: '1000.00',
+        pocket_part: '0.00',
+        shared_part: '1000.00',
+        shared_from: 'held',
+        fund: 'home',
+        member: HIJAM,
+        note: null,
+        bill_category: {
+          id: '01a1fd00-0000-7000-8000-0000000000d1',
+          name: 'Cook',
+          bill_class: 'postpaid',
+        },
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"]`)
+      .includesText('Hijam Shusil paid ৳1,000 · Cook');
+    assert.dom(`[data-test-confirm-entry="${ENTRY_ID}"]`).hasText('Confirm');
+    assert.dom(`[data-test-reject-entry="${ENTRY_ID}"]`).hasText('Reject');
+  });
+
+  test('lists a waiting return by what went back and the money back', async function (assert) {
+    // GIVEN Hijam gave back ৳800 of a bill he paid, ৳450 of it as money
+    //       back; the owner is looking
+    // WHEN  the owner sees Needs you
+    // THEN  it reads "Hijam Shusil returned ৳800 of a bill · ৳450 back"
+    this.owner.lookup('service:entries').waiting = [
+      returnEntry({
+        member: HIJAM,
+        original_kind: 'bill',
+        status: 'waiting',
+        can_confirm: true,
+      }),
+    ];
+    await render(<template><NeedsYou /></template>);
+
+    assert
+      .dom(`[data-test-waiting-entry="${RETURN_ID}"]`)
+      .includesText('Hijam Shusil returned ৳800 of a bill · ৳450 back');
   });
 });

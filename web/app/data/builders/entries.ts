@@ -16,6 +16,9 @@ export type EntriesMonth = Schemas['EntriesOut'];
 export type GroceryFields = Schemas['GroceryIn'];
 /** Waiting groceries edited, as the form sends them (B41). */
 export type GroceryEditFields = Schemas['GroceryEditIn'];
+/** A waiting payment in edited, as the form sends it (Phase 5 B8). */
+export type FundInEditFields = Schemas['FundInEditIn'];
+export type BillPaymentEditFields = Schemas['BillPaymentEditIn'];
 /** Why groceries are deleted, and an optional note (B42). */
 export type DeleteFields = Schemas['DeleteIn'];
 /** Money put in a fund, as the form sends it (B16, B17). */
@@ -23,10 +26,24 @@ export type FundInFields = Schemas['FundInIn'];
 /** Why an entry is rejected, and an optional note (B3). */
 export type RejectFields = Schemas['RejectIn'];
 export type RejectReason = Schemas['RejectReason'];
+export type PaidFor = Schemas['PaidFor'];
+export type PaymentMethod = Schemas['PaymentMethod'];
 /** Grocery money a holder gives a shopper, as the form sends it (B25). */
 export type GiveFields = Schemas['GiveIn'];
 /** A shopper's leftover handed back to a holder (B28). */
 export type HandoverFields = Schemas['HandoverIn'];
+/** A bill paid, on the spot or toward a bill the home owes (Phase 5, B11). */
+export type BillPaymentFields = Schemas['BillPaymentIn'];
+/** A return or exchange on a confirmed entry (Phase 5, B34). */
+export type ReturnFields = Schemas['ReturnIn'];
+
+export type RefundFields = Schemas['RefundIn'];
+/** A confirmed entry corrected, by its kind (Phase 5, B39). */
+export type CorrectionFields =
+  | Schemas['GroceryCorrectionIn']
+  | Schemas['FundInCorrectionIn']
+  | Schemas['BillCorrectionIn'];
+export type ReturnReason = Schemas['ReturnReason'];
 
 const ENTRY: Records = { resource: 'entry' };
 
@@ -54,6 +71,26 @@ export function saveFundIn(fields: FundInFields) {
 /** Give a shopper grocery money (B25): the answer is cached as an entry. */
 export function saveGive(fields: GiveFields) {
   return saveRequest('POST', 'entries/give', fields, ENTRY);
+}
+
+/** Refund a member (Phase 5, B47): the answer is cached as an entry. */
+export function saveRefund(fields: RefundFields) {
+  return saveRequest('POST', 'entries/refund', fields, ENTRY);
+}
+
+/** Record a bill paid (Phase 5, B11, B16): the answer is cached as an entry. */
+export function saveBillPayment(fields: BillPaymentFields) {
+  return saveRequest('POST', 'entries/bills', fields, ENTRY);
+}
+
+/** Record a return on an entry (Phase 5, B34): cached as an entry. */
+export function saveReturn(entryId: string, fields: ReturnFields) {
+  return saveRequest('POST', `entries/${entryId}/returns`, fields, ENTRY);
+}
+
+/** Correct a confirmed entry (Phase 5, B39): the new version is cached. */
+export function correctEntry(entryId: string, fields: CorrectionFields) {
+  return saveRequest('POST', `entries/${entryId}/corrections`, fields, ENTRY);
 }
 
 /** Hand money back (B28): the answer is cached as an entry. */
@@ -106,8 +143,15 @@ export function withdrawEntry(id: string) {
   return saveRequest('POST', `entries/${id}/withdraw`, undefined, ENTRY);
 }
 
-/** Edit waiting groceries (B41): the answer updates the cached entry. */
-export function editEntry(id: string, fields: GroceryEditFields) {
+/**
+ * Edit waiting groceries (B41), a waiting payment in (Phase 5 B8) or bill
+ * paid, or send a rejected one again (B28): the answer updates the cached
+ * entry.
+ */
+export function editEntry(
+  id: string,
+  fields: GroceryEditFields | FundInEditFields | BillPaymentEditFields,
+) {
   return saveRequest('PUT', `entries/${id}`, fields, ENTRY);
 }
 

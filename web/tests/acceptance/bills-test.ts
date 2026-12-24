@@ -4,7 +4,11 @@ import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
-import { bill, billsApi, paidToRahima } from 'colivo-web/tests/helpers/bills';
+import {
+  billCategory,
+  billCategoriesApi,
+  paidToRahima,
+} from 'colivo-web/tests/helpers/bill-categories';
 import { contactsApi, rahima } from 'colivo-web/tests/helpers/contacts';
 
 module('Acceptance | bills', function (hooks) {
@@ -18,7 +22,7 @@ module('Acceptance | bills', function (hooks) {
     // THEN  Cook is listed with "৳2,500" and "Rahima Begum · 01911-223344"
     worker.use(
       loggedInAs('manager'),
-      ...billsApi(undefined, [paidToRahima]),
+      ...billCategoriesApi(undefined, [paidToRahima]),
       ...contactsApi([rahima]),
     );
 
@@ -46,7 +50,10 @@ module('Acceptance | bills', function (hooks) {
     worker.use(
       log.handler,
       loggedInAs('owner'),
-      ...billsApi([bill({ paid_to: paidToRahima })], [paidToRahima]),
+      ...billCategoriesApi(
+        [billCategory({ paid_to: paidToRahima })],
+        [paidToRahima],
+      ),
       ...contactsApi([rahima]),
     );
 
@@ -73,7 +80,7 @@ module('Acceptance | bills', function (hooks) {
     worker.use(
       log.handler,
       loggedInAs('owner'),
-      ...billsApi(),
+      ...billCategoriesApi(),
       ...contactsApi([rahima]),
     );
     await visit('/contacts');
@@ -94,11 +101,14 @@ module('Acceptance | bills', function (hooks) {
     // THEN  Contacts reads nothing the first time, and once the second: it
     //       lists the bills each contact is paid
     const log = requestLog();
-    const gas = bill({ id: 'gas', name: 'Gas', paid_to: null });
+    const gas = billCategory({ id: 'gas', name: 'Gas', paid_to: null });
     worker.use(
       log.handler,
       loggedInAs('owner'),
-      ...billsApi([bill({ paid_to: paidToRahima }), gas], [paidToRahima]),
+      ...billCategoriesApi(
+        [billCategory({ paid_to: paidToRahima }), gas],
+        [paidToRahima],
+      ),
       ...contactsApi([rahima]),
     );
     await visit('/contacts');
@@ -129,7 +139,7 @@ module('Acceptance | bills', function (hooks) {
     worker.use(
       log.handler,
       loggedInAs('owner'),
-      ...billsApi([bill()]),
+      ...billCategoriesApi([billCategory()]),
       ...contactsApi([rahima]),
     );
     await visit('/settings/bills');

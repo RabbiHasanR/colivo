@@ -16,13 +16,16 @@ import {
 import {
   HIJAM,
   ME_ID,
+  correctionEntry,
   entry,
   historyRow,
+  refundEntry,
   type Entry,
   type History,
 } from 'colivo-web/tests/helpers/entries';
 
 const MARUF_ID = '01a1fd00-0000-7000-8000-0000000003b1';
+const SHUSIL_ID = '01a1fd00-0000-7000-8000-0000000003b3';
 
 module('Unit | Utils | entries', function () {
   // Rabbi's (mine) confirmed, Maruf's waiting, and Hijam's paid from
@@ -101,6 +104,18 @@ module('Unit | Utils | entries', function () {
       ['Home fund 1240.00'],
     ],
     [
+      "a bill paid from home fund money given and the payer's pocket",
+      {
+        kind: 'bill',
+        member: HIJAM,
+        pocket_part: '440.00',
+        shared_part: '800.00',
+        shared_from: 'given',
+        fund: 'home',
+      },
+      ['Home fund money given 800.00', "Hijam's pocket 440.00"],
+    ],
+    [
       'my pocket alone',
       {
         member: { id: ME_ID, name: 'Rabbi Hasan' },
@@ -125,6 +140,22 @@ module('Unit | Utils | entries', function () {
       );
     });
   }
+
+  test('Paid from names home fund money given for a bill paid from it', function (assert) {
+    // GIVEN Hijam's ৳1,240 bill paid from home fund money given, alone or
+    //       with his pocket
+    // WHEN  its Paid from is shown
+    // THEN  it reads "Home fund money given", or "… + pocket"
+    const given = { kind: 'bill', shared_from: 'given', fund: 'home' } as const;
+    const alone = entry({ ...given, member: HIJAM, pocket_part: '0.00' });
+    const withPocket = entry({ ...given, member: HIJAM, pocket_part: '40.00' });
+
+    assert.strictEqual(paidFromText(alone, ME_ID), 'Home fund money given');
+    assert.strictEqual(
+      paidFromText(withPocket, ME_ID),
+      'Home fund money given + pocket',
+    );
+  });
 
   test('Paid from says "My pocket" for my entries and "Their pocket" for others\'', function (assert) {
     // GIVEN my groceries and Maruf's, both from the buyer's pocket
@@ -243,6 +274,16 @@ module('Unit | Utils | entries', function () {
         fund: 'grocery',
       }),
       'Maruf hands back ৳80 of grocery money',
+    ],
+    [
+      'home fund money given for a bill, handed back',
+      entry({
+        kind: 'handover',
+        amount: '1500.00',
+        shared_from: 'given',
+        fund: 'home',
+      }),
+      'Maruf hands back ৳1,500 of home fund money',
     ],
   ] as const;
   for (const [what, handover, words] of handovers) {
@@ -373,6 +414,57 @@ module('Unit | Utils | entries', function () {
       '',
     ],
     [
+      "a payment's purpose, method, transaction ID and who got it",
+      {
+        action: 'edited',
+        changes: [
+          { field: 'paid_for', old: 'rent', new: 'general' },
+          { field: 'method', old: 'bkash', new: 'cash' },
+          { field: 'transaction_ref', old: '8F3K2Q', new: null },
+          { field: 'holder', old: 'Rabbi Hasan', new: 'Hijam Shusil' },
+        ],
+      },
+      'Purpose Rent → General payment · Method bKash → Cash · Transaction ID 8F3K2Q → — · Who got the money Rabbi Hasan → Hijam Shusil',
+      '',
+    ],
+    [
+      'sent again',
+      {
+        action: 'sent_again',
+        changes: [
+          { field: 'amount', old: '450.00', new: '400.00' },
+          { field: 'receipt', old: 'one', new: 'two' },
+        ],
+      },
+      'Sent again · Amount ৳450 → ৳400 · Receipt replaced',
+      '',
+    ],
+    [
+      "a bill paid's note and Paid to",
+      {
+        action: 'edited',
+        changes: [
+          { field: 'note', old: 'Bulbs', new: 'Bulbs and a switch' },
+          { field: 'paid_to', old: null, new: 'Rahima' },
+        ],
+      },
+      'Note Bulbs → Bulbs and a switch · Paid to — → Rahima',
+      '',
+    ],
+    [
+      'corrected',
+      {
+        action: 'corrected',
+        changes: [
+          { field: 'amount', old: '340.00', new: '430.00' },
+          { field: 'bill_category', old: 'Household', new: 'Repairs' },
+        ],
+        note: 'Receipt says 430',
+      },
+      'Correction · Amount ৳340 → ৳430 · Bill Household → Repairs',
+      '"Receipt says 430"',
+    ],
+    [
       'rejected',
       {
         action: 'rejected',
@@ -400,6 +492,22 @@ module('Unit | Utils | entries', function () {
       assert.strictEqual(historyReason(row), reason);
     });
   }
+
+  test("a bill paid's history names home fund money given", function (assert) {
+    // GIVEN a bill paid's edit from money given to money given + pocket
+    // WHEN  its Change is written, the entry being the home fund's
+    // THEN  it reads "Paid from Home fund money given → Home fund money
+    //       given + pocket"
+    const row = historyRow({
+      action: 'edited',
+      changes: [{ field: 'paid_from', old: 'given', new: 'given+pocket' }],
+    });
+
+    assert.strictEqual(
+      historyText(row, true, 'home'),
+      'Paid from Home fund money given → Home fund money given + pocket',
+    );
+  });
 
   test("an entry's Paid from, as the edit form starts it", function (assert) {
     // GIVEN ৳450 of groceries paid from each place
@@ -506,8 +614,31 @@ module('Unit | Utils | entries', function () {
     ];
 
     for (const { entry: each, text } of cases) {
-      assert.strictEqual(updateText(each), text, text);
+      assert.strictEqual(updateText(each, MARUF_ID), text, text);
     }
+  });
+
+  test('updateText says who rejected my return, its money back and why', function (assert) {
+    // GIVEN my return of wire, ৳450 back, rejected by Rabbi: the amount
+    //       doesn't match
+    // WHEN  Home's Your entries writes it
+    // THEN  it reads "Rabbi rejected your return ৳450 · Amount doesn't
+    //       match"
+    const rejected = entry({
+      kind: 'return',
+      original_id: '01a1fd00-0000-7000-8000-0000000e0001',
+      original_kind: 'grocery',
+      returned: '800.00',
+      taken: '350.00',
+      status: 'rejected',
+      decided_by: 'Rabbi Hasan',
+      reject_reason: 'amount_mismatch',
+    });
+
+    assert.strictEqual(
+      updateText(rejected, MARUF_ID),
+      "Rabbi rejected your return ৳450 · Amount doesn't match",
+    );
   });
 
   test('updateText says who recorded groceries or money put in for me', function (assert) {
@@ -533,7 +664,163 @@ module('Unit | Utils | entries', function () {
     ]);
 
     for (const { entry: each, text } of cases) {
-      assert.strictEqual(updateText(each), text, `${each.status}: ${text}`);
+      assert.strictEqual(
+        updateText(each, MARUF_ID),
+        text,
+        `${each.status}: ${text}`,
+      );
     }
+  });
+
+  test('updateText says what became of groceries recorded for someone else', function (assert) {
+    // GIVEN groceries Maruf recorded for Hijam, and groceries Maruf recorded
+    //       for Shusil, confirmed or rejected by Rabbi
+    // WHEN  Home's Your entries writes them for Maruf (the sender) and for
+    //       Shusil (the buyer)
+    // THEN  Maruf reads whom they were for; Shusil reads who added them; a
+    //       rejection gives its reason
+    const decided = (status: 'confirmed' | 'rejected', member = HIJAM) =>
+      entry({
+        member,
+        status,
+        decided_by: 'Rabbi Hasan',
+        reject_reason: status === 'rejected' ? 'amount_mismatch' : null,
+      });
+    const shusil = { id: SHUSIL_ID, name: 'Shusil' };
+    const cases = [
+      {
+        entry: decided('confirmed'),
+        me: MARUF_ID,
+        text: 'Rabbi confirmed your groceries for Hijam ৳450',
+      },
+      {
+        entry: decided('rejected'),
+        me: MARUF_ID,
+        text: "Rabbi rejected your groceries for Hijam ৳450 · Amount doesn't match",
+      },
+      {
+        entry: decided('confirmed', shusil),
+        me: SHUSIL_ID,
+        text: 'Rabbi confirmed groceries Maruf added for you ৳450',
+      },
+      {
+        entry: decided('rejected', shusil),
+        me: SHUSIL_ID,
+        text: "Rabbi rejected groceries Maruf added for you ৳450 · Amount doesn't match",
+      },
+    ];
+
+    for (const { entry: each, me, text } of cases) {
+      assert.strictEqual(updateText(each, me), text, text);
+    }
+  });
+
+  const corrections = [
+    // [what is corrected, its fields, Needs you's words]
+    ['groceries', {}, 'Maruf sent a correction "Eggs, bread" ৳340 → ৳430'],
+    [
+      'a bill paid',
+      {
+        kind: 'bill',
+        note: 'Bulbs',
+        bill_category: { id: 'c1', name: 'Household', bill_class: 'other' },
+      },
+      'Maruf sent a correction "Household" ৳340 → ৳430',
+    ],
+    [
+      'rent',
+      { kind: 'fund_in', note: null, fund: 'home', paid_for: 'rent' },
+      'Maruf sent a correction "Rent" ৳340 → ৳430',
+    ],
+    [
+      'the same amount',
+      { previous_amount: '430.00' },
+      'Maruf sent a correction "Eggs, bread" ৳430',
+    ],
+  ] as const;
+  for (const [what, fields, words] of corrections) {
+    test(`Needs you says what a correction changes (${what})`, function (assert) {
+      // GIVEN Maruf's waiting correction of ${what} from ৳340 to ৳430
+      // WHEN  Needs you lists it
+      // THEN  it reads "${words}"
+      assert.strictEqual(
+        waitingText(correctionEntry(fields as Partial<Entry>)),
+        words,
+      );
+    });
+  }
+
+  test('updateText says what became of my correction, and who corrected mine', function (assert) {
+    // GIVEN my ৳430 correction, rejected by Rabbi: the amount doesn't
+    //       match; and Rabbi's corrections of my groceries, my bill paid
+    //       and my rent from ৳860 to ৳680
+    // WHEN  Home's Your entries writes them
+    // THEN  each names who, what and the amounts
+    const byRabbi = (fields: Partial<Entry>) =>
+      correctionEntry({
+        status: 'confirmed',
+        created_by: 'Rabbi Hasan',
+        previous_amount: '860.00',
+        amount: '680.00',
+        ...fields,
+      });
+    const cases = [
+      {
+        entry: correctionEntry({
+          status: 'rejected',
+          decided_by: 'Rabbi Hasan',
+          reject_reason: 'amount_mismatch',
+        }),
+        text: "Rabbi rejected your correction ৳430 · Amount doesn't match",
+      },
+      {
+        entry: byRabbi({}),
+        text: 'Rabbi corrected your groceries ৳860 → ৳680',
+      },
+      {
+        entry: byRabbi({ kind: 'bill' }),
+        text: 'Rabbi corrected your bill paid ৳860 → ৳680',
+      },
+      {
+        entry: byRabbi({ kind: 'fund_in', fund: 'home', paid_for: 'rent' }),
+        text: 'Rabbi corrected your money put in ৳860 → ৳680',
+      },
+    ];
+
+    for (const { entry: each, text } of cases) {
+      assert.strictEqual(updateText(each, MARUF_ID), text, text);
+    }
+  });
+
+  const refunds = [
+    // [who is looking, whether they confirm it, the words]
+    ['the member', true, 'Did you get ৳2,000 back? · Refund from Rabbi'],
+    ['others', false, 'Rabbi Hasan refunds Hijam Shusil ৳2,000'],
+  ] as const;
+  for (const [who, can_confirm, words] of refunds) {
+    test(`a waiting refund asks the member and tells the others (${who})`, function (assert) {
+      // GIVEN Rabbi's ৳2,000 refund to Hijam, waiting for him
+      // WHEN  it is listed for ${who}
+      // THEN  it reads "${words}"
+      assert.strictEqual(waitingText(refundEntry({ can_confirm })), words);
+    });
+  }
+
+  test('updateText says who rejected my refund and why', function (assert) {
+    // GIVEN Rabbi's ৳2,000 refund, answered Not received by Hijam
+    // WHEN  Rabbi's Your entries writes it
+    // THEN  it reads "Hijam rejected your refund ৳2,000 · Money not
+    //       received"
+    const rejected = refundEntry({
+      status: 'rejected',
+      waiting_for: null,
+      decided_by: 'Hijam Shusil',
+      reject_reason: 'not_received',
+    });
+
+    assert.strictEqual(
+      updateText(rejected, ME_ID),
+      'Hijam rejected your refund ৳2,000 · Money not received',
+    );
   });
 });
