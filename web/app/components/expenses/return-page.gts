@@ -128,8 +128,8 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
   }
 
   /**
-   * Where the money back goes: the payer's pocket part first, then money
-   * given goes back to its fund (B37). Comparing two amounts; the API works
+   * Where the money back goes: the payer's pocket part first, then the
+   * fund cash they hold, or money given back to its fund (B37). Comparing two amounts; the API works
    * out the parts.
    */
   get whereBackGoes(): string | undefined {
@@ -137,7 +137,9 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
     if (Number(this.back) <= Number(entry.pocket_left ?? 0)) {
       return 'The money back comes out of your pocket part first, so you keep the cash and nothing has to be handed over.';
     }
-    if (entry.shared_from !== 'given') return undefined;
+    if (entry.shared_from === 'held') {
+      return `Your pocket part is used up, so the rest of the money back goes back to the ${fundWords(entry.fund)} cash you hold.`;
+    }
     return `Your pocket part is used up, so the rest of the money back belongs to the ${fundWords(entry.fund)}. It shows as money with you until you hand it back to a holder of that fund.`;
   }
 

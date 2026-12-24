@@ -246,4 +246,28 @@ module('Integration | Component | expenses/return-page', function (hooks) {
       assert.dom('[data-test-return-hint]').hasText(hint);
     }
   });
+
+  test('money back beyond the pocket part goes back to the fund cash a holder holds', async function (assert) {
+    // GIVEN Maruf holds the grocery fund and paid ৳800 of wire: ৳300 of the
+    //       fund cash he holds and ৳500 of his pocket
+    // WHEN  he gives back ৳800
+    // THEN  the hint says the rest goes back to the grocery fund cash he
+    //       holds
+    this.owner.lookup('service:session').me = me('member', { id: MARUF.id });
+    const original = wire({ shared_from: 'held' });
+    const saved = () => undefined;
+
+    await render(
+      <template>
+        <ReturnPage @entry={{original}} @onSaved={{saved}} />
+      </template>,
+    );
+    await fillIn('[data-test-return-returned]', '800');
+
+    assert
+      .dom('[data-test-return-hint]')
+      .hasText(
+        'Your pocket part is used up, so the rest of the money back goes back to the grocery fund cash you hold.',
+      );
+  });
 });
