@@ -424,9 +424,11 @@ Added on 24 Dec 2026, before the merge
   `home-test.ts`: listed one by one in `tests.md` at Gate 2, with where each
   behaviour is tested now.
 
-### To settle at the design sketch
+### Settled at the design sketch and Gate 2
 
-- `GET /bills`: remove it, with its tests, if no page reads it any more.
+- `GET /bills` goes, and `by_class` and `already_paid` leave
+  `GET /bills/to-pay`: no page reads them any more.
+- The other choices are in `tests.md` → Group 10 → Choices.
 
 ## 11. Funds in one place (slice 9)
 

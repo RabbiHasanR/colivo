@@ -594,3 +594,121 @@ Web acceptance: `web/tests/acceptance/refund-test.ts` › the owner refunds a me
 - A refund not received isn't fixed and sent again: the payer records a new one.
 - Home's I paid doesn't change; a refund lowers the member's balance (Phase 6).
 - Free to spend is all the home fund's cash until Phase 7, so the cap is what the payer holds.
+
+## Group 10 — Expenses in one place
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_bill_not_in_our_bills_is_paid_and_saved_to_them_in_one_request` (Rabbi, the owner, sends `POST /entries/bills` with `new_bill` "Water filter", Postpaid, ৳1,200 from his pocket: 201, confirmed; `GET /bill-categories` lists it and `GET /entries` says ৳1,200 spent on bills; the same request again answers 200, with still one bill and one entry)
+Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a bill that isn't in our bills and saves it for next time (on Expenses Rabbi opens + Add expense, chooses A bill and + Another bill, types "Water filter", ticks Save it to our bills, picks Postpaid, enters ৳1,200 and a receipt, and saves; one request is sent, the popup closes, the list and Spent this month show it; opened again, Which bill? offers Water filter)
+
+### B52 — Expenses lists the month's groceries and bills paid
+
+- [x] T52.1 web integration — All lists both, latest first, with type (Groceries, Bill, Household), who paid, paid from, amount and status; money put in, given, handed over, returned or refunded is not a row
+- [x] T52.2 web integration — Groceries and Bills and household each list only their own
+- [x] T52.3 web integration — Who paid offers Everyone, Me, then the others; it narrows the rows together with paid from and status
+- [x] T52.4 web acceptance — the tab and month are in the address, and changing tab reads nothing
+
+### B53 — What was spent this month, and still to pay
+
+- [x] T53.1 unit — `test_a_months_spent_is_confirmed_groceries_and_bills_less_returns` (groceries ৳800, and ৳300 waiting; internet ৳1,050; ৳1,000 of the cook's ৳2,500; wire ৳800 with ৳450 back → groceries ৳800, bills ৳2,400, total ৳3,200)
+- [x] T53.2 unit — `test_a_bill_counts_in_the_month_it_was_paid` (October's cook, paid 3 November → in November's)
+- [x] T53.3 unit — `test_a_change_to_a_bill_paid_answers_what_its_month_spent` (saved, confirmed, corrected, deleted)
+- [x] T53.4 web integration — the four cards show the server's amounts
+- [x] T53.5 web unit — service: a confirmed bill's save sets the month's spent from the answer, with no second read of the entries
+
+### B54 — One + Add expense form
+
+- [x] T54.1 web integration — each choice shows only its own fields
+- [x] T54.2 web integration — who confirms, and who can be chosen as payer, by role
+- [x] T54.3 web integration — Is it paid? is offered to the owner and managers only; Not paid yet asks the month, due date and note, with no receipt or Paid from, and sends `POST /bills`
+- [x] T54.4 web acceptance — Home's Add expense opens it on Expenses; closing it clears the address
+- [x] T54.5 web acceptance — the members, bills and contacts are read only when the form opens
+
+### B55 — Household things with priced items
+
+- [x] T55.1 unit — `test_household_things_as_priced_items_are_saved_with_their_sum`
+- [x] T55.2 unit — `test_household_items_change_by_edit_or_correction_and_history_keeps_both`
+- [x] T55.3 unit — `test_household_things_say_what_they_were` (no note and no items → 400 when saved, edited or corrected; Internet with neither is saved)
+- [x] T55.4 unit — `test_household_things_sent_twice_are_saved_once` (the same id with other items → 409)
+- [x] T55.5 web integration — sends the items in order, with no amount or note
+- [x] T55.6 web integration — the entry page shows the items; Edit starts from them and sends the changes
+- [ ] T55.7 web integration — the running sum of the items _(not selected: the same shared piece as groceries, tested there)_
+
+### B56 — No items on a bill the home owes, nor items and an amount
+
+- [x] T56.1 integration — `POST /entries/bills` → 422 for items with `bill_id`, with an amount or with a note; for two of the three bills; for a new bill of class rent (extends the endpoint's 422 test)
+- [x] T56.2 unit — `test_a_payment_of_an_owed_bill_cant_be_changed_to_items` (edit and correction → 400)
+
+### B57 — + Another bill
+
+- [x] T57.1 unit — `test_a_one_off_bill_shows_by_its_own_name` ("Door lock repair"; with items only, their names; with Household renamed; Internet with a note stays "Internet")
+- [x] T57.2 unit — `test_a_one_off_bill_not_paid_yet_shows_by_its_name` (on To pay, its own page and money given for it)
+- [x] T57.3 integration — `GET /bill-categories` says which are `household` and `landlord_rent` (extends the list test)
+- [x] T57.4 web integration — + Another bill asks for its name and sends it under Household; a member isn't offered Save it to our bills
+- [x] T57.5 web unit — Needs you, Your entries and the entry's title use its own name
+
+### B58 — Save it to our bills in the same save
+
+- [x] T58.1 unit — `test_a_new_bill_is_saved_with_its_payment` (Prepaid, Postpaid, Other; the bill has its history row)
+- [x] T58.2 unit — `test_a_refused_payment_saves_no_new_bill`
+- [x] T58.3 unit — `test_a_payment_with_a_new_bill_sent_twice_saves_both_once` (the same id with another name → 409)
+- [x] T58.4 unit — `test_a_new_bill_is_added_not_paid_yet` (sent twice, saved once)
+- [x] T58.5 integration — `POST /bills` with neither or both → 422 (extends the endpoint's 422 test)
+- [x] T58.6 web integration — Not paid yet with Save it sends `new_bill` in the one request
+
+### B59 — A name already in our bills
+
+- [x] T59.1 unit — `test_a_new_bill_named_like_one_of_ours_is_refused` (any letter case, paid or not → 409, nothing saved; a removed bill's name is free)
+- [x] T59.2 integration — `test_a_member_or_fund_keeper_cant_save_a_new_bill` (403, nothing saved)
+- [x] T59.3 web integration — the 409 shows on the form, what was typed stays, and the next try sends the same id
+
+### B60 — To pay
+
+- [x] T60.1 web integration — this month's lines, "From September", the total and free to spend; no class cards and no Already paid
+- [x] T60.2 web integration — Mark paid opens the form with that bill and what is left of it
+- [x] T60.3 web integration — Mark paid on an Estimated line asks the actual amount, adds the bill, then pays it
+- [x] T60.4 web integration — a home fund keeper has Mark paid on entered bills, not on Estimated ones (the API refuses them a new bill, 403)
+- [x] T60.5 web integration — a bill's name links to its page
+- [x] T60.6 web integration — the entry page of a payment links to its bill
+
+### B61 — The rest comes from the pocket
+
+- [x] T61.1 unit — each member's `given_for_bills` (extends `test_a_months_entries_say_what_each_member_can_spend`)
+- [x] T61.2 web integration — a bill offers the pocket, the home fund and money given for bills, never the grocery fund; another payer starts again at the pocket
+- [x] T61.3 web integration — a fund shows "Up to ৳1,500. Leave empty to use all you can." and "Anything above it comes from your pocket."; the part is sent only when typed
+- [ ] T61.4 unit — the split itself _(not selected: tested in B21 and B24)_
+
+### Choices (approved at the sketch and Gate 2)
+
+- The backend sends the name a bill shows by, so the web and the Flutter app don't each repeat the rule.
+- What it was (`note`) is required only for Household; it is optional for every other bill (changes B19).
+- `spendable_by` gains `given_for_bills`.
+- Mark paid on an Estimated line stays two requests (the bill, then its payment), so it counts for its own month.
+- The fund's part starts empty: the web can't work out the smaller of the cash and the amount; the backend does.
+- Paid to stays on the bill form, not on household things.
+- Home's Add expense opens Expenses with the popup open. Until group 11, Funds is a link beside the tabs, and Record payment and I paid stay for payments in.
+- `GET /bills` goes, and `by_class` and `already_paid` leave `GET /bills/to-pay`: no page reads them. `confirmed_groceries` keeps its name.
+- A bill's page opens from its name on To pay, and from "See the bill ›" on its payment's entry page.
+
+### Tests that change (approved at Gate 2)
+
+Backend (`backend/tests/ledger/`):
+
+- The 9 tests that pin `month_total` and the 3 more that pin the month's `total`: read `spent`.
+- `test_a_months_bills_show_what_is_paid_waiting_and_left`: reads each bill's page.
+- `test_the_months_bills_total_is_owed_bills_and_confirmed_bills_paid_on_the_spot` and `test_confirmed_returns_lower_the_months_bills_total`: deleted, T53.1 replaces them.
+- `test_a_months_bills_answer_200_and_a_month_not_offered_400`: reads `GET /bills/to-pay`, which had no test of a month not offered.
+- `test_a_bill_added_unpaid_is_marked_paid_from_the_home_fund`, `test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest`, `test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part` and `test_only_the_owner_and_managers_see_the_landlords_phone_on_bills`: read To pay, the bill's page or `spent`.
+- `test_bills_to_pay_lists_the_months_bill_payments_with_who_paid`: deleted, T52.1 replaces it. `test_bills_to_pay_totals_each_class_and_all_of_them`, `test_a_waiting_correction_of_a_bill_paid_counts_nowhere` and `test_bills_to_pay_answers_200_with_its_parts_and_never_another_homes_bills`: lose the parts that go.
+- The "no note" cases of `test_a_bill_paid_naming_both_or_neither_or_not_saying_what_is_422` and `test_a_correction_follows_the_rules_its_entry_was_saved_with`: move to T55.3.
+
+Web (`web/tests/`):
+
+- `groceries-page` (5) and `bills-tab` (2): become `expenses-page-test`; the owed bill's link becomes T60.5.
+- `bills-to-pay-page` (5): 4 move to `to-pay-tab-test`; the class totals test is deleted.
+- `add-bill` (4), `mark-paid-dialog` (3) and `pay-bill-page` (8): become `bill-form-test`; the three "shows the refusal" become one.
+- `member-view`: loses its Bills tab part. `expenses-tabs`, `app-shell` and `money-given-card`: the new tabs, menu and links.
+- `add-groceries`: the 4 that pin a "+ pocket" choice, or `with_pocket: false` for a fund. `entry-page`: 3 use the new form's fields.
+- `i-paid-page` (6): 1 loses two purposes; the 2 for groceries and bills are deleted, as that form is on Expenses.
+- `quick-actions` (4): the 3 popup tests are deleted, T54.4 and T54.5 replace them; 1 links to To pay.
+- Acceptance `expenses`, `groceries`, `funds`, `home`, `pay-a-bill` and `bills-to-pay`, both end-to-end tests that add expenses, and `screens.mjs`: the same journeys through the popup.
+- `services/entries` unit tests: `spent` in place of `month_total`.

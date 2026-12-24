@@ -60,11 +60,11 @@ another member bought (Phase 4 refused it with 403).
   paid, waiting and left and their status (Not paid, Part paid, Paid), and
   bills paid on the spot with their status, plus the month's bills total.
   [backend] [web]
-- B13 — _(on the web, the totals per class and Already paid go in group 10,
-  B60)_ Bills to pay lists the month's bills with something left, each with
-  its class, due date, Paid to's name and primary phone and the amount
-  left; earlier months' unpaid bills under "From \<month>"; the total per
-  class and in all; and what was already paid this month and by whom.
+- B13 — _(the totals per class and Already paid go in group 10, B60)_ Bills
+  to pay lists the month's bills with something left, each with its class,
+  due date, Paid to's name and primary phone and the amount left; earlier
+  months' unpaid bills under "From \<month>"; the total per class and in all;
+  and what was already paid this month and by whom.
   [backend] [web]
 - B14 — While a month has no Landlord rent bill or bill paid, Bills to pay
   shows Landlord rent from the home's rent. The same goes for each bill
@@ -88,7 +88,8 @@ another member bought (Phase 4 refused it with 403).
   [backend] [web]
 - B19 — A bill's amount is above ৳0 and its month is a month's 1st; a bill
   paid always names its bill and has a receipt; only bills have Paid to.
-  Anything else is refused (422, and by the database). [backend]
+  Anything else is refused (422, and by the database). Since group 10, what
+  it was is required only for household things (B55). [backend]
 - B20 — Two payments of one bill sent at once can't together pay more than
   is left of it. [backend]
 - B21 — Bills are paid only from the home fund and the payer's pocket: a
@@ -226,9 +227,11 @@ page that goes, it holds on the page that replaces it.
   choice made. It says who confirms, or that it is saved right away. [web]
 - B55 — Household things, like groceries, are entered as a description and an
   amount, or as priced items whose sum is the amount. The entry page shows the
-  items, and an edit or a correction can change them. [backend] [web]
+  items, and an edit or a correction can change them. One that says neither
+  is refused (400); any other bill needs no description. [backend] [web]
 - B56 — A payment of a bill the home owes can't have priced items, and
-  nothing can have both items and an amount (422). [backend]
+  nothing can have both items and an amount (422; 400 when an edit or a
+  correction gives them to such a payment). [backend]
 - B57 — Anyone pays a bill that isn't in our bills with **+ Another bill** and
   its name. It is shared like household things and shows by its own name
   everywhere. The owner or a manager can also add one as not paid yet.
@@ -243,10 +246,12 @@ page that goes, it holds on the page that replaces it.
 - B60 — **To pay** shows what Bills to pay showed: what is left this month,
   earlier months under "From \<month>", Estimated lines, free to spend and
   Short by. **Mark paid** opens Add expense with that bill and what is left of
-  it filled in. [web]
+  it filled in. On an Estimated line only the owner and managers have it. A
+  bill's page opens from its name here, and from its payment's page. [web]
 - B61 — Paid from a fund or money given, what that doesn't cover comes from
   the payer's pocket and is credited to them, without another choice. The
-  fund's part can be lowered. The form says so. [web]
+  fund's part can be lowered. The form says so, and what the payer has of
+  each, money given for bills included. [backend] [web]
 
 ### Funds in one place (group 11)
 
