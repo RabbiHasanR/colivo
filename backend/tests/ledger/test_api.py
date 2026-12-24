@@ -5223,3 +5223,54 @@ def test_a_refund_naming_another_homes_member_or_receipt_answers_404(
     assert response.status_code == 404, response.text
     assert "Karim" not in response.text
     assert session.get(Entry, uuid.UUID(body["id"])) is None
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: a bill not in our bills is paid and saved to them at once",
+)
+def test_a_bill_not_in_our_bills_is_paid_and_saved_to_them_in_one_request(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Our Flat's bills have no water filter
+    WHEN  Rabbi (owner) pays ৳1,200 for one from his pocket and saves it to
+          our bills as Postpaid, in one request, then sends it again
+    THEN  it answers 201, confirmed, then 200; our bills list one Water
+          filter, Postpaid; November has one entry, ৳1,200 spent on bills
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    body = bill_paid_body(
+        flat.rabbi,
+        session,
+        amount="1200.00",
+        paid_from="pocket",
+        new_bill={"name": "Water filter", "bill_class": "postpaid"},
+    )
+
+    saved = client.post("/api/v1/entries/bills", json=body)
+    again = client.post("/api/v1/entries/bills", json=body)
+
+    assert (saved.status_code, again.status_code) == (201, 200), saved.text
+    paid = saved.json()["data"]
+    assert (paid["status"], paid["bill_category"]["name"]) == (
+        "confirmed",
+        "Water filter",
+    )
+    ours = client.get("/api/v1/bill-categories").json()["data"]
+    assert [each["bill_class"] for each in ours if each["name"] == "Water filter"] == [
+        "postpaid"
+    ]
+    november = client.get("/api/v1/entries", params={"month": "2026-11-01"})
+    answer = november.json()["data"]
+    assert [each["id"] for each in answer["entries"]] == [body["id"]]
+    assert answer["spent"] == {
+        "total": "1200.00",
+        "groceries": "0.00",
+        "bills": "1200.00",
+    }
