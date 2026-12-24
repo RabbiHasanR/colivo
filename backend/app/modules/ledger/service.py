@@ -127,6 +127,7 @@ from app.modules.ledger.schemas import (
     BillOut,
     BillPageOut,
     BillPaymentEditIn,
+    BillPaymentFields,
     BillPaymentIn,
     BillRef,
     BillRemoveIn,
@@ -845,9 +846,7 @@ def record_groceries(
             amount=data.total,
             note=data.items,
             receipt_id=data.receipt_id,
-        ) or lines_of(session, saved.id) != [
-            LineOut(name=line.name, price=line.price) for line in data.lines or []
-        ]:
+        ) or lines_of(session, saved.id) != sent_lines(data):
             raise HTTPException(409, ID_USED)
         out = entry_out(session, saved, recorder)
         return saved_out(session, saved, out, recorder), False
@@ -880,13 +879,7 @@ def record_groceries(
         created_by=recorder.id,
     )
     session.add(entry)
-    session.flush()
-    for position, line in enumerate(data.lines or []):
-        session.add(
-            EntryItem(
-                entry_id=entry.id, position=position, name=line.name, price=line.price
-            )
-        )
+    replace_items(session, entry.id, sent_lines(data))
     session.commit()
     out = entry_out(session, entry, recorder)
     return saved_out(session, entry, out, recorder), True
@@ -952,7 +945,7 @@ def edit_groceries(
     entry.pocket_part = data.total - shared
     entry.shared_from, entry.fund_id = source, fund_id
     entry.note, entry.receipt_id = data.items, data.receipt_id
-    lines = [LineOut(name=line.name, price=line.price) for line in data.lines or []]
+    lines = sent_lines(data)
     new = edit_values(session, entry, lines)
     changed = [field for field in new if new[field] != old[field]]
     if changed:
@@ -1097,13 +1090,23 @@ def edit_values(session: Session, entry: Entry, lines: list[LineOut]) -> dict[st
         EntryField.OCCURRED_ON: entry.occurred_on.isoformat(),
         EntryField.AMOUNT: f"{entry.amount:.2f}",
         EntryField.ITEMS: entry.note,
-        EntryField.LINES: [
-            {"name": line.name, "price": f"{line.price:.2f}"} for line in lines
-        ],
+        EntryField.LINES: line_values(lines),
         EntryField.RECEIPT: str(entry.receipt_id),
         EntryField.PAID_FROM: paid_from_of(session, entry),
         EntryField.SHARED_PART: f"{entry.amount - entry.pocket_part:.2f}",
     }
+
+
+def line_values(lines: list[LineOut]) -> list[dict[str, str]]:
+    """Priced items as the history keeps them (B41).
+
+    Args:
+        lines: The items, in order.
+
+    Returns:
+        Each one's name and price, to the paisa.
+    """
+    return [{"name": line.name, "price": f"{line.price:.2f}"} for line in lines]
 
 
 def paid_from_of(session: Session, entry: Entry) -> str:
@@ -1129,12 +1132,24 @@ def paid_from_of(session: Session, entry: Entry) -> str:
     return f"{source}+pocket" if entry.pocket_part else source
 
 
+def sent_lines(data: SpendFields) -> list[LineOut]:
+    """The priced items a save sends, as an entry's answer has them (B38).
+
+    Args:
+        data: Groceries or a bill paid, new, edited or corrected.
+
+    Returns:
+        Its items in order, none for an amount written out.
+    """
+    return [LineOut(name=line.name, price=line.price) for line in data.lines or []]
+
+
 def replace_items(session: Session, entry_id: uuid.UUID, lines: list[LineOut]) -> None:
-    """Replace waiting groceries' priced items with ``lines`` (B41).
+    """Make ``lines`` an entry's priced items, in place of any it has (B41).
 
     Args:
         session: The database session.
-        entry_id: The groceries.
+        entry_id: The groceries or the bill paid.
         lines: Their items now, in order.
     """
     for item in session.exec(select(EntryItem).where(EntryItem.entry_id == entry_id)):
@@ -2826,19 +2841,38 @@ def check_bill_correction(
         data: The correction.
 
     Raises:
-        HTTPException: 400 for one paid on the spot that doesn't say what it
-            was, another category on a payment toward a bill, a removed
-            category or a contact who left; 404 for another home's.
+        HTTPException: 400 for household things that don't say what they were,
+            another category on a payment toward a bill, a removed category or
+            a contact who left; 404 for another home's.
     """
-    if entry.bill_id is None and data.note is None:
-        raise HTTPException(400, SAY_WHAT_WAS_PAID)
     if data.paid_to_contact_id != entry.paid_to_contact_id:
         bills_service.check_paid_to(session, entry.home_id, data.paid_to_contact_id)
     if data.bill_category_id in (None, entry.bill_category_id):
-        return
-    if entry.bill_id is not None:
+        category = session.get_one(BillCategory, entry.bill_category_id)
+    elif entry.bill_id is not None:
         raise HTTPException(400, BILL_KEEPS_CATEGORY)
-    category_of(session, entry.home_id, data.bill_category_id)
+    else:
+        category = category_of(session, entry.home_id, data.bill_category_id)
+    if entry.bill_id is None:
+        check_says_what(category, data)
+
+
+def check_says_what(category: BillCategory, data: BillPaymentFields) -> None:
+    """Refuse household things that don't say what they were (Phase 5, B55).
+
+    Any other bill says enough by its name.
+
+    Args:
+        category: The bill category they were paid under, on the spot.
+        data: The bill paid, new, edited or corrected.
+
+    Raises:
+        HTTPException: 400 for household things with no note and no items.
+    """
+    if category.starting != StartingBill.HOUSEHOLD:
+        return
+    if data.note is None and data.lines is None:
+        raise HTTPException(400, SAY_WHAT_WAS_PAID)
 
 
 def keeps_source(session: Session, entry: Entry, data: CorrectionIn) -> bool:
@@ -2872,7 +2906,7 @@ def version_values(
     Args:
         session: The database session.
         entry: Groceries, money put in or a bill paid, in any version.
-        lines: Groceries' priced items.
+        lines: Its priced items.
 
     Returns:
         Each field, by its ``EntryField`` name, as an edit of its kind keeps it.
@@ -2883,7 +2917,7 @@ def version_values(
         case EntryKind.FUND_IN:
             return payment_values(session, entry)
         case _:
-            return bill_payment_values(session, entry)
+            return bill_payment_values(session, entry, lines)
 
 
 def is_correction(entry: Entry) -> bool:
@@ -3892,11 +3926,11 @@ def record_bill_payment(
             kind=EntryKind.BILL,
             member_id=payer.id,
             occurred_on=data.occurred_on,
-            amount=data.amount,
+            amount=data.total,
             bill_id=data.bill_id,
             note=data.note,
             receipt_id=data.receipt_id,
-        ):
+        ) or lines_of(session, saved.id) != sent_lines(data):
             raise HTTPException(409, ID_USED)
         return saved_out(
             session, saved, entry_out(session, saved, recorder), recorder
@@ -3911,12 +3945,13 @@ def record_bill_payment(
         if bill.removed_at is not None:
             raise HTTPException(400, BILL_REMOVED)
         paid, waiting = paid_on_bills(session, [bill.id])
-        if data.amount > bill.amount - paid[bill.id] - waiting[bill.id]:
+        if data.total > bill.amount - paid[bill.id] - waiting[bill.id]:
             raise HTTPException(400, MORE_THAN_BILL_LEFT)
         category = session.get_one(BillCategory, bill.bill_category_id)
     else:
         assert data.bill_category_id is not None
         category = category_of(session, recorder.home_id, data.bill_category_id)
+        check_says_what(category, data)
     bills_service.check_paid_to(session, recorder.home_id, data.paid_to_contact_id)
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "A bill paid")
     ready_attachment(
@@ -3935,8 +3970,8 @@ def record_bill_payment(
         home_id=recorder.home_id,
         kind=EntryKind.BILL,
         occurred_on=data.occurred_on,
-        amount=data.amount,
-        pocket_part=data.amount - shared,
+        amount=data.total,
+        pocket_part=data.total - shared,
         shared_from=source,
         fund_id=fund_id,
         member_id=payer.id,
@@ -3949,6 +3984,7 @@ def record_bill_payment(
         paid_to_contact_id=data.paid_to_contact_id or category.paid_to_contact_id,
     )
     session.add(entry)
+    replace_items(session, entry.id, sent_lines(data))
     session.commit()
     out = entry_out(session, entry, recorder)
     return saved_out(session, entry, out, recorder), True
@@ -3998,8 +4034,10 @@ def edit_bill_payment(
         # A waiting one's own amount waits on the bill: left for this edit.
         own_part = 0 if again else entry.amount
         left = bill.amount - paid[bill.id] - waiting[bill.id] + own_part
-        if data.amount > left:
+        if data.total > left:
             raise HTTPException(400, MORE_THAN_BILL_LEFT)
+    else:
+        check_says_what(session.get_one(BillCategory, entry.bill_category_id), data)
     if data.paid_to_contact_id != entry.paid_to_contact_id:
         bills_service.check_paid_to(session, editor.home_id, data.paid_to_contact_id)
     if data.receipt_id != entry.receipt_id:
@@ -4011,18 +4049,22 @@ def edit_bill_payment(
     shared, fund_id, source = spend(
         session, editor.home_id, payer.id, data, None if again else entry, FundKind.HOME
     )
-    old = bill_payment_values(session, entry)
+    old = bill_payment_values(session, entry, lines_of(session, entry.id))
     if again:
         reopen(entry)
-    entry.occurred_on, entry.amount = data.occurred_on, data.amount
-    entry.pocket_part = data.amount - shared
+    entry.occurred_on, entry.amount = data.occurred_on, data.total
+    entry.pocket_part = data.total - shared
     entry.shared_from, entry.fund_id = source, fund_id
     entry.note, entry.receipt_id = data.note, data.receipt_id
     if data.paid_to_contact_id is not None:
         entry.paid_to_contact_id = data.paid_to_contact_id
-    new = bill_payment_values(session, entry)
+    lines = sent_lines(data)
+    new = bill_payment_values(session, entry, lines)
     changed = [field for field in new if new[field] != old[field]]
     if changed:
+        replace_items(session, entry.id, lines)
+        # Its items aren't on its row: a new version for them too (B77).
+        entry.updated_at = now
         session.add(entry)
         history.record_change(
             session,
@@ -4040,12 +4082,15 @@ def edit_bill_payment(
     return saved_out(session, entry, out, editor)
 
 
-def bill_payment_values(session: Session, entry: Entry) -> dict[str, Any]:
+def bill_payment_values(
+    session: Session, entry: Entry, lines: list[LineOut]
+) -> dict[str, Any]:
     """What an edit of a bill paid can change, as its history keeps it (B28).
 
     Args:
         session: The database session.
         entry: The bill paid.
+        lines: Its priced items.
 
     Returns:
         Each field an edit can change, by its ``EntryField`` name, as JSON;
@@ -4061,6 +4106,7 @@ def bill_payment_values(session: Session, entry: Entry) -> dict[str, Any]:
         EntryField.OCCURRED_ON: entry.occurred_on.isoformat(),
         EntryField.AMOUNT: f"{entry.amount:.2f}",
         EntryField.NOTE: entry.note,
+        EntryField.LINES: line_values(lines),
         EntryField.PAID_TO: paid_to.name if paid_to else None,
         # Only a correction changes it (Phase 5, B42).
         EntryField.BILL_CATEGORY: category.name,
@@ -4758,7 +4804,7 @@ def record_correction(
     entry = get_entry(session, sender.home_id, entry_id, lock=True)
     if not may_correct(entry, sender):
         raise HTTPException(403, NOT_YOUR_CORRECTION)
-    amount = data.total if isinstance(data, GroceryCorrectionIn) else data.amount
+    amount = data.amount if isinstance(data, FundInCorrectionIn) else data.total
     saved = session.get(Entry, data.id)
     if saved is not None:
         if not same_entry(
@@ -4843,10 +4889,9 @@ def record_correction(
         status=EntryStatus.CONFIRMED if staff else EntryStatus.WAITING,
         created_by=sender.id,
     )
-    lines: list[LineOut] = []
+    lines = [] if isinstance(data, FundInCorrectionIn) else sent_lines(data)
     if isinstance(data, GroceryCorrectionIn):
         correction.note = data.items
-        lines = [LineOut(name=each.name, price=each.price) for each in data.lines or []]
     elif isinstance(data, BillCorrectionIn):
         correction.note = data.note
         correction.bill_category_id = data.bill_category_id or entry.bill_category_id

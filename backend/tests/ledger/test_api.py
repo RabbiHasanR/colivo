@@ -4244,10 +4244,8 @@ def test_a_bill_of_zero_a_month_not_a_first_or_a_long_note_is_422(
     assert session.exec(select(Bill)).all() == []
 
 
-@pytest.mark.parametrize(
-    "names", ["both", "neither", "no note"], ids=["both", "neither", "no note"]
-)
-def test_a_bill_paid_naming_both_or_neither_or_not_saying_what_is_422(
+@pytest.mark.parametrize("names", ["both", "neither"])
+def test_a_bill_paid_naming_both_or_neither_is_422(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -4258,18 +4256,15 @@ def test_a_bill_paid_naming_both_or_neither_or_not_saying_what_is_422(
     """
     GIVEN Rabbi (owner) added the cook's bill; Our Flat pays for internet
     WHEN  he sends POST /api/v1/entries/bills naming both the cook's bill
-          and the Internet category, neither, or Internet with no note of
-          what it was
+          and the Internet category, or neither
     THEN  it answers 422 and nothing is saved
     """
     bill_id = cooks_bill(session, flat, clock)
     internet = a_category(session, flat.home_id, "Internet", BillClass.PREPAID)
     log_in_member(client, redis_client, clock, flat.rabbi)
     body = bill_paid_body(flat.rabbi, session, paid_from="pocket")
-    if names in ("both", "no note"):
-        body["bill_category_id"] = str(internet.id)
     if names == "both":
-        body["bill_id"] = str(bill_id)
+        body |= {"bill_id": str(bill_id), "bill_category_id": str(internet.id)}
 
     response = client.post("/api/v1/entries/bills", json=body)
 

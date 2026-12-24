@@ -610,7 +610,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 ### B53 — What was spent this month, and still to pay
 
 - [x] T53.1 unit — `test_a_months_spent_is_confirmed_groceries_and_bills_less_returns` ✅ (groceries ৳800, and ৳300 waiting; internet ৳1,050; ৳1,000 of the cook's ৳2,500; wire ৳800 with ৳450 back → groceries ৳800, bills ৳2,400, total ৳3,200)
-- [x] T53.2 unit — `test_a_bill_counts_in_the_month_it_was_paid` ✅ (October's cook, paid 3 November → in November's)
+- [x] T53.2 unit — `test_a_bill_counts_in_the_month_it_was_paid` ✅ (October's cook, paid in November → in November's)
 - [x] T53.3 unit — `test_a_change_to_a_bill_paid_answers_what_its_month_spent` ✅ (saved, confirmed, corrected; only groceries can be deleted)
 - [x] T53.4 web integration — the four cards show the server's amounts
 - [x] T53.5 web unit — service: a confirmed bill's save sets the month's spent from the answer, with no second read of the entries
@@ -625,10 +625,10 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 
 ### B55 — Household things with priced items
 
-- [x] T55.1 unit — `test_household_things_as_priced_items_are_saved_with_their_sum`
-- [x] T55.2 unit — `test_household_items_change_by_edit_or_correction_and_history_keeps_both`
-- [x] T55.3 unit — `test_household_things_say_what_they_were` (no note and no items → 400 when saved, edited or corrected; Internet with neither is saved)
-- [x] T55.4 unit — `test_household_things_sent_twice_are_saved_once` (the same id with other items → 409)
+- [x] T55.1 unit — `test_household_things_as_priced_items_are_saved_with_their_sum` ✅
+- [x] T55.2 unit — `test_household_items_change_by_edit_or_correction_and_history_keeps_both` ✅
+- [x] T55.3 unit — `test_household_things_say_what_they_were` ✅ (no note and no items → 400 when saved, edited or corrected; Internet with neither is saved)
+- [x] T55.4 unit — `test_household_things_sent_twice_are_saved_once` ✅ (the same id with other items → 409)
 - [x] T55.5 web integration — sends the items in order, with no amount or note
 - [x] T55.6 web integration — the entry page shows the items; Edit starts from them and sends the changes
 - [ ] T55.7 web integration — the running sum of the items _(not selected: the same shared piece as groceries, tested there)_

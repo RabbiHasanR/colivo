@@ -4300,8 +4300,8 @@ def test_a_deleted_entry_leaves_the_months_list_and_total(
     """
     GIVEN Rabbi (owner) recorded ৳500 of groceries today, saved confirmed
     WHEN  he deletes them: entered twice
-    THEN  the answer says November spent ৳0, lists no entry, and its
-          confirmed groceries (the cost per meal's) are ৳0
+    THEN  the answer says November spent ৳0 on groceries, the cost per
+          meal's; November lists no entry
     """
     saved, _ = service.record_groceries(
         session,
@@ -9656,7 +9656,6 @@ def test_a_correction_cant_pay_more_than_is_left_of_its_bill(
     [
         ("tomorrow", 400, "A correction can't be dated after today."),
         ("rent", 400, "Money put into the grocery fund has no purpose."),
-        ("no note", 400, "Say what was paid."),
         ("a contact who left", 400, "Rahima Begum has left; choose a current contact."),
         ("another kind", 409, "This correction is for another kind of entry."),
     ],
@@ -9674,7 +9673,7 @@ def test_a_correction_follows_the_rules_its_entry_was_saved_with(
     GIVEN Maruf's confirmed groceries, ৳1,000 put in the grocery fund and
           ৳1,050 of electricity paid on the spot
     WHEN  he corrects the groceries to tomorrow or as a bill, the payment as
-          rent, or the electricity with no note or paid to someone who left
+          rent, or the electricity as paid to someone who left
     THEN  each is refused, as when they were saved
     """
     keeps(session, funds.grocery.id, flat.hijam)
@@ -9718,10 +9717,7 @@ def test_a_correction_follows_the_rules_its_entry_was_saved_with(
         entry_id = service.record_bill_payment(session, flat.maruf, sent, clock())[0].id
         confirm(session, flat.rabbi, entry_id, clock())
         left = a_contact(session, flat.home_id, ended_on=TODAY - timedelta(days=1))
-        change = (
-            {"note": None} if wrong == "no note" else {"paid_to_contact_id": left.id}
-        )
-        data = BillCorrectionIn.model_validate(bill | change)
+        data = BillCorrectionIn.model_validate(bill | {"paid_to_contact_id": left.id})
 
     with pytest.raises(HTTPException) as refused:
         service.record_correction(session, flat.maruf, entry_id, data, clock())
@@ -10637,4 +10633,162 @@ def test_a_change_to_a_bill_paid_answers_what_its_month_spent(
         800,
         1050,
         1850,
+    )
+
+
+def household_things(
+    session: Session, payer: Membership, category: BillCategory, **changes: Any
+) -> BillPaymentIn:
+    """Bulb ৳300, Wire ৳180.50 and Plug ৳420, ৳900.50 in all, paid today from
+    ``payer``'s pocket, with changes."""
+    lines = [
+        LineIn(name="Bulb", price=Decimal("300")),
+        LineIn(name="Wire", price=Decimal("180.50")),
+        LineIn(name="Plug", price=Decimal("420")),
+    ]
+    fields: dict[str, Any] = {"amount": None, "note": None, "lines": lines}
+    return bill_paid(a_receipt(session, payer), category, **(fields | changes))
+
+
+def test_household_things_as_priced_items_are_saved_with_their_sum(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi bought a bulb for ৳300, wire for ৳180.50 and a plug for ৳420
+    WHEN  he records them as priced items, with no amount and no description
+    THEN  the entry is ৳900.50 with those items in that order, and no note
+    """
+    things = household_things(session, flat.rabbi, household(session, flat))
+
+    saved, _ = service.record_bill_payment(session, flat.rabbi, things, clock())
+
+    assert (saved.amount, saved.pocket_part) == (Decimal("900.50"), Decimal("900.50"))
+    assert [(line.name, line.price) for line in saved.lines] == [
+        ("Bulb", Decimal("300.00")),
+        ("Wire", Decimal("180.50")),
+        ("Plug", Decimal("420.00")),
+    ]
+    assert saved.note is None
+
+
+def test_household_things_sent_twice_are_saved_once(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi saved a bulb, wire and a plug for the home, ৳900.50 in all
+    WHEN  the same save is sent again; then its id with one ৳900.50 lamp
+    THEN  the first answers the saved entry; the second is refused, 409; one
+          entry is saved
+    """
+    things = household_things(session, flat.rabbi, household(session, flat))
+    first, _ = service.record_bill_payment(session, flat.rabbi, things, clock())
+
+    again, saved_now = service.record_bill_payment(session, flat.rabbi, things, clock())
+    lamp = things.model_copy(
+        update={"lines": [LineIn(name="Lamp", price=Decimal("900.50"))]}
+    )
+    with pytest.raises(HTTPException) as refused:
+        service.record_bill_payment(session, flat.rabbi, lamp, clock())
+
+    assert (again.id, again.lines, saved_now) == (first.id, first.lines, False)
+    assert refused.value.status_code == 409
+    assert len(session.exec(select(Entry)).all()) == 1
+
+
+@pytest.mark.parametrize("change", ["edited", "corrected"])
+def test_household_items_change_by_edit_or_correction_and_history_keeps_both(
+    session: Session, flat: Flat, clock: MovableClock, change: str
+) -> None:
+    """
+    GIVEN Maruf's bulb, wire and plug for the home, ৳900.50 in all, waiting;
+          or Rabbi's, confirmed
+    WHEN  he edits them, or corrects them, into a ৳300 bulb and ৳200 of wire
+    THEN  they are ৳500 with those two items, and the history has the old
+          and new items and amounts
+    """
+    payer = flat.maruf if change == "edited" else flat.rabbi
+    things = household_things(session, payer, household(session, flat))
+    saved, _ = service.record_bill_payment(session, payer, things, clock())
+    fields: dict[str, Any] = {
+        "kind": "bill",
+        "occurred_on": TODAY,
+        "lines": [
+            LineIn(name="Bulb", price=Decimal(300)),
+            LineIn(name="Wire", price=Decimal(200)),
+        ],
+        "receipt_id": saved.receipt_id,
+        "paid_from": PaidFrom.POCKET,
+        "reason": "No plug",
+    }
+
+    if change == "edited":
+        edit = BillPaymentEditIn(**fields)
+        service.edit_bill_payment(session, payer, saved.id, edit, clock())
+        page = service.read_entry(session, payer, saved.id)
+    else:
+        data = BillCorrectionIn(id=uuid.uuid7(), **fields)
+        service.record_correction(session, payer, saved.id, data, clock())
+        page = service.read_entry(session, payer, data.id)
+
+    assert page.amount == 500
+    assert [(line.name, line.price) for line in page.lines] == [
+        ("Bulb", 300),
+        ("Wire", 200),
+    ]
+    assert page.history is not None
+    assert [(each.field, each.old, each.new) for each in page.history[0].changes] == [
+        (EntryField.AMOUNT, "900.50", "500.00"),
+        (EntryField.LINES, saved.lines, page.lines),
+    ]
+
+
+@pytest.mark.parametrize("bill", ["household", "internet"])
+@pytest.mark.parametrize("change", ["saved", "edited", "corrected"])
+def test_household_things_say_what_they_were(
+    session: Session, flat: Flat, clock: MovableClock, change: str, bill: str
+) -> None:
+    """
+    GIVEN household things, or the internet top-up, Maruf or Rabbi paid
+    WHEN  they are saved, edited or corrected with no description and no
+          items
+    THEN  household things are refused, 400; the internet says enough by its
+          name
+    """
+    payer = flat.rabbi if change == "corrected" else flat.maruf
+    category = (
+        household(session, flat)
+        if bill == "household"
+        else an_internet_bill(session, flat)
+    )
+    paid = bill_paid(a_receipt(session, payer), category)
+    unsaid = {
+        "kind": "bill",
+        "occurred_on": TODAY,
+        "amount": Decimal(1000),
+        "receipt_id": paid.receipt_id,
+        "paid_from": PaidFrom.POCKET,
+        "reason": "No note",
+    }
+
+    def act() -> None:
+        if change == "saved":
+            new = bill_paid(a_receipt(session, payer), category, note=None)
+            service.record_bill_payment(session, payer, new, clock())
+            return
+        service.record_bill_payment(session, payer, paid, clock())
+        if change == "edited":
+            edit = BillPaymentEditIn(**unsaid)
+            service.edit_bill_payment(session, payer, paid.id, edit, clock())
+        else:
+            data = BillCorrectionIn(id=uuid.uuid7(), **unsaid)
+            service.record_correction(session, payer, paid.id, data, clock())
+
+    if bill == "internet":
+        act()
+        return
+    with pytest.raises(HTTPException) as refused:
+        act()
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Say what was paid.",
     )
