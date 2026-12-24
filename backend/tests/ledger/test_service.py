@@ -39,6 +39,7 @@ from app.modules.ledger.schemas import (
     BillPaymentIn,
     BillRemoveIn,
     BillStatus,
+    ChangeOut,
     ConfirmEntryIn,
     DeleteIn,
     EntriesOut,
@@ -8975,3 +8976,129 @@ def test_a_correction_says_the_amount_it_replaces(
         (each.amount, each.previous_amount)
         for each in service.waiting_for(session, flat.rabbi)
     ] == [(Decimal("430.00"), Decimal("340.00"))]
+
+
+def test_confirming_a_correction_replaces_its_entry(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and holds ৳1,000 of it; his
+          confirmed ৳340 of eggs and bread took ৳300 of it and ৳40 of his
+          pocket; he sent a correction to ৳430
+    WHEN  Rabbi confirms the correction
+    THEN  it counts and the entry is replaced: November's groceries are
+          ৳430, and his cash lost only the correction's ৳300
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "1000", clock)
+    split = {
+        "paid_from": PaidFrom.GROCERY_FUND,
+        "with_pocket": True,
+        "shared_part": Decimal(300),
+    }
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"), **split)
+    sent, _ = service.record_correction(
+        session,
+        flat.maruf,
+        entry_id,
+        a_correction(session, flat.maruf, **split),
+        clock(),
+    )
+
+    confirm(session, flat.rabbi, sent.id, clock())
+
+    assert service.read_entry(session, flat.rabbi, sent.id).status == (
+        EntryStatus.CONFIRMED
+    )
+    assert service.read_entry(session, flat.rabbi, entry_id).status == (
+        EntryStatus.REPLACED
+    )
+    assert service.confirmed_groceries(session, flat.home_id, NOVEMBER) == Decimal(
+        "430.00"
+    )
+    assert service.held_cash(session, funds.grocery.id, flat.maruf.id) == Decimal(
+        "700.00"
+    )
+
+
+@pytest.mark.parametrize("ending", ["rejected by Rabbi", "withdrawn by Maruf"])
+def test_a_rejected_or_withdrawn_correction_leaves_its_entry(
+    session: Session, flat: Flat, clock: MovableClock, ending: str
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳340 of eggs and bread, and his correction to ৳430
+    WHEN  Rabbi rejects the correction, or Maruf withdraws it
+    THEN  the entry counts as it was, with no correction pending
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+    sent, _ = service.record_correction(
+        session, flat.maruf, entry_id, a_correction(session, flat.maruf), clock()
+    )
+
+    if ending == "rejected by Rabbi":
+        reject(session, flat.rabbi, sent.id, clock())
+    else:
+        service.withdraw_entry(session, flat.maruf, sent.id, clock())
+
+    entry = service.read_entry(session, flat.maruf, entry_id)
+    assert (entry.status, entry.pending_correction) == (EntryStatus.CONFIRMED, None)
+    assert service.confirmed_groceries(session, flat.home_id, NOVEMBER) == Decimal(
+        "340.00"
+    )
+
+
+@pytest.mark.parametrize("version", ["old", "new"])
+def test_an_entrys_history_lists_every_version(
+    session: Session, flat: Flat, clock: MovableClock, version: str
+) -> None:
+    """
+    GIVEN Maruf's ৳340 of eggs and bread, confirmed by Rabbi; Maruf's
+          correction to ৳430, "Receipt says 430", confirmed by Rabbi
+    WHEN  either version's page is read
+    THEN  its history, latest first: Rabbi confirmed; Maruf corrected the
+          amount ৳340 → ৳430 because the receipt says 430; Rabbi confirmed;
+          Maruf created it
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+    sent, _ = service.record_correction(
+        session, flat.maruf, entry_id, a_correction(session, flat.maruf), clock()
+    )
+    confirm(session, flat.rabbi, sent.id, clock())
+
+    page = service.read_entry(
+        session, flat.maruf, entry_id if version == "old" else sent.id
+    )
+
+    assert page.history is not None
+    assert [(row.action, row.by) for row in page.history] == [
+        (HistoryAction.CONFIRMED, flat.rabbi.name),
+        (HistoryAction.CORRECTED, flat.maruf.name),
+        (HistoryAction.CONFIRMED, flat.rabbi.name),
+        (HistoryAction.CREATED, flat.maruf.name),
+    ]
+    corrected = page.history[1]
+    assert corrected.note == "Receipt says 430"
+    assert ChangeOut(field=EntryField.AMOUNT, old="340.00", new="430.00") in (
+        corrected.changes
+    )
+
+
+def test_my_rejected_correction_is_on_my_updates(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳340 of eggs and bread, and his correction to ৳430
+    WHEN  Rabbi rejects the correction as Amount doesn't match
+    THEN  Maruf's Your entries lists it with that reason
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+    sent, _ = service.record_correction(
+        session, flat.maruf, entry_id, a_correction(session, flat.maruf), clock()
+    )
+
+    reject(session, flat.rabbi, sent.id, clock())
+
+    assert [
+        (each.id, each.reject_reason)
+        for each in service.entry_updates(session, flat.maruf, clock())
+    ] == [(sent.id, RejectReason.AMOUNT_MISMATCH)]

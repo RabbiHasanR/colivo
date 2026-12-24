@@ -2369,15 +2369,11 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
         from the change log, then its creation; its receipt's link and type
         (B47); and, for one who may edit it, what its buyer can spend on it.
     """
-    created = HistoryOut.model_validate(
-        {
-            "at": entry.created_at,
-            "by": session.get_one(Membership, entry.created_by).name,
-            "action": HistoryAction.CREATED,
-        }
-    )
-    changes = history.changes_of(session, entry.home_id, ChangeEntity.ENTRY, entry.id)
-    rows = [created, *(history_row(session, change) for change in changes)]
+    rows = [
+        row
+        for version in versions_of(session, entry)
+        for row in version_history(session, version)
+    ]
     out = entry_out(session, entry, viewer)
     spendable = spendable_on(session, entry) if out.can_edit else None
     receipt = entry.receipt_id and session.get_one(Attachment, entry.receipt_id)
@@ -2397,6 +2393,69 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
             and bool(left),
         }
     )
+
+
+def versions_of(session: Session, entry: Entry) -> Sequence[Entry]:
+    """The versions an entry's history tells, oldest first (Phase 5, B40).
+
+    Those that counted, and the entry itself: a correction that waits or was
+    turned down tells only its own.
+
+    Args:
+        session: The database session.
+        entry: The entry.
+
+    Returns:
+        Its chain's versions that counted, and itself.
+    """
+    if entry.kind == EntryKind.RETURN:
+        return [entry]
+    first = first_version(entry)
+    return session.exec(
+        select(Entry)
+        .where(
+            or_(Entry.id == first, Entry.original_id == first),
+            Entry.kind != EntryKind.RETURN,
+            or_(
+                col(Entry.status).in_([EntryStatus.CONFIRMED, EntryStatus.REPLACED]),
+                Entry.id == entry.id,
+            ),
+        )
+        .order_by(col(Entry.created_at), col(Entry.id))
+    ).all()
+
+
+def version_history(session: Session, version: Entry) -> list[HistoryOut]:
+    """One version's history rows, oldest first (B40; Phase 5, B40).
+
+    A first version's creation, or a correction's changes; then its
+    decisions and edits. Its replacement isn't a row: the correction is.
+
+    Args:
+        session: The database session.
+        version: The version.
+
+    Returns:
+        Its rows.
+    """
+    changes = history.changes_of(
+        session, version.home_id, ChangeEntity.ENTRY, version.id
+    )
+    created = HistoryOut.model_validate(
+        {
+            "at": version.created_at,
+            "by": session.get_one(Membership, version.created_by).name,
+            "action": HistoryAction.CREATED,
+        }
+    )
+    return [
+        *([] if is_correction(version) else [created]),
+        *(
+            history_row(session, change)
+            for change in changes
+            if (change.new_values or {}).get("status") != EntryStatus.REPLACED
+        ),
+    ]
 
 
 def returns_of(session: Session, entry: Entry, viewer: Membership) -> list[EntryOut]:
@@ -2489,6 +2548,22 @@ def history_row(session: Session, change: ChangeLog) -> HistoryOut:
         "at": change.created_at,
         "by": session.get_one(Membership, change.changed_by).name,
     }
+    old = change.old_values or {}
+    # In the form's order: JSONB doesn't keep the order the keys were saved in.
+    changes = [
+        {"field": field, "old": old.get(field), "new": new[field]}
+        for field in EntryField
+        if field in new
+    ]
+    if change.action == ChangeAction.CREATE:
+        return HistoryOut.model_validate(
+            row
+            | {
+                "action": HistoryAction.CORRECTED,
+                "changes": changes,
+                "note": change.reason,
+            }
+        )
     if new.get("status", EntryStatus.WAITING) != EntryStatus.WAITING:
         return HistoryOut.model_validate(
             row
@@ -2500,13 +2575,6 @@ def history_row(session: Session, change: ChangeLog) -> HistoryOut:
         )
     if "member_confirmed_at" in new:
         return HistoryOut.model_validate(row | {"action": HistoryAction.CONFIRMED})
-    old = change.old_values or {}
-    # In the form's order: JSONB doesn't keep the order the keys were saved in.
-    changes = [
-        {"field": field, "old": old.get(field), "new": new[field]}
-        for field in EntryField
-        if field in new
-    ]
     # A rejected entry sent again waits again (B28).
     action = HistoryAction.SENT_AGAIN if "status" in new else HistoryAction.EDITED
     return HistoryOut.model_validate(
@@ -2549,10 +2617,78 @@ def confirm_entry(
     if member_confirms_first(entry):
         out = member_confirms(session, entry, decider, now)
     else:
+        if is_correction(entry):
+            replace_version(session, entry, decider)
         out = decide(session, entry, decider, EntryStatus.CONFIRMED, now)
     if entry.kind == EntryKind.GROCERY:
         out = with_month_total(session, decider.home_id, out)
     return saved_out(session, entry, out, decider)
+
+
+def version_values(
+    session: Session, entry: Entry, lines: list[LineOut]
+) -> dict[str, Any]:
+    """What a correction can change, as the history keeps it (Phase 5, B40).
+
+    Args:
+        session: The database session.
+        entry: Groceries, money put in or a bill paid, in any version.
+        lines: Groceries' priced items.
+
+    Returns:
+        Each field, by its ``EntryField`` name, as an edit of its kind keeps it.
+    """
+    match entry.kind:
+        case EntryKind.GROCERY:
+            return edit_values(session, entry, lines)
+        case EntryKind.FUND_IN:
+            return payment_values(session, entry)
+        case _:
+            return bill_payment_values(session, entry)
+
+
+def is_correction(entry: Entry) -> bool:
+    """Whether an entry is a correction of another (Phase 5, B39).
+
+    Args:
+        entry: The entry.
+
+    Returns:
+        True for a later version of groceries, money put in or a bill paid.
+    """
+    return entry.original_id is not None and entry.kind != EntryKind.RETURN
+
+
+def replace_version(session: Session, correction: Entry, decider: Membership) -> None:
+    """Take the version that counts out, for a correction that now does (B40).
+
+    Kept in its history. Saved with the decision on the correction.
+
+    Args:
+        session: The database session.
+        correction: The correction being confirmed.
+        decider: Who confirms it.
+    """
+    first = first_version(correction)
+    current = session.exec(
+        select(Entry).where(
+            or_(Entry.id == first, Entry.original_id == first),
+            Entry.kind != EntryKind.RETURN,
+            Entry.status == EntryStatus.CONFIRMED,
+        )
+    ).one()
+    current.status = EntryStatus.REPLACED
+    session.add(current)
+    history.record_change(
+        session,
+        home_id=current.home_id,
+        changed_by=decider.id,
+        entity=ChangeEntity.ENTRY,
+        entity_id=current.id,
+        action=ChangeAction.UPDATE,
+        old_values={"status": EntryStatus.CONFIRMED.value},
+        new_values={"status": EntryStatus.REPLACED.value},
+    )
 
 
 def saved_out(
@@ -4284,6 +4420,22 @@ def record_correction(
         correction.holder_id = data.holder_id
     session.add(correction)
     replace_items(session, correction.id, lines)
+    old = version_values(session, entry, lines_of(session, entry.id))
+    new = version_values(session, correction, lines)
+    changed = [
+        field for field in EntryField if field in new and new[field] != old[field]
+    ]
+    history.record_change(
+        session,
+        home_id=correction.home_id,
+        changed_by=sender.id,
+        entity=ChangeEntity.ENTRY,
+        entity_id=correction.id,
+        action=ChangeAction.CREATE,
+        old_values={field: old[field] for field in changed},
+        new_values={field: new[field] for field in changed},
+        reason=data.reason,
+    )
     session.commit()
     out = entry_out(session, correction, sender)
     return saved_out(session, correction, out, sender), True

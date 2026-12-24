@@ -456,10 +456,10 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 
 ### B40 — Once a correction is confirmed the new values count everywhere and the history shows both; a rejected or withdrawn correction leaves the entry as it was, and the sender sees the reason
 
-- [x] T40.1 unit — `test_confirming_a_correction_replaces_its_entry` (Rabbi confirms → the correction confirmed, the old version replaced, the month's total ৳430, the cash it shares from the new shared part)
-- [x] T40.2 unit — `test_a_rejected_or_withdrawn_correction_leaves_its_entry` (parametrized: rejected by Rabbi, withdrawn by Maruf → the old version confirmed and counting, no `pending_correction`)
-- [x] T40.3 unit — `test_an_entrys_history_lists_every_version` (on either version's page: created, confirmed, a Corrected row with "amount ৳340 → ৳430" and its reason, then its confirmation; the old version's `replaced` status isn't a row)
-- [x] T40.4 unit — `test_my_rejected_correction_is_on_my_updates` (Maruf's Your entries lists it with Rabbi's reason)
+- [x] T40.1 unit — `test_confirming_a_correction_replaces_its_entry` ✅ (Rabbi confirms → the correction confirmed, the old version replaced, the month's total ৳430, the cash it shares from the new shared part)
+- [x] T40.2 unit — `test_a_rejected_or_withdrawn_correction_leaves_its_entry` ✅ (parametrized: rejected by Rabbi, withdrawn by Maruf → the old version confirmed and counting, no `pending_correction`)
+- [x] T40.3 unit — `test_an_entrys_history_lists_every_version` ✅ (on either version's page: created, confirmed, a Corrected row with "amount ৳340 → ৳430" and its reason, then its confirmation; the old version's `replaced` status isn't a row)
+- [x] T40.4 unit — `test_my_rejected_correction_is_on_my_updates` ✅ (Maruf's Your entries lists it with Rabbi's reason)
 - [x] T40.5 web integration — entry page history: a Correction row by Maruf with "Amount ৳340 → ৳430" and its reason
 - [x] T40.6 web unit — `updateText`: a rejected correction reads "Rabbi rejected your correction ৳430 · Amount doesn't match"
 

@@ -315,6 +315,8 @@ class HistoryAction(StrEnum):
     EDITED = "edited"
     # A rejected entry fixed and sent again by its sender (B28).
     SENT_AGAIN = "sent_again"
+    # A new version of a confirmed entry, its changes and why (Phase 5, B40).
+    CORRECTED = "corrected"
     CONFIRMED = "confirmed"
     REJECTED = "rejected"
     WITHDRAWN = "withdrawn"

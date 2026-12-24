@@ -111,6 +111,8 @@ class EntryStatus(StrEnum):
     WITHDRAWN = "withdrawn"
     # Taken out of every total and list, kept with its history (FR-96).
     DELETED = "deleted"
+    # A version a confirmed correction took the place of (Phase 5, B40).
+    REPLACED = "replaced"
 
 
 class RejectReason(StrEnum):
