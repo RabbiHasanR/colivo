@@ -93,6 +93,7 @@ from app.modules.ledger.constants import (
     NOTHING_LEFT_OF_BILL,
     ONLY_CURRENT_DELETED,
     OTHER_KIND,
+    OWED_BILL_NO_ITEMS,
     OWN_ENTRY,
     POCKET_FOR_OTHERS,
     PURPOSE_NEEDED,
@@ -2842,8 +2843,8 @@ def check_bill_correction(
 
     Raises:
         HTTPException: 400 for household things that don't say what they were,
-            another category on a payment toward a bill, a removed category or
-            a contact who left; 404 for another home's.
+            another category or priced items on a payment toward a bill, a
+            removed category or a contact who left; 404 for another home's.
     """
     if data.paid_to_contact_id != entry.paid_to_contact_id:
         bills_service.check_paid_to(session, entry.home_id, data.paid_to_contact_id)
@@ -2855,6 +2856,8 @@ def check_bill_correction(
         category = category_of(session, entry.home_id, data.bill_category_id)
     if entry.bill_id is None:
         check_says_what(category, data)
+    elif data.lines is not None:
+        raise HTTPException(400, OWED_BILL_NO_ITEMS)
 
 
 def check_says_what(category: BillCategory, data: BillPaymentFields) -> None:
@@ -4015,9 +4018,9 @@ def edit_bill_payment(
     Raises:
         HTTPException: 404 for another home's entry; 403 for a member
             editing another's; 409 for anything but a waiting bill paid; 400
-            as when it was saved: the date, the grocery fund, more than is
-            left of the bill or than the payer has, the receipt, whom it was
-            paid to.
+            as when it was saved: the date, the grocery fund, priced items of
+            a bill the home owes, more than is left of the bill or than the
+            payer has, the receipt, whom it was paid to.
     """
     entry = get_entry(session, editor.home_id, entry_id, lock=True)
     if entry.kind != EntryKind.BILL:
@@ -4029,6 +4032,8 @@ def edit_bill_payment(
     if data.paid_from == PaidFrom.GROCERY_FUND:
         raise HTTPException(400, BILLS_FROM_HOME_FUND)
     if entry.bill_id is not None:
+        if data.lines is not None:
+            raise HTTPException(400, OWED_BILL_NO_ITEMS)
         bill = get_bill(session, editor.home_id, entry.bill_id, lock=True)
         paid, waiting = paid_on_bills(session, [bill.id])
         # A waiting one's own amount waits on the bill: left for this edit.

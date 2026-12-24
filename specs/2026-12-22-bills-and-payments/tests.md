@@ -636,7 +636,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 ### B56 — No items on a bill the home owes, nor items and an amount
 
 - [x] T56.1 integration — `POST /entries/bills` → 422 for items with `bill_id`, with an amount or with a note; for two of the three bills; for a new bill of class rent (extends the endpoint's 422 test)
-- [x] T56.2 unit — `test_a_payment_of_an_owed_bill_cant_be_changed_to_items` (edit and correction → 400)
+- [x] T56.2 unit — `test_a_payment_of_an_owed_bill_cant_be_changed_to_items` ✅ (edit and correction → 400)
 
 ### B57 — + Another bill
 

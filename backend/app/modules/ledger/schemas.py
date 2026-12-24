@@ -22,6 +22,7 @@ from app.modules.ledger.constants import (
     ITEM_NAME_MAX,
     ITEMS_MAX,
     NOTE_MAX,
+    OWED_BILL_NO_ITEMS,
     TRANSACTION_REF_MAX,
     TRANSACTION_WITHOUT_METHOD,
 )
@@ -760,16 +761,19 @@ class BillPaymentFields(SpendFields):
 
     @model_validator(mode="after")
     def amount_or_priced(self) -> Self:
-        """Check it says what it cost: an amount, or priced items (B55).
+        """Check it says what it cost: an amount, or priced items (B55, B56).
 
         Returns:
             The same bill paid.
 
         Raises:
-            ValueError: For neither.
+            ValueError: For neither, or items with an amount or a note.
         """
-        if self.amount is None and self.lines is None:
-            raise ValueError("Send the amount, or priced items.")
+        if self.lines is None:
+            if self.amount is None:
+                raise ValueError("Send the amount, or priced items.")
+        elif (self.amount, self.note) != (None, None):
+            raise ValueError("Priced items are sent without an amount or a note.")
         return self
 
 
@@ -786,16 +790,19 @@ class BillPaymentIn(BillPaymentFields):
 
     @model_validator(mode="after")
     def names_its_bill(self) -> Self:
-        """Check it names its bill or its category (B19).
+        """Check it names its bill or its category (B19, B56).
 
         Returns:
             The same payment.
 
         Raises:
-            ValueError: For both a bill and a category, or neither.
+            ValueError: For both a bill and a category, or neither, or items
+                of a bill the home owes.
         """
         if (self.bill_id is None) == (self.bill_category_id is None):
             raise ValueError("Send the bill, or the bill category paid on the spot.")
+        if self.bill_id is not None and self.lines is not None:
+            raise ValueError(OWED_BILL_NO_ITEMS)
         return self
 
 

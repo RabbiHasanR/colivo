@@ -4244,27 +4244,46 @@ def test_a_bill_of_zero_a_month_not_a_first_or_a_long_note_is_422(
     assert session.exec(select(Bill)).all() == []
 
 
-@pytest.mark.parametrize("names", ["both", "neither"])
-def test_a_bill_paid_naming_both_or_neither_is_422(
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        "both",
+        "neither",
+        "items of an owed bill",
+        "items and an amount",
+        "items and a note",
+    ],
+)
+def test_a_bill_paid_that_cant_be_read_one_way_is_422(
     client: TestClient,
     session: Session,
     redis_client: Redis,
     clock: MovableClock,
     flat: Flat,
-    names: str,
+    wrong: str,
 ) -> None:
     """
     GIVEN Rabbi (owner) added the cook's bill; Our Flat pays for internet
-    WHEN  he sends POST /api/v1/entries/bills naming both the cook's bill
-          and the Internet category, or neither
+    WHEN  he sends POST /api/v1/entries/bills naming both the cook's bill and
+          the Internet category, or neither; or priced items for the cook's
+          bill, with an amount too, or with a note too
     THEN  it answers 422 and nothing is saved
     """
-    bill_id = cooks_bill(session, flat, clock)
+    cook = {"bill_id": str(cooks_bill(session, flat, clock))}
     internet = a_category(session, flat.home_id, "Internet", BillClass.PREPAID)
+    on_the_spot = {"bill_category_id": str(internet.id)}
+    items = {"lines": [{"name": "Router", "price": "900.00"}]}
     log_in_member(client, redis_client, clock, flat.rabbi)
     body = bill_paid_body(flat.rabbi, session, paid_from="pocket")
-    if names == "both":
-        body |= {"bill_id": str(bill_id), "bill_category_id": str(internet.id)}
+    if wrong.startswith("items") and wrong != "items and an amount":
+        del body["amount"]
+    body |= {
+        "both": cook | on_the_spot,
+        "neither": {},
+        "items of an owed bill": cook | items,
+        "items and an amount": on_the_spot | items,
+        "items and a note": on_the_spot | items | {"note": "Router"},
+    }[wrong]
 
     response = client.post("/api/v1/entries/bills", json=body)
 

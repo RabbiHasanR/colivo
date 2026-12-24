@@ -10792,3 +10792,41 @@ def test_household_things_say_what_they_were(
         400,
         "Say what was paid.",
     )
+
+
+@pytest.mark.parametrize("change", ["edited", "corrected"])
+def test_a_payment_of_an_owed_bill_cant_be_changed_to_items(
+    session: Session, flat: Flat, clock: MovableClock, change: str
+) -> None:
+    """
+    GIVEN ৳1,000 of the cook's ৳2,500, paid from Maruf's pocket, waiting; or
+          from Rabbi's, confirmed
+    WHEN  he edits it, or corrects it, into priced items
+    THEN  it is refused, 400, and stays ৳1,000
+    """
+    payer = flat.maruf if change == "edited" else flat.rabbi
+    paid = toward(session, payer, cooks_bill(session, flat, clock), "1000")
+    paid.paid_from = PaidFrom.POCKET
+    service.record_bill_payment(session, payer, paid, clock())
+    fields: dict[str, Any] = {
+        "kind": "bill",
+        "occurred_on": TODAY,
+        "lines": [LineIn(name="Rice", price=Decimal(1000))],
+        "receipt_id": paid.receipt_id,
+        "paid_from": PaidFrom.POCKET,
+        "reason": "As items",
+    }
+
+    with pytest.raises(HTTPException) as refused:
+        if change == "edited":
+            edit = BillPaymentEditIn(**fields)
+            service.edit_bill_payment(session, payer, paid.id, edit, clock())
+        else:
+            data = BillCorrectionIn(id=uuid.uuid7(), **fields)
+            service.record_correction(session, payer, paid.id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "A bill the home owes is paid with an amount.",
+    )
+    assert service.read_entry(session, payer, paid.id).lines == []

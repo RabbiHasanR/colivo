@@ -107,6 +107,8 @@ BILL_KEEPS_CATEGORY = "A payment toward a bill keeps its bill's category."
 # A correction's body sent for an entry of another kind (B39).
 OTHER_KIND = "This correction is for another kind of entry."
 SAY_WHAT_WAS_PAID = "Say what was paid."
+# Priced items are for bills paid on the spot (Phase 5, B56).
+OWED_BILL_NO_ITEMS = "A bill the home owes is paid with an amount."
 # What can be corrected, and by whom (B45).
 NOT_YOUR_CORRECTION = "Only whose entry it is, the owner or a manager corrects it."
 NOT_CORRECTABLE = "Only confirmed groceries, bills paid and payments can be corrected."
