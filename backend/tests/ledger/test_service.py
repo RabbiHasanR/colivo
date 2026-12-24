@@ -10371,3 +10371,24 @@ def test_a_refund_doesnt_change_what_the_member_paid(
     hijams = service.paid_by(session, flat.hijam, date(2026, 11, 1))
     assert (hijams.total, hijams.waiting) == (3000, 0)
     assert service.paid_by(session, flat.rabbi, date(2026, 11, 1)).total == 5000
+
+
+def test_a_refund_not_received_isnt_withdrawn(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi refunded Hijam ৳2,000, who answered Not received
+    WHEN  Rabbi withdraws it
+    THEN  it isn't offered, and is refused with 409: it stays rejected
+    """
+    refund_id = rabbi_refunds_hijam(session, flat, funds, clock)
+    reason = RejectIn(reason=RejectReason.NOT_RECEIVED)
+    service.reject_entry(session, flat.hijam, refund_id, reason, clock())
+
+    page = service.read_entry(session, flat.rabbi, refund_id)
+    with pytest.raises(HTTPException) as refused:
+        service.withdraw_entry(session, flat.rabbi, refund_id, clock())
+
+    assert not page.can_withdraw
+    assert refused.value.status_code == 409
+    assert session.get_one(Entry, refund_id).status == EntryStatus.REJECTED

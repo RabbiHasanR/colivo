@@ -2126,11 +2126,7 @@ def entries_out(
             waiting_for=turn_of(entry),
             can_confirm=entry.status == EntryStatus.WAITING
             and is_confirmer(entry, viewer),
-            # A rejected one too, instead of sending it again (B28).
-            can_withdraw=(
-                entry.status in (EntryStatus.WAITING, EntryStatus.REJECTED)
-                and entry.created_by == viewer.id
-            ),
+            can_withdraw=withdrawable(entry) and entry.created_by == viewer.id,
             can_edit=may_edit(entry, viewer),
             # A return keeps its groceries (B36).
             can_delete=may_delete(entry, viewer)
@@ -3490,6 +3486,21 @@ def is_confirmer(entry: Entry, viewer: Membership) -> bool:
     return viewer.role in STAFF and entry.created_by != viewer.id
 
 
+def withdrawable(entry: Entry) -> bool:
+    """Whether its sender may take an entry back (B4; Phase 5 B28, B48).
+
+    Args:
+        entry: The entry.
+
+    Returns:
+        True while it waits, or once rejected, instead of sending it again; a
+        refund not received is never sent again, so it stays rejected.
+    """
+    if entry.status == EntryStatus.REJECTED:
+        return entry.kind != EntryKind.REFUND
+    return entry.status == EntryStatus.WAITING
+
+
 def withdraw_entry(
     session: Session, sender: Membership, entry_id: uuid.UUID, now: datetime
 ) -> SavedEntryOut:
@@ -3508,12 +3519,13 @@ def withdraw_entry(
 
     Raises:
         HTTPException: 404 for another home's entry; 403 for anyone but its
-            sender; 409 for an entry neither waiting nor rejected.
+            sender; 409 for an entry neither waiting nor rejected, or a
+            refund not received.
     """
     entry = get_entry(session, sender.home_id, entry_id, lock=True)
     if entry.created_by != sender.id:
         raise HTTPException(403, NOT_SENDER)
-    if entry.status == EntryStatus.REJECTED:
+    if entry.status == EntryStatus.REJECTED and withdrawable(entry):
         # Withdrawn instead of sent again; the rejection stays in its history.
         reopen(entry)
     out = decide(session, entry, sender, EntryStatus.WITHDRAWN, now)

@@ -569,6 +569,7 @@ Web acceptance: `web/tests/acceptance/refund-test.ts` › the owner refunds a me
 - [x] T48.7 web unit — `updateText`: "Hijam rejected your refund ৳2,000 · Money not received" ✅
 - [x] T48.8 web integration — `EntryActions` on a refund: Confirm and **Not received**; the dialog starts at "Money not received" and doesn't offer to fix it and send it again ✅
 - [x] T48.9 web integration — Recent payments: a rejected refund is tagged "Not received", with no "Waiting for" ✅
+- [x] T48.11 unit — `test_a_refund_not_received_isnt_withdrawn` ✅ (`can_withdraw` false, 409; added while building: other rejected entries can be withdrawn instead of sent again, B28)
 - [ ] T48.10 web — the Funds tab's Waiting to be confirmed lists it _(not selected: the tab lists whatever the API sends; T47.1 covers it being sent, T48.6 the words)_
 
 ### B49 — A refund to yourself or to a member who has left is refused (400); a member or fund keeper recording one is refused (403)
