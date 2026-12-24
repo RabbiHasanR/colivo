@@ -580,7 +580,7 @@ Web acceptance: `web/tests/acceptance/refund-test.ts` › the owner refunds a me
 
 ### End-to-end (the phase's one)
 
-- [x] `web/e2e/bills-and-payments.spec.ts` — a member pays rent to a holder, who confirms it; the owner adds the cook's bill and gives money for it; the member pays it with that money and their pocket; the owner confirms; Bills to pay shows it paid
+- [x] `web/e2e/bills-and-payments.spec.ts` ✅ — a member pays rent to a holder, who confirms it; the owner adds the cook's bill and gives money for it; the member pays it with that money and their pocket; the owner confirms; Bills to pay shows it paid
 
 ### Choices (approved at the sketch)
 
