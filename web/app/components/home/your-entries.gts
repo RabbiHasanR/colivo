@@ -4,15 +4,15 @@ import { LinkTo } from '@ember/routing';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
 import type SessionService from '../../services/session';
-import { updateText } from '../../utils/entries';
+import { isCorrection, updateText } from '../../utils/entries';
 import { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 
 const DETAILS = buttonClasses('link');
 
-/** Only groceries have an entry page (B40). */
-const isGroceries = (entry: { kind: string }): boolean =>
-  entry.kind === 'grocery';
+/** Groceries (B40), and a correction, whose page has its reason (Phase 5 B42). */
+const hasDetails = (entry: Entry): boolean =>
+  entry.kind === 'grocery' || isCorrection(entry);
 
 /** The note the decider wrote, if any. */
 const noteOf = (entry: Entry): string | null =>
@@ -55,7 +55,7 @@ export default class YourEntries extends Component {
                 {{/if}}
               {{/let}}
             </span>
-            {{#if (isGroceries entry)}}
+            {{#if (hasDetails entry)}}
               <LinkTo
                 @route="authenticated.expenses.entry"
                 @model={{entry.id}}

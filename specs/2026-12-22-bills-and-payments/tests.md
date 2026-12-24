@@ -451,8 +451,8 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 - [x] T39.12 web integration — the payment form correcting a member's confirmed payment in: the holder locked; sends the payment's correction
 - [x] T39.13 web integration — the bill paid form correcting a member's confirmed bill paid: sends the bill's correction
 - [x] T39.14 web integration — entry page: Send correction for its member with `can_correct` opens the form titled "Send correction"; after sending, the entry is read again
-- [x] T39.15 web integration — `EntryStatus`: an entry with `pending_correction` reads "Correction pending · ৳430", linked to the correction's page (rows and the entry page use it)
-- [x] T39.16 web unit — `waitingText`: `Maruf sent a correction "Eggs, bread" ৳340 → ৳430`
+- [x] T39.15 web integration — `EntryStatus`: an entry with `pending_correction` reads "Correction pending · ৳430", linked to the correction's page (rows and the entry page use it) ✅
+- [x] T39.16 web unit — `waitingText`: `Maruf sent a correction "Eggs, bread" ৳340 → ৳430` ✅
 
 ### B40 — Once a correction is confirmed the new values count everywhere and the history shows both; a rejected or withdrawn correction leaves the entry as it was, and the sender sees the reason
 
@@ -460,8 +460,8 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 - [x] T40.2 unit — `test_a_rejected_or_withdrawn_correction_leaves_its_entry` ✅ (parametrized: rejected by Rabbi, withdrawn by Maruf → the old version confirmed and counting, no `pending_correction`)
 - [x] T40.3 unit — `test_an_entrys_history_lists_every_version` ✅ (on either version's page: created, confirmed, a Corrected row with "amount ৳340 → ৳430" and its reason, then its confirmation; the old version's `replaced` status isn't a row)
 - [x] T40.4 unit — `test_my_rejected_correction_is_on_my_updates` ✅ (Maruf's Your entries lists it with Rabbi's reason)
-- [x] T40.5 web integration — entry page history: a Correction row by Maruf with "Amount ৳340 → ৳430" and its reason
-- [x] T40.6 web unit — `updateText`: a rejected correction reads "Rabbi rejected your correction ৳430 · Amount doesn't match"
+- [x] T40.5 web unit — `historyText`: a Correction row by Maruf with "Amount ৳340 → ৳430" and its reason ✅ (the page already renders `historyText`)
+- [x] T40.6 web unit — `updateText`: a rejected correction reads "Rabbi rejected your correction ৳430 · Amount doesn't match" ✅
 
 ### B41 — A member's correction keeps who it is for, the fund, the holder and the shared part; a new amount changes the pocket part and can't go below the shared part
 
@@ -482,7 +482,7 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 - [x] T42.11 unit — `test_a_saved_correction_answers_with_the_total_and_funds_it_changed` ✅ (added while building: the month's total, and the old version's fund when the source moves)
 - [x] T42.12 unit — `test_an_entrys_page_says_what_its_buyer_can_spend_on_a_correction` ✅ (added while building: the owner's form needs the cap; T42.4 also checks the category change in the history)
 - [x] T42.6 web integration — entry page as the owner: Edit on a confirmed entry opens the form with "Reason (required)", Paid from open, Save correction; after saving, the new version's page opens
-- [x] T42.7 web unit — `updateText`: "Rabbi corrected your groceries ৳860 → ৳680"
+- [x] T42.7 web unit — `updateText`: "Rabbi corrected your groceries ৳860 → ৳680" ✅
 
 ### B43 — Only one version of an entry ever counts, and only one correction of it waits at a time (409, and by the database)
 

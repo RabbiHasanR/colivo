@@ -2,7 +2,7 @@ import { dayMonth } from './dates';
 import { fundWords } from './funds';
 import { formatTaka } from './money';
 import { firstName } from './names';
-import { methodText, paidForText } from './payments';
+import { methodText, paidForText, purposeText } from './payments';
 
 /** An entry as these helpers need it. */
 interface Dated {
@@ -109,6 +109,33 @@ function waitsForItsMember(entry: {
 }
 
 /**
+ * A later version of groceries, money put in or a bill paid (Phase 5,
+ * B39); a return names its entry too, but isn't one.
+ */
+export function isCorrection(entry: {
+  kind: string;
+  original_id?: string | null;
+}): boolean {
+  return Boolean(entry.original_id) && entry.kind !== 'return';
+}
+
+/** "৳340 → ৳430", or just the amount when a correction keeps it. */
+function amountChange(entry: {
+  amount: string;
+  previous_amount?: string | null;
+}): string {
+  const { amount, previous_amount: before } = entry;
+  return before && before !== amount
+    ? `${formatTaka(before)} → ${formatTaka(amount)}`
+    : formatTaka(amount);
+}
+
+/** What a correction is of: the items, a bill's name, "Rent". */
+function correctedText(entry: Parameters<typeof waitingText>[0]): string {
+  return entry.kind === 'grocery' ? itemsText(entry) : purposeText(entry);
+}
+
+/**
  * A waiting entry on Needs you and the Funds tab: "Maruf · ৳450 · Potatoes, onions, eggs"
  * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18), or a
  * payment, "Maruf paid you ৳3,887.50 · Rent" (Phase 5 B2), or "Hijam Shusil
@@ -118,7 +145,8 @@ function waitsForItsMember(entry: {
  * got it when that isn't me (B65); a hand-back, "Maruf hands back ৳80 of grocery money" (B28); a handover,
  * "Hijam Shusil hands over ৳1,000 of the home fund" (B30), or a move,
  * "Rabbi Hasan moves ৳300 from the grocery fund to the home fund" (B31); a
- * bill paid, "Hijam Shusil paid ৳1,000 · Cook" (Phase 5 B16).
+ * bill paid, "Hijam Shusil paid ৳1,000 · Cook" (Phase 5 B16); a
+ * correction, 'Maruf sent a correction "Eggs, bread" ৳340 → ৳430' (B39).
  */
 export function waitingText(entry: {
   kind: string;
@@ -138,9 +166,14 @@ export function waitingText(entry: {
   bill?: { name: string } | null;
   original_kind?: string | null;
   returned?: string | null;
+  original_id?: string | null;
+  previous_amount?: string | null;
 }): string {
   const { name } = entry.member;
   const amount = formatTaka(entry.amount);
+  if (isCorrection(entry)) {
+    return `${entry.created_by} sent a correction "${correctedText(entry)}" ${amountChange(entry)}`;
+  }
   if (entry.kind === 'return') {
     const of = entry.original_kind === 'bill' ? 'a bill' : 'groceries';
     return `${name} returned ${formatTaka(entry.returned ?? '0')} of ${of} · ${amount} back`;
@@ -218,6 +251,7 @@ const STATUS_WORDS: Record<string, string> = {
   withdrawn: 'Withdrawn',
   deleted: 'Deleted',
   removed: 'Removed',
+  replaced: 'Replaced',
 };
 
 /**
@@ -438,6 +472,7 @@ const FIELD_WORDS: Record<string, string> = {
   due_on: 'Due date',
   note: 'Note',
   paid_to: 'Paid to',
+  bill_category: 'Bill',
 };
 
 /** Paid from as rows say it: "My pocket", "Grocery fund + pocket" (B6). */
@@ -490,7 +525,7 @@ export function historyText(
   mine: boolean,
   fund: string | null = null,
 ): string {
-  const edited = row.action === 'edited' || row.action === 'sent_again';
+  const edited = ['edited', 'sent_again', 'corrected'].includes(row.action);
   if (!edited) return ACTION_WORDS[row.action] ?? row.action;
   const isItems = (field: string) => field === 'items' || field === 'lines';
   const items = row.changes.filter((change) => isItems(change.field));
@@ -513,6 +548,8 @@ export function historyText(
   }
   // A rejected entry fixed and sent again says so first (B28).
   if (row.action === 'sent_again') pieces.unshift('Sent again');
+  // So does a later version of the entry (Phase 5, B40).
+  if (row.action === 'corrected') pieces.unshift('Correction');
   return pieces.join(' · ');
 }
 
@@ -533,7 +570,9 @@ export function historyReason(row: HistoryRow): string {
  * rejected your groceries ৳450 · Receipt not clear" (B44), or, while it
  * waits or counts, who recorded it for me (B50). Groceries recorded for
  * someone else, once decided, say whom they were for to their sender and
- * who added them to their buyer (Phase 5 B33).
+ * who added them to their buyer (Phase 5 B33). My entry corrected by the
+ * owner or a manager reads "Rabbi corrected your groceries ৳860 → ৳680"
+ * (Phase 5 B42).
  */
 export function updateText(
   entry: Decided & {
@@ -544,6 +583,8 @@ export function updateText(
     member: { id: string; name: string };
     created_by: string;
     decided_by: string | null;
+    original_id?: string | null;
+    previous_amount?: string | null;
   },
   myId: string,
 ): string {
@@ -553,7 +594,12 @@ export function updateText(
   const decidedByAnother =
     entry.decided_by !== null && entry.decided_by !== entry.created_by;
   let what: string;
-  if (groceries && entry.member.id !== myId) {
+  if (isCorrection(entry) && entry.status === 'confirmed') {
+    return `${firstName(entry.created_by)} corrected your ${updateWords(entry)} ${amountChange(entry)}`;
+  }
+  if (isCorrection(entry) && entry.status === 'rejected') {
+    what = `your correction ${amount}`;
+  } else if (groceries && entry.member.id !== myId) {
     what = `your groceries for ${firstName(entry.member.name)} ${amount}`;
   } else if (
     groceries &&
@@ -594,6 +640,7 @@ function updateWords(entry: { kind: string; shared_from: string | null }) {
   if (entry.kind === 'fund_in') return 'money put in';
   if (entry.kind === 'give') return 'money given';
   if (entry.kind === 'return') return 'return';
+  if (entry.kind === 'bill') return 'bill paid';
   if (entry.kind === 'handover' && entry.shared_from === 'given') {
     return 'hand-back';
   }
@@ -634,4 +681,9 @@ export function returnReasonText(reason: string): string {
 export function returnedText(moneyBack: string | null | undefined): string {
   if (!moneyBack || /^0+(\.0+)?$/.test(moneyBack)) return '';
   return `Returned ${formatTaka(moneyBack)}`;
+}
+
+/** "Correction pending · ৳430", while a correction of an entry waits (B39). */
+export function pendingText(correction: { amount: string }): string {
+  return `Correction pending · ${formatTaka(correction.amount)}`;
 }

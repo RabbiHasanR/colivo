@@ -1,7 +1,7 @@
 import { module, test } from 'qunit';
 import { render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
-import { entry } from 'colivo-web/tests/helpers/entries';
+import { CORRECTION_ID, entry } from 'colivo-web/tests/helpers/entries';
 import EntryStatus from 'colivo-web/components/expenses/entry-status';
 
 module('Integration | Component | expenses/entry-status', function (hooks) {
@@ -67,5 +67,32 @@ module('Integration | Component | expenses/entry-status', function (hooks) {
       .dom('[data-test-wire] [data-test-entry-returned]')
       .hasText('Returned ৳450');
     assert.dom('[data-test-rope] [data-test-entry-returned]').doesNotExist();
+  });
+
+  test('an entry with a correction waiting reads its amount, linked to it', async function (assert) {
+    // GIVEN Maruf's confirmed ৳340 with his correction to ৳430 waiting
+    // WHEN  its status is shown
+    // THEN  it reads "Correction pending · ৳430" instead of Confirmed,
+    //       linked to the correction's page
+    const corrected = entry({
+      status: 'confirmed',
+      pending_correction: { id: CORRECTION_ID, amount: '430.00' },
+    });
+
+    await render(<template><EntryStatus @entry={{corrected}} /></template>);
+
+    assert.dom('[data-test-entry-status]').hasText('Correction pending · ৳430');
+    assert.dom('a[data-test-pending-correction]').exists();
+  });
+
+  test('a replaced version reads Replaced', async function (assert) {
+    // GIVEN the version of Maruf's groceries a correction replaced
+    // WHEN  its status is shown
+    // THEN  it reads "Replaced"
+    const replaced = entry({ status: 'replaced', replaced_by: CORRECTION_ID });
+
+    await render(<template><EntryStatus @entry={{replaced}} /></template>);
+
+    assert.dom('[data-test-entry-status]').hasText('Replaced');
   });
 });
