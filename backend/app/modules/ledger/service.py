@@ -47,6 +47,7 @@ from app.modules.ledger.constants import (
     BILL_REMOVED,
     BILLS_FROM_HOME_FUND,
     CATEGORY_REMOVED,
+    CORRECTION_WAITING,
     ENTRY_EDITED,
     ENTRY_NOT_FOUND,
     ENTRY_UPDATES_DAYS,
@@ -2708,7 +2709,7 @@ def is_correction(entry: Entry) -> bool:
 def replace_version(session: Session, correction: Entry, decider: Membership) -> None:
     """Take the version that counts out, for a correction that now does (B40).
 
-    Kept in its history. Saved with the decision on the correction.
+    Kept in its history; written at once, committed with the correction.
 
     Args:
         session: The database session.
@@ -2735,6 +2736,9 @@ def replace_version(session: Session, correction: Entry, decider: Membership) ->
         old_values={"status": EntryStatus.CONFIRMED.value},
         new_values={"status": EntryStatus.REPLACED.value},
     )
+    # Out before the correction counts, whatever order the rows are
+    # written in: one version counts (B43).
+    session.flush()
 
 
 def saved_out(
@@ -4421,6 +4425,8 @@ def record_correction(
         return saved_out(
             session, saved, entry_out(session, saved, sender), sender
         ), False
+    if pending_corrections(session, [entry]):
+        raise HTTPException(409, CORRECTION_WAITING)
     if data.receipt_id != entry.receipt_id:
         ready_attachment(
             session, sender.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
@@ -4496,8 +4502,6 @@ def record_correction(
         correction.holder_id = data.holder_id
     if staff:
         replace_version(session, correction, sender)
-        # Out before the correction counts: one version counts (B43).
-        session.flush()
     session.add(correction)
     replace_items(session, correction.id, lines)
     old = version_values(session, entry, lines_of(session, entry.id))

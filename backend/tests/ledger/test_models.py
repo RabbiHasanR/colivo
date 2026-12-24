@@ -692,3 +692,80 @@ def test_a_taken_receipt_is_used_once(session: Session, flat: Flat) -> None:
 
     with pytest.raises(IntegrityError, match="uq_entry_taken_receipt_id"):
         session.flush()
+
+
+# Corrections (Phase 5, group 7).
+
+
+@pytest.mark.parametrize(("kind", "saved"), [("correction", False), ("return", True)])
+def test_one_version_of_an_entry_counts(
+    session: Session, flat: Flat, kind: str, saved: bool
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of groceries
+    WHEN  a confirmed correction of it, or a confirmed return, is saved
+          while it is still confirmed
+    THEN  the correction is refused: one version counts; the return is kept
+    """
+    wire = confirmed_wire(session, flat)
+    if kind == "correction":
+        row = grocery_row(
+            session, flat.maruf, original_id=wire.id, status=EntryStatus.CONFIRMED
+        )
+    else:
+        row = return_row(session, wire, status=EntryStatus.CONFIRMED)
+    session.add(row)
+
+    if saved:
+        session.flush()
+        return
+    with pytest.raises(IntegrityError, match="uq_entry_counting_version"):
+        session.flush()
+
+
+@pytest.mark.parametrize(("kind", "saved"), [("correction", False), ("return", True)])
+def test_one_correction_waits_per_entry(
+    session: Session, flat: Flat, kind: str, saved: bool
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of groceries
+    WHEN  two waiting corrections of it, or two waiting returns, are saved
+    THEN  the second correction is refused; both returns are kept
+    """
+    wire = confirmed_wire(session, flat)
+    for _ in range(2):
+        if kind == "correction":
+            row = grocery_row(session, flat.maruf, original_id=wire.id)
+        else:
+            row = return_row(
+                session,
+                wire,
+                returned=Decimal(400),
+                amount=Decimal(50),
+                pocket_part=Decimal(50),
+            )
+        session.add(row)
+
+    if saved:
+        session.flush()
+        return
+    with pytest.raises(IntegrityError, match="uq_entry_waiting_correction"):
+        session.flush()
+
+
+def test_a_correction_may_keep_its_versions_receipt(
+    session: Session, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳800 of groceries with their receipt
+    WHEN  a waiting correction of them is saved with the same receipt
+    THEN  the database keeps it
+    """
+    wire = confirmed_wire(session, flat)
+    session.add(
+        grocery_row(
+            session, flat.maruf, original_id=wire.id, receipt_id=wire.receipt_id
+        )
+    )
+
+    session.flush()

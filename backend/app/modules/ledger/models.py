@@ -302,6 +302,20 @@ class Entry(TableBase, table=True):
             unique=True,
             postgresql_where=text("original_id IS NULL OR kind = 'return'"),
         ),
+        # One version of an entry counts, and one correction of it waits
+        # (Phase 5, B43); returns aren't versions.
+        Index(
+            "uq_entry_counting_version",
+            text("COALESCE(original_id, id)"),
+            unique=True,
+            postgresql_where=text("kind <> 'return' AND status = 'confirmed'"),
+        ),
+        Index(
+            "uq_entry_waiting_correction",
+            "original_id",
+            unique=True,
+            postgresql_where=text("kind <> 'return' AND status = 'waiting'"),
+        ),
         # An entry's returns; the "left to return" cap (Phase 5, B35).
         Index(
             "ix_entry_original_id",

@@ -9433,3 +9433,62 @@ def test_the_owners_correction_follows_its_kinds_rules(
         service.record_correction(session, flat.rabbi, entry_id, data, clock())
 
     assert (refused.value.status_code, refused.value.detail) == (400, refusal)
+
+
+@pytest.mark.parametrize("second", ["maruf", "rabbi"])
+def test_only_one_correction_waits_at_a_time(
+    session: Session, flat: Flat, clock: MovableClock, second: str
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳340 of eggs and bread, and his correction to
+          ৳430 waiting
+    WHEN  he sends another, or Rabbi corrects it
+    THEN  it is refused while the first waits
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+    service.record_correction(
+        session, flat.maruf, entry_id, a_correction(session, flat.maruf), clock()
+    )
+    sender = getattr(flat, second)
+    data = a_correction(session, sender, amount=Decimal(450))
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(session, sender, entry_id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "Only one correction can wait at a time.",
+    )
+
+
+def test_a_corrected_entry_is_corrected_again_from_its_first(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳340 of eggs and bread, which Rabbi corrected
+          to ৳430
+    WHEN  Rabbi corrects the ৳430 to ৳450
+    THEN  the new version names the first entry; both older versions are
+          replaced and only the ৳450 counts
+    """
+    entry_id = marufs_confirmed(session, flat, clock, amount=Decimal("340.00"))
+    first, _ = service.record_correction(
+        session, flat.rabbi, entry_id, a_correction(session, flat.rabbi), clock()
+    )
+
+    second, _ = service.record_correction(
+        session,
+        flat.rabbi,
+        first.id,
+        a_correction(session, flat.rabbi, amount=Decimal(450)),
+        clock(),
+    )
+
+    assert second.original_id == entry_id
+    assert [
+        service.read_entry(session, flat.rabbi, each).status
+        for each in (entry_id, first.id, second.id)
+    ] == [EntryStatus.REPLACED, EntryStatus.REPLACED, EntryStatus.CONFIRMED]
+    assert service.confirmed_groceries(session, flat.home_id, NOVEMBER) == Decimal(
+        "450.00"
+    )

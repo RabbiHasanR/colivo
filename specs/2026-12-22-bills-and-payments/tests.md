@@ -482,11 +482,11 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 
 ### B43 — Only one version of an entry ever counts, and only one correction of it waits at a time (409, and by the database)
 
-- [x] T43.1 unit — `test_only_one_correction_waits_at_a_time` (a second → 409, and the owner's direct one too)
-- [x] T43.2 unit — `test_a_corrected_entry_is_corrected_again_from_its_first` (corrected twice → `original_id` the first entry, both older versions replaced, one confirmed)
-- [x] T43.3 model — `test_one_version_of_an_entry_counts` (`uq_entry_counting_version`: two confirmed in one chain refused; a confirmed return on it saved)
-- [x] T43.4 model — `test_one_correction_waits_per_entry` (`uq_entry_waiting_correction`: two waiting in one chain refused; two waiting returns saved)
-- [x] T43.5 model — `test_a_correction_may_keep_its_versions_receipt` (the partial unique on `receipt_id`: a correction with its version's receipt saved; two first entries with one receipt refused)
+- [x] T43.1 unit — `test_only_one_correction_waits_at_a_time` ✅ (a second → 409, and the owner's direct one too)
+- [x] T43.2 unit — `test_a_corrected_entry_is_corrected_again_from_its_first` ✅ (corrected twice → `original_id` the first entry, both older versions replaced, one confirmed)
+- [x] T43.3 model — `test_one_version_of_an_entry_counts` ✅ (`uq_entry_counting_version`: two confirmed in one chain refused; a confirmed return on it saved)
+- [x] T43.4 model — `test_one_correction_waits_per_entry` ✅ (`uq_entry_waiting_correction`: two waiting in one chain refused; two waiting returns saved)
+- [x] T43.5 model — `test_a_correction_may_keep_its_versions_receipt` ✅ (the partial unique on `receipt_id`: a correction with its version's receipt saved; two first entries with one receipt refused: the existing `test_two_entries_never_share_a_receipt`)
 - [ ] T43.6 unit — two corrections at the same moment _(not selected: the entry row lock and T43.4's index)_
 
 ### B44 — Lowering a confirmed payment in is refused when it would take the holder's cash below ৳0

@@ -20,6 +20,8 @@ depends_on: str | Sequence[str] | None = None
 # A correction may keep its version's receipt; first entries and returns
 # never share one.
 RECEIPT_ONCE = "original_id IS NULL OR kind = 'return'"
+COUNTING = "kind <> 'return' AND status = 'confirmed'"
+WAITING_CORRECTION = "kind <> 'return' AND status = 'waiting'"
 STATUSES = "'waiting', 'confirmed', 'rejected', 'withdrawn', 'deleted'"
 
 
@@ -38,6 +40,20 @@ def upgrade() -> None:
         unique=True,
         postgresql_where=sa.text(RECEIPT_ONCE),
     )
+    op.create_index(
+        "uq_entry_counting_version",
+        "entry",
+        [sa.text("COALESCE(original_id, id)")],
+        unique=True,
+        postgresql_where=sa.text(COUNTING),
+    )
+    op.create_index(
+        "uq_entry_waiting_correction",
+        "entry",
+        ["original_id"],
+        unique=True,
+        postgresql_where=sa.text(WAITING_CORRECTION),
+    )
 
 
 def downgrade() -> None:
@@ -45,6 +61,16 @@ def downgrade() -> None:
 
     Corrections, and their history, are deleted; their entries count again.
     """
+    op.drop_index(
+        "uq_entry_waiting_correction",
+        table_name="entry",
+        postgresql_where=sa.text(WAITING_CORRECTION),
+    )
+    op.drop_index(
+        "uq_entry_counting_version",
+        table_name="entry",
+        postgresql_where=sa.text(COUNTING),
+    )
     op.execute(
         "DELETE FROM change_log WHERE entity = 'entry' AND entity_id IN"
         " (SELECT id FROM entry WHERE original_id IS NOT NULL AND kind <> 'return')"
