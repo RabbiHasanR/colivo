@@ -429,3 +429,97 @@ Web acceptance: `web/tests/acceptance/return-test.ts` › a member returns wire 
 ### Tests that change
 
 - None expected. `test_every_check_matches_its_enum` picks up `return` and `ReturnReason` by itself.
+
+## Group 7 — Corrections
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_members_correction_counts_only_once_confirmed` (Maruf, a member, has confirmed ৳340 "Eggs, bread" from his pocket; he sends a correction to ৳430 with a new receipt and "Receipt says 430"; November's groceries total stays ৳340 and `GET /entries` lists the entry with `pending_correction` ৳430; Rabbi confirms it; the total is ৳430, `GET /entries` lists only the new version, and the old one's page has `replaced_by`)
+Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a correction and the owner confirms it (on his confirmed ৳340 entry Maruf presses Send correction, types ৳430, a new receipt and a reason, sends it; the page shows "Correction pending · ৳430"; he logs out, Rabbi logs in, Needs you reads `Maruf sent a correction "Eggs, bread" ৳340 → ৳430`, he confirms; the old entry's page reads "Corrected · see the current one ›")
+
+### B39 — A member sends a correction of their own confirmed groceries, bill paid or payment in; it waits for whoever confirms that kind; until then the old values count and Expenses shows "Correction pending · ৳430"
+
+- [x] T39.1 unit — `test_a_members_correction_waits_as_a_new_version` (Maruf's confirmed ৳340 groceries corrected to ৳430 → a new grocery entry, waiting, `original_id` the entry, `created_by` Maruf, its items; the old one stays confirmed)
+- [x] T39.2 unit — `test_a_waiting_correction_counts_nowhere` (parametrized by reader, `COUNTED`: the month's groceries total, the grocery fund cash Maruf holds, money given left to him, Home's I paid, a bill's waiting sum, Bills to pay's paid on the spot; each reads as before the correction)
+- [x] T39.3 unit — `test_a_payment_ins_correction_waits_for_its_holder` (Maruf's confirmed ৳1,000 put in, received by Hijam; his correction waits for Hijam: on Hijam's Needs you, and Rabbi confirming it → 403)
+- [x] T39.4 unit — `test_a_members_correction_checks_its_receipt` (parametrized → 400: a new amount with the old receipt; a receipt already on another entry; a new date with the old receipt is saved)
+- [x] T39.5 unit — `test_a_correction_sent_twice_is_saved_once` (the same id again → the same correction, 200; an id another entry uses → 409)
+- [x] T39.6 unit — `test_an_entry_says_its_pending_correction` (`pending_correction` id and amount on the current version in `GET /entries` and on its page; the waiting correction isn't listed itself; no query per entry)
+- [x] T39.7 unit — `test_a_correction_says_the_amount_it_replaces` (`previous_amount` ৳340 on the waiting correction in Needs you, and on an owner's confirmed correction in Your entries)
+- [x] T39.8 integration — `POST /entries/{id}/corrections` on another home's entry, or naming another home's receipt → 404
+- [x] T39.9 integration — `POST …/corrections` with no reason → 422 (the endpoint's one 422)
+- [ ] T39.10 integration — 403 through the API _(not selected: T45.1 at service level; the router only passes the member)_
+- [x] T39.11 web integration — the groceries form correcting a member's confirmed entry: "Reason (required)", Paid from and the split locked, the button reads Send correction; sends `POST …/corrections` with a new id, kind, the fields and the reason
+- [x] T39.12 web integration — the payment form correcting a member's confirmed payment in: the holder locked; sends the payment's correction
+- [x] T39.13 web integration — the bill paid form correcting a member's confirmed bill paid: sends the bill's correction
+- [x] T39.14 web integration — entry page: Send correction for its member with `can_correct` opens the form titled "Send correction"; after sending, the entry is read again
+- [x] T39.15 web integration — `EntryStatus`: an entry with `pending_correction` reads "Correction pending · ৳430", linked to the correction's page (rows and the entry page use it)
+- [x] T39.16 web unit — `waitingText`: `Maruf sent a correction "Eggs, bread" ৳340 → ৳430`
+
+### B40 — Once a correction is confirmed the new values count everywhere and the history shows both; a rejected or withdrawn correction leaves the entry as it was, and the sender sees the reason
+
+- [x] T40.1 unit — `test_confirming_a_correction_replaces_its_entry` (Rabbi confirms → the correction confirmed, the old version replaced, the month's total ৳430, the cash it shares from the new shared part)
+- [x] T40.2 unit — `test_a_rejected_or_withdrawn_correction_leaves_its_entry` (parametrized: rejected by Rabbi, withdrawn by Maruf → the old version confirmed and counting, no `pending_correction`)
+- [x] T40.3 unit — `test_an_entrys_history_lists_every_version` (on either version's page: created, confirmed, a Corrected row with "amount ৳340 → ৳430" and its reason, then its confirmation; the old version's `replaced` status isn't a row)
+- [x] T40.4 unit — `test_my_rejected_correction_is_on_my_updates` (Maruf's Your entries lists it with Rabbi's reason)
+- [x] T40.5 web integration — entry page history: a Correction row by Maruf with "Amount ৳340 → ৳430" and its reason
+- [x] T40.6 web unit — `updateText`: a rejected correction reads "Rabbi rejected your correction ৳430 · Amount doesn't match"
+
+### B41 — A member's correction keeps who it is for, the fund, the holder and the shared part; a new amount changes the pocket part and can't go below the shared part
+
+- [x] T41.1 unit — `test_a_members_correction_keeps_where_it_was_paid_from` (parametrized → 400: another Paid from, another shared part, another holder on a payment in)
+- [x] T41.2 unit — `test_a_members_new_amount_moves_the_pocket_part` (৳300 of grocery fund + ৳500 pocket, corrected to ৳700 → shared ৳300, pocket ৳400; to ৳250 → 400, below the shared part)
+- [ ] T41.3 web — the locked Paid from _(not selected: in T39.11)_
+
+### B42 — The owner or a manager changes any confirmed groceries, bill paid or payment in directly with a reason, the source and shared part included, the cap checked again; it counts at once, and the member sees "Rabbi corrected your groceries ৳860 → ৳680"
+
+- [x] T42.1 unit — `test_a_correction_by_the_owner_or_a_manager_counts_at_once` (parametrized: owner, manager → saved confirmed, the old version replaced, the month's total at once)
+- [x] T42.2 unit — `test_the_owners_correction_checks_the_cap_without_the_old_version` (Maruf holds ৳500 of the grocery fund and spent ৳400 of it; corrected to ৳500 all from it → saved; to ৳600 → 400 not enough)
+- [x] T42.3 unit — `test_the_owner_may_keep_the_receipt_for_a_new_amount` (choice 9)
+- [x] T42.4 unit — `test_a_bill_paid_on_the_spot_may_change_its_category` (a payment toward a bill the home owes naming another category → 400; choice 10)
+- [x] T42.5 unit — `test_a_correction_by_someone_else_is_on_my_updates` (Rabbi's correction of Maruf's ৳860 to ৳680 on Maruf's Your entries, not on Rabbi's)
+- [x] T42.6 web integration — entry page as the owner: Edit on a confirmed entry opens the form with "Reason (required)", Paid from open, Save correction; after saving, the new version's page opens
+- [x] T42.7 web unit — `updateText`: "Rabbi corrected your groceries ৳860 → ৳680"
+
+### B43 — Only one version of an entry ever counts, and only one correction of it waits at a time (409, and by the database)
+
+- [x] T43.1 unit — `test_only_one_correction_waits_at_a_time` (a second → 409, and the owner's direct one too)
+- [x] T43.2 unit — `test_a_corrected_entry_is_corrected_again_from_its_first` (corrected twice → `original_id` the first entry, both older versions replaced, one confirmed)
+- [x] T43.3 model — `test_one_version_of_an_entry_counts` (`uq_entry_counting_version`: two confirmed in one chain refused; a confirmed return on it saved)
+- [x] T43.4 model — `test_one_correction_waits_per_entry` (`uq_entry_waiting_correction`: two waiting in one chain refused; two waiting returns saved)
+- [x] T43.5 model — `test_a_correction_may_keep_its_versions_receipt` (the partial unique on `receipt_id`: a correction with its version's receipt saved; two first entries with one receipt refused)
+- [ ] T43.6 unit — two corrections at the same moment _(not selected: the entry row lock and T43.4's index)_
+
+### B44 — Lowering a confirmed payment in is refused when it would take the holder's cash below ৳0
+
+- [x] T44.1 unit — `test_lowering_a_payment_in_cant_take_its_holder_below_0` (Hijam received Maruf's ৳1,000 and spent ৳800 of it; parametrized → 400: Rabbi's correction to ৳100, Hijam confirming Maruf's correction to ৳100; ৳200 is saved)
+
+### B45 — A member can't correct someone else's entry (403), nor money given, a handover, a return or a refund (409)
+
+- [x] T45.1 unit — `test_a_member_cant_correct_someone_elses_entry` (403; groceries Maruf recorded for Hijam too, choice 2)
+- [x] T45.2 unit — `test_only_current_confirmed_groceries_bills_and_payments_are_corrected` (parametrized → 409, `can_correct` false: waiting, rejected, a replaced version, money given, a handover, a return, an entry with a return, choice 4)
+- [x] T45.3 unit — `test_a_correction_is_never_edited` (`PUT` on a waiting or rejected correction → 409, `can_edit` false; choice 3)
+- [x] T45.4 unit — `test_an_entry_with_a_waiting_correction_isnt_deleted_or_returned` (`can_delete` and `can_return` false, delete → 409, return → 400; a replaced version isn't deleted; choices 4, 5)
+
+### B46 — Expenses lists the current version of a corrected entry; the old version's page says "Corrected · see the current one ›", and the history lists every version
+
+- [x] T46.1 unit — `test_expenses_list_the_current_version` (after the correction is confirmed, `GET /entries` lists the new version, not the old; dated in another month, it moves there)
+- [x] T46.2 unit — `test_a_replaced_version_names_its_current_one` (`replaced_by` the current version, after two corrections too)
+- [ ] T46.3 — the history of every version _(not selected: T40.3)_
+- [x] T46.4 web integration — entry page of a replaced version: "Corrected · see the current one ›" linking to `replaced_by`; no Edit
+
+### Choices (approved at the sketch)
+
+- What counts lives once: `COUNTED` (confirmed, or waiting but not a waiting correction) replaces the "waiting or confirmed" filters.
+- A member's own entry is one whose `member_id` is theirs.
+- A correction is never edited: waiting or rejected, its sender withdraws it and sends a new one.
+- No correction while the entry has a waiting or confirmed return; no return while a correction waits.
+- Only the current version is deleted, and not while a correction waits.
+- `EntryOut.previous_amount`: the amount of the version a correction replaces, worked out from the chain.
+- Confirm and Reject are on the correction's own page; "Correction pending · ৳430" links there (agreed 24 Dec).
+- After saving, the owner or a manager opens the new version; a member's entry is read again.
+- Only a member's new amount needs a new receipt.
+- Only a bill paid on the spot changes its category.
+- `check_correction` (a payment in's holder above ৳0, a bill's left) runs at send and at confirm.
+
+### Tests that change
+
+- Queries that read "waiting or confirmed" move to `COUNTED`; their tests should pass unchanged. `test_every_check_matches_its_enum` picks up `replaced` by itself.
