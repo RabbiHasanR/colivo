@@ -537,3 +537,56 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 ### Tests that change
 
 - Queries that read "waiting or confirmed" move to `COUNTED`; their tests should pass unchanged. `test_every_check_matches_its_enum` picks up `replaced` by itself.
+
+## Group 8 — Refunds
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_refund_counts_once_the_member_confirms_it` (Rabbi holds ৳5,000 of the home fund and refunds Hijam ৳2,000 by bKash; it waits for Hijam: Rabbi can spend ৳3,000, the fund's total is still ৳5,000; Hijam finds it in `GET /entries/waiting` and confirms it; the total is ৳3,000)
+Web acceptance: `web/tests/acceptance/refund-test.ts` › the owner refunds a member who confirms it on Home (on Record a payment Rabbi chooses Refund, Hijam, ৳2,000 and a receipt, and saves; Recent payments shows "Waiting for Hijam" and −৳2,000; he logs out, Hijam logs in, Needs you reads "Did you get ৳2,000 back? · Refund from Rabbi"; he confirms it and it leaves the list)
+
+### B47 — The owner or a manager records a refund from the home fund cash they hold; it waits for the member, locked in the payer's cash
+
+- [x] T47.1 unit — `test_a_refund_waits_for_the_member_locked_in_the_payers_cash` (owner, manager → a `refund` entry with holder the payer and member Hijam, from held home fund cash, keeping its method and transaction ID; the payer still holds it but can't spend it)
+- [x] T47.2 unit — `test_a_refund_is_never_more_than_the_payer_can_spend` (Rabbi holds ৳5,000, ৳1,000 of it locked in a waiting handover: ৳4,000 is saved; ৳4,001 → 400, even while Hijam holds more)
+- [x] T47.3 unit — `test_a_refund_checks_its_date_and_receipt` (→ 400: a day after today, a receipt already on another entry)
+- [x] T47.4 unit — `test_a_refund_sent_twice_is_saved_once` (the same id → the same refund, 200; the id with another amount → 409)
+- [x] T47.5 model — `test_a_refund_needs_a_receipt_and_two_people` (the database refuses one with no receipt, or with the payer as the member)
+- [x] T47.6 integration — `POST /entries/refund` with no method → 422 (the endpoint's one 422)
+- [x] T47.7 integration — another home's member or receipt → 404
+- [x] T47.8 web integration — Record a payment form, Refund chosen: "Paid from" shows the home fund cash I hold in place of Received by, I'm not in Member, and the design's line shows; it sends the refund with a new id
+- [x] T47.9 web integration — the form shows the API's refusal (400) and keeps what was typed, with the same id on the next try
+- [x] T47.10 web integration — Recent payments: a refund reads "Refund", "Waiting for Hijam", "−৳2,000", with Withdraw for its payer only
+- [x] T47.11 web unit — service `refund`: only the save is sent; the refund joins the month on screen and the funds take the answer
+- [ ] T47.12 unit — two refunds at the same moment _(not selected: the same lock on the payer's row as money given)_
+
+### B48 — It counts only once the member confirms; "Not received" or a withdrawal gives the cash back
+
+- [x] T48.1 unit — `test_only_the_member_confirms_their_refund` (it is in Hijam's waiting list; Hijam confirms → confirmed, and the payer holds ৳2,000 less; Rabbi or another manager confirming → 403)
+- [x] T48.2 unit — `test_a_refund_not_received_or_withdrawn_gives_the_cash_back` (rejected by Hijam, withdrawn by Rabbi → Rabbi can spend all ৳5,000 again)
+- [x] T48.3 unit — `test_a_refund_not_received_is_on_its_payers_updates` (with the reason and note)
+- [x] T48.4 unit — `test_a_refund_isnt_edited_corrected_or_deleted` (each → 409; `can_edit`, `can_correct` and `can_delete` false, once rejected too)
+- [x] T48.5 unit — `test_a_refund_doesnt_change_what_the_member_paid` (Home's I paid stays the same once confirmed)
+- [x] T48.6 web unit — `waitingText`: "Did you get ৳2,000 back? · Refund from Rabbi" for the member; "Rabbi Hasan refunds Hijam Shusil ৳2,000" for others
+- [x] T48.7 web unit — `updateText`: "Hijam rejected your refund ৳2,000 · Money not received"
+- [x] T48.8 web integration — `EntryActions` on a refund: Confirm and **Not received**; the dialog starts at "Money not received" and doesn't offer to fix it and send it again
+- [x] T48.9 web integration — Recent payments: a rejected refund is tagged "Not received", with no "Waiting for"
+- [ ] T48.10 web — the Funds tab's Waiting to be confirmed lists it _(not selected: the tab lists whatever the API sends; T47.1 covers it being sent, T48.6 the words)_
+
+### B49 — A refund to yourself or to a member who has left is refused (400); a member or fund keeper recording one is refused (403)
+
+- [x] T49.1 unit — `test_a_refund_to_yourself_or_a_past_member_is_refused` (→ 400)
+- [x] T49.2 unit — `test_a_member_or_fund_keeper_cant_record_a_refund` (→ 403, even for a keeper who holds home fund cash)
+- [ ] T49.3 integration — 403 through the API _(not selected: T49.2; the router only passes the member)_
+- [ ] T49.4 web — Record a payment hidden from members _(not selected: covered in group 2)_
+
+### End-to-end (the phase's one)
+
+- [x] `web/e2e/bills-and-payments.spec.ts` — a member pays rent to a holder, who confirms it; the owner adds the cook's bill and gives money for it; the member pays it with that money and their pocket; the owner confirms; Bills to pay shows it paid
+
+### Choices (approved at the sketch)
+
+- For a refund, "Paid from: Home fund cash you hold (৳5,000)" replaces the design's Received by, and the payer isn't in Member.
+- No `note`: the design's form has none (the API table in requirements.md listed an optional one).
+- Withdraw is on the Funds tab and on the refund's row in Recent payments.
+- A refund not received isn't fixed and sent again: the payer records a new one.
+- Home's I paid doesn't change; a refund lowers the member's balance (Phase 6).
+- Free to spend is all the home fund's cash until Phase 7, so the cap is what the payer holds.
