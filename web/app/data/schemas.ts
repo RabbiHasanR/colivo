@@ -261,6 +261,10 @@ export const schemas = [
     left_to_return: true,
     pocket_left: true,
     can_return: true,
+    can_correct: true,
+    pending_correction: true,
+    previous_amount: true,
+    replaced_by: true,
   }),
   // A fund, its keepers (group 3), its holders' cash and a month's money in
   // and out (group 4), and the money with shoppers (group 5); each member's

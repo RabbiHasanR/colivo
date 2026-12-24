@@ -9,6 +9,7 @@ const TONES: Record<Entry['status'], TagTone> = {
   rejected: 'brown',
   withdrawn: 'grey',
   deleted: 'grey',
+  replaced: 'grey',
 };
 
 const toneOf = (entry: Entry): TagTone => TONES[entry.status];

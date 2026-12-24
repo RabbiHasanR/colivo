@@ -5688,6 +5688,96 @@
         }
       }
     },
+    "/api/v1/entries/{entry_id}/corrections": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Record Correction",
+        "description": "Correct a confirmed entry: 201, or 200 for a retry (Phase 5, B39).\n\nWho may correct it, and whether it waits, is checked in the service.",
+        "operationId": "record_correction_api_v1_entries__entry_id__corrections_post",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/GroceryCorrectionIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FundInCorrectionIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BillCorrectionIn"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "grocery": "#/components/schemas/GroceryCorrectionIn",
+                    "fund_in": "#/components/schemas/FundInCorrectionIn",
+                    "bill": "#/components/schemas/BillCorrectionIn"
+                  }
+                },
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_SavedEntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/give": {
       "post": {
         "tags": [
@@ -7451,6 +7541,120 @@
         "title": "BillClass",
         "description": "A bill's group (FR-05): how it is split and shown on the statement."
       },
+      "BillCorrectionIn": {
+        "properties": {
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket",
+            "default": false
+          },
+          "shared_part": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Part"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "bill",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "bill_category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Category Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paid_from",
+          "occurred_on",
+          "amount",
+          "receipt_id",
+          "kind",
+          "id",
+          "reason"
+        ],
+        "title": "BillCorrectionIn",
+        "description": "A correction of a confirmed bill paid: a new version (Phase 5, B39).\n\nOn the spot, it may name another bill category."
+      },
       "BillEditIn": {
         "properties": {
           "amount": {
@@ -7875,11 +8079,6 @@
             ],
             "title": "Shared Part"
           },
-          "kind": {
-            "type": "string",
-            "const": "bill",
-            "title": "Kind"
-          },
           "occurred_on": {
             "type": "string",
             "format": "date",
@@ -7927,6 +8126,11 @@
             "format": "uuid",
             "title": "Receipt Id"
           },
+          "kind": {
+            "type": "string",
+            "const": "bill",
+            "title": "Kind"
+          },
           "reason": {
             "anyOf": [
               {
@@ -7944,10 +8148,10 @@
         "type": "object",
         "required": [
           "paid_from",
-          "kind",
           "occurred_on",
           "amount",
-          "receipt_id"
+          "receipt_id",
+          "kind"
         ],
         "title": "BillPaymentEditIn",
         "description": "A bill paid as edited: its payer and its bill never change (B28)."
@@ -9379,6 +9583,7 @@
           "transaction_ref",
           "holder",
           "paid_to",
+          "bill_category",
           "due_on",
           "note"
         ],
@@ -9845,6 +10050,44 @@
             "type": "boolean",
             "title": "Can Return",
             "default": false
+          },
+          "pending_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_correct": {
+            "type": "boolean",
+            "title": "Can Correct",
+            "default": false
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By"
+          },
+          "previous_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Amount"
           }
         },
         "type": "object",
@@ -9902,7 +10145,8 @@
           "confirmed",
           "rejected",
           "withdrawn",
-          "deleted"
+          "deleted",
+          "replaced"
         ],
         "title": "EntryStatus",
         "description": "Where an entry is: only `confirmed` counts (FR-75)."
@@ -9925,6 +10169,98 @@
         ],
         "title": "FundHolderOut",
         "description": "Someone who holds the home fund, for its card on Home (B58)."
+      },
+      "FundInCorrectionIn": {
+        "properties": {
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
+          "kind": {
+            "type": "string",
+            "const": "fund_in",
+            "title": "Kind"
+          },
+          "holder_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Holder Id"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurred_on",
+          "amount",
+          "receipt_id",
+          "kind",
+          "holder_id",
+          "id",
+          "reason"
+        ],
+        "title": "FundInCorrectionIn",
+        "description": "A correction of confirmed money put in: a new version (Phase 5, B39)."
       },
       "FundInEditIn": {
         "properties": {
@@ -10453,6 +10789,114 @@
         "title": "GridSessionOut",
         "description": "A column group of the meal grid: a session on, or with meals."
       },
+      "GroceryCorrectionIn": {
+        "properties": {
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket",
+            "default": false
+          },
+          "shared_part": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Part"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "grocery",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paid_from",
+          "occurred_on",
+          "receipt_id",
+          "kind",
+          "id",
+          "reason"
+        ],
+        "title": "GroceryCorrectionIn",
+        "description": "A correction of confirmed groceries: a new version (Phase 5, B39, B42)."
+      },
       "GroceryEditIn": {
         "properties": {
           "paid_from": {
@@ -10787,6 +11231,7 @@
           "created",
           "edited",
           "sent_again",
+          "corrected",
           "confirmed",
           "rejected",
           "withdrawn",
@@ -13292,6 +13737,26 @@
         "title": "PaymentMethod",
         "description": "How money was paid to a holder (FR-16)."
       },
+      "PendingCorrectionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "amount"
+        ],
+        "title": "PendingCorrectionOut",
+        "description": "A correction of an entry that waits, for \"Correction pending · ৳430\"."
+      },
       "PhotoIn": {
         "properties": {
           "attachment_id": {
@@ -14671,6 +15136,44 @@
             "type": "boolean",
             "title": "Can Return",
             "default": false
+          },
+          "pending_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_correct": {
+            "type": "boolean",
+            "title": "Can Correct",
+            "default": false
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By"
+          },
+          "previous_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Amount"
           },
           "funds": {
             "anyOf": [

@@ -78,6 +78,10 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     can_edit: false,
     can_delete: false,
     can_return: false,
+    can_correct: false,
+    pending_correction: null,
+    previous_amount: null,
+    replaced_by: null,
     ...fields,
   };
 }

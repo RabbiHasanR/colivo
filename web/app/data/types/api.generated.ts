@@ -1647,6 +1647,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entries/{entry_id}/corrections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Correction
+         * @description Correct a confirmed entry: 201, or 200 for a retry (Phase 5, B39).
+         *
+         *     Who may correct it, and whether it waits, is checked in the service.
+         */
+        post: operations["record_correction_api_v1_entries__entry_id__corrections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entries/give": {
         parameters: {
             query?: never;
@@ -2182,6 +2204,52 @@ export interface components {
          */
         BillClass: "rent" | "prepaid" | "postpaid" | "other";
         /**
+         * BillCorrectionIn
+         * @description A correction of a confirmed bill paid: a new version (Phase 5, B39).
+         *
+         *     On the spot, it may name another bill category.
+         */
+        BillCorrectionIn: {
+            paid_from: components["schemas"]["PaidFrom"];
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /** Note */
+            note?: string | null;
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "bill";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+            /** Bill Category Id */
+            bill_category_id?: string | null;
+        };
+        /**
          * BillEditIn
          * @description A bill the home owes as changed: never below what is paid or waiting (B18).
          */
@@ -2333,11 +2401,6 @@ export interface components {
             /** Shared Part */
             shared_part?: number | string | null;
             /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            kind: "bill";
-            /**
              * Occurred On
              * Format: date
              */
@@ -2353,6 +2416,11 @@ export interface components {
              * Format: uuid
              */
             receipt_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "bill";
             /** Reason */
             reason?: string | null;
         };
@@ -2967,7 +3035,7 @@ export interface components {
          * @description A field an edit changes: of groceries, money put in or a bill (B41, B8, B18).
          * @enum {string}
          */
-        EntryField: "occurred_on" | "amount" | "items" | "lines" | "receipt" | "paid_from" | "shared_part" | "paid_for" | "method" | "transaction_ref" | "holder" | "paid_to" | "due_on" | "note";
+        EntryField: "occurred_on" | "amount" | "items" | "lines" | "receipt" | "paid_from" | "shared_part" | "paid_for" | "method" | "transaction_ref" | "holder" | "paid_to" | "bill_category" | "due_on" | "note";
         /**
          * EntryKind
          * @description What an entry records.
@@ -3082,13 +3150,23 @@ export interface components {
              * @default false
              */
             can_return: boolean;
+            pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            /**
+             * Can Correct
+             * @default false
+             */
+            can_correct: boolean;
+            /** Replaced By */
+            replaced_by?: string | null;
+            /** Previous Amount */
+            previous_amount?: string | null;
         };
         /**
          * EntryStatus
          * @description Where an entry is: only `confirmed` counts (FR-75).
          * @enum {string}
          */
-        EntryStatus: "waiting" | "confirmed" | "rejected" | "withdrawn" | "deleted";
+        EntryStatus: "waiting" | "confirmed" | "rejected" | "withdrawn" | "deleted" | "replaced";
         /**
          * FundHolderOut
          * @description Someone who holds the home fund, for its card on Home (B58).
@@ -3098,6 +3176,45 @@ export interface components {
             name: string;
             /** Cash */
             cash: string;
+        };
+        /**
+         * FundInCorrectionIn
+         * @description A correction of confirmed money put in: a new version (Phase 5, B39).
+         */
+        FundInCorrectionIn: {
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            paid_for?: components["schemas"]["PaidFor"] | null;
+            method?: components["schemas"]["PaymentMethod"] | null;
+            /** Transaction Ref */
+            transaction_ref?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "fund_in";
+            /**
+             * Holder Id
+             * Format: uuid
+             */
+            holder_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
         };
         /**
          * FundInEditIn
@@ -3334,6 +3451,48 @@ export interface components {
             closed_today: boolean;
         };
         /**
+         * GroceryCorrectionIn
+         * @description A correction of confirmed groceries: a new version (Phase 5, B39, B42).
+         */
+        GroceryCorrectionIn: {
+            paid_from: components["schemas"]["PaidFrom"];
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount?: number | string | null;
+            /** Items */
+            items?: string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][] | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "grocery";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
          * GroceryEditIn
          * @description Waiting groceries as edited: the buyer never changes (B41, FR-103).
          */
@@ -3464,7 +3623,7 @@ export interface components {
          * @description What happened to an entry, in its history (B40).
          * @enum {string}
          */
-        HistoryAction: "created" | "edited" | "sent_again" | "confirmed" | "rejected" | "withdrawn" | "deleted" | "removed";
+        HistoryAction: "created" | "edited" | "sent_again" | "corrected" | "confirmed" | "rejected" | "withdrawn" | "deleted" | "removed";
         /**
          * HistoryOut
          * @description One row of an entry's history, latest first (B40, FR-27).
@@ -4475,6 +4634,19 @@ export interface components {
          */
         PaymentMethod: "cash" | "bkash" | "nagad" | "bank";
         /**
+         * PendingCorrectionOut
+         * @description A correction of an entry that waits, for "Correction pending · ৳430".
+         */
+        PendingCorrectionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Amount */
+            amount: string;
+        };
+        /**
          * PhotoIn
          * @description Set a photo (a finished upload), or remove it with null.
          */
@@ -5004,6 +5176,16 @@ export interface components {
              * @default false
              */
             can_return: boolean;
+            pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            /**
+             * Can Correct
+             * @default false
+             */
+            can_correct: boolean;
+            /** Replaced By */
+            replaced_by?: string | null;
+            /** Previous Amount */
+            previous_amount?: string | null;
             /** Funds */
             funds: components["schemas"]["FundOut"][] | null;
             /** Spendable By */
@@ -9192,6 +9374,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ReturnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_correction_api_v1_entries__entry_id__corrections_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroceryCorrectionIn"] | components["schemas"]["FundInCorrectionIn"] | components["schemas"]["BillCorrectionIn"];
             };
         };
         responses: {
