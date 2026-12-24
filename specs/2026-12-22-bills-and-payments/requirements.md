@@ -323,6 +323,11 @@ Who: the owner and managers pay; the member confirms.
   ৳2,000 back?"); it then counts. **Not received** with a reason sends it
   back: nothing counts. The payer can withdraw it while it waits. Recent
   payments shows "Waiting for Hijam".
+- **Wording** (confirmed by the user, 24 Dec 2026): "Only the owner or a
+  manager refunds a member.", "You can't refund yourself.", "You can't
+  refund more than the cash you hold."; the Not received dialog names
+  "Rejecting a refund of ৳2,000 from Rabbi"; a withdrawn refund is tagged
+  "Withdrawn".
 
 ### History
 
