@@ -582,6 +582,93 @@ const RETURNED_ENTRY = {
   can_return: true,
 };
 
+/** Maruf's confirmed ৳340: ৳200 of the grocery fund, his pocket (group 7). */
+const CORRECTABLE = {
+  ...ENTRY_PAGE,
+  note: 'Eggs, bread',
+  member: { id: MARUF[0], name: MARUF[1] },
+  amount: '340.00',
+  shared_part: '200.00',
+  pocket_part: '140.00',
+  shared_from: 'held',
+  fund: 'grocery',
+  status: 'confirmed',
+  can_withdraw: false,
+  can_edit: false,
+  can_delete: false,
+  can_return: true,
+  can_correct: true,
+  history: ENTRY_PAGE.history.slice(1).map((row) => ({ ...row, by: 'Maruf' })),
+};
+
+/** The same, once Maruf sent a correction to ৳430. */
+const CORRECTED = {
+  ...CORRECTABLE,
+  can_correct: false,
+  can_return: false,
+  pending_correction: { id: 'k1', amount: '430.00' },
+};
+
+/** That correction, waiting for Rabbi. */
+const CORRECTION = {
+  ...CORRECTABLE,
+  id: 'k1',
+  original_id: 'e1',
+  created_by: 'Maruf',
+  amount: '430.00',
+  previous_amount: '340.00',
+  pocket_part: '230.00',
+  status: 'waiting',
+  can_confirm: true,
+  can_correct: false,
+  can_return: false,
+  history: [
+    {
+      at: '2026-12-14T15:02:00Z',
+      by: 'Maruf',
+      action: 'corrected',
+      changes: [
+        { field: 'amount', old: '340.00', new: '430.00' },
+        { field: 'receipt', old: 'rc1', new: 'rc2' },
+      ],
+      reason: null,
+      note: 'Receipt says 430',
+    },
+    ...CORRECTABLE.history,
+  ],
+};
+
+/** Maruf's confirmed rent, which Rabbi got (group 7). */
+const CORRECTABLE_PAYMENT = {
+  ...CORRECTABLE,
+  id: 'p1',
+  kind: 'fund_in',
+  note: null,
+  amount: '3887.50',
+  shared_part: '0.00',
+  pocket_part: '3887.50',
+  shared_from: null,
+  fund: 'home',
+  holder: { id: RABBI[0], name: RABBI[1] },
+  paid_for: 'rent',
+  method: 'bkash',
+  transaction_ref: '8F3K2Q',
+  can_return: false,
+};
+
+/** Maruf's confirmed bulbs, paid on the spot under a bill (group 7). */
+const CORRECTABLE_BILL = {
+  ...CORRECTABLE,
+  id: 'b1',
+  kind: 'bill',
+  note: 'Bulbs',
+  shared_from: 'given',
+  fund: 'home',
+  bill: null,
+  bill_category: { id: 'b8', name: 'Household', bill_class: 'other' },
+  spendable: { grocery_fund: '0.00', given: '500.00', home_fund: '0.00' },
+};
+
 const API = {
   // Phase 4: December's groceries, and Maruf's waiting for the owner.
   entries: {
@@ -1777,6 +1864,76 @@ const PAGES = [
     path: '/expenses/entries/r1',
     loggedIn: true,
     api: { 'entries/r1': A_RETURN },
+  },
+  // Phase 5, group 7: a member's Send correction, its correction pending
+  // on the entry and in Expenses, the correction's own page, the replaced
+  // version, and the owner's Edit of a payment and a bill paid.
+  ...['entry-confirmed', 'entry-correct'].map((name) => ({
+    ...asMember(name, '/expenses/entries/e1'),
+    ...(name === 'entry-correct' ? { click: '[data-test-correct-entry]' } : {}),
+    api: { ...MEMBER, 'entries/e1': CORRECTABLE },
+  })),
+  {
+    ...asMember('entry-correction-pending', '/expenses/entries/e1'),
+    api: { ...MEMBER, 'entries/e1': CORRECTED },
+  },
+  {
+    name: 'expenses-correction-pending',
+    path: '/expenses',
+    loggedIn: true,
+    height: 1000,
+    api: {
+      entries: { ...API.entries, entries: [CORRECTED, ...GROCERIES.slice(1)] },
+    },
+  },
+  {
+    name: 'entry-correction',
+    path: '/expenses/entries/k1',
+    loggedIn: true,
+    api: { 'entries/k1': CORRECTION },
+  },
+  {
+    name: 'entry-replaced',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: {
+      'entries/e1': { ...CORRECTED, status: 'replaced', replaced_by: 'k1' },
+    },
+  },
+  {
+    name: 'home-correction',
+    path: '/',
+    loggedIn: true,
+    api: { 'entries/waiting': [CORRECTION] },
+  },
+  {
+    ...asMember('home-corrected', '/'),
+    api: {
+      ...MEMBER,
+      'entries/updates': [
+        {
+          ...CORRECTION,
+          amount: '680.00',
+          previous_amount: '860.00',
+          status: 'confirmed',
+          created_by: 'Rabbi Hasan',
+        },
+      ],
+    },
+  },
+  {
+    name: 'entry-correct-payment',
+    path: '/expenses/entries/p1',
+    loggedIn: true,
+    click: '[data-test-edit-entry]',
+    api: { 'entries/p1': CORRECTABLE_PAYMENT },
+  },
+  {
+    name: 'entry-correct-bill',
+    path: '/expenses/entries/b1',
+    loggedIn: true,
+    click: '[data-test-edit-entry]',
+    api: { 'entries/b1': CORRECTABLE_BILL },
   },
   // Group 11: a PDF receipt shows as a tile.
   {

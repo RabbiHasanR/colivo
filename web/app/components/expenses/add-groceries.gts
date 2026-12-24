@@ -497,6 +497,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           @options={{this.paidFrom}}
           @value={{this.paidFromValue}}
           @onChange={{this.setPaidFrom}}
+          class="disabled:bg-page disabled:text-ink-soft"
           disabled={{this.sourceKept}}
           data-test-groceries-paid-from
         />
