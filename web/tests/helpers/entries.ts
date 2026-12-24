@@ -15,6 +15,7 @@ export type RejectFields = Schemas['RejectIn'];
 export type GiveFields = Schemas['GiveIn'];
 export type HandoverFields = Schemas['HandoverIn'];
 export type ReturnFields = Schemas['ReturnIn'];
+export type RefundFields = Schemas['RefundIn'];
 
 /** Maruf's membership, as the owner sees him on an entry. */
 export const MARUF = {
@@ -402,6 +403,47 @@ export function correctEntryApi(
 ) {
   return http.post('*/api/v1/entries/:id/corrections', async ({ request }) => {
     const fields = (await request.json()) as CorrectionFields;
+    sent.push(fields);
+    return savedAnswer(saved(fields), 201);
+  });
+}
+
+export const REFUND_ID = '01a1fd00-0000-7000-8000-0000000e0d01';
+
+/**
+ * Rabbi's refund of ৳2,000 to Hijam by bKash on 12 Dec, from the home fund
+ * cash he holds, waiting for Hijam, with any field changed.
+ */
+export function refundEntry(fields: Partial<Entry> = {}): Entry {
+  return entry({
+    id: REFUND_ID,
+    kind: 'refund',
+    amount: '2000.00',
+    pocket_part: '0.00',
+    shared_part: '2000.00',
+    shared_from: 'held',
+    fund: 'home',
+    member: HIJAM,
+    holder: { id: ME_ID, name: 'Rabbi Hasan' },
+    note: null,
+    method: 'bkash',
+    created_by: 'Rabbi Hasan',
+    created_by_role: 'owner',
+    waiting_for: HIJAM,
+    ...fields,
+  });
+}
+
+/**
+ * `POST /entries/refund` answering 201 with `saved(fields)`; each body sent
+ * goes into `sent`.
+ */
+export function saveRefundApi(
+  saved: (fields: RefundFields) => Saved,
+  sent: RefundFields[] = [],
+) {
+  return http.post('*/api/v1/entries/refund', async ({ request }) => {
+    const fields = (await request.json()) as RefundFields;
     sent.push(fields);
     return savedAnswer(saved(fields), 201);
   });
