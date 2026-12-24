@@ -3969,7 +3969,8 @@ def record_bill_payment(
     Paid from the payer's pocket, the home fund cash they hold or the home
     fund money given to them, alone or with the pocket (B24). The owner's
     and a manager's are saved confirmed; anyone else's waits for them
-    (FR-75). Who may name another payer is checked in the router.
+    (FR-75). Who may name another payer, or save a new bill to our bills
+    with it (B58), is checked in the router.
 
     Args:
         session: The database session.
@@ -3981,8 +3982,9 @@ def record_bill_payment(
         The saved entry, and True when it was saved now, False for a retry.
 
     Raises:
-        HTTPException: 409 for an id saved with other details; 404 for
-            another home's member, bill, category, contact or receipt; 400
+        HTTPException: 409 for an id saved with other details, or a new bill
+            named like one of ours; 404 for another home's member, bill,
+            category, contact or receipt; 400
             for a payer who left or doesn't hold the home fund, a removed
             bill or category, more than is left of the bill or than the payer
             has, a contact who left, the date or the receipt.

@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 
 from app.modules.accounts.constants import HOME_HEADER
 from app.modules.accounts.models import Membership, MembershipPeriod, Role
-from app.modules.bills.models import Bill, BillClass
+from app.modules.bills.models import Bill, BillCategory, BillClass
 from app.modules.contacts.models import HomeContactKind
 from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import Home
@@ -5251,6 +5251,42 @@ def test_a_refund_naming_another_homes_member_or_receipt_answers_404(
     assert response.status_code == 404, response.text
     assert "Karim" not in response.text
     assert session.get(Entry, uuid.UUID(body["id"])) is None
+
+
+@pytest.mark.parametrize("keeper", [False, True], ids=["member", "fund keeper"])
+def test_a_member_or_fund_keeper_cant_save_a_new_bill(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    keeper: bool,
+) -> None:
+    """
+    GIVEN Maruf is a member, or keeps the home fund too
+    WHEN  he sends POST /api/v1/entries/bills for a "Water filter" he paid,
+          saving it to our bills
+    THEN  it answers 403, and neither the bill nor the payment is saved
+    """
+    if keeper:
+        session.add(
+            FundKeeper(
+                home_id=flat.home_id,
+                fund_id=funds.home.id,
+                membership_id=flat.maruf.id,
+                started_on=TODAY,
+            )
+        )
+    log_in_member(client, redis_client, clock, flat.maruf)
+    new_bill = {"name": "Water filter", "bill_class": "postpaid"}
+    body = bill_paid_body(flat.maruf, session, paid_from="pocket", new_bill=new_bill)
+
+    response = client.post("/api/v1/entries/bills", json=body)
+
+    assert response.status_code == 403, response.text
+    assert session.exec(select(BillCategory)).all() == []
+    assert session.exec(select(Entry)).all() == []
 
 
 @pytest.mark.xfail(

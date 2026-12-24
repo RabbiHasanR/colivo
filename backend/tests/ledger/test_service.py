@@ -11007,3 +11007,48 @@ def test_a_new_bill_is_added_not_paid_yet(
     assert (first.bill_category.id, first.name) == (bill.id, "Water filter")
     assert (again.id, saved_now) == (first.id, False)
     assert len(session.exec(select(Bill)).all()) == 1
+
+
+@pytest.mark.parametrize("ours", ["still ours", "removed"])
+@pytest.mark.parametrize("paid", [True, False], ids=["paid", "not paid yet"])
+def test_a_new_bill_named_like_one_of_ours_is_refused(
+    session: Session, flat: Flat, clock: MovableClock, paid: bool, ours: str
+) -> None:
+    """
+    GIVEN "Water Filter" is one of Our Flat's bills, or was removed
+    WHEN  Rabbi (owner) saves "water filter" as a new bill, paid or not paid
+          yet
+    THEN  while it is ours it is refused, 409, and nothing is saved; a
+          removed bill's name is free
+    """
+    removed_at = clock() if ours == "removed" else None
+    a_category(session, flat.home_id, "Water Filter", archived_at=removed_at)
+    new_bill = NewBillIn(name="water filter", bill_class=BillClass.POSTPAID)
+
+    def act() -> None:
+        if paid:
+            payment = a_water_filter(a_receipt(session, flat.rabbi), new_bill=new_bill)
+            service.record_bill_payment(session, flat.rabbi, payment, clock())
+        else:
+            owed = BillIn(
+                id=uuid.uuid7(),
+                new_bill=new_bill,
+                month=NOVEMBER,
+                amount=Decimal(1200),
+            )
+            service.add_bill(session, flat.rabbi, owed, clock())
+
+    if ours == "removed":
+        act()
+        assert len(session.exec(select(BillCategory)).all()) == 2
+        return
+    with pytest.raises(HTTPException) as refused:
+        act()
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "There's already a bill called Water Filter.",
+    )
+    assert len(session.exec(select(BillCategory)).all()) == 1
+    assert session.exec(select(Entry)).all() == []
+    assert session.exec(select(Bill)).all() == []

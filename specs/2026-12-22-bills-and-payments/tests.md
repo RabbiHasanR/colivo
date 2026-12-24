@@ -657,8 +657,8 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 
 ### B59 — A name already in our bills
 
-- [x] T59.1 unit — `test_a_new_bill_named_like_one_of_ours_is_refused` (any letter case, paid or not → 409, nothing saved; a removed bill's name is free)
-- [x] T59.2 integration — `test_a_member_or_fund_keeper_cant_save_a_new_bill` (403, nothing saved)
+- [x] T59.1 unit — `test_a_new_bill_named_like_one_of_ours_is_refused` ✅ (any letter case, paid or not → 409, nothing saved; a removed bill's name is free)
+- [x] T59.2 integration — `test_a_member_or_fund_keeper_cant_save_a_new_bill` ✅ (403, nothing saved)
 - [x] T59.3 web integration — the 409 shows on the form, what was typed stays, and the next try sends the same id
 
 ### B60 — To pay
