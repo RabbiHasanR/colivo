@@ -169,6 +169,7 @@ from app.modules.ledger.schemas import (
     ShopperOut,
     SpendableOut,
     SpendFields,
+    SpentOut,
     ToPayLine,
 )
 
@@ -849,7 +850,6 @@ def record_groceries(
         ]:
             raise HTTPException(409, ID_USED)
         out = entry_out(session, saved, recorder)
-        out = with_month_total(session, recorder.home_id, out)
         return saved_out(session, saved, out, recorder), False
     staff = recorder.role in STAFF
     # A member records another's groceries from that member's pocket only (B32).
@@ -889,7 +889,6 @@ def record_groceries(
         )
     session.commit()
     out = entry_out(session, entry, recorder)
-    out = with_month_total(session, recorder.home_id, out)
     return saved_out(session, entry, out, recorder), True
 
 
@@ -2445,8 +2444,7 @@ def delete_entry(
         now: The current time.
 
     Returns:
-        The deleted entry, with its history and its month's confirmed
-        groceries now (B37).
+        The deleted entry, with its history and what its month spent now (B37).
 
     Raises:
         HTTPException: 404 for another home's entry; 403 for a member
@@ -2497,7 +2495,6 @@ def delete_entry(
     )
     session.commit()
     out = entry_page(session, entry, deleter)
-    out = with_month_total(session, deleter.home_id, out)
     return saved_out(session, entry, out, deleter)
 
 
@@ -2775,7 +2772,8 @@ def confirm_entry(
         now: The current time.
 
     Returns:
-        The confirmed entry; groceries with their month's new total (B37).
+        The confirmed entry; groceries and bills with what their month spent
+        now (B37; Phase 5, B53).
 
     Raises:
         HTTPException: 404 for another home's entry; 403 for anyone but its
@@ -2794,8 +2792,6 @@ def confirm_entry(
             check_correction(session, current, entry.amount, entry.holder_id)
             replace_version(session, entry, decider)
         out = decide(session, entry, decider, EntryStatus.CONFIRMED, now)
-    if entry.kind == EntryKind.GROCERY:
-        out = with_month_total(session, decider.home_id, out)
     return saved_out(session, entry, out, decider)
 
 
@@ -3003,41 +2999,29 @@ def saved_out(
         old_fund_id: The fund that paid it before an edit.
 
     Returns:
-        The entry, its funds as ``home_funds`` answers them for its month,
-        and what each member can spend now; neither when no fund changed.
+        The entry, what its month spent for groceries and bills paid; and
+        its funds as ``home_funds`` answers them for its month, and what each
+        member can spend now, neither when no fund changed.
     """
+    month = month_start(entry.occurred_on)
+    spends = entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
+    spent = spent_in(session, entry.home_id, month) if spends else None
     changed = [entry.fund_id, entry.to_fund_id, old_fund_id]
     funds = session.exec(
         select(Fund).where(col(Fund.id).in_(changed)).order_by(Fund.kind)
     ).all()
     if not funds:
-        return SavedEntryOut(**dict(out), funds=None, spendable_by=None)
+        return SavedEntryOut(**dict(out), funds=None, spendable_by=None, spent=spent)
     return SavedEntryOut(
         **dict(out),
-        funds=funds_out(session, funds, viewer, month_start(entry.occurred_on)),
+        funds=funds_out(session, funds, viewer, month),
         spendable_by=spendable_by(session, entry.home_id),
+        spent=spent,
     )
 
 
-def with_month_total(session: Session, home_id: uuid.UUID, entry: EntryOut) -> EntryOut:
-    """Groceries with their month's confirmed total, as it is now (B37).
-
-    Args:
-        session: The database session.
-        home_id: The home.
-        entry: Groceries just saved or confirmed.
-
-    Returns:
-        The same entry, with ``month_total``.
-    """
-    total = confirmed_groceries(session, home_id, month_start(entry.occurred_on))
-    return entry.model_copy(update={"month_total": total})
-
-
 def confirmed_groceries(session: Session, home_id: uuid.UUID, month: date) -> Decimal:
-    """A month's confirmed groceries: their whole amounts, every source (B5).
-
-    Less the money back of their confirmed returns (Phase 5, B36).
+    """A month's confirmed groceries, the cost per meal's (B5).
 
     Args:
         session: The database session.
@@ -3047,16 +3031,51 @@ def confirmed_groceries(session: Session, home_id: uuid.UUID, month: date) -> De
     Returns:
         The total, 0 with none.
     """
+    return confirmed_spend(session, home_id, EntryKind.GROCERY, month)
+
+
+def spent_in(session: Session, home_id: uuid.UUID, month: date) -> SpentOut:
+    """What the home spent in a month (Phase 5, B53).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        month: The 1st of the month.
+
+    Returns:
+        Its confirmed groceries, its bills paid, and both together.
+    """
+    groceries = confirmed_groceries(session, home_id, month)
+    bills = confirmed_spend(session, home_id, EntryKind.BILL, month)
+    return SpentOut(total=groceries + bills, groceries=groceries, bills=bills)
+
+
+def confirmed_spend(
+    session: Session, home_id: uuid.UUID, kind: EntryKind, month: date
+) -> Decimal:
+    """A month's confirmed groceries or bills paid: whole amounts, every source.
+
+    Less the money back of their confirmed returns (Phase 5, B36).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        kind: Groceries or bills paid.
+        month: The 1st of the month.
+
+    Returns:
+        The total, 0 with none.
+    """
     total = session.exec(
         select(func.sum(Entry.amount)).where(
             Entry.home_id == home_id,
-            Entry.kind == EntryKind.GROCERY,
+            Entry.kind == kind,
             Entry.status == EntryStatus.CONFIRMED,
             Entry.occurred_on >= month,
             Entry.occurred_on < next_month_start(month),
         )
     ).one()
-    back = money_back_of(session, home_id, EntryKind.GROCERY, month)
+    back = money_back_of(session, home_id, kind, month)
     return (total or Decimal(0)) - back
 
 
@@ -3535,7 +3554,7 @@ def withdraw_entry(
 def month_entries(
     session: Session, viewer: Membership, month: date, now: datetime
 ) -> EntriesOut:
-    """A month's entries for Expenses, latest first, with its total (B6).
+    """A month's entries for Expenses, latest first, and what it spent (B6).
 
     Every member sees every entry of the home (the mission's openness);
     deleted ones are left out (B42).
@@ -3547,7 +3566,7 @@ def month_entries(
         now: The current time.
 
     Returns:
-        The entries, the month's confirmed groceries, and the months offered.
+        The entries, what the month spent, and the months offered.
 
     Raises:
         HTTPException: 400 for a month the page doesn't offer.
@@ -3582,7 +3601,7 @@ def month_entries(
         month=month,
         months=months,
         entries=entries_out(session, entries, viewer),
-        total=confirmed_groceries(session, home.id, month),
+        spent=spent_in(session, home.id, month),
         spendable_by=spendable_by(session, home.id),
     )
 
@@ -4860,6 +4879,4 @@ def record_correction(
     )
     session.commit()
     out = entry_out(session, correction, sender)
-    if entry.kind == EntryKind.GROCERY:
-        out = with_month_total(session, sender.home_id, out)
     return saved_out(session, correction, out, sender, entry.fund_id), True

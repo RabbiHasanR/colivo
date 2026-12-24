@@ -162,9 +162,9 @@ def test_saving_confirmed_groceries_answers_the_months_new_total(
     confirmed = confirm(client, marufs["id"])
 
     assert saved.status_code == 201, saved.text
-    assert saved.json()["data"]["month_total"] == "500.00"
+    assert saved.json()["data"]["spent"]["groceries"] == "500.00"
     assert confirmed.status_code == 200, confirmed.text
-    assert confirmed.json()["data"]["month_total"] == "800.00"
+    assert confirmed.json()["data"]["spent"]["groceries"] == "800.00"
 
 
 def test_groceries_saved_as_priced_items_count_their_sum(
@@ -210,7 +210,7 @@ def test_groceries_saved_as_priced_items_count_their_sum(
         {"name": "Oil", "price": "180.50"},
         {"name": "Chicken", "price": "420.00"},
     ]
-    assert entry["month_total"] == "900.50"
+    assert entry["spent"]["groceries"] == "900.50"
 
 
 def test_a_waiting_entry_is_edited_then_deleted_and_its_history_keeps_both(
@@ -460,7 +460,7 @@ def test_a_delete_answers_200_with_the_months_total_and_history(
         "wrong_date",
         "It was October",
     )
-    assert entry["month_total"] == "0"
+    assert entry["spent"]["groceries"] == "0"
     assert [row["action"] for row in entry["history"]] == ["deleted", "created"]
 
 
@@ -900,7 +900,7 @@ def test_a_member_reads_everyones_entries_of_the_month(
         "Hijam Shusil",
         "Rabbi Hasan",
     ]
-    assert listed["total"] == "420.00"
+    assert listed["spent"]["groceries"] == "420.00"
 
 
 @pytest.mark.parametrize("month", ["2026-10-01", "2026-12-01"])
@@ -3778,7 +3778,7 @@ def test_groceries_edited_after_the_manager_saw_them_are_not_confirmed(
     )
     assert (now_seen["amount"], now_seen["status"]) == ("5000.00", "waiting")
     assert confirmed.status_code == 200, confirmed.text
-    assert confirmed.json()["data"]["month_total"] == "5000.00"
+    assert confirmed.json()["data"]["spent"]["groceries"] == "5000.00"
 
 
 def test_confirming_without_the_version_seen_is_422(
@@ -5031,11 +5031,11 @@ def test_a_members_correction_counts_only_once_confirmed(
     after = client.get("/api/v1/entries", params=month).json()["data"]
     old = client.get(f"/api/v1/entries/{entry_id}").json()["data"]
 
-    assert before["total"] == "340.00"
+    assert before["spent"]["groceries"] == "340.00"
     assert [(each["id"], each["pending_correction"]) for each in before["entries"]] == [
         (entry_id, {"id": correction_id, "amount": "430.00"})
     ]
-    assert after["total"] == "430.00"
+    assert after["spent"]["groceries"] == "430.00"
     assert [each["id"] for each in after["entries"]] == [correction_id]
     assert (old["status"], old["replaced_by"]) == ("replaced", correction_id)
 

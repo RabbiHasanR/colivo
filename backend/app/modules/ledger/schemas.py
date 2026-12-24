@@ -513,9 +513,6 @@ class EntryOut(BaseModel):
     # Edit it while it waits, delete it (B41, B42).
     can_edit: bool
     can_delete: bool
-    # Groceries' month's confirmed total after this save or confirm (B37), so
-    # the page needs no second read; none in every other answer.
-    month_total: Decimal | None = None
     # Its history, latest first, in an answer about this one entry (B40);
     # none in lists.
     history: list[HistoryOut] | None = None
@@ -547,15 +544,24 @@ class EntryOut(BaseModel):
     previous_amount: Decimal | None = None
 
 
+class SpentOut(BaseModel):
+    """What the home spent in a month: confirmed, less returns (Phase 5, B53)."""
+
+    total: Decimal
+    groceries: Decimal
+    # Bills paid and household things, in the month they were paid.
+    bills: Decimal
+
+
 class EntriesOut(BaseModel):
-    """A month's entries, latest first, and its confirmed groceries (B6)."""
+    """A month's entries, latest first, and what it spent (B6; Phase 5, B53)."""
 
     month: date
     # The months the page offers: the home's first month to this month.
     months: list[date]
     entries: list[EntryOut]
-    # The month's confirmed groceries, whatever the page filters.
-    total: Decimal
+    # What the month spent, whatever the page filters.
+    spent: SpentOut
     # What each member can spend now, for Add groceries; those with some (B60).
     spendable_by: list[MemberSpendableOut]
 
@@ -660,6 +666,8 @@ class SavedEntryOut(EntryOut):
     funds: list[FundOut] | None
     # What each member can spend now, those with some; none when `funds` is.
     spendable_by: list[MemberSpendableOut] | None
+    # What its month spent, for groceries and bills paid; none for other kinds.
+    spent: SpentOut | None
 
 
 class KeepersIn(BaseModel):

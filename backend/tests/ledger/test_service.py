@@ -147,7 +147,7 @@ def test_the_owners_and_a_managers_groceries_are_saved_confirmed(
 
 
 @pytest.mark.parametrize(
-    ("recorder_name", "again", "month_total"),
+    ("recorder_name", "again", "groceries_total"),
     [
         ("rabbi", False, Decimal("800.00")),
         ("maruf", False, Decimal("300.00")),
@@ -161,7 +161,7 @@ def test_saving_groceries_answers_their_months_confirmed_total(
     clock: MovableClock,
     recorder_name: str,
     again: bool,
-    month_total: Decimal,
+    groceries_total: Decimal,
 ) -> None:
     """
     GIVEN ৳300 of groceries already confirmed in November
@@ -183,7 +183,8 @@ def test_saving_groceries_answers_their_months_confirmed_total(
 
     entry, _ = service.record_groceries(session, recorder, data, clock())
 
-    assert entry.month_total == month_total
+    assert entry.spent is not None
+    assert entry.spent.groceries == groceries_total
 
 
 def three_items() -> list[LineIn]:
@@ -319,7 +320,8 @@ def test_confirming_groceries_answers_the_new_total_of_their_month(
 
     confirmed = confirm(session, flat.rabbi, marufs.id, clock())
 
-    assert confirmed.month_total == Decimal("750.00")
+    assert confirmed.spent is not None
+    assert confirmed.spent.groceries == Decimal("750.00")
 
 
 def test_rejecting_keeps_the_reason_and_the_note(
@@ -543,7 +545,7 @@ def test_a_months_entries_are_listed_latest_first_with_the_confirmed_total(
         (20, Decimal(50)),
         (1, Decimal(200)),
     ]
-    assert listed.total == Decimal(250)
+    assert listed.spent.groceries == Decimal(250)
     assert listed.months == [date(2026, 10, 1), date(2026, 11, 1)]
 
 
@@ -4298,7 +4300,7 @@ def test_a_deleted_entry_leaves_the_months_list_and_total(
     """
     GIVEN Rabbi (owner) recorded ৳500 of groceries today, saved confirmed
     WHEN  he deletes them: entered twice
-    THEN  the answer's month total is ৳0, November lists no entry, and its
+    THEN  the answer says November spent ৳0, lists no entry, and its
           confirmed groceries (the cost per meal's) are ৳0
     """
     saved, _ = service.record_groceries(
@@ -4316,9 +4318,10 @@ def test_a_deleted_entry_leaves_the_months_list_and_total(
         clock(),
     )
 
-    assert entry.month_total == Decimal(0)
+    assert entry.spent is not None
+    assert entry.spent.groceries == Decimal(0)
     november = service.month_entries(session, flat.rabbi, date(2026, 11, 1), clock())
-    assert (november.entries, november.total) == ([], Decimal(0))
+    assert (november.entries, november.spent.groceries) == ([], Decimal(0))
 
 
 @pytest.mark.parametrize("source", ["held cash", "money given"])
@@ -9986,7 +9989,8 @@ def test_a_saved_correction_answers_with_the_total_and_funds_it_changed(
         session, flat.rabbi, entry_id, a_correction(session, flat.rabbi), clock()
     )
 
-    assert saved.month_total == 430
+    assert saved.spent is not None
+    assert saved.spent.groceries == 430
     assert saved.funds is not None
     assert [(fund.kind, fund.held) for fund in saved.funds] == [
         (FundKind.GROCERY, Decimal("1000.00"))
@@ -10513,3 +10517,124 @@ def test_a_bill_paid_edited_to_name_a_contact_the_home_cant_pay_is_refused(
 
     assert (refused.value.status_code, refused.value.detail) == (status, message)
     assert session.get_one(Entry, saved.id).paid_to_contact_id == before
+
+
+# Expenses in one place (Phase 5, group 10).
+
+
+def household(session: Session, flat: Flat, name: str = "Household") -> BillCategory:
+    """Our Flat's starting bill for things bought for the home."""
+    return a_category(
+        session,
+        flat.home_id,
+        name,
+        BillClass.OTHER,
+        starting=StartingBill.HOUSEHOLD,
+    )
+
+
+def test_a_months_spent_is_confirmed_groceries_and_bills_less_returns(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN in November: ৳800 of confirmed groceries and ৳300 waiting; ৳1,050
+          of internet; ৳1,000 paid of the cook's ৳2,500; ৳800 of wire for the
+          home, returned for a ৳350 plug, ৳450 back
+    WHEN  November's entries are read
+    THEN  ৳800 was spent on groceries and ৳2,400 on bills: ৳3,200 in all
+    """
+    marufs_confirmed(session, flat, clock)
+    waiting = groceries(a_receipt(session, flat.maruf), amount=Decimal(300))
+    service.record_groceries(session, flat.maruf, waiting, clock())
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    cook = cooks_bill(session, flat, clock)
+    wire = bill_paid(
+        a_receipt(session, flat.rabbi),
+        household(session, flat),
+        amount=Decimal(800),
+        note="Wire, 10 m",
+    )
+    for paid in (
+        bill_paid(a_receipt(session, flat.rabbi), an_internet_bill(session, flat)),
+        toward(session, flat.rabbi, cook, "1000"),
+        wire,
+    ):
+        service.record_bill_payment(session, flat.rabbi, paid, clock())
+    plug = a_plug_for(session, flat.rabbi)
+    service.record_return(session, flat.rabbi, wire.id, plug, clock())
+
+    spent = service.month_entries(session, flat.maruf, NOVEMBER, clock()).spent
+
+    assert (spent.groceries, spent.bills, spent.total) == (800, 2400, 3200)
+
+
+def test_a_bill_counts_in_the_month_it_was_paid(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026; October's cook's bill is ৳2,500
+    WHEN  Rabbi pays ৳1,000 of it on 21 November
+    THEN  it is in what November spent, and October spent nothing
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    holds_home_fund(session, funds, flat.rabbi, "1000", clock)
+    october = date(2026, 10, 1)
+    cook = bill_in(a_category(session, flat.home_id), month=october)
+    service.add_bill(session, flat.rabbi, cook, clock())
+
+    service.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, cook.id, "1000"), clock()
+    )
+
+    spent = [
+        service.month_entries(session, flat.maruf, month, clock()).spent.bills
+        for month in (october, NOVEMBER)
+    ]
+    assert spent == [0, 1000]
+
+
+@pytest.mark.parametrize("change", ["saved", "confirmed", "corrected"])
+def test_a_change_to_a_bill_paid_answers_what_its_month_spent(
+    session: Session, flat: Flat, clock: MovableClock, change: str
+) -> None:
+    """
+    GIVEN ৳800 of confirmed groceries in November
+    WHEN  Rabbi saves ৳1,050 of internet he paid; or confirms the ৳1,050 Maruf
+          paid; or corrects it from ৳900 to ৳1,050
+    THEN  the answer says November spent ৳800 on groceries and ৳1,050 on
+          bills: ৳1,850 in all
+    """
+    marufs_confirmed(session, flat, clock)
+    payer = flat.maruf if change == "confirmed" else flat.rabbi
+    paid = bill_paid(
+        a_receipt(session, payer),
+        an_internet_bill(session, flat),
+        amount=Decimal(900 if change == "corrected" else 1050),
+    )
+
+    answer, _ = service.record_bill_payment(session, payer, paid, clock())
+    if change == "confirmed":
+        answer = confirm(session, flat.rabbi, paid.id, clock())
+    if change == "corrected":
+        correction = BillCorrectionIn(
+            id=uuid.uuid7(),
+            kind="bill",
+            occurred_on=TODAY,
+            amount=Decimal(1050),
+            note="November top-up",
+            receipt_id=paid.receipt_id,
+            paid_from=PaidFrom.POCKET,
+            reason="Receipt says 1,050",
+        )
+        answer, _ = service.record_correction(
+            session, flat.rabbi, paid.id, correction, clock()
+        )
+
+    assert answer.spent is not None
+    assert (answer.spent.groceries, answer.spent.bills, answer.spent.total) == (
+        800,
+        1050,
+        1850,
+    )
