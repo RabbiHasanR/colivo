@@ -477,6 +477,7 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 - [x] T42.4 unit — `test_a_bill_paid_on_the_spot_may_change_its_category` ✅ (a payment toward a bill the home owes naming another category → 400; choice 10)
 - [x] T42.5 unit — `test_a_correction_by_someone_else_is_on_my_updates` ✅ (Rabbi's correction of Maruf's ৳860 to ৳680 on Maruf's Your entries, not on Rabbi's)
 - [x] T42.8 unit — `test_the_owners_correction_follows_its_kinds_rules` ✅ (added while building: a bill paid moved to the grocery fund → 400 "Bills are paid from the home fund."; money put in moved to someone who doesn't hold its fund → 400, as when saved)
+- [x] T42.9 unit — `test_a_correction_follows_the_rules_its_entry_was_saved_with` ✅ (added while building: a day after today, a purpose on grocery fund money, no note on the spot, a contact who left → 400; a body of another kind → 409)
 - [x] T42.6 web integration — entry page as the owner: Edit on a confirmed entry opens the form with "Reason (required)", Paid from open, Save correction; after saving, the new version's page opens
 - [x] T42.7 web unit — `updateText`: "Rabbi corrected your groceries ৳860 → ৳680"
 
@@ -491,7 +492,8 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 
 ### B44 — Lowering a confirmed payment in is refused when it would take the holder's cash below ৳0
 
-- [x] T44.1 unit — `test_lowering_a_payment_in_cant_take_its_holder_below_0` (Hijam received Maruf's ৳1,000 and spent ৳800 of it; parametrized → 400: Rabbi's correction to ৳100, Hijam confirming Maruf's correction to ৳100; ৳200 is saved)
+- [x] T44.1 unit — `test_lowering_a_payment_in_cant_take_its_holder_below_0` ✅ (Hijam received Maruf's ৳1,000 and spent ৳800 of it; parametrized → 400: Rabbi's correction to ৳700, Hijam confirming Maruf's correction to ৳700; ৳800 is saved, leaving ৳0. The first draft's ৳100 and ৳200 were miscounted)
+- [x] T44.2 unit — `test_a_correction_cant_pay_more_than_is_left_of_its_bill` ✅ (added while building, choice 11: at send and at confirm)
 
 ### B45 — A member can't correct someone else's entry (403), nor money given, a handover, a return or a refund (409)
 

@@ -37,6 +37,7 @@ from app.modules.homes.models import Home
 from app.modules.ledger.constants import (
     AFTER_TODAY,
     BEFORE_FIRST_MONTH,
+    BELOW_ZERO,
     BILL_AFTER_NEXT_MONTH,
     BILL_ALREADY_REMOVED,
     BILL_BEFORE_FIRST_MONTH,
@@ -86,11 +87,13 @@ from app.modules.ledger.constants import (
     NOT_YOUR_DELETE,
     NOT_YOUR_EDIT,
     NOTHING_LEFT_OF_BILL,
+    OTHER_KIND,
     OWN_ENTRY,
     POCKET_FOR_OTHERS,
     PURPOSE_NEEDED,
     RECEIPT_USED,
     RETURN_BEFORE_ENTRY,
+    SAY_WHAT_WAS_PAID,
     SEND_MORE_THAN_HELD,
     STILL_HOLDS,
     TAKEN_ABOVE_RETURNED,
@@ -2622,6 +2625,8 @@ def confirm_entry(
         out = member_confirms(session, entry, decider, now)
     else:
         if is_correction(entry):
+            current = counting_version(session, entry)
+            check_correction(session, current, entry.amount, entry.holder_id)
             replace_version(session, entry, decider)
         out = decide(session, entry, decider, EntryStatus.CONFIRMED, now)
     if entry.kind == EntryKind.GROCERY:
@@ -2647,6 +2652,32 @@ def check_holder(session: Session, entry: Entry, holder_id: uuid.UUID) -> None:
         raise HTTPException(
             400, NOT_A_HOLDER.format(name=holder.name, fund=FUND_WORDS[fund.kind])
         )
+
+
+def check_bill_correction(
+    session: Session, entry: Entry, data: BillCorrectionIn
+) -> None:
+    """Refuse a corrected bill paid that couldn't be saved so (B19, B42).
+
+    Args:
+        session: The database session.
+        entry: The version it corrects.
+        data: The correction.
+
+    Raises:
+        HTTPException: 400 for one paid on the spot that doesn't say what it
+            was, another category on a payment toward a bill, a removed
+            category or a contact who left; 404 for another home's.
+    """
+    if entry.bill_id is None and data.note is None:
+        raise HTTPException(400, SAY_WHAT_WAS_PAID)
+    if data.paid_to_contact_id != entry.paid_to_contact_id:
+        bills_service.check_paid_to(session, entry.home_id, data.paid_to_contact_id)
+    if data.bill_category_id in (None, entry.bill_category_id):
+        return
+    if entry.bill_id is not None:
+        raise HTTPException(400, BILL_KEEPS_CATEGORY)
+    category_of(session, entry.home_id, data.bill_category_id)
 
 
 def keeps_source(session: Session, entry: Entry, data: CorrectionIn) -> bool:
@@ -2706,6 +2737,62 @@ def is_correction(entry: Entry) -> bool:
     return entry.original_id is not None and entry.kind != EntryKind.RETURN
 
 
+def counting_version(session: Session, correction: Entry) -> Entry:
+    """The version of a correction's entry that counts now (Phase 5, B40).
+
+    Args:
+        session: The database session.
+        correction: A correction.
+
+    Returns:
+        Its chain's confirmed version.
+    """
+    first = first_version(correction)
+    return session.exec(
+        select(Entry).where(
+            or_(Entry.id == first, Entry.original_id == first),
+            Entry.kind != EntryKind.RETURN,
+            Entry.status == EntryStatus.CONFIRMED,
+        )
+    ).one()
+
+
+def check_correction(
+    session: Session, current: Entry, amount: Decimal, holder_id: uuid.UUID | None
+) -> None:
+    """Refuse a correction the cash or the bill has no room for (B44, B20).
+
+    Checked when it is sent and again when it is confirmed, under the
+    holder's or the bill's lock, as spends take turns (B22).
+
+    Args:
+        session: The database session.
+        current: The version that counts now.
+        amount: The correction's amount.
+        holder_id: Who got it, as corrected.
+
+    Raises:
+        HTTPException: 400 when money put in would leave its holder less
+            than ৳0, or a payment is more than is left of its bill.
+    """
+    if current.bill_id is not None and current.kind == EntryKind.BILL:
+        bill = get_bill(session, current.home_id, current.bill_id, lock=True)
+        paid, waiting = paid_on_bills(session, [bill.id])
+        # The version it replaces gives its part of the bill back.
+        left = bill.amount - paid[bill.id] - waiting[bill.id] + current.amount
+        if amount > left:
+            raise HTTPException(400, MORE_THAN_BILL_LEFT)
+    if current.kind != EntryKind.FUND_IN or current.holder_id is None:
+        return
+    holder = get_member(session, current.home_id, current.holder_id, lock=True)
+    assert current.fund_id is not None
+    left = held_cash(session, current.fund_id, holder.id) - current.amount
+    if holder_id == holder.id:
+        left += amount
+    if left < 0:
+        raise HTTPException(400, BELOW_ZERO.format(name=holder.name))
+
+
 def replace_version(session: Session, correction: Entry, decider: Membership) -> None:
     """Take the version that counts out, for a correction that now does (B40).
 
@@ -2716,14 +2803,7 @@ def replace_version(session: Session, correction: Entry, decider: Membership) ->
         correction: The correction being confirmed.
         decider: Who confirms it.
     """
-    first = first_version(correction)
-    current = session.exec(
-        select(Entry).where(
-            or_(Entry.id == first, Entry.original_id == first),
-            Entry.kind != EntryKind.RETURN,
-            Entry.status == EntryStatus.CONFIRMED,
-        )
-    ).one()
+    current = counting_version(session, correction)
     current.status = EntryStatus.REPLACED
     session.add(current)
     history.record_change(
@@ -4425,8 +4505,16 @@ def record_correction(
         return saved_out(
             session, saved, entry_out(session, saved, sender), sender
         ), False
+    if data.kind != entry.kind:
+        raise HTTPException(409, OTHER_KIND)
     if pending_corrections(session, [entry]):
         raise HTTPException(409, CORRECTION_WAITING)
+    check_entry_date(session, sender.home_id, data.occurred_on, now, "A correction")
+    if isinstance(data, FundInCorrectionIn):
+        fund = session.get_one(Fund, entry.fund_id)
+        check_payment(fund.kind, data.paid_for, data.method)
+    elif isinstance(data, BillCorrectionIn):
+        check_bill_correction(session, entry, data)
     if data.receipt_id != entry.receipt_id:
         ready_attachment(
             session, sender.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
@@ -4461,11 +4549,8 @@ def record_correction(
         shared, fund_id, source = spend(
             session, sender.home_id, entry.member_id, data, entry, given_from
         )
-    new_category = isinstance(data, BillCorrectionIn) and data.bill_category_id
-    if new_category and new_category != entry.bill_category_id:
-        if entry.bill_id is not None:
-            raise HTTPException(400, BILL_KEEPS_CATEGORY)
-        category_of(session, sender.home_id, new_category)
+    holder_id = data.holder_id if isinstance(data, FundInCorrectionIn) else None
+    check_correction(session, entry, amount, holder_id)
     correction = Entry(
         id=data.id,
         home_id=sender.home_id,

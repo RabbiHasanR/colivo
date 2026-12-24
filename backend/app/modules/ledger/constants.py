@@ -100,6 +100,9 @@ BELOW_ZERO = "{name} would hold less than ৳0."
 KEEPS_SOURCE = "A correction keeps where it was paid from and who got it."
 # Only a bill paid on the spot changes its category (B42).
 BILL_KEEPS_CATEGORY = "A payment toward a bill keeps its bill's category."
+# A correction's body sent for an entry of another kind (B39).
+OTHER_KIND = "This correction is for another kind of entry."
+SAY_WHAT_WAS_PAID = "Say what was paid."
 # One waiting correction per entry (B43).
 CORRECTION_WAITING = "Only one correction can wait at a time."
 # A bill of a removed category, or for a month out of range (B10).

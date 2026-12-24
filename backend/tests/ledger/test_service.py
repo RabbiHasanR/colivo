@@ -9492,3 +9492,224 @@ def test_a_corrected_entry_is_corrected_again_from_its_first(
     assert service.confirmed_groceries(session, flat.home_id, NOVEMBER) == Decimal(
         "450.00"
     )
+
+
+@pytest.mark.parametrize(
+    ("how", "amount", "saved"),
+    [
+        ("Rabbi corrects it", 700, False),
+        ("Hijam confirms Maruf's correction", 700, False),
+        ("Rabbi corrects it", 800, True),
+    ],
+)
+def test_lowering_a_payment_in_cant_take_its_holder_below_0(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    how: str,
+    amount: int,
+    saved: bool,
+) -> None:
+    """
+    GIVEN Hijam keeps the grocery fund and received Maruf's ৳1,000 put in,
+          confirmed; Hijam spent ৳800 of it on groceries
+    WHEN  Rabbi corrects the ৳1,000 to ৳700 or ৳800, or Hijam confirms
+          Maruf's correction to ৳700, sent before he spent it
+    THEN  ৳700 is refused, as Hijam would hold less than ৳0; ৳800 is saved,
+          leaving him ৳0
+    """
+    keeps(session, funds.grocery.id, flat.hijam)
+    paid, _ = service.record_fund_in(
+        session,
+        flat.maruf,
+        money_in(
+            a_receipt(session, flat.maruf), funds, flat.hijam, amount=Decimal(1000)
+        ),
+        clock(),
+    )
+    confirm(session, flat.hijam, paid.id, clock())
+    sender = flat.maruf if how.startswith("Hijam") else flat.rabbi
+    data = FundInCorrectionIn(
+        id=uuid.uuid7(),
+        kind="fund_in",
+        occurred_on=TODAY,
+        amount=Decimal(amount),
+        receipt_id=a_receipt(session, sender).id,
+        holder_id=flat.hijam.id,
+        reason="Gave less",
+    )
+    if how.startswith("Hijam"):
+        service.record_correction(session, flat.maruf, paid.id, data, clock())
+    spent = groceries(
+        a_receipt(session, flat.hijam),
+        amount=Decimal(800),
+        paid_from=PaidFrom.GROCERY_FUND,
+    )
+    service.record_groceries(session, flat.hijam, spent, clock())
+
+    def act() -> None:
+        if how.startswith("Hijam"):
+            confirm(session, flat.hijam, data.id, clock())
+        else:
+            service.record_correction(session, flat.rabbi, paid.id, data, clock())
+
+    if saved:
+        act()
+        assert service.held_cash(session, funds.grocery.id, flat.hijam.id) == 0
+        return
+    with pytest.raises(HTTPException) as refused:
+        act()
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        f"{flat.hijam.name} would hold less than ৳0.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("how", "amount", "saved"),
+    [
+        ("Hijam corrects it", 2600, False),
+        ("Hijam confirms Maruf's correction", 2000, False),
+        ("Hijam corrects it", 2500, True),
+    ],
+)
+def test_a_correction_cant_pay_more_than_is_left_of_its_bill(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    how: str,
+    amount: int,
+    saved: bool,
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳1,000 toward the cook's ৳2,500 from his pocket
+    WHEN  Hijam corrects it to ৳2,600 or ৳2,500, or confirms Maruf's
+          correction to ৳2,000 after Rabbi paid ৳1,000 more
+    THEN  more than is left without the old version is refused; ৳2,500 is
+          saved
+    """
+    bill_id = cooks_bill(session, flat, clock)
+
+    def pay(payer: Membership) -> uuid.UUID:
+        data = BillPaymentIn(
+            id=uuid.uuid7(),
+            occurred_on=TODAY,
+            amount=Decimal(1000),
+            bill_id=bill_id,
+            receipt_id=a_receipt(session, payer).id,
+            paid_from=PaidFrom.POCKET,
+        )
+        return service.record_bill_payment(session, payer, data, clock())[0].id
+
+    entry_id = pay(flat.maruf)
+    confirm(session, flat.rabbi, entry_id, clock())
+    confirming = how.startswith("Hijam confirms")
+    sender = flat.maruf if confirming else flat.hijam
+    data = BillCorrectionIn(
+        id=uuid.uuid7(),
+        kind="bill",
+        occurred_on=TODAY,
+        amount=Decimal(amount),
+        receipt_id=a_receipt(session, sender).id,
+        paid_from=PaidFrom.POCKET,
+        reason="Paid more",
+    )
+    if confirming:
+        service.record_correction(session, flat.maruf, entry_id, data, clock())
+        pay(flat.rabbi)
+
+    def act() -> None:
+        if confirming:
+            confirm(session, flat.hijam, data.id, clock())
+        else:
+            service.record_correction(session, flat.hijam, entry_id, data, clock())
+
+    if saved:
+        act()
+        assert service.paid_on_bills(session, [bill_id])[0][bill_id] == 2500
+        return
+    with pytest.raises(HTTPException) as refused:
+        act()
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't pay more than is left of this bill.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("wrong", "status", "refusal"),
+    [
+        ("tomorrow", 400, "A correction can't be dated after today."),
+        ("rent", 400, "Money put into the grocery fund has no purpose."),
+        ("no note", 400, "Say what was paid."),
+        ("a contact who left", 400, "Rahima Begum has left; choose a current contact."),
+        ("another kind", 409, "This correction is for another kind of entry."),
+    ],
+)
+def test_a_correction_follows_the_rules_its_entry_was_saved_with(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    wrong: str,
+    status: int,
+    refusal: str,
+) -> None:
+    """
+    GIVEN Maruf's confirmed groceries, ৳1,000 put in the grocery fund and
+          ৳1,050 of electricity paid on the spot
+    WHEN  he corrects the groceries to tomorrow or as a bill, the payment as
+          rent, or the electricity with no note or paid to someone who left
+    THEN  each is refused, as when they were saved
+    """
+    keeps(session, funds.grocery.id, flat.hijam)
+    groceries_id = marufs_confirmed(session, flat, clock)
+    receipt_id = a_receipt(session, flat.maruf).id
+    bill = {
+        "id": uuid.uuid7(),
+        "kind": "bill",
+        "occurred_on": TODAY,
+        "amount": Decimal(1050),
+        "note": "November top-up",
+        "receipt_id": receipt_id,
+        "paid_from": PaidFrom.POCKET,
+        "reason": "Wrong receipt",
+    }
+    data: CorrectionIn
+    if wrong == "tomorrow":
+        entry_id = groceries_id
+        tomorrow = TODAY + timedelta(days=1)
+        data = a_correction(session, flat.maruf, occurred_on=tomorrow)
+    elif wrong == "another kind":
+        entry_id = groceries_id
+        data = BillCorrectionIn.model_validate(bill)
+    elif wrong == "rent":
+        paid = money_in(a_receipt(session, flat.maruf), funds, flat.hijam)
+        entry_id = service.record_fund_in(session, flat.maruf, paid, clock())[0].id
+        confirm(session, flat.hijam, entry_id, clock())
+        data = FundInCorrectionIn(
+            id=uuid.uuid7(),
+            kind="fund_in",
+            occurred_on=TODAY,
+            amount=Decimal(2000),
+            receipt_id=receipt_id,
+            holder_id=flat.hijam.id,
+            paid_for=PaidFor.RENT,
+            reason="It was rent",
+        )
+    else:
+        electricity = a_category(session, flat.home_id, "Electricity")
+        sent = bill_paid(a_receipt(session, flat.maruf), electricity)
+        entry_id = service.record_bill_payment(session, flat.maruf, sent, clock())[0].id
+        confirm(session, flat.rabbi, entry_id, clock())
+        left = a_contact(session, flat.home_id, ended_on=TODAY - timedelta(days=1))
+        change = (
+            {"note": None} if wrong == "no note" else {"paid_to_contact_id": left.id}
+        )
+        data = BillCorrectionIn.model_validate(bill | change)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(session, flat.maruf, entry_id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (status, refusal)
