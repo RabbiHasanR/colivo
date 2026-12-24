@@ -345,6 +345,8 @@ class EntryField(StrEnum):
     HOLDER = "holder"
     # A bill paid: whom it was paid to, by name.
     PAID_TO = "paid_to"
+    # A bill paid on the spot, corrected: its bill category, by name.
+    BILL_CATEGORY = "bill_category"
     # A bill the home owes: its due date and note.
     DUE_ON = "due_on"
     NOTE = "note"
@@ -523,6 +525,10 @@ class EntryOut(BaseModel):
     # The correction of it that waits, on the version that counts now
     # (Phase 5, B39); none when none waits.
     pending_correction: PendingCorrectionOut | None = None
+    # Whether the one asking may correct it (Phase 5, B39, B42, B45).
+    can_correct: bool = False
+    # A replaced version: the one that took its place (B46).
+    replaced_by: uuid.UUID | None = None
     # A correction: the amount of the version it replaces, for "৳340 →
     # ৳430" (Phase 5, B39); none for every other entry.
     previous_amount: Decimal | None = None

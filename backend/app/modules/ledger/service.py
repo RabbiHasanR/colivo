@@ -48,6 +48,8 @@ from app.modules.ledger.constants import (
     BILL_REMOVED,
     BILLS_FROM_HOME_FUND,
     CATEGORY_REMOVED,
+    CORRECTION_NOT_EDITED,
+    CORRECTION_PENDING,
     CORRECTION_WAITING,
     ENTRY_EDITED,
     ENTRY_NOT_FOUND,
@@ -75,6 +77,7 @@ from app.modules.ledger.constants import (
     NOT_A_HOLDER,
     NOT_A_PAYMENT,
     NOT_CONFIRMER,
+    NOT_CORRECTABLE,
     NOT_CURRENT_MEMBER,
     NOT_ENOUGH_MONEY,
     NOT_PAYER_RETURN,
@@ -84,15 +87,18 @@ from app.modules.ledger.constants import (
     NOT_SENDER_AGAIN,
     NOT_THEIRS,
     NOT_WAITING,
+    NOT_YOUR_CORRECTION,
     NOT_YOUR_DELETE,
     NOT_YOUR_EDIT,
     NOTHING_LEFT_OF_BILL,
+    ONLY_CURRENT_DELETED,
     OTHER_KIND,
     OWN_ENTRY,
     POCKET_FOR_OTHERS,
     PURPOSE_NEEDED,
     RECEIPT_USED,
     RETURN_BEFORE_ENTRY,
+    RETURNED_NOT_CORRECTED,
     SAY_WHAT_WAS_PAID,
     SEND_MORE_THAN_HELD,
     STILL_HOLDS,
@@ -1973,6 +1979,7 @@ def entries_out(
     originals = kinds_of(session, [e.original_id for e in entries if e.original_id])
     pending = pending_corrections(session, entries)
     previous = previous_amounts(session, entries)
+    current = current_versions(session, entries)
 
     def ref(member_id: uuid.UUID) -> MemberRef:
         return MemberRef(id=member_id, name=members[member_id].name)
@@ -2035,7 +2042,18 @@ def entries_out(
             ),
             can_edit=may_edit(entry, viewer),
             # A return keeps its groceries (B36).
-            can_delete=may_delete(entry, viewer) and entry.id not in returned,
+            can_delete=may_delete(entry, viewer)
+            and entry.id not in returned
+            and first_version(entry) not in pending,
+            can_correct=correctable(entry)
+            and may_correct(entry, viewer)
+            and entry.id not in returned
+            and first_version(entry) not in pending,
+            replaced_by=(
+                current.get(first_version(entry))
+                if entry.status == EntryStatus.REPLACED
+                else None
+            ),
             pending_correction=(
                 pending.get(first_version(entry))
                 if entry.status == EntryStatus.CONFIRMED
@@ -2045,6 +2063,34 @@ def entries_out(
         )
         for entry in entries
     ]
+
+
+def current_versions(
+    session: Session, entries: Sequence[Entry]
+) -> dict[uuid.UUID, uuid.UUID]:
+    """The version that took each replaced one's place (Phase 5, B46).
+
+    In one query, whatever the number of entries. The last one counts, or
+    did until it was deleted.
+
+    Args:
+        session: The database session.
+        entries: The entries.
+
+    Returns:
+        The current version by the first entry of its chain.
+    """
+    firsts = [first_version(e) for e in entries if e.status == EntryStatus.REPLACED]
+    if not firsts:
+        return {}
+    versions = session.exec(
+        select(Entry).where(
+            col(Entry.original_id).in_(firsts),
+            Entry.kind != EntryKind.RETURN,
+            col(Entry.status).in_([EntryStatus.CONFIRMED, EntryStatus.DELETED]),
+        )
+    )
+    return {first_version(version): version.id for version in versions}
 
 
 def previous_amounts(
@@ -2246,6 +2292,9 @@ def may_edit(entry: Entry, viewer: Membership) -> bool:
     """
     if entry.kind not in (EntryKind.GROCERY, EntryKind.FUND_IN, EntryKind.BILL):
         return False
+    # A correction is withdrawn and sent anew instead (Phase 5, B45).
+    if is_correction(entry):
+        return False
     if entry.status == EntryStatus.REJECTED:
         return entry.created_by == viewer.id
     return entry.status == EntryStatus.WAITING and (
@@ -2268,9 +2317,25 @@ def may_delete(entry: Entry, viewer: Membership) -> bool:
     """
     if entry.kind != EntryKind.GROCERY or entry.status == EntryStatus.DELETED:
         return False
+    if not is_current(entry):
+        return False
     if viewer.role in STAFF:
         return True
     return entry.created_by == viewer.id and entry.status == EntryStatus.WAITING
+
+
+def is_current(entry: Entry) -> bool:
+    """Whether an entry isn't an older or unconfirmed version (Phase 5, B46).
+
+    Args:
+        entry: The entry.
+
+    Returns:
+        False for a replaced version, and for a correction that never counted.
+    """
+    if is_correction(entry):
+        return entry.status in (EntryStatus.CONFIRMED, EntryStatus.DELETED)
+    return entry.status != EntryStatus.REPLACED
 
 
 def delete_entry(
@@ -2309,6 +2374,10 @@ def delete_entry(
         raise HTTPException(409, NOT_WAITING.format(status=entry.status))
     if entry.kind != EntryKind.GROCERY:
         raise HTTPException(409, GROCERIES_ONLY.format(what="deleted"))
+    if not is_current(entry):
+        raise HTTPException(409, ONLY_CURRENT_DELETED)
+    if pending_corrections(session, [entry]):
+        raise HTTPException(409, CORRECTION_PENDING)
     if entry.id in returned_entries(session, [entry.id]):
         raise HTTPException(409, HAS_RETURNS)
     # Read back from the database, the status is a plain string. A
@@ -2382,7 +2451,9 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
         for row in version_history(session, version)
     ]
     out = entry_out(session, entry, viewer)
-    spendable = spendable_on(session, entry) if out.can_edit else None
+    spendable = (
+        spendable_on(session, entry) if out.can_edit or out.can_correct else None
+    )
     receipt = entry.receipt_id and session.get_one(Attachment, entry.receipt_id)
     has_returns = entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
     left = left_to_return(session, entry) if has_returns else None
@@ -2397,6 +2468,7 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
             "pocket_left": pocket_left(session, entry) if has_returns else None,
             "can_return": returnable(entry)
             and may_return(entry, viewer)
+            and out.pending_correction is None
             and bool(left),
         }
     )
@@ -2490,22 +2562,28 @@ def spendable_on(session: Session, entry: Entry) -> SpendableOut:
     Args:
         session: The database session.
         entry: The groceries, whose own shared part counts as not spent
-            while they wait; a rejected one has none to give back (B28).
+            while they wait or count; a rejected one has none to give back
+            (B28).
 
     Returns:
         The grocery fund cash they hold, the money given to them (for a
         bill paid, the home fund's), and the home fund cash they hold.
     """
-    grocery = fund_by_kind(session, entry.home_id, FundKind.GROCERY).id
-    home = fund_by_kind(session, entry.home_id, FundKind.HOME).id
+    rows = session.exec(select(Fund).where(Fund.home_id == entry.home_id))
+    funds = {fund.kind: fund.id for fund in rows}
+    grocery, home = funds.get(FundKind.GROCERY), funds.get(FundKind.HOME)
     buyer = entry.member_id
-    own = None if entry.status == EntryStatus.REJECTED else entry
+    held = held_by_member(session, list(funds.values()), buyer)
+    given = given_by_member(session, list(funds.values()), buyer)
+    if entry.status != EntryStatus.REJECTED:
+        own = given if entry.shared_from == SharedFrom.GIVEN else held
+        own[entry.fund_id, buyer] += entry.amount - entry.pocket_part
     # Money given for a bill is the home fund's (B24).
     given_from = home if entry.kind == EntryKind.BILL else grocery
     return SpendableOut(
-        grocery_fund=cash_for(session, grocery, buyer, SharedFrom.HELD, own),
-        given=cash_for(session, given_from, buyer, SharedFrom.GIVEN, own),
-        home_fund=cash_for(session, home, buyer, SharedFrom.HELD, own),
+        grocery_fund=held[grocery, buyer],
+        given=given[given_from, buyer],
+        home_fund=held[home, buyer],
     )
 
 
@@ -3074,8 +3152,11 @@ def check_editable(entry: Entry, editor: Membership, receipt_id: uuid.UUID) -> b
 
     Raises:
         HTTPException: 403 for anyone else; 400 for a rejected entry with its
-            old receipt; 409 for an entry neither waiting nor rejected.
+            old receipt; 409 for a correction, or an entry neither waiting
+            nor rejected.
     """
+    if is_correction(entry):
+        raise HTTPException(409, CORRECTION_NOT_EDITED)
     if entry.status == EntryStatus.REJECTED:
         if entry.created_by != editor.id:
             raise HTTPException(403, NOT_SENDER_AGAIN)
@@ -3187,6 +3268,7 @@ def entry_updates(
     Returns:
         In the last ``ENTRY_UPDATES_DAYS``: the groceries someone else
         recorded for them and the money put in its holder recorded for them,
+        the corrections of theirs the owner or a manager made,
         and any of those, or the entries they sent, that someone else
         rejected or deleted since; groceries they recorded for someone else,
         once someone else confirmed them; the latest first.
@@ -3221,9 +3303,19 @@ def entry_updates(
             Entry.home_id == viewer.home_id,
             Entry.member_id == viewer.id,
             Entry.created_by != viewer.id,
-            col(Entry.kind).in_(RECORDED_FOR_YOU),
-            # Anyone else's money put in asks them instead (B68).
-            or_(Entry.kind == EntryKind.GROCERY, Entry.created_by == Entry.holder_id),
+            or_(
+                Entry.kind == EntryKind.GROCERY,
+                # Anyone else's money put in asks them instead (B68).
+                and_(
+                    Entry.kind == EntryKind.FUND_IN,
+                    Entry.created_by == Entry.holder_id,
+                ),
+                # A correction by the owner or a manager (Phase 5, B42).
+                and_(
+                    col(Entry.original_id).is_not(None),
+                    Entry.kind != EntryKind.RETURN,
+                ),
+            ),
             COUNTED,
             col(Entry.created_at) >= since,
         )
@@ -3367,6 +3459,8 @@ def month_entries(
             Entry.occurred_on < next_month_start(month),
             # A deleted entry is only on its own page (B42).
             Entry.status != EntryStatus.DELETED,
+            # A replaced version too: the current one is listed (B46).
+            Entry.status != EntryStatus.REPLACED,
             # A correction once it is confirmed; until then its entry says it
             # waits (Phase 5, B39).
             or_(
@@ -3831,6 +3925,7 @@ def bill_payment_values(session: Session, entry: Entry) -> dict[str, Any]:
     paid_to = entry.paid_to_contact_id and session.get_one(
         Contact, entry.paid_to_contact_id
     )
+    category = session.get_one(BillCategory, entry.bill_category_id)
     return {
         # A rejected entry sent again changes it (B28).
         "status": entry.status,
@@ -3838,6 +3933,8 @@ def bill_payment_values(session: Session, entry: Entry) -> dict[str, Any]:
         EntryField.AMOUNT: f"{entry.amount:.2f}",
         EntryField.NOTE: entry.note,
         EntryField.PAID_TO: paid_to.name if paid_to else None,
+        # Only a correction changes it (Phase 5, B42).
+        EntryField.BILL_CATEGORY: category.name,
         EntryField.RECEIPT: str(entry.receipt_id),
         EntryField.PAID_FROM: paid_from_of(session, entry),
         EntryField.SHARED_PART: f"{entry.amount - entry.pocket_part:.2f}",
@@ -4326,6 +4423,8 @@ def record_return(
         ), False
     if not returnable(original):
         raise HTTPException(400, NOT_RETURNABLE)
+    if pending_corrections(session, [original]):
+        raise HTTPException(400, CORRECTION_PENDING)
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "A return")
     if data.occurred_on < original.occurred_on:
         raise HTTPException(400, RETURN_BEFORE_ENTRY)
@@ -4460,6 +4559,37 @@ def returns_so_far(session: Session, entry: Entry) -> tuple[Decimal, Decimal]:
     return returned or Decimal(0), pocket_back or Decimal(0)
 
 
+def correctable(entry: Entry) -> bool:
+    """Whether an entry is of a kind and status corrections are for (B45).
+
+    Args:
+        entry: The entry.
+
+    Returns:
+        True for the version that counts of groceries, a bill paid or money
+        put in.
+    """
+    return (
+        entry.kind in (EntryKind.GROCERY, EntryKind.BILL, EntryKind.FUND_IN)
+        and entry.status == EntryStatus.CONFIRMED
+    )
+
+
+def may_correct(entry: Entry, viewer: Membership) -> bool:
+    """Whether ``viewer`` may correct ``entry`` (B39, B42, B45).
+
+    Whose entry it is, whoever recorded it; the owner or a manager.
+
+    Args:
+        entry: The entry.
+        viewer: Who is asking.
+
+    Returns:
+        True when they may.
+    """
+    return entry.member_id == viewer.id or viewer.role in STAFF
+
+
 def record_correction(
     session: Session,
     sender: Membership,
@@ -4470,7 +4600,8 @@ def record_correction(
     """Correct a confirmed entry with a new version of it (Phase 5, B39; FR-103).
 
     A member's waits for whoever confirms its kind; until then the entry it
-    corrects counts as it was.
+    corrects counts as it was. The owner's or a manager's counts at once
+    (B42).
 
     Args:
         session: The database session.
@@ -4483,13 +4614,17 @@ def record_correction(
         The new version, and True when it was saved now, False for a retry.
 
     Raises:
-        HTTPException: 404 for another home's entry or receipt; 409 for an id
-            saved with other details; 400 for a receipt not ready or on
-            another entry, or a new amount with the old receipt.
+        HTTPException: 404 for another home's entry or receipt; 403 for a
+            member correcting someone else's; 409 for an id saved with other
+            details, an entry that can't be corrected, or one whose correction
+            waits; 400 as when it was saved, for a new amount with the old
+            receipt, or for a member changing where it was paid from.
     """
     # Two sends of one correction wait for each other on its entry's row, so
     # the second finds the first's (NFR-08).
     entry = get_entry(session, sender.home_id, entry_id, lock=True)
+    if not may_correct(entry, sender):
+        raise HTTPException(403, NOT_YOUR_CORRECTION)
     amount = data.total if isinstance(data, GroceryCorrectionIn) else data.amount
     saved = session.get(Entry, data.id)
     if saved is not None:
@@ -4505,8 +4640,12 @@ def record_correction(
         return saved_out(
             session, saved, entry_out(session, saved, sender), sender
         ), False
+    if not correctable(entry):
+        raise HTTPException(409, NOT_CORRECTABLE)
     if data.kind != entry.kind:
         raise HTTPException(409, OTHER_KIND)
+    if entry.id in returned_entries(session, [entry.id]):
+        raise HTTPException(409, RETURNED_NOT_CORRECTED)
     if pending_corrections(session, [entry]):
         raise HTTPException(409, CORRECTION_WAITING)
     check_entry_date(session, sender.home_id, data.occurred_on, now, "A correction")
@@ -4607,4 +4746,6 @@ def record_correction(
     )
     session.commit()
     out = entry_out(session, correction, sender)
-    return saved_out(session, correction, out, sender), True
+    if entry.kind == EntryKind.GROCERY:
+        out = with_month_total(session, sender.home_id, out)
+    return saved_out(session, correction, out, sender, entry.fund_id), True

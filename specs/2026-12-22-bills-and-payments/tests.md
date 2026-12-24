@@ -478,6 +478,9 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 - [x] T42.5 unit — `test_a_correction_by_someone_else_is_on_my_updates` ✅ (Rabbi's correction of Maruf's ৳860 to ৳680 on Maruf's Your entries, not on Rabbi's)
 - [x] T42.8 unit — `test_the_owners_correction_follows_its_kinds_rules` ✅ (added while building: a bill paid moved to the grocery fund → 400 "Bills are paid from the home fund."; money put in moved to someone who doesn't hold its fund → 400, as when saved)
 - [x] T42.9 unit — `test_a_correction_follows_the_rules_its_entry_was_saved_with` ✅ (added while building: a day after today, a purpose on grocery fund money, no note on the spot, a contact who left → 400; a body of another kind → 409)
+- [x] T42.10 unit — `test_a_correction_of_a_bill_paid_by_someone_else_is_on_my_updates` ✅ (added while building: T42.5 for bills and payments in)
+- [x] T42.11 unit — `test_a_saved_correction_answers_with_the_total_and_funds_it_changed` ✅ (added while building: the month's total, and the old version's fund when the source moves)
+- [x] T42.12 unit — `test_an_entrys_page_says_what_its_buyer_can_spend_on_a_correction` ✅ (added while building: the owner's form needs the cap; T42.4 also checks the category change in the history)
 - [x] T42.6 web integration — entry page as the owner: Edit on a confirmed entry opens the form with "Reason (required)", Paid from open, Save correction; after saving, the new version's page opens
 - [x] T42.7 web unit — `updateText`: "Rabbi corrected your groceries ৳860 → ৳680"
 
@@ -497,15 +500,15 @@ Web acceptance: `web/tests/acceptance/correction-test.ts` › a member sends a c
 
 ### B45 — A member can't correct someone else's entry (403), nor money given, a handover, a return or a refund (409)
 
-- [x] T45.1 unit — `test_a_member_cant_correct_someone_elses_entry` (403; groceries Maruf recorded for Hijam too, choice 2)
-- [x] T45.2 unit — `test_only_current_confirmed_groceries_bills_and_payments_are_corrected` (parametrized → 409, `can_correct` false: waiting, rejected, a replaced version, money given, a handover, a return, an entry with a return, choice 4)
-- [x] T45.3 unit — `test_a_correction_is_never_edited` (`PUT` on a waiting or rejected correction → 409, `can_edit` false; choice 3)
-- [x] T45.4 unit — `test_an_entry_with_a_waiting_correction_isnt_deleted_or_returned` (`can_delete` and `can_return` false, delete → 409, return → 400; a replaced version isn't deleted; choices 4, 5)
+- [x] T45.1 unit — `test_a_member_cant_correct_someone_elses_entry` ✅ (403; groceries Maruf recorded for Hijam too, choice 2)
+- [x] T45.2 unit — `test_only_current_confirmed_groceries_bills_and_payments_are_corrected` ✅ (parametrized → 409, `can_correct` false: waiting, rejected, a replaced version, money given, a handover, a return, an entry with a return, choice 4)
+- [x] T45.3 unit — `test_a_correction_is_never_edited` ✅ (`PUT` on a waiting or rejected correction → 409, `can_edit` false; choice 3)
+- [x] T45.4 unit — `test_an_entry_with_a_waiting_correction_isnt_deleted_or_returned` ✅ and `test_a_replaced_version_isnt_deleted` ✅ (`can_delete` and `can_return` false, delete → 409, return → 400; a replaced version isn't deleted; choices 4, 5)
 
 ### B46 — Expenses lists the current version of a corrected entry; the old version's page says "Corrected · see the current one ›", and the history lists every version
 
-- [x] T46.1 unit — `test_expenses_list_the_current_version` (after the correction is confirmed, `GET /entries` lists the new version, not the old; dated in another month, it moves there)
-- [x] T46.2 unit — `test_a_replaced_version_names_its_current_one` (`replaced_by` the current version, after two corrections too)
+- [x] T46.1 unit — `test_expenses_list_the_current_version` ✅ (after the correction is confirmed, `GET /entries` lists the new version, not the old)
+- [x] T46.2 unit — `test_a_replaced_version_names_its_current_one` ✅ (`replaced_by` the current version, after two corrections too)
 - [ ] T46.3 — the history of every version _(not selected: T40.3)_
 - [x] T46.4 web integration — entry page of a replaced version: "Corrected · see the current one ›" linking to `replaced_by`; no Edit
 

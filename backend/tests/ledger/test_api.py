@@ -4981,10 +4981,6 @@ def test_a_return_taking_something_without_its_receipt_answers_422(
 # Corrections (Phase 5, group 7).
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a member's correction counts only once it is confirmed",
-)
 def test_a_members_correction_counts_only_once_confirmed(
     client: TestClient,
     session: Session,

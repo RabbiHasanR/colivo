@@ -9332,6 +9332,12 @@ def test_a_bill_paid_on_the_spot_may_change_its_category(
         )
         assert sent.bill_category is not None
         assert sent.bill_category.name == "Repairs"
+        page = service.read_entry(session, flat.hijam, sent.id)
+        assert page.history is not None
+        category = ChangeOut(
+            field=EntryField.BILL_CATEGORY, old="Household", new="Repairs"
+        )
+        assert category in page.history[0].changes
         return
     with pytest.raises(HTTPException) as refused:
         service.record_correction(session, flat.hijam, entry.id, data, clock())
@@ -9713,3 +9719,292 @@ def test_a_correction_follows_the_rules_its_entry_was_saved_with(
         service.record_correction(session, flat.maruf, entry_id, data, clock())
 
     assert (refused.value.status_code, refused.value.detail) == (status, refusal)
+
+
+def test_a_correction_of_a_bill_paid_by_someone_else_is_on_my_updates(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed ৳1,050 of electricity paid on the spot
+    WHEN  Rabbi corrects it to ৳1,000
+    THEN  Maruf's Your entries lists the correction
+    """
+    electricity = a_category(session, flat.home_id, "Electricity")
+    paid = bill_paid(a_receipt(session, flat.maruf), electricity)
+    entry_id = service.record_bill_payment(session, flat.maruf, paid, clock())[0].id
+    confirm(session, flat.rabbi, entry_id, clock())
+    data = BillCorrectionIn(
+        id=uuid.uuid7(),
+        kind="bill",
+        occurred_on=TODAY,
+        amount=Decimal(1000),
+        note="November top-up",
+        receipt_id=a_receipt(session, flat.rabbi).id,
+        paid_from=PaidFrom.POCKET,
+        reason="Receipt says 1,000",
+    )
+
+    service.record_correction(session, flat.rabbi, entry_id, data, clock())
+
+    updates = service.entry_updates(session, flat.maruf, clock())
+    assert [each.id for each in updates] == [data.id]
+
+
+def test_a_member_cant_correct_someone_elses_entry(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN confirmed groceries Maruf (member) recorded for Hijam
+    WHEN  Maruf corrects them
+    THEN  it is refused: they are Hijam's, and Maruf isn't offered it
+    """
+    entry_id = marufs_confirmed(session, flat, clock, member_id=flat.hijam.id)
+    data = a_correction(session, flat.maruf)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(session, flat.maruf, entry_id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        403,
+        "Only whose entry it is, the owner or a manager corrects it.",
+    )
+    assert not service.read_entry(session, flat.maruf, entry_id).can_correct
+    assert service.read_entry(session, flat.hijam, entry_id).can_correct
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "waiting",
+        "rejected",
+        "replaced",
+        "money given",
+        "a handover",
+        "a return",
+        "with a return",
+    ],
+)
+def test_only_current_confirmed_groceries_bills_and_payments_are_corrected(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, entry: str
+) -> None:
+    """
+    GIVEN an entry that waits, was rejected, was replaced or has a return,
+          or money given, a handover or a return
+    WHEN  Rabbi (owner) corrects it
+    THEN  it is refused, and he isn't offered it
+    """
+    keeps(session, funds.grocery.id, flat.hijam)
+    holding(session, funds, flat.rabbi, "2000", clock)
+    if entry == "money given":
+        given = give(funds, flat.maruf)
+        entry_id = give_confirmed(session, flat.rabbi, given, clock()).id
+    elif entry == "a handover":
+        sent = handover(funds.grocery.id, flat.hijam)
+        entry_id = service.record_handover(session, flat.rabbi, sent, clock())[0].id
+        confirm(session, flat.hijam, entry_id, clock())
+    elif entry in ("waiting", "rejected"):
+        entry_id = maruf_waiting(session, flat, clock)
+        if entry == "rejected":
+            reject(session, flat.rabbi, entry_id, clock())
+    else:
+        entry_id = marufs_confirmed(session, flat, clock)
+        if entry == "replaced":
+            newer = a_correction(session, flat.rabbi)
+            service.record_correction(session, flat.rabbi, entry_id, newer, clock())
+        else:
+            back = a_return(session, flat.maruf)
+            service.record_return(session, flat.maruf, entry_id, back, clock())
+            if entry == "a return":
+                entry_id = back.id
+                confirm(session, flat.rabbi, entry_id, clock())
+    data = a_correction(session, flat.rabbi)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(session, flat.rabbi, entry_id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "An entry with a return can't be corrected."
+        if entry == "with a return"
+        else "Only confirmed groceries, bills paid and payments can be corrected.",
+    )
+    assert not service.read_entry(session, flat.rabbi, entry_id).can_correct
+
+
+@pytest.mark.parametrize("status", ["waiting", "rejected"])
+def test_a_correction_is_never_edited(
+    session: Session, flat: Flat, clock: MovableClock, status: str
+) -> None:
+    """
+    GIVEN Maruf's correction of his confirmed groceries, waiting or rejected
+    WHEN  he edits it
+    THEN  it is refused, and he isn't offered it
+    """
+    entry_id = marufs_confirmed(session, flat, clock)
+    sent, _ = service.record_correction(
+        session, flat.maruf, entry_id, a_correction(session, flat.maruf), clock()
+    )
+    if status == "rejected":
+        reject(session, flat.rabbi, sent.id, clock())
+    data = GroceryEditIn(
+        kind="grocery",
+        occurred_on=TODAY,
+        amount=Decimal(450),
+        items="Eggs, bread",
+        receipt_id=a_receipt(session, flat.maruf).id,
+        paid_from=PaidFrom.POCKET,
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.edit_groceries(session, flat.maruf, sent.id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "A correction isn't edited; withdraw it and send a new one.",
+    )
+    assert not service.read_entry(session, flat.maruf, sent.id).can_edit
+
+
+def test_an_entry_with_a_waiting_correction_isnt_deleted_or_returned(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed groceries with a correction waiting
+    WHEN  Rabbi deletes the entry or the correction, or Maruf returns some
+    THEN  each is refused, and neither is offered
+    """
+    entry_id = marufs_confirmed(session, flat, clock)
+    sent, _ = service.record_correction(
+        session, flat.maruf, entry_id, a_correction(session, flat.maruf), clock()
+    )
+    twice = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+    waits = "A correction of this entry is waiting."
+
+    with pytest.raises(HTTPException) as deleted:
+        service.delete_entry(session, flat.rabbi, entry_id, twice, clock())
+    with pytest.raises(HTTPException) as correction_deleted:
+        service.delete_entry(session, flat.rabbi, sent.id, twice, clock())
+    with pytest.raises(HTTPException) as returned:
+        back = a_return(session, flat.maruf)
+        service.record_return(session, flat.maruf, entry_id, back, clock())
+
+    assert (deleted.value.status_code, deleted.value.detail) == (409, waits)
+    assert correction_deleted.value.status_code == 409
+    assert (returned.value.status_code, returned.value.detail) == (400, waits)
+    page = service.read_entry(session, flat.rabbi, entry_id)
+    assert (page.can_delete, page.can_return) == (False, False)
+    assert not service.read_entry(session, flat.rabbi, sent.id).can_delete
+
+
+def test_a_replaced_version_isnt_deleted(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed groceries, which Rabbi corrected
+    WHEN  Rabbi deletes the replaced version, then the correction
+    THEN  the first is refused and isn't offered; the second is deleted
+    """
+    entry_id = marufs_confirmed(session, flat, clock)
+    sent, _ = service.record_correction(
+        session, flat.rabbi, entry_id, a_correction(session, flat.rabbi), clock()
+    )
+    twice = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+
+    with pytest.raises(HTTPException) as refused:
+        service.delete_entry(session, flat.rabbi, entry_id, twice, clock())
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "Only the version that counts can be deleted.",
+    )
+    assert not service.read_entry(session, flat.rabbi, entry_id).can_delete
+
+    service.delete_entry(session, flat.rabbi, sent.id, twice, clock())
+    assert service.confirmed_groceries(session, flat.home_id, NOVEMBER) == 0
+
+
+def test_expenses_list_the_current_version(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed groceries of 21 November
+    WHEN  Rabbi corrects them, still in November
+    THEN  Expenses lists the new version, not the old
+    """
+    entry_id = marufs_confirmed(session, flat, clock)
+
+    sent, _ = service.record_correction(
+        session, flat.rabbi, entry_id, a_correction(session, flat.rabbi), clock()
+    )
+
+    listed = service.month_entries(session, flat.maruf, NOVEMBER, clock()).entries
+    assert [each.id for each in listed] == [sent.id]
+
+
+def test_a_replaced_version_names_its_current_one(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's confirmed groceries, corrected twice by Rabbi
+    WHEN  each version's page is read
+    THEN  both older ones name the last; the last names none
+    """
+    entry_id = marufs_confirmed(session, flat, clock)
+    versions = [entry_id]
+    for _ in range(2):
+        data = a_correction(session, flat.rabbi)
+        service.record_correction(session, flat.rabbi, versions[-1], data, clock())
+        versions.append(data.id)
+
+    current = versions[-1]
+    assert [
+        service.read_entry(session, flat.maruf, each).replaced_by for each in versions
+    ] == [current, current, None]
+
+
+def test_a_saved_correction_answers_with_the_total_and_funds_it_changed(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and held ৳1,000 of it; his confirmed
+          ৳400 of groceries took ৳400 of it
+    WHEN  Rabbi corrects them to ৳430 from Maruf's pocket
+    THEN  the answer has November's ৳430 and the grocery fund, whose cash is
+          ৳1,000 again
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "1000", clock)
+    entry_id = marufs_confirmed(
+        session, flat, clock, amount=Decimal(400), paid_from=PaidFrom.GROCERY_FUND
+    )
+
+    saved, _ = service.record_correction(
+        session, flat.rabbi, entry_id, a_correction(session, flat.rabbi), clock()
+    )
+
+    assert saved.month_total == 430
+    assert saved.funds is not None
+    assert [(fund.kind, fund.held) for fund in saved.funds] == [
+        (FundKind.GROCERY, Decimal("1000.00"))
+    ]
+
+
+def test_an_entrys_page_says_what_its_buyer_can_spend_on_a_correction(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps the grocery fund and held ৳1,000 of it; his confirmed
+          ৳400 of groceries took ৳400 of it
+    WHEN  Rabbi (owner), who may correct it, opens its page
+    THEN  it says Maruf can spend ৳1,000 of the fund on it, its own ৳400
+          counting as not spent
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    holding(session, funds, flat.maruf, "1000", clock)
+    entry_id = marufs_confirmed(
+        session, flat, clock, amount=Decimal(400), paid_from=PaidFrom.GROCERY_FUND
+    )
+
+    page = service.read_entry(session, flat.rabbi, entry_id)
+
+    assert page.spendable is not None
+    assert page.spendable.grocery_fund == 1000

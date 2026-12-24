@@ -103,6 +103,13 @@ BILL_KEEPS_CATEGORY = "A payment toward a bill keeps its bill's category."
 # A correction's body sent for an entry of another kind (B39).
 OTHER_KIND = "This correction is for another kind of entry."
 SAY_WHAT_WAS_PAID = "Say what was paid."
+# What can be corrected, and by whom (B45).
+NOT_YOUR_CORRECTION = "Only whose entry it is, the owner or a manager corrects it."
+NOT_CORRECTABLE = "Only confirmed groceries, bills paid and payments can be corrected."
+RETURNED_NOT_CORRECTED = "An entry with a return can't be corrected."
+CORRECTION_NOT_EDITED = "A correction isn't edited; withdraw it and send a new one."
+CORRECTION_PENDING = "A correction of this entry is waiting."
+ONLY_CURRENT_DELETED = "Only the version that counts can be deleted."
 # One waiting correction per entry (B43).
 CORRECTION_WAITING = "Only one correction can wait at a time."
 # A bill of a removed category, or for a month out of range (B10).
