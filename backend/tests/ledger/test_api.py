@@ -4976,3 +4976,69 @@ def test_a_return_taking_something_without_its_receipt_answers_422(
 
     assert response.status_code == 422, response.text
     assert session.get(Entry, uuid.UUID(sent["id"])) is None
+
+
+# Corrections (Phase 5, group 7).
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: a member's correction counts only once it is confirmed",
+)
+def test_a_members_correction_counts_only_once_confirmed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) bought ৳340 of eggs and bread from his pocket, and
+          Rabbi (owner) confirmed them
+    WHEN  Maruf sends a correction to ৳430 with a new receipt, "Receipt says
+          430", and Rabbi confirms it
+    THEN  until then November counts ৳340 and lists the entry with a ৳430
+          correction pending; once confirmed it counts ৳430, lists only the
+          new version, and the old one names it as its replacement
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    bought = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.maruf, session, amount="340.00", items="Eggs, bread"),
+    )
+    entry_id = bought.json()["data"]["id"]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    assert confirm(client, entry_id).status_code == 200
+    log_in_member(client, redis_client, clock, flat.maruf)
+    receipt = a_file(session, flat.maruf, purpose=AttachmentPurpose.RECEIPT)
+    month = {"month": "2026-11-01"}
+
+    sent = client.post(
+        f"/api/v1/entries/{entry_id}/corrections",
+        json={
+            "id": str(uuid.uuid7()),
+            "kind": "grocery",
+            "occurred_on": TODAY.isoformat(),
+            "amount": "430.00",
+            "items": "Eggs, bread",
+            "receipt_id": str(receipt.id),
+            "paid_from": "pocket",
+            "reason": "Receipt says 430",
+        },
+    )
+    assert sent.status_code == 201, sent.text
+    correction_id = sent.json()["data"]["id"]
+    before = client.get("/api/v1/entries", params=month).json()["data"]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    assert confirm(client, correction_id).status_code == 200
+    after = client.get("/api/v1/entries", params=month).json()["data"]
+    old = client.get(f"/api/v1/entries/{entry_id}").json()["data"]
+
+    assert before["total"] == "340.00"
+    assert [(each["id"], each["pending_correction"]) for each in before["entries"]] == [
+        (entry_id, {"id": correction_id, "amount": "430.00"})
+    ]
+    assert after["total"] == "430.00"
+    assert [each["id"] for each in after["entries"]] == [correction_id]
+    assert (old["status"], old["replaced_by"]) == ("replaced", correction_id)
