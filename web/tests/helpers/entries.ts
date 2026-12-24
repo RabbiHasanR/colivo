@@ -365,3 +365,44 @@ export function saveReturnApi(
     return savedAnswer(saved(fields), 201);
   });
 }
+
+export type GroceryCorrection = Schemas['GroceryCorrectionIn'];
+export type FundInCorrection = Schemas['FundInCorrectionIn'];
+export type BillCorrection = Schemas['BillCorrectionIn'];
+/** Any correction's body: groceries, money put in or a bill paid. */
+export type CorrectionFields =
+  GroceryCorrection | FundInCorrection | BillCorrection;
+
+export const CORRECTION_ID = '01a1fd00-0000-7000-8000-0000000e0c01';
+
+/**
+ * Maruf's correction of his ৳340 of eggs and bread to ৳430, waiting, with
+ * any field changed.
+ */
+export function correctionEntry(fields: Partial<Entry> = {}): Entry {
+  return entry({
+    id: CORRECTION_ID,
+    original_id: ENTRY_ID,
+    original_kind: 'grocery',
+    amount: '430.00',
+    pocket_part: '430.00',
+    previous_amount: '340.00',
+    note: 'Eggs, bread',
+    ...fields,
+  });
+}
+
+/**
+ * `POST /entries/:id/corrections` answering 201 with `saved(fields)`; each
+ * body sent goes into `sent`.
+ */
+export function correctEntryApi(
+  saved: (fields: CorrectionFields) => Saved,
+  sent: CorrectionFields[] = [],
+) {
+  return http.post('*/api/v1/entries/:id/corrections', async ({ request }) => {
+    const fields = (await request.json()) as CorrectionFields;
+    sent.push(fields);
+    return savedAnswer(saved(fields), 201);
+  });
+}
