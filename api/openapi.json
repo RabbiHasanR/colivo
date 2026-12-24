@@ -5839,6 +5839,67 @@
         }
       }
     },
+    "/api/v1/entries/refund": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Record Refund",
+        "description": "Pay a member back from the home fund: 201, or 200 for a retry (B47).",
+        "operationId": "record_refund_api_v1_entries_refund_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_SavedEntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/handover": {
       "post": {
         "tags": [
@@ -9598,7 +9659,8 @@
           "give",
           "handover",
           "bill",
-          "return"
+          "return",
+          "refund"
         ],
         "title": "EntryKind",
         "description": "What an entry records."
@@ -13910,6 +13972,69 @@
         ],
         "title": "ReactivateIn",
         "description": "Reactivate a member from the date charges start again (FR-92)."
+      },
+      "RefundIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "member_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Member Id"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "member_id",
+          "occurred_on",
+          "amount",
+          "method",
+          "receipt_id"
+        ],
+        "title": "RefundIn",
+        "description": "Money the home pays a member back, from the payer's home fund cash (FR-17)."
       },
       "RejectIn": {
         "properties": {

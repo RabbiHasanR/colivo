@@ -1692,6 +1692,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entries/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Refund
+         * @description Pay a member back from the home fund: 201, or 200 for a retry (B47).
+         */
+        post: operations["record_refund_api_v1_entries_refund_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entries/handover": {
         parameters: {
             query?: never;
@@ -3041,7 +3061,7 @@ export interface components {
          * @description What an entry records.
          * @enum {string}
          */
-        EntryKind: "grocery" | "fund_in" | "give" | "handover" | "bill" | "return";
+        EntryKind: "grocery" | "fund_in" | "give" | "handover" | "bill" | "return" | "refund";
         /**
          * EntryOut
          * @description One entry, as everyone in the home sees it.
@@ -4730,6 +4750,37 @@ export interface components {
              * Format: date
              */
             on: string;
+        };
+        /**
+         * RefundIn
+         * @description Money the home pays a member back, from the payer's home fund cash (FR-17).
+         */
+        RefundIn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: number | string;
+            method: components["schemas"]["PaymentMethod"];
+            /** Transaction Ref */
+            transaction_ref?: string | null;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
         };
         /**
          * RejectIn
@@ -9446,6 +9497,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GiveIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_SavedEntryOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_refund_api_v1_entries_refund_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefundIn"];
             };
         };
         responses: {
