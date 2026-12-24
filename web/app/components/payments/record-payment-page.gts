@@ -107,12 +107,16 @@ export default class RecordPaymentPage extends Component<RecordPaymentPageSignat
                               payment
                             }}</Tag>
                         {{/if}}
+                        {{#if (eq payment.status "rejected")}}
+                          <Tag @tone="brown">{{if
+                              (eq payment.kind "refund")
+                              "Not received"
+                              "Rejected"
+                            }}</Tag>
+                        {{else if (eq payment.status "withdrawn")}}
+                          <Tag>Withdrawn</Tag>
+                        {{/if}}
                         {{#if (eq payment.kind "refund")}}
-                          {{#if (eq payment.status "rejected")}}
-                            <Tag @tone="brown">Not received</Tag>
-                          {{else if (eq payment.status "withdrawn")}}
-                            <Tag>Withdrawn</Tag>
-                          {{/if}}
                           <EntryActions @entry={{payment}} />
                         {{/if}}
                       </span>

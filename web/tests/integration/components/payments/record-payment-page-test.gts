@@ -421,5 +421,30 @@ module(
         assert.deepEqual(texts(`${row} button`), [...buttons]);
       });
     }
+
+    const undone = [
+      ['rejected', 'Rejected'],
+      ['withdrawn', 'Withdrawn'],
+    ] as const;
+    for (const [status, tag] of undone) {
+      test(`a ${status} payment in Recent payments is tagged, as it doesn't count`, async function (assert) {
+        // GIVEN Maruf's ${status} ৳3,887.50 of rent this month
+        // WHEN  Rabbi (owner) opens Record a payment
+        // THEN  its For reads "Rent ${tag}"
+        this.owner.lookup('service:session').me = me('owner');
+        this.owner.lookup('service:entries').month = entriesMonth({
+          entries: [
+            entry({ kind: 'fund_in', fund: 'home', paid_for: 'rent', status }),
+          ],
+        });
+        await render(
+          <template>
+            <RecordPaymentPage @funds={{funds}} @members={{members}} />
+          </template>,
+        );
+
+        assert.dom('[data-test-recent-for]').hasText(`Rent ${tag}`);
+      });
+    }
   },
 );
