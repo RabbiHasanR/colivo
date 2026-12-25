@@ -38,6 +38,7 @@ from tests.ledger.conftest import Funds, a_category, a_contact
 from tests.ledger.test_service import (
     cooks_bill,
     holds_home_fund,
+    household,
     shusil_keeps_the_home_fund,
     toward,
 )
@@ -5322,3 +5323,85 @@ def test_a_bill_not_in_our_bills_is_paid_and_saved_to_them_in_one_request(
         "groceries": "0.00",
         "bills": "1200.00",
     }
+
+
+# Funds in one place (Phase 5, group 11).
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: money given for a bill that isn't in our bills",
+)
+def test_money_given_for_a_one_off_bill_pays_its_real_price_with_pocket_for_the_rest(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the home fund, and a plumber isn't in
+          Our Flat's bills
+    WHEN  he gives Maruf ৳800 for "Plumber", Maruf confirms it and records the
+          plumber's ৳1,000 from the money given and his pocket, and Rabbi
+          confirms that
+    THEN  the payment's pocket part is ৳200, the money given still says
+          "Plumber", Maruf has ৳0 of home fund money left, and To pay never
+          listed the plumber
+    """
+    holds_home_fund(session, funds, flat.rabbi, "2000", clock)
+    home_things = household(session, flat).id
+    november = {"month": "2026-11-01"}
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    given = client.post(
+        "/api/v1/entries/give",
+        json=give_body(
+            funds,
+            flat.maruf,
+            fund_id=str(funds.home.id),
+            amount="800.00",
+            note="Plumber",
+        ),
+    )
+    assert given.status_code == 201, given.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    give_id = given.json()["data"]["id"]
+    assert confirm(client, give_id).status_code == 200
+    before = client.get("/api/v1/bills/to-pay", params=november).json()["data"]
+
+    paid = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(
+            flat.maruf,
+            session,
+            bill_category_id=str(home_things),
+            note="Plumber",
+            amount="1000.00",
+            paid_from="given",
+            with_pocket=True,
+        ),
+    )
+    assert paid.status_code == 201, paid.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    confirmed = confirm(client, paid.json()["data"]["id"])
+
+    assert confirmed.status_code == 200, confirmed.text
+    entry = confirmed.json()["data"]
+    assert (entry["status"], entry["bill_name"], entry["pocket_part"]) == (
+        "confirmed",
+        "Plumber",
+        "200.00",
+    )
+    money_given = client.get(f"/api/v1/entries/{give_id}").json()["data"]
+    assert money_given["bill_name"] == "Plumber"
+    home = next(
+        fund
+        for fund in client.get("/api/v1/funds").json()["data"]
+        if fund["kind"] == "home"
+    )
+    assert [
+        (shopper["name"], shopper["left"]) for shopper in home["with_shoppers"]
+    ] == [("Maruf", "0.00")]
+    after = client.get("/api/v1/bills/to-pay", params=november).json()["data"]
+    assert (before["lines"], after["lines"]) == ([], [])

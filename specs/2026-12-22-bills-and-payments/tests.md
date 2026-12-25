@@ -731,7 +731,7 @@ Web (`web/tests/`):
 
 ## Group 11 — Funds in one place
 
-Backend acceptance: `backend/tests/ledger/test_api.py::test_money_given_for_a_one_off_bill_pays_its_real_price_with_the_pocket_for_the_rest` (Rabbi, the owner, gives Maruf ৳800 of the home fund for "Plumber"; Maruf confirms it and reports the plumber's ৳1,000 from the money given and his pocket; Rabbi confirms → ৳200 from Maruf's pocket, none of the money given left, and To pay never lists Plumber)
+Backend acceptance: `backend/tests/ledger/test_api.py::test_money_given_for_a_one_off_bill_pays_its_real_price_with_pocket_for_the_rest` (Rabbi, the owner, gives Maruf ৳800 of the home fund for "Plumber"; Maruf confirms it and reports the plumber's ৳1,000 from the money given and his pocket; Rabbi confirms → ৳200 from Maruf's pocket, none of the money given left, and To pay never lists Plumber)
 Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives money for a plumber, and the member confirms it and reports the real price
 
 ### B62 — Each fund's cash and everyone who has some of it

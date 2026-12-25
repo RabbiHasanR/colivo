@@ -436,7 +436,7 @@ Added on 24 Dec 2026, before the merge
 
 - **Behaviours:** B62–B73.
 - **Acceptance:** backend
-  `backend/tests/ledger/test_api.py::test_money_given_for_a_one_off_bill_pays_its_real_price_with_the_pocket_for_the_rest`;
+  `backend/tests/ledger/test_api.py::test_money_given_for_a_one_off_bill_pays_its_real_price_with_pocket_for_the_rest`;
   web `web/tests/acceptance/move-money-test.ts` › the owner gives money for a
   plumber and the member confirms it and reports the real price.
 - **Tables:** none.
