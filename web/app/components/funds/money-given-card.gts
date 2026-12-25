@@ -115,7 +115,7 @@ export default class MoneyGivenCard extends Component {
               <span class="flex flex-wrap items-center gap-3">
                 <LinkTo
                   @route="authenticated.expenses.index"
-                  @query={{hash add="groceries" month=null}}
+                  @query={{hash add="groceries" from="given" month=null}}
                   class="text-[13px] font-semibold"
                   data-test-spend-given
                 >Spend ›</LinkTo>
