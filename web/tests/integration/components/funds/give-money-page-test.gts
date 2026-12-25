@@ -391,6 +391,7 @@ module('Integration | Component | funds/give-money-page', function (hooks) {
             id: 'internet',
             name: 'Internet',
             bill_class: 'prepaid',
+            starting: null,
           },
           amount: '1050.00',
           estimated: true,

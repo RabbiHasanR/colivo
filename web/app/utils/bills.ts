@@ -66,11 +66,6 @@ export function dueText(line: {
   return parts.filter(Boolean).join(' · ') || '—';
 }
 
-/** A class's name in Bills to pay's totals: the "other" class is Household. */
-export function classTotalLabel(billClass: string): string {
-  return billClass === 'other' ? 'Household' : classLabel(billClass);
-}
-
 const STATUS_TONES: Record<string, 'brown' | 'amber' | 'teal'> = {
   not_paid: 'brown',
   part_paid: 'amber',

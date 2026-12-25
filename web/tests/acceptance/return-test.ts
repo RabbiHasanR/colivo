@@ -57,6 +57,7 @@ module('Acceptance | return or exchange', function (hooks) {
         id: '01a1fd00-0000-7000-8000-0000000bc001',
         name: 'Household',
         bill_class: 'other',
+        starting: 'household',
       },
       status: 'confirmed',
       decided_by: 'Rabbi Hasan',
@@ -127,7 +128,7 @@ module('Acceptance | return or exchange', function (hooks) {
         return HttpResponse.json({
           success: true,
           message: 'Entry confirmed',
-          data: { ...confirmed, funds: null, spendable_by: null },
+          data: { ...confirmed, funds: null, spendable_by: null, spent: null },
         });
       }),
     );

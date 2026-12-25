@@ -275,6 +275,7 @@ module('Acceptance | one request per save', function (hooks) {
             grocery_fund: '2000.00',
             given: '0.00',
             home_fund: '0.00',
+            given_for_bills: '0.00',
           },
         ],
       })),

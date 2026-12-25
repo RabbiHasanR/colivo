@@ -104,12 +104,16 @@ function method(kind, shown, label, primary) {
   };
 }
 
+/** The two bills every home starts with, as the API marks them. */
+const STARTING = { Household: 'household', 'Landlord rent': 'landlord_rent' };
+
 /** A bill as the API sends it. */
 function bill(id, name, billClass, estimate, paid, removable = true) {
   return {
     id,
     name,
     bill_class: billClass,
+    starting: STARTING[name] ?? null,
     split: billClass === 'rent' ? 'by_room' : 'equal',
     default_estimate: estimate,
     paid_to: paid,
@@ -665,7 +669,13 @@ const CORRECTABLE_BILL = {
   shared_from: 'given',
   fund: 'home',
   bill: null,
-  bill_category: { id: 'b8', name: 'Household', bill_class: 'other' },
+  bill_name: 'Bulbs',
+  bill_category: {
+    id: 'b8',
+    name: 'Household',
+    bill_class: 'other',
+    starting: 'household',
+  },
   spendable: { grocery_fund: '0.00', given: '500.00', home_fund: '0.00' },
 };
 
@@ -696,7 +706,7 @@ const API = {
     month: '2026-12-01',
     months: ['2026-11-01', '2026-12-01'],
     entries: GROCERIES,
-    total: '3580.00',
+    spent: { total: '3580.00', groceries: '3580.00', bills: '0.00' },
   },
   'entries/waiting': GROCERIES.filter((each) => each.can_confirm),
   'entries/e1': ENTRY_PAGE,
@@ -1582,6 +1592,7 @@ function spendableBy([grocery, home]) {
     grocery_fund: of(grocery.holders, id),
     given: of(grocery.with_shoppers, id),
     home_fund: of(home.holders, id),
+    given_for_bills: '0.00',
   }));
 }
 
@@ -1625,10 +1636,12 @@ const BILL_FUNDS = [
 ];
 const toPayLine = (billId, category, month, dueOn, amount) => ({
   bill_id: billId,
+  name: category.name,
   bill_category: {
     id: category.id,
     name: category.name,
     bill_class: category.bill_class,
+    starting: category.starting,
   },
   month,
   due_on: dueOn,
@@ -1659,16 +1672,9 @@ const BILLS_TO_PAY = {
       ],
     },
   ],
-  by_class: [
-    { bill_class: 'rent', total: '0.00' },
-    { bill_class: 'prepaid', total: '0.00' },
-    { bill_class: 'postpaid', total: '3081.00' },
-    { bill_class: 'other', total: '0.00' },
-  ],
   total: '3081.00',
   free_to_spend: '5500.00',
   short_by: null,
-  already_paid: [],
   can_pay: true,
 };
 

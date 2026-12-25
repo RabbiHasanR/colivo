@@ -5562,7 +5562,7 @@
           "Ledger"
         ],
         "summary": "Record Bill Payment",
-        "description": "Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16).\n\nA member records their own; the owner or a manager anyone's (B24).",
+        "description": "Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16).\n\nA member records their own; the owner or a manager anyone's (B24), and\nonly they save a new bill with it (B59).",
         "operationId": "record_bill_payment_api_v1_entries_bills_post",
         "parameters": [
           {
@@ -6767,72 +6767,6 @@
             }
           }
         }
-      },
-      "get": {
-        "tags": [
-          "Ledger"
-        ],
-        "summary": "Month Bills",
-        "description": "A month's bills the home owes, by its 1st; this month when none (B12).",
-        "operationId": "month_bills_api_v1_bills_get",
-        "parameters": [
-          {
-            "name": "month",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Month"
-            }
-          },
-          {
-            "name": "X-Colivo-Home",
-            "in": "header",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "X-Colivo-Home"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_BillsOut_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
       }
     },
     "/api/v1/bills/{bill_id}": {
@@ -7492,6 +7426,16 @@
               }
             ]
           },
+          "starting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StartingBill"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "removable": {
             "type": "boolean",
             "title": "Removable"
@@ -7505,6 +7449,7 @@
           "split",
           "default_estimate",
           "paid_to",
+          "starting",
           "removable"
         ],
         "title": "BillCategoryOut",
@@ -7580,13 +7525,24 @@
           },
           "bill_class": {
             "$ref": "#/components/schemas/BillClass"
+          },
+          "starting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StartingBill"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "id",
           "name",
-          "bill_class"
+          "bill_class",
+          "starting"
         ],
         "title": "BillCategoryRef",
         "description": "The bill category a bill or a bill paid is for."
@@ -7604,6 +7560,37 @@
       },
       "BillCorrectionIn": {
         "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
           },
@@ -7631,18 +7618,6 @@
             "type": "string",
             "format": "date",
             "title": "Occurred On"
-          },
-          "amount": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Amount"
           },
           "note": {
             "anyOf": [
@@ -7707,7 +7682,6 @@
         "required": [
           "paid_from",
           "occurred_on",
-          "amount",
           "receipt_id",
           "kind",
           "id",
@@ -7784,9 +7758,26 @@
             "title": "Id"
           },
           "bill_category_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Bill Category Id"
+          },
+          "new_bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewBillIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "month": {
             "type": "string",
@@ -7834,7 +7825,6 @@
         "type": "object",
         "required": [
           "id",
-          "bill_category_id",
           "month",
           "amount"
         ],
@@ -7847,6 +7837,10 @@
             "type": "string",
             "format": "uuid",
             "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "bill_category": {
             "$ref": "#/components/schemas/BillCategoryRef"
@@ -7932,6 +7926,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "bill_category",
           "month",
           "amount",
@@ -7955,6 +7950,10 @@
             "type": "string",
             "format": "uuid",
             "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "bill_category": {
             "$ref": "#/components/schemas/BillCategoryRef"
@@ -8054,6 +8053,7 @@
         "type": "object",
         "required": [
           "id",
+          "name",
           "bill_category",
           "month",
           "amount",
@@ -8117,6 +8117,37 @@
       },
       "BillPaymentEditIn": {
         "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
           },
@@ -8144,18 +8175,6 @@
             "type": "string",
             "format": "date",
             "title": "Occurred On"
-          },
-          "amount": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Amount"
           },
           "note": {
             "anyOf": [
@@ -8210,7 +8229,6 @@
         "required": [
           "paid_from",
           "occurred_on",
-          "amount",
           "receipt_id",
           "kind"
         ],
@@ -8219,6 +8237,37 @@
       },
       "BillPaymentIn": {
         "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
           },
@@ -8242,63 +8291,10 @@
             ],
             "title": "Shared Part"
           },
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "member_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Member Id"
-          },
           "occurred_on": {
             "type": "string",
             "format": "date",
             "title": "Occurred On"
-          },
-          "amount": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Amount"
-          },
-          "bill_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bill Id"
-          },
-          "bill_category_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bill Category Id"
           },
           "note": {
             "anyOf": [
@@ -8329,15 +8325,65 @@
             "type": "string",
             "format": "uuid",
             "title": "Receipt Id"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id"
+          },
+          "bill_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Id"
+          },
+          "bill_category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Category Id"
+          },
+          "new_bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewBillIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "paid_from",
-          "id",
           "occurred_on",
-          "amount",
-          "receipt_id"
+          "receipt_id",
+          "id"
         ],
         "title": "BillPaymentIn",
         "description": "A bill paid: on the spot, or toward a bill the home owes (B11, B16)."
@@ -8443,34 +8489,6 @@
         "title": "BillableOut",
         "description": "A member's billable meals in a month (BR-2)."
       },
-      "BillsOut": {
-        "properties": {
-          "month": {
-            "type": "string",
-            "format": "date",
-            "title": "Month"
-          },
-          "bills": {
-            "items": {
-              "$ref": "#/components/schemas/BillOut"
-            },
-            "type": "array",
-            "title": "Bills"
-          },
-          "total": {
-            "type": "string",
-            "title": "Total"
-          }
-        },
-        "type": "object",
-        "required": [
-          "month",
-          "bills",
-          "total"
-        ],
-        "title": "BillsOut",
-        "description": "A month's bills the home owes, and the month's bills total (B12)."
-      },
       "BillsToPayOut": {
         "properties": {
           "month": {
@@ -8500,13 +8518,6 @@
             "type": "array",
             "title": "Earlier"
           },
-          "by_class": {
-            "items": {
-              "$ref": "#/components/schemas/ClassTotalOut"
-            },
-            "type": "array",
-            "title": "By Class"
-          },
           "total": {
             "type": "string",
             "title": "Total"
@@ -8526,13 +8537,6 @@
             ],
             "title": "Short By"
           },
-          "already_paid": {
-            "items": {
-              "$ref": "#/components/schemas/EntryOut"
-            },
-            "type": "array",
-            "title": "Already Paid"
-          },
           "can_pay": {
             "type": "boolean",
             "title": "Can Pay"
@@ -8544,11 +8548,9 @@
           "months",
           "lines",
           "earlier",
-          "by_class",
           "total",
           "free_to_spend",
           "short_by",
-          "already_paid",
           "can_pay"
         ],
         "title": "BillsToPayOut",
@@ -8734,24 +8736,6 @@
         ],
         "title": "Channel",
         "description": "How a message reaches a person."
-      },
-      "ClassTotalOut": {
-        "properties": {
-          "bill_class": {
-            "$ref": "#/components/schemas/BillClass"
-          },
-          "total": {
-            "type": "string",
-            "title": "Total"
-          }
-        },
-        "type": "object",
-        "required": [
-          "bill_class",
-          "total"
-        ],
-        "title": "ClassTotalOut",
-        "description": "What is left to pay of one class of bills (B13)."
       },
       "CodeErrorOut": {
         "properties": {
@@ -9606,9 +9590,8 @@
             "type": "array",
             "title": "Entries"
           },
-          "total": {
-            "type": "string",
-            "title": "Total"
+          "spent": {
+            "$ref": "#/components/schemas/SpentOut"
           },
           "spendable_by": {
             "items": {
@@ -9623,11 +9606,11 @@
           "month",
           "months",
           "entries",
-          "total",
+          "spent",
           "spendable_by"
         ],
         "title": "EntriesOut",
-        "description": "A month's entries, latest first, and its confirmed groceries (B6)."
+        "description": "A month's entries, latest first, and what it spent (B6; Phase 5, B53)."
       },
       "EntryField": {
         "type": "string",
@@ -9892,6 +9875,17 @@
               }
             ]
           },
+          "bill_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Name"
+          },
           "bill": {
             "anyOf": [
               {
@@ -10014,17 +10008,6 @@
           "can_delete": {
             "type": "boolean",
             "title": "Can Delete"
-          },
-          "month_total": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Month Total"
           },
           "history": {
             "anyOf": [
@@ -10182,6 +10165,7 @@
           "method",
           "transaction_ref",
           "bill_category",
+          "bill_name",
           "bill",
           "paid_to",
           "original_id",
@@ -10853,6 +10837,37 @@
       },
       "GroceryCorrectionIn": {
         "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
           },
@@ -10881,21 +10896,6 @@
             "format": "date",
             "title": "Occurred On"
           },
-          "amount": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Amount"
-          },
           "items": {
             "anyOf": [
               {
@@ -10908,22 +10908,6 @@
               }
             ],
             "title": "Items"
-          },
-          "lines": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/LineIn"
-                },
-                "type": "array",
-                "maxItems": 50,
-                "minItems": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lines"
           },
           "receipt_id": {
             "type": "string",
@@ -10961,6 +10945,37 @@
       },
       "GroceryEditIn": {
         "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
           },
@@ -10989,21 +11004,6 @@
             "format": "date",
             "title": "Occurred On"
           },
-          "amount": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Amount"
-          },
           "items": {
             "anyOf": [
               {
@@ -11016,22 +11016,6 @@
               }
             ],
             "title": "Items"
-          },
-          "lines": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/LineIn"
-                },
-                "type": "array",
-                "maxItems": 50,
-                "minItems": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lines"
           },
           "receipt_id": {
             "type": "string",
@@ -11069,6 +11053,37 @@
       },
       "GroceryIn": {
         "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
           },
@@ -11097,21 +11112,6 @@
             "format": "date",
             "title": "Occurred On"
           },
-          "amount": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Amount"
-          },
           "items": {
             "anyOf": [
               {
@@ -11124,22 +11124,6 @@
               }
             ],
             "title": "Items"
-          },
-          "lines": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/LineIn"
-                },
-                "type": "array",
-                "maxItems": 50,
-                "minItems": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Lines"
           },
           "receipt_id": {
             "type": "string",
@@ -13531,6 +13515,10 @@
           "home_fund": {
             "type": "string",
             "title": "Home Fund"
+          },
+          "given_for_bills": {
+            "type": "string",
+            "title": "Given For Bills"
           }
         },
         "type": "object",
@@ -13538,7 +13526,8 @@
           "member_id",
           "grocery_fund",
           "given",
-          "home_fund"
+          "home_fund",
+          "given_for_bills"
         ],
         "title": "MemberSpendableOut",
         "description": "What a member can spend now of each shared source (B60).\n\nCash locked in a handover isn't counted."
@@ -13680,6 +13669,32 @@
         ],
         "title": "MyDefaultsIn",
         "description": "A member's own defaults, all of them, and whether the home's count (B46)."
+      },
+      "NewBillIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "bill_class": {
+            "type": "string",
+            "enum": [
+              "prepaid",
+              "postpaid",
+              "other"
+            ],
+            "title": "Bill Class"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "bill_class"
+        ],
+        "title": "NewBillIn",
+        "description": "A bill saved to our bills with what is paid or owed for it (Phase 5, B58)."
       },
       "NewMealSessionIn": {
         "properties": {
@@ -15041,6 +15056,17 @@
               }
             ]
           },
+          "bill_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Name"
+          },
           "bill": {
             "anyOf": [
               {
@@ -15163,17 +15189,6 @@
           "can_delete": {
             "type": "boolean",
             "title": "Can Delete"
-          },
-          "month_total": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Month Total"
           },
           "history": {
             "anyOf": [
@@ -15327,6 +15342,16 @@
               }
             ],
             "title": "Spendable By"
+          },
+          "spent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -15359,6 +15384,7 @@
           "method",
           "transaction_ref",
           "bill_category",
+          "bill_name",
           "bill",
           "paid_to",
           "original_id",
@@ -15374,7 +15400,8 @@
           "can_edit",
           "can_delete",
           "funds",
-          "spendable_by"
+          "spendable_by",
+          "spent"
         ],
         "title": "SavedEntryOut",
         "description": "An entry just saved or decided, and what it changed (B61).\n\nSo the page shows the new cash without reading the funds again."
@@ -15729,6 +15756,30 @@
         "title": "SpendableOut",
         "description": "What a buyer can spend of each shared source on groceries they edit (B41).\n\nThe groceries' own shared part counts as not spent."
       },
+      "SpentOut": {
+        "properties": {
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "groceries": {
+            "type": "string",
+            "title": "Groceries"
+          },
+          "bills": {
+            "type": "string",
+            "title": "Bills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "groceries",
+          "bills"
+        ],
+        "title": "SpentOut",
+        "description": "What the home spent in a month: confirmed, less returns (Phase 5, B53)."
+      },
       "StandardResponse_AwayChangedOut_": {
         "properties": {
           "success": {
@@ -15938,48 +15989,6 @@
           "message"
         ],
         "title": "StandardResponse[BillPageOut]"
-      },
-      "StandardResponse_BillsOut_": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BillsOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "errors": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Errors"
-          }
-        },
-        "type": "object",
-        "required": [
-          "success",
-          "message"
-        ],
-        "title": "StandardResponse[BillsOut]"
       },
       "StandardResponse_BillsToPayOut_": {
         "properties": {
@@ -17973,6 +17982,15 @@
         ],
         "title": "StandardResponse[list[PlannedOut]]"
       },
+      "StartingBill": {
+        "type": "string",
+        "enum": [
+          "household",
+          "landlord_rent"
+        ],
+        "title": "StartingBill",
+        "description": "The two bills every home starts with (FR-05)."
+      },
       "StayChangeIn": {
         "properties": {
           "starts_on": {
@@ -18185,6 +18203,10 @@
             ],
             "title": "Bill Id"
           },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
           "bill_category": {
             "$ref": "#/components/schemas/BillCategoryRef"
           },
@@ -18238,6 +18260,7 @@
         "type": "object",
         "required": [
           "bill_id",
+          "name",
           "bill_category",
           "month",
           "due_on",

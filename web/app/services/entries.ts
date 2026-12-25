@@ -74,7 +74,7 @@ export default class EntriesService extends Service {
   @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
 
-  /** The month on Expenses: its entries, latest first, and its total (B6). */
+  /** The month on Expenses: its entries, latest first, and what it spent (B6). */
   @tracked month: EntriesMonth | null = null;
 
   /**
@@ -185,7 +185,7 @@ export default class EntriesService extends Service {
       confirmed.kind === 'bill' ? undefined : this.homeSummary.changed(),
     ]);
     this.totalsChanged();
-    this.showTotal(confirmed);
+    this.showSpent(confirmed);
     await this.decided(confirmed);
   }
 
@@ -229,11 +229,11 @@ export default class EntriesService extends Service {
     if (this.opened?.id === entry.id) this.opened = { ...entry };
   }
 
-  /** The month on screen takes the total an answer about it gives (B37). */
-  private showTotal(entry: Entry): void {
+  /** The month on screen takes what an answer about it says it spent (B37). */
+  private showSpent({ spent, occurred_on }: SavedEntry): void {
     const { month } = this;
-    if (entry.month_total && month?.month === monthOf(entry.occurred_on)) {
-      this.month = { ...month, total: entry.month_total };
+    if (spent && month?.month === monthOf(occurred_on)) {
+      this.month = { ...month, spent };
     }
   }
 
@@ -307,7 +307,7 @@ export default class EntriesService extends Service {
     this.leaveMonth(id);
     await this.fundsChanged(deleted);
     this.totalsChanged();
-    this.showTotal(deleted);
+    this.showSpent(deleted);
   }
 
   /**
@@ -461,7 +461,7 @@ export default class EntriesService extends Service {
    * new total. Dated in another month, the cached months are read again
    * when next opened.
    */
-  private showSaved(entry: Entry): void {
+  private showSaved(entry: SavedEntry): void {
     const { month } = this;
     if (!month || month.month !== monthOf(entry.occurred_on)) {
       this.store.markStale('entry');
@@ -472,7 +472,7 @@ export default class EntriesService extends Service {
     this.month = {
       ...month,
       entries: month.entries.toSpliced(index, 0, entry),
-      total: entry.month_total ?? month.total,
+      spent: entry.spent ?? month.spent,
     };
   }
 }

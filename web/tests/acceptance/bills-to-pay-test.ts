@@ -45,8 +45,7 @@ module('Acceptance | bills to pay', function (hooks) {
     //       December, and saves; then on Bills to pay he presses Mark paid
     //       on Cook, adds the receipt and saves
     // THEN  Expenses → Bills lists Cook, Not paid; Bills to pay lists Cook
-    //       to Rahima Begum, ৳2,500; once paid, Cook leaves Whom we owe and
-    //       Already paid lists it, paid by Rabbi
+    //       to Rahima Begum, ৳2,500; once paid, Cook leaves Whom we owe
     const added: BillFields[] = [];
     const paid: BillPaymentFields[] = [];
     worker.use(
@@ -99,7 +98,6 @@ module('Acceptance | bills to pay', function (hooks) {
           billsToPayApi(
             billsToPay({
               free_to_spend: '500.00',
-              already_paid: [payment],
               can_pay: true,
             }),
           ),
@@ -151,9 +149,5 @@ module('Acceptance | bills to pay', function (hooks) {
       [{ bill_id: added[0]!.id, amount: '2500', paid_from: 'home_fund' }],
     );
     assert.dom('[data-test-to-pay-line]').doesNotExist();
-    assert
-      .dom(`[data-test-already-paid="${paid[0]!.id}"]`)
-      .includesText('Cook')
-      .includesText('Rabbi');
   });
 });

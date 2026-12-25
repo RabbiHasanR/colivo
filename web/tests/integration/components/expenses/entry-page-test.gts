@@ -773,6 +773,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
         id: household.id,
         name: household.name,
         bill_class: 'other',
+        starting: 'household',
       },
       note: 'Bulbs',
       status: 'confirmed',

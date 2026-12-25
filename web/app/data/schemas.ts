@@ -68,6 +68,8 @@ export const schemas = [
   resource<Schemas['BillCategoryOut']>('bill-category', {
     name: true,
     bill_class: true,
+    // Household or Landlord rent, whatever it is called now (group 10).
+    starting: true,
     split: true,
     default_estimate: true,
     paid_to: true,
@@ -76,6 +78,8 @@ export const schemas = [
   // A bill the home owes (Phase 5, group 3); on its page with its payments
   // and history.
   resource<Schemas['BillPageOut']>('bill', {
+    // What it shows by: a one-off bill by its own name (group 10).
+    name: true,
     bill_category: true,
     month: true,
     amount: true,
@@ -224,6 +228,8 @@ export const schemas = [
     transaction_ref: true,
     // A bill paid: which bill, the owed bill it pays and whom (Phase 5).
     bill_category: true,
+    // What a bill shows by, paid or given for (Phase 5, group 10).
+    bill_name: true,
     bill: true,
     paid_to: true,
     // A return: its entry, what went back, what was taken and why; on
@@ -238,8 +244,9 @@ export const schemas = [
     waiting_for: true,
     can_confirm: true,
     can_withdraw: true,
-    // Groceries' month's confirmed total after a save or confirm (group 7).
-    month_total: true,
+    // What its month spent, in the answer of a save that changed it (Phase 5,
+    // group 10).
+    spent: true,
     // Why it was deleted, what the viewer may do, its history and what its
     // buyer can spend on it, on its page (group 9).
     delete_reason: true,

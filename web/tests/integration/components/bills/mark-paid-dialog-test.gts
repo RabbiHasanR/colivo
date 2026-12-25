@@ -132,6 +132,7 @@ module('Integration | Component | bills/mark-paid-dialog', function (hooks) {
       id: '01a1fd00-0000-7000-8000-0000000000d9',
       name: 'Landlord rent',
       bill_class: 'rent' as const,
+      starting: 'landlord_rent' as const,
     };
     const added: BillFields[] = [];
     const paid: BillPaymentFields[] = [];

@@ -1616,7 +1616,8 @@ export interface paths {
          * Record Bill Payment
          * @description Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16).
          *
-         *     A member records their own; the owner or a manager anyone's (B24).
+         *     A member records their own; the owner or a manager anyone's (B24), and
+         *     only they save a new bill with it (B59).
          */
         post: operations["record_bill_payment_api_v1_entries_bills_post"];
         delete?: never;
@@ -1953,11 +1954,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Month Bills
-         * @description A month's bills the home owes, by its 1st; this month when none (B12).
-         */
-        get: operations["month_bills_api_v1_bills_get"];
+        get?: never;
         put?: never;
         /**
          * Add Bill
@@ -2184,6 +2181,7 @@ export interface components {
             /** Default Estimate */
             default_estimate: string | null;
             paid_to: components["schemas"]["BillPaidToOut"] | null;
+            starting: components["schemas"]["StartingBill"] | null;
             /** Removable */
             removable: boolean;
         };
@@ -2216,6 +2214,7 @@ export interface components {
             /** Name */
             name: string;
             bill_class: components["schemas"]["BillClass"];
+            starting: components["schemas"]["StartingBill"] | null;
         };
         /**
          * BillClass
@@ -2230,6 +2229,10 @@ export interface components {
          *     On the spot, it may name another bill category.
          */
         BillCorrectionIn: {
+            /** Amount */
+            amount?: number | string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
             /**
              * With Pocket
@@ -2243,8 +2246,6 @@ export interface components {
              * Format: date
              */
             occurred_on: string;
-            /** Amount */
-            amount: number | string;
             /** Note */
             note?: string | null;
             /** Paid To Contact Id */
@@ -2293,11 +2294,9 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /**
-             * Bill Category Id
-             * Format: uuid
-             */
-            bill_category_id: string;
+            /** Bill Category Id */
+            bill_category_id?: string | null;
+            new_bill?: components["schemas"]["NewBillIn"] | null;
             /**
              * Month
              * Format: date
@@ -2320,6 +2319,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Name */
+            name: string;
             bill_category: components["schemas"]["BillCategoryRef"];
             /**
              * Month
@@ -2357,6 +2358,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Name */
+            name: string;
             bill_category: components["schemas"]["BillCategoryRef"];
             /**
              * Month
@@ -2412,6 +2415,10 @@ export interface components {
          * @description A bill paid as edited: its payer and its bill never change (B28).
          */
         BillPaymentEditIn: {
+            /** Amount */
+            amount?: number | string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
             /**
              * With Pocket
@@ -2425,8 +2432,6 @@ export interface components {
              * Format: date
              */
             occurred_on: string;
-            /** Amount */
-            amount: number | string;
             /** Note */
             note?: string | null;
             /** Paid To Contact Id */
@@ -2449,6 +2454,10 @@ export interface components {
          * @description A bill paid: on the spot, or toward a bill the home owes (B11, B16).
          */
         BillPaymentIn: {
+            /** Amount */
+            amount?: number | string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
             /**
              * With Pocket
@@ -2458,23 +2467,10 @@ export interface components {
             /** Shared Part */
             shared_part?: number | string | null;
             /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Member Id */
-            member_id?: string | null;
-            /**
              * Occurred On
              * Format: date
              */
             occurred_on: string;
-            /** Amount */
-            amount: number | string;
-            /** Bill Id */
-            bill_id?: string | null;
-            /** Bill Category Id */
-            bill_category_id?: string | null;
             /** Note */
             note?: string | null;
             /** Paid To Contact Id */
@@ -2484,6 +2480,18 @@ export interface components {
              * Format: uuid
              */
             receipt_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Member Id */
+            member_id?: string | null;
+            /** Bill Id */
+            bill_id?: string | null;
+            /** Bill Category Id */
+            bill_category_id?: string | null;
+            new_bill?: components["schemas"]["NewBillIn"] | null;
         };
         /**
          * BillRef
@@ -2535,21 +2543,6 @@ export interface components {
             billable: string;
         };
         /**
-         * BillsOut
-         * @description A month's bills the home owes, and the month's bills total (B12).
-         */
-        BillsOut: {
-            /**
-             * Month
-             * Format: date
-             */
-            month: string;
-            /** Bills */
-            bills: components["schemas"]["BillOut"][];
-            /** Total */
-            total: string;
-        };
-        /**
          * BillsToPayOut
          * @description What the home still owes in a month, and what it can pay it with (B13–B15).
          */
@@ -2565,16 +2558,12 @@ export interface components {
             lines: components["schemas"]["ToPayLine"][];
             /** Earlier */
             earlier: components["schemas"]["EarlierMonthOut"][];
-            /** By Class */
-            by_class: components["schemas"]["ClassTotalOut"][];
             /** Total */
             total: string;
             /** Free To Spend */
             free_to_spend: string;
             /** Short By */
             short_by: string | null;
-            /** Already Paid */
-            already_paid: components["schemas"]["EntryOut"][];
             /** Can Pay */
             can_pay: boolean;
         };
@@ -2662,15 +2651,6 @@ export interface components {
          * @enum {string}
          */
         Channel: "sms" | "email";
-        /**
-         * ClassTotalOut
-         * @description What is left to pay of one class of bills (B13).
-         */
-        ClassTotalOut: {
-            bill_class: components["schemas"]["BillClass"];
-            /** Total */
-            total: string;
-        };
         /**
          * CodeErrorOut
          * @description The ``data`` of a refused code: why, and what the person can do next.
@@ -3033,7 +3013,7 @@ export interface components {
         };
         /**
          * EntriesOut
-         * @description A month's entries, latest first, and its confirmed groceries (B6).
+         * @description A month's entries, latest first, and what it spent (B6; Phase 5, B53).
          */
         EntriesOut: {
             /**
@@ -3045,8 +3025,7 @@ export interface components {
             months: string[];
             /** Entries */
             entries: components["schemas"]["EntryOut"][];
-            /** Total */
-            total: string;
+            spent: components["schemas"]["SpentOut"];
             /** Spendable By */
             spendable_by: components["schemas"]["MemberSpendableOut"][];
         };
@@ -3127,6 +3106,8 @@ export interface components {
             /** Transaction Ref */
             transaction_ref: string | null;
             bill_category: components["schemas"]["BillCategoryRef"] | null;
+            /** Bill Name */
+            bill_name: string | null;
             bill: components["schemas"]["BillRef"] | null;
             paid_to: components["schemas"]["PaidToRef"] | null;
             /** Original Id */
@@ -3150,8 +3131,6 @@ export interface components {
             can_edit: boolean;
             /** Can Delete */
             can_delete: boolean;
-            /** Month Total */
-            month_total?: string | null;
             /** History */
             history?: components["schemas"]["HistoryOut"][] | null;
             spendable?: components["schemas"]["SpendableOut"] | null;
@@ -3475,6 +3454,10 @@ export interface components {
          * @description A correction of confirmed groceries: a new version (Phase 5, B39, B42).
          */
         GroceryCorrectionIn: {
+            /** Amount */
+            amount?: number | string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
             /**
              * With Pocket
@@ -3488,12 +3471,8 @@ export interface components {
              * Format: date
              */
             occurred_on: string;
-            /** Amount */
-            amount?: number | string | null;
             /** Items */
             items?: string | null;
-            /** Lines */
-            lines?: components["schemas"]["LineIn"][] | null;
             /**
              * Receipt Id
              * Format: uuid
@@ -3517,6 +3496,10 @@ export interface components {
          * @description Waiting groceries as edited: the buyer never changes (B41, FR-103).
          */
         GroceryEditIn: {
+            /** Amount */
+            amount?: number | string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
             /**
              * With Pocket
@@ -3530,12 +3513,8 @@ export interface components {
              * Format: date
              */
             occurred_on: string;
-            /** Amount */
-            amount?: number | string | null;
             /** Items */
             items?: string | null;
-            /** Lines */
-            lines?: components["schemas"]["LineIn"][] | null;
             /**
              * Receipt Id
              * Format: uuid
@@ -3554,6 +3533,10 @@ export interface components {
          * @description Groceries someone bought (FR-74, FR-75).
          */
         GroceryIn: {
+            /** Amount */
+            amount?: number | string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
             /**
              * With Pocket
@@ -3567,12 +3550,8 @@ export interface components {
              * Format: date
              */
             occurred_on: string;
-            /** Amount */
-            amount?: number | string | null;
             /** Items */
             items?: string | null;
-            /** Lines */
-            lines?: components["schemas"]["LineIn"][] | null;
             /**
              * Receipt Id
              * Format: uuid
@@ -4535,6 +4514,8 @@ export interface components {
             given: string;
             /** Home Fund */
             home_fund: string;
+            /** Given For Bills */
+            given_for_bills: string;
         };
         /**
          * MemberUpdateIn
@@ -4592,6 +4573,19 @@ export interface components {
             uses_home_default: boolean;
             /** Defaults */
             defaults: components["schemas"]["MealDefaultIn"][];
+        };
+        /**
+         * NewBillIn
+         * @description A bill saved to our bills with what is paid or owed for it (Phase 5, B58).
+         */
+        NewBillIn: {
+            /** Name */
+            name: string;
+            /**
+             * Bill Class
+             * @enum {string}
+             */
+            bill_class: "prepaid" | "postpaid" | "other";
         };
         /**
          * NewMealSessionIn
@@ -5184,6 +5178,8 @@ export interface components {
             /** Transaction Ref */
             transaction_ref: string | null;
             bill_category: components["schemas"]["BillCategoryRef"] | null;
+            /** Bill Name */
+            bill_name: string | null;
             bill: components["schemas"]["BillRef"] | null;
             paid_to: components["schemas"]["PaidToRef"] | null;
             /** Original Id */
@@ -5207,8 +5203,6 @@ export interface components {
             can_edit: boolean;
             /** Can Delete */
             can_delete: boolean;
-            /** Month Total */
-            month_total?: string | null;
             /** History */
             history?: components["schemas"]["HistoryOut"][] | null;
             spendable?: components["schemas"]["SpendableOut"] | null;
@@ -5241,6 +5235,7 @@ export interface components {
             funds: components["schemas"]["FundOut"][] | null;
             /** Spendable By */
             spendable_by: components["schemas"]["MemberSpendableOut"][] | null;
+            spent: components["schemas"]["SpentOut"] | null;
         };
         /**
          * ServiceStatus
@@ -5410,6 +5405,18 @@ export interface components {
             /** Home Fund */
             home_fund: string;
         };
+        /**
+         * SpentOut
+         * @description What the home spent in a month: confirmed, less returns (Phase 5, B53).
+         */
+        SpentOut: {
+            /** Total */
+            total: string;
+            /** Groceries */
+            groceries: string;
+            /** Bills */
+            bills: string;
+        };
         /** StandardResponse[AwayChangedOut] */
         StandardResponse_AwayChangedOut_: {
             /** Success */
@@ -5457,16 +5464,6 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["BillPageOut"] | null;
-            /** Errors */
-            errors?: string[] | null;
-        };
-        /** StandardResponse[BillsOut] */
-        StandardResponse_BillsOut_: {
-            /** Success */
-            success: boolean;
-            /** Message */
-            message: string;
-            data?: components["schemas"]["BillsOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -5943,6 +5940,12 @@ export interface components {
             errors?: string[] | null;
         };
         /**
+         * StartingBill
+         * @description The two bills every home starts with (FR-05).
+         * @enum {string}
+         */
+        StartingBill: "household" | "landlord_rent";
+        /**
          * StayChangeIn
          * @description A stay's new start, or the new day they left; at least one (Phase 3b).
          */
@@ -6050,6 +6053,8 @@ export interface components {
         ToPayLine: {
             /** Bill Id */
             bill_id: string | null;
+            /** Name */
+            name: string;
             bill_category: components["schemas"]["BillCategoryRef"];
             /**
              * Month
@@ -9956,39 +9961,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_FundOut_"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    month_bills_api_v1_bills_get: {
-        parameters: {
-            query?: {
-                month?: string | null;
-            };
-            header?: {
-                "X-Colivo-Home"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StandardResponse_BillsOut_"];
                 };
             };
             /** @description Validation Error */

@@ -218,7 +218,7 @@ export default class GroceriesPage extends Component<GroceriesPageSignature> {
                     <td></td>
                     <td class={{CELL}} colspan="4">{{this.monthName}} total</td>
                     <td class="{{CELL}} text-right">{{formatTaka
-                        this.entries.month.total
+                        this.entries.month.spent.groceries
                       }}</td>
                     <td></td>
                   </tr>

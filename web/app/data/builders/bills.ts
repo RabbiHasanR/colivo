@@ -8,8 +8,11 @@ type Schemas = components['schemas'];
 export type Bill = Schemas['BillOut'];
 /** A bill on its page, with its payments and history (B18). */
 export type BillPage = Schemas['BillPageOut'];
-/** A month's bills the home owes and the month's bills total (B12). */
-export type BillsMonth = Schemas['BillsOut'];
+/**
+ * A month's bills the home owes and the month's bills total (B12). The API no
+ * longer has them: they go with the Bills tab (group 10, B52).
+ */
+export type BillsMonth = { month: string; bills: Bill[]; total: string };
 /** What the home still owes in a month, and what it can pay it with (B13). */
 export type BillsToPay = Schemas['BillsToPayOut'];
 export type ToPayLine = Schemas['ToPayLine'];

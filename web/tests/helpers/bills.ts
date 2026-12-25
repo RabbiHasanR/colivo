@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw';
+import type { BillsMonth } from 'colivo-web/data/builders/bills';
 import type { components } from 'colivo-web/data/types/api.generated';
 import { billCategory, paidToRahima } from './bill-categories';
 
@@ -6,7 +7,6 @@ import { billCategory, paidToRahima } from './bill-categories';
 type Schemas = components['schemas'];
 export type Bill = Schemas['BillOut'];
 export type BillPage = Schemas['BillPageOut'];
-export type BillsMonth = Schemas['BillsOut'];
 export type BillsToPay = Schemas['BillsToPayOut'];
 export type ToPayLine = Schemas['ToPayLine'];
 export type BillFields = Schemas['BillIn'];
@@ -33,12 +33,14 @@ export const COOK: Schemas['BillCategoryRef'] = {
   id: cook.id,
   name: cook.name,
   bill_class: 'postpaid',
+  starting: null,
 };
 
 /** The cook's ৳2,500 December salary, due 31 Dec, nothing paid yet. */
 export function bill(fields: Partial<Bill> = {}): Bill {
   return {
     id: COOK_BILL_ID,
+    name: COOK.name,
     bill_category: COOK,
     month: '2026-12-01',
     amount: '2500.00',
@@ -70,6 +72,7 @@ export function billsMonth(fields: Partial<BillsMonth> = {}): BillsMonth {
 export function toPayLine(fields: Partial<ToPayLine> = {}): ToPayLine {
   return {
     bill_id: COOK_BILL_ID,
+    name: (fields.bill_category ?? COOK).name,
     bill_category: COOK,
     month: '2026-12-01',
     due_on: '2026-12-31',
@@ -81,23 +84,16 @@ export function toPayLine(fields: Partial<ToPayLine> = {}): ToPayLine {
   };
 }
 
-/** December's Bills to pay: nothing owed, nothing paid, unless given. */
+/** December's Bills to pay: nothing owed, unless given. */
 export function billsToPay(fields: Partial<BillsToPay> = {}): BillsToPay {
   return {
     month: '2026-12-01',
     months: ['2026-11-01', '2026-12-01'],
     lines: [],
     earlier: [],
-    by_class: [
-      { bill_class: 'rent', total: '0.00' },
-      { bill_class: 'prepaid', total: '0.00' },
-      { bill_class: 'postpaid', total: '0.00' },
-      { bill_class: 'other', total: '0.00' },
-    ],
     total: '0.00',
     free_to_spend: '0.00',
     short_by: null,
-    already_paid: [],
     can_pay: false,
     ...fields,
   };
@@ -144,7 +140,10 @@ export function payBillApi(
   return http.post('*/api/v1/entries/bills', async ({ request }) => {
     const fields = (await request.json()) as BillPaymentFields;
     sent.push(fields);
-    return answer({ funds: null, spendable_by: null, ...saved(fields) }, 201);
+    return answer(
+      { funds: null, spendable_by: null, spent: null, ...saved(fields) },
+      201,
+    );
   });
 }
 

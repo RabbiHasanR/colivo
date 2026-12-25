@@ -30,6 +30,7 @@ const internet = entry({
     id: '01a1fd00-0000-7000-8000-0000000000d2',
     name: 'Internet',
     bill_class: 'prepaid',
+    starting: null,
   },
   status: 'waiting',
 });

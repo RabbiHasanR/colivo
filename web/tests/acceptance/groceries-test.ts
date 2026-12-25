@@ -25,6 +25,7 @@ import {
   saveGroceriesApi,
   waitingEntriesApi,
   MARUF,
+  spent,
 } from 'colivo-web/tests/helpers/entries';
 
 module('Acceptance | groceries', function (hooks) {
@@ -128,11 +129,11 @@ module('Acceptance | groceries', function (hooks) {
               status: 'confirmed',
             }),
           ],
-          total: '300.00',
+          spent: spent('300.00'),
         }),
       ),
-      saveGroceriesApi((fields) =>
-        entry({
+      saveGroceriesApi((fields) => ({
+        ...entry({
           id: fields.id,
           amount: '500.00',
           pocket_part: '500.00',
@@ -140,9 +141,9 @@ module('Acceptance | groceries', function (hooks) {
           receipt_id: fields.receipt_id,
           status: 'confirmed',
           created_by: 'Rabbi Hasan',
-          month_total: '800.00',
         }),
-      ),
+        spent: spent('800.00'),
+      })),
     );
     await visit('/expenses');
     await fillIn('[data-test-groceries-date]', '2026-12-12');
@@ -240,14 +241,14 @@ module('Acceptance | groceries', function (hooks) {
       loggedInAs('owner'),
       ...uploadsApi(),
       ...membersApi([owner, member()]),
-      saveGroceriesApi((fields) =>
-        entry({
+      saveGroceriesApi((fields) => ({
+        ...entry({
           id: fields.id,
           status: 'confirmed',
           decided_by: 'Rabbi Hasan',
-          month_total: '450.00',
         }),
-      ),
+        spent: spent('450.00'),
+      })),
     );
     await visit('/');
     assert

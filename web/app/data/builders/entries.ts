@@ -10,7 +10,7 @@ export type Entry = Schemas['EntryOut'];
  * two when no fund changed.
  */
 export type SavedEntry = Schemas['SavedEntryOut'];
-/** A month's entries, the months to choose and its confirmed total (B6). */
+/** A month's entries, the months to choose and what it spent (B6). */
 export type EntriesMonth = Schemas['EntriesOut'];
 /** Groceries bought, as the form sends them. */
 export type GroceryFields = Schemas['GroceryIn'];
@@ -49,7 +49,7 @@ const ENTRY: Records = { resource: 'entry' };
 
 /**
  * A month's entries (its 1st), or this month's with none given: a record
- * per entry, and the month, months and total as the answer's meta (B6).
+ * per entry, and the month, months and what it spent as the answer's meta (B6).
  */
 export function getEntries(month?: string) {
   return readRequest(month ? `entries?month=${month}` : 'entries', {

@@ -8,11 +8,8 @@ import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
 import type { BillsToPay, ToPayLine } from '../../services/bills';
-import type { Entry } from '../../services/entries';
-import { classLabel, classTone, classTotalLabel } from '../../utils/bills';
 import { formatTaka } from '../../utils/money';
 import { formatMonth, monthName } from '../../utils/months';
-import { firstName } from '../../utils/names';
 import Button, { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
@@ -26,28 +23,10 @@ const HEAD =
 const CELL = 'px-3.5 py-2.5 text-left align-top';
 const TITLE = 'px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold';
 
-type ClassTotal = BillsToPay['by_class'][number];
-
-/** A class's total in its tag's colour once above ৳0, as the design's Postpaid. */
-const TOTAL_TONES: Record<string, string> = {
-  rent: 'text-tag-rent-ink',
-  prepaid: 'text-tag-prepaid-ink',
-  postpaid: 'text-tag-postpaid-ink',
-  other: 'text-tag-rent-ink',
-};
-
-const totalTone = (each: ClassTotal): string =>
-  Number(each.total) > 0 ? (TOTAL_TONES[each.bill_class] ?? '') : '';
-
-/** Household shows only once it is above ৳0 (the design's card has three). */
-const shown = (each: ClassTotal): boolean =>
-  each.bill_class !== 'other' || Number(each.total) > 0;
-
 /**
  * Bills to pay (colivo-design/web/WebBillsToPay.html): what the home still
  * owes in a month, how much the home is short by (B15), the unpaid bills of
- * earlier months, the totals by class and what is already paid, all as the
- * server works them out (B13).
+ * earlier months and the total, all as the server works them out (B13).
  */
 interface BillsToPayPageSignature {
   Args: {
@@ -81,12 +60,6 @@ export default class BillsToPayPage extends Component<BillsToPayPageSignature> {
       label: formatMonth(value),
     }));
   }
-
-  get classTotals(): ClassTotal[] {
-    return (this.toPay?.by_class ?? []).filter(shown);
-  }
-
-  payer = (entry: Entry): string => firstName(entry.member.name);
 
   @action markPaid(line: ToPayLine): void {
     this.paying = line;
@@ -226,58 +199,8 @@ export default class BillsToPayPage extends Component<BillsToPayPageSignature> {
                 {{monthName earlier.month}}.</p>
             </Card>
           {{/each}}
-          <Card class="flex min-w-0 flex-col overflow-hidden">
-            <h2 class={{TITLE}}>Already paid</h2>
-            <ScrollBox>
-              <table class="w-full border-collapse text-sm">
-                <thead>
-                  <tr>
-                    <th scope="col" class={{HEAD}}>Bill</th>
-                    <th scope="col" class={{HEAD}}>Type</th>
-                    <th scope="col" class={{HEAD}}>Paid by</th>
-                    <th scope="col" class="{{HEAD}} text-right">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {{#each this.toPay.already_paid as |entry|}}
-                    <tr
-                      class="border-t border-divider"
-                      data-test-already-paid={{entry.id}}
-                    >
-                      <td class={{CELL}}>{{entry.bill_category.name}}</td>
-                      <td class={{CELL}}>
-                        {{#if entry.bill_category}}
-                          <Tag
-                            @tone={{classTone entry.bill_category.bill_class}}
-                          >{{classLabel entry.bill_category.bill_class}}</Tag>
-                        {{/if}}
-                      </td>
-                      <td class={{CELL}}>{{this.payer entry}}</td>
-                      <td class="{{CELL}} text-right tabular-nums">{{formatTaka
-                          entry.amount
-                        }}</td>
-                    </tr>
-                  {{/each}}
-                </tbody>
-              </table>
-            </ScrollBox>
-          </Card>
         </div>
         <div class="flex min-w-0 flex-[1_1_280px] flex-col gap-4">
-          {{#each this.classTotals as |byClass|}}
-            <Card
-              class="flex flex-col gap-1 p-4"
-              data-test-class-total={{byClass.bill_class}}
-            >
-              <span class="text-xs text-muted">{{classTotalLabel
-                  byClass.bill_class
-                }}</span>
-              <span
-                class="font-display text-2xl font-semibold tabular-nums
-                  {{totalTone byClass}}"
-              >{{formatTaka byClass.total}}</span>
-            </Card>
-          {{/each}}
           <p
             class="rounded-field bg-tag-rent px-3.5 py-3 text-sm/normal text-tag-rent-ink"
           >Unpaid bills move into next month's Bills to pay when the month

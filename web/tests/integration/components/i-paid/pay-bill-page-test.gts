@@ -414,6 +414,7 @@ module('Integration | Component | i-paid/pay-bill-page', function (hooks) {
         id: household.id,
         name: household.name,
         bill_class: 'other',
+        starting: 'household',
       },
       note: 'Bulbs',
       status: 'confirmed',

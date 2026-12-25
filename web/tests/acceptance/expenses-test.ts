@@ -14,6 +14,7 @@ import {
   entry,
   entryApi,
   historyRow,
+  spent,
 } from 'colivo-web/tests/helpers/entries';
 import {
   fundsApi,
@@ -85,7 +86,7 @@ module('Acceptance | expenses', function (hooks) {
           status: 'confirmed',
         }),
       ],
-      total: '620.00',
+      spent: spent('620.00'),
     });
     worker.use(
       loggedInAs('member'),

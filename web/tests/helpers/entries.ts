@@ -64,6 +64,7 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     method: null,
     transaction_ref: null,
     bill_category: null,
+    bill_name: null,
     bill: null,
     paid_to: null,
     original_id: null,
@@ -101,13 +102,19 @@ export function groceries(fields: Partial<GroceryFields> = {}): GroceryFields {
   };
 }
 
+/** What a month spent: on groceries, and on bills if `bills` has some. */
+export function spent(groceries: string, bills = '0.00'): Schemas['SpentOut'] {
+  const total = (Number(groceries) + Number(bills)).toFixed(2);
+  return { total, groceries, bills };
+}
+
 /** December 2026's groceries: none, unless `fields` gives some. */
 export function entriesMonth(fields: Partial<EntriesMonth> = {}): EntriesMonth {
   return {
     month: '2026-12-01',
     months: ['2026-11-01', '2026-12-01'],
     entries: [],
-    total: '0.00',
+    spent: spent('0.00'),
     spendable_by: [],
     ...fields,
   };
@@ -125,6 +132,7 @@ export function spends(
     grocery_fund: '0.00',
     given: '0.00',
     home_fund: '0.00',
+    given_for_bills: '0.00',
     ...fields,
   };
 }
@@ -132,9 +140,14 @@ export function spends(
 const answer = (data: unknown, status = 200) =>
   HttpResponse.json({ success: true, message: 'Entries', data }, { status });
 
-/** A save's answer: no fund changed, unless `saved` has some. */
+/** A save's answer: no fund or month's spent changed, unless `saved` says so. */
 const savedAnswer = (saved: Saved, status = 200) => {
-  const data: SavedEntry = { funds: null, spendable_by: null, ...saved };
+  const data: SavedEntry = {
+    funds: null,
+    spendable_by: null,
+    spent: null,
+    ...saved,
+  };
   return answer(data, status);
 };
 

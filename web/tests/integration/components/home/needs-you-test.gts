@@ -425,6 +425,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
           id: '01a1fd00-0000-7000-8000-0000000000d1',
           name: 'Cook',
           bill_class: 'postpaid',
+          starting: null,
         },
         can_confirm: true,
       }),

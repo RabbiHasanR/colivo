@@ -14,6 +14,7 @@ export function billCategory(fields: Partial<BillCategory> = {}): BillCategory {
     id: '01a1fd00-0000-7000-8000-0000000000d1',
     name: 'Cook',
     bill_class: 'postpaid',
+    starting: null,
     split: 'equal',
     default_estimate: '2500.00',
     paid_to: null,
@@ -35,6 +36,7 @@ export const household = billCategory({
   id: '01a1fd00-0000-7000-8000-0000000000d8',
   name: 'Household',
   bill_class: 'other',
+  starting: 'household',
   default_estimate: null,
   removable: false,
 });
@@ -43,6 +45,7 @@ export const landlordRent = billCategory({
   id: '01a1fd00-0000-7000-8000-0000000000d9',
   name: 'Landlord rent',
   bill_class: 'rent',
+  starting: 'landlord_rent',
   split: 'by_room',
   default_estimate: null,
   removable: false,

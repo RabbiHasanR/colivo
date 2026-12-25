@@ -9,6 +9,7 @@ import {
   entriesApi,
   entriesMonth,
   entry,
+  spent,
 } from 'colivo-web/tests/helpers/entries';
 import GroceriesPage from 'colivo-web/components/expenses/groceries-page';
 
@@ -41,7 +42,7 @@ module('Integration | Component | expenses/groceries-page', function (hooks) {
           month: '2026-10-01',
           months: ['2026-10-01'],
           entries: [mine, marufs],
-          total: '10430.00',
+          spent: spent('10430.00'),
         }),
       ),
     );
