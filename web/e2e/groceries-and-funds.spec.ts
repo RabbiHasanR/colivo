@@ -120,6 +120,7 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
   // back.
   await confirmOnHome(maruf, 'Shusil gave you ৳500 for groceries');
   await maruf.goto('/expenses');
+  await maruf.locator('[data-test-add-expense]').click();
   await maruf.locator('[data-test-groceries-paid-from]').selectOption('given');
   await maruf.locator('[data-test-groceries-amount]').fill('420');
   await maruf.locator('[data-test-groceries-items]').fill('Rice, dal');
@@ -182,8 +183,8 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
 
   // Maruf adds Rice ৳300 and Oil ৳180 from Home's Quick actions.
   await maruf.goto('/');
-  await maruf.locator('[data-test-quick-add-groceries]').click();
-  const dialog = maruf.locator('[data-test-add-groceries-dialog]');
+  await maruf.locator('[data-test-quick-add-expense]').click();
+  const dialog = maruf.locator('[data-test-add-expense-dialog]');
   const items = [
     ['Rice', '300'],
     ['Oil', '180'],

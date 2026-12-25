@@ -57,10 +57,10 @@ test('a member pays rent, and pays the cook with money given and their pocket', 
   //       living there from today
   // WHEN  Maruf pays ৳3,000 of rent to Rabbi, who confirms it; Rabbi adds
   //       a Cook bill to the home and ৳2,500 owed for it, and gives Maruf
-  //       ৳1,500 for it, which he confirms; Maruf pays the cook ৳2,500, ৳1,000 of it from his
-  //       pocket; Rabbi confirms it
-  // THEN  Bills to pay owed the cook ৳2,500; now it owes nothing and
-  //       Already paid lists Cook, paid by Maruf
+  //       ৳1,500 for it, which he confirms; Maruf pays the cook ৳2,500,
+  //       ৳1,000 of it from his pocket; Rabbi confirms it
+  // THEN  Expenses → To pay owed the cook ৳2,500; now it owes nothing and
+  //       Expenses lists Cook, paid by Maruf
   test.setTimeout(120_000);
   const marufPhone = randomPhone('0181');
   const rabbi = await (await browser.newContext()).newPage();
@@ -78,19 +78,22 @@ test('a member pays rent, and pays the cook with money given and their pocket', 
   await save(maruf, '[data-test-save-payment]', 'entries/fund-in');
   await confirmOnHome(rabbi, 'Maruf paid you ৳3,000 · Rent');
 
-  // The home pays a cook, and Rabbi adds the bill: Bills to pay owes it.
+  // The home pays a cook, and Rabbi adds the bill, not paid yet: it is on
+  // To pay.
   await rabbi.goto('/settings/bills');
   await rabbi.locator('[data-test-add-bill]').click();
   await rabbi.locator('[data-test-bill-name]').fill('Cook');
   await rabbi.locator('[data-test-bill-class]').selectOption('postpaid');
   await save(rabbi, '[data-test-bill-submit]', 'bill-categories');
-  await rabbi.goto('/expenses/bills');
+  await rabbi.goto('/expenses');
+  await rabbi.locator('[data-test-add-expense]').click();
+  await rabbi.locator('[data-test-expense-for="bill"]').click();
   await rabbi
-    .locator('[data-test-bill-category]')
+    .locator('[data-test-expense-bill]')
     .selectOption({ label: 'Cook' });
-  await rabbi.locator('[data-test-bill-amount]').fill('2500');
-  await save(rabbi, '[data-test-save-bill]', 'bills');
-  await rabbi.goto('/bills-to-pay');
+  await rabbi.locator('[data-test-expense-paid="no"]').click();
+  await rabbi.locator('[data-test-expense-amount]').fill('2500');
+  await save(rabbi, '[data-test-save-expense]', 'bills');
   await expect(rabbi.locator('[data-test-to-pay-line="Cook"]')).toContainText(
     '৳2,500',
   );
@@ -110,16 +113,17 @@ test('a member pays rent, and pays the cook with money given and their pocket', 
   // Maruf pays the cook with it and ৳1,000 of his own; Rabbi confirms it.
   await maruf.goto('/');
   await maruf.locator('[data-test-pay-given]').click();
-  await maruf.locator('[data-test-pay-bill-from="given_pocket"]').click();
-  await maruf.locator('[data-test-pay-bill-amount]').fill('2500');
-  await addReceipt(maruf, '[data-test-pay-bill-receipt]');
-  await save(maruf, '[data-test-save-pay-bill]', 'entries/bills');
+  await maruf.locator('[data-test-expense-paid-from]').selectOption('given');
+  await expect(maruf.locator('[data-test-expense-amount]')).toHaveValue('2500');
+  await addReceipt(maruf, '[data-test-receipt]');
+  await save(maruf, '[data-test-save-expense]', 'entries/bills');
   await confirmOnHome(rabbi, 'Maruf paid ৳2,500 · Cook');
 
-  await rabbi.goto('/bills-to-pay');
-  await expect(rabbi.locator('[data-test-already-paid]')).toContainText('Cook');
-  await expect(rabbi.locator('[data-test-already-paid]')).toContainText(
-    'Maruf',
-  );
+  await rabbi.goto('/expenses');
+  await expect(
+    rabbi.locator('[data-test-entry]', { hasText: 'Cook' }),
+  ).toContainText('Maruf');
+  await rabbi.locator('[data-test-expenses-tab="to-pay"]').click();
+  await expect(rabbi.locator('[data-test-free-to-spend]')).toBeVisible();
   await expect(rabbi.locator('[data-test-to-pay-line]')).toHaveCount(0);
 });
