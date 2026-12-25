@@ -8,14 +8,22 @@ import type { BillCategory } from '../../services/bill-categories';
 import type BillsService from '../../services/bills';
 import type { Bill, BillsToPay, ToPayLine } from '../../services/bills';
 import type EntriesService from '../../services/entries';
-import type { Entry } from '../../services/entries';
+import type {
+  BillPaymentFields,
+  EntriesMonth,
+  Entry,
+} from '../../services/entries';
 import type SessionService from '../../services/session';
 import { billsToChoose, toPayChoiceText } from '../../utils/bills';
 import { todayIn } from '../../utils/dates';
 import {
+  BILL_SOURCES,
   linesSum,
+  paidFromOptions,
+  PART_LABELS,
+  partHint,
   payerOptions,
-  pocketText,
+  type Spendable,
   whoConfirmsText,
 } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
@@ -54,6 +62,8 @@ interface BillFormSignature {
     household?: boolean;
     /** The home's current members, who may have paid it. */
     members: Person[];
+    /** What each member can spend now; those with nothing left out. */
+    spendableBy?: EntriesMonth['spendable_by'];
     /** The home's bills (bill categories) that are not removed. */
     categories: BillCategory[];
     /** The home's current contacts, whom it may have been paid to. */
@@ -91,6 +101,8 @@ export default class BillForm extends Component<BillFormSignature> {
   @tracked dueOn = '';
   @tracked typedDate: string | null = null;
   @tracked typedPayer: string | null = null;
+  @tracked source: BillPaymentFields['paid_from'] = 'pocket';
+  @tracked sharedPart = '';
   @tracked typedPaidTo: string | null = null;
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
@@ -200,8 +212,31 @@ export default class BillForm extends Component<BillFormSignature> {
     return this.typedPayer ?? this.myId;
   }
 
+  /** What the payer can spend on bills: home fund cash and money given. */
+  get spendable(): Spendable {
+    const { home_fund, given_for_bills } =
+      this.args.spendableBy?.find((each) => each.member_id === this.payer) ??
+      {};
+    return { home_fund, given: given_for_bills };
+  }
+
   get paidFrom(): SelectOption[] {
-    return [{ value: 'pocket', label: pocketText(this.payer === this.myId) }];
+    const mine = this.payer === this.myId;
+    return paidFromOptions(mine, this.spendable, BILL_SOURCES);
+  }
+
+  /** From shared money: what it doesn't cover is the pocket's (B61). */
+  get fromFund(): boolean {
+    return this.source !== 'pocket';
+  }
+
+  get sharedPartLabel(): string {
+    return PART_LABELS[this.source] ?? '';
+  }
+
+  get sharedPartHint(): string {
+    const mine = this.payer === this.myId;
+    return partHint(mine, this.spendable[this.source]);
   }
 
   get saveLabel(): string {
@@ -279,11 +314,21 @@ export default class BillForm extends Component<BillFormSignature> {
     this.typedDate = value;
   }
 
+  /** Another payer has other money: Paid from starts again at the pocket. */
   @action setPayer(value: string): void {
     this.typedPayer = value;
+    this.setPaidFrom('pocket');
   }
 
-  @action setPaidFrom(): void {}
+  @action setPaidFrom(value: string): void {
+    // Every Paid from value is a source.
+    this.source = value as BillPaymentFields['paid_from'];
+    this.sharedPart = '';
+  }
+
+  @action setSharedPart(value: string): void {
+    this.sharedPart = value;
+  }
 
   @action setPaidTo(value: string): void {
     this.typedPaidTo = value;
@@ -346,8 +391,12 @@ export default class BillForm extends Component<BillFormSignature> {
             ...(this.note && !this.line ? { note: this.note } : {}),
           }),
       occurred_on: this.date,
-      paid_from: 'pocket',
-      with_pocket: false,
+      paid_from: this.source,
+      with_pocket: this.fromFund,
+      // Left empty, the API takes all the payer has, up to the amount.
+      ...(this.fromFund && this.sharedPart
+        ? { shared_part: this.sharedPart }
+        : {}),
       ...(this.asksPaidTo && this.paidTo
         ? { paid_to_contact_id: this.paidTo }
         : {}),
@@ -484,11 +533,28 @@ export default class BillForm extends Component<BillFormSignature> {
           <Select
             id={{id}}
             @options={{this.paidFrom}}
-            @value="pocket"
+            @value={{this.source}}
             @onChange={{this.setPaidFrom}}
             data-test-expense-paid-from
           />
         </Field>
+        {{#if this.fromFund}}
+          <Field
+            @label={{this.sharedPartLabel}}
+            @hint={{this.sharedPartHint}}
+            @errors={{get this.fieldErrors "shared_part"}}
+            data-test-field="shared_part"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              inputmode="decimal"
+              @value={{this.sharedPart}}
+              @onInput={{this.setSharedPart}}
+              data-test-expense-shared-part
+            />
+          </Field>
+        {{/if}}
         {{#if this.asksPaidTo}}
           <Field
             @label="Paid to"

@@ -150,10 +150,10 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     //       Maruf holds none
     // WHEN  I pick the grocery fund for me, then look at Hijam's and
     //       Maruf's Paid from, then save mine paid from the grocery fund
-    // THEN  mine offers My pocket, Grocery fund (৳1,550) and Grocery fund +
-    //       my pocket; Hijam's starts again at Their pocket and shows his
-    //       ৳140; Maruf's is only Their pocket, with both funds at ৳0 to
-    //       spend; the save sends grocery_fund
+    // THEN  mine offers My pocket and Grocery fund (৳1,550); Hijam's starts
+    //       again at Their pocket and shows his ৳140; Maruf's is only Their
+    //       pocket, with both funds at ৳0 to spend; the save sends
+    //       grocery_fund, with my pocket for what it doesn't cover
     const sent: GroceryFields[] = [];
     worker.use(
       ...uploadsApi(),
@@ -180,7 +180,6 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       'My pocket',
       'Grocery fund (৳1,550)',
       'Home fund (৳0 to spend)',
-      'Grocery fund + my pocket',
     ]);
     await fillIn('[data-test-groceries-paid-from]', 'grocery_fund');
     await fillIn('[data-test-groceries-bought-by]', HIJAM.id);
@@ -188,7 +187,6 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       'Their pocket',
       'Grocery fund (৳140)',
       'Home fund (৳0 to spend)',
-      'Grocery fund + their pocket',
     ]);
     assert
       .dom('[data-test-groceries-paid-from] option:checked')
@@ -210,7 +208,7 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
 
     assert.deepEqual(
       [sent[0]?.paid_from, sent[0]?.with_pocket],
-      ['grocery_fund', false],
+      ['grocery_fund', true],
     );
   });
 
@@ -219,11 +217,12 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     //       to him; Maruf can spend ৳500 given to him; I (the owner) have
     //       neither
     // WHEN  I look at Paid from for me, Hijam and Maruf, then save Maruf's
-    //       ৳600 paid from "Grocery money given + their pocket"
+    //       ৳600 paid from the grocery money given
     // THEN  mine is only My pocket, with both funds at ৳0 to spend;
     //       Hijam's adds the money given beside the
     //       grocery fund; Maruf's offers it alone; the part field reads
-    //       "From the money given (৳)", "Up to ৳500"; the save sends given
+    //       "From the money given (৳)", up to ৳500, and what is above it
+    //       comes from their pocket; the save sends given
     const sent: GroceryFields[] = [];
     worker.use(
       ...uploadsApi(),
@@ -257,8 +256,6 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       'Grocery fund (৳140)',
       'Grocery money given (৳300)',
       'Home fund (৳0 to spend)',
-      'Grocery fund + their pocket',
-      'Grocery money given + their pocket',
     ]);
     await fillIn('[data-test-groceries-bought-by]', MARUF.id);
     assert.deepEqual(offered(), [
@@ -266,15 +263,14 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       'Grocery fund (৳0 to spend)',
       'Grocery money given (৳500)',
       'Home fund (৳0 to spend)',
-      'Grocery money given + their pocket',
     ]);
-    await fillIn('[data-test-groceries-paid-from]', 'given+pocket');
+    await fillIn('[data-test-groceries-paid-from]', 'given');
     assert
       .dom('[data-test-field="shared_part"]')
-      .includesText('From the money given (৳)');
-    assert
-      .dom('[data-test-groceries-shared-part]')
-      .hasAttribute('placeholder', 'Up to ৳500');
+      .includesText('From the money given (৳)')
+      .includesText(
+        'Up to ৳500. Leave empty to use all they can. Anything above it comes from their pocket.',
+      );
     await fillIn('[data-test-groceries-date]', '2026-12-12');
     await fillIn('[data-test-groceries-amount]', '600');
     await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
@@ -298,10 +294,10 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     // GIVEN I (the owner) can spend ৳300 of the home fund; Maruf can spend
     //       none of it
     // WHEN  I look at Paid from for me and Maruf, then save my ৳450 paid
-    //       from "Home fund + my pocket"
-    // THEN  mine offers Home fund (৳300) and Home fund + my pocket, and the
-    //       part field reads "From the home fund (৳)", "Up to ৳300";
-    //       Maruf's has both funds at ৳0 to spend; the save sends home_fund
+    //       from the home fund
+    // THEN  mine offers Home fund (৳300), and the part field reads "From
+    //       the home fund (৳)", up to ৳300; Maruf's has both funds at ৳0 to
+    //       spend; the save sends home_fund
     const sent: GroceryFields[] = [];
     worker.use(
       ...uploadsApi(),
@@ -325,7 +321,6 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       'My pocket',
       'Grocery fund (৳0 to spend)',
       'Home fund (৳300)',
-      'Home fund + my pocket',
     ]);
     await fillIn('[data-test-groceries-bought-by]', MARUF.id);
     assert.deepEqual(offered(), [
@@ -334,13 +329,11 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       'Home fund (৳0 to spend)',
     ]);
     await fillIn('[data-test-groceries-bought-by]', ME_ID);
-    await fillIn('[data-test-groceries-paid-from]', 'home_fund+pocket');
+    await fillIn('[data-test-groceries-paid-from]', 'home_fund');
     assert
       .dom('[data-test-field="shared_part"]')
-      .includesText('From the home fund (৳)');
-    assert
-      .dom('[data-test-groceries-shared-part]')
-      .hasAttribute('placeholder', 'Up to ৳300');
+      .includesText('From the home fund (৳)')
+      .includesText('Up to ৳300.');
     await fillIn('[data-test-groceries-amount]', '450');
     await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
     await triggerEvent('[data-test-receipt] input', 'change', {
@@ -360,12 +353,13 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     ['filled', '100', { shared_part: '100' }],
   ] as const;
   for (const [what, typed, part] of parts) {
-    test(`Grocery fund + my pocket asks the fund's part, up to what I hold, and sends it only when filled (${what})`, async function (assert) {
+    test(`the grocery fund asks its part, up to what I hold, and sends it only when filled (${what})`, async function (assert) {
       // GIVEN Maruf (a member) holds ৳140 of the grocery fund
-      // WHEN  he picks "Grocery fund + my pocket" for ৳450 of groceries,
-      //       with From the grocery fund ${what}, and saves
-      // THEN  the field shows only for that choice, offering "Up to ৳140";
-      //       the save sends with_pocket and the part typed, if any
+      // WHEN  he picks the grocery fund for ৳450 of groceries, with From the
+      //       grocery fund ${what}, and saves
+      // THEN  the field shows only for a fund, says what it can be and that
+      //       the rest comes from his pocket; the save sends with_pocket and
+      //       the part typed, if any
       const sent: GroceryFields[] = [];
       worker.use(
         ...uploadsApi(),
@@ -378,13 +372,13 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       );
 
       assert.dom('[data-test-groceries-shared-part]').doesNotExist();
-      await fillIn('[data-test-groceries-paid-from]', 'grocery_fund+pocket');
+      await fillIn('[data-test-groceries-paid-from]', 'grocery_fund');
       assert
         .dom('[data-test-field="shared_part"]')
-        .includesText('From the grocery fund (৳)');
-      assert
-        .dom('[data-test-groceries-shared-part]')
-        .hasAttribute('placeholder', 'Up to ৳140');
+        .includesText('From the grocery fund (৳)')
+        .includesText(
+          'Up to ৳140. Leave empty to use all you can. Anything above it comes from your pocket.',
+        );
       if (typed) await fillIn('[data-test-groceries-shared-part]', typed);
       await fillIn('[data-test-groceries-date]', '2026-12-12');
       await fillIn('[data-test-groceries-amount]', '450');
@@ -668,8 +662,7 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     // GIVEN Maruf (a member) holds no fund cash and has no money given
     // WHEN  he opens Add groceries
     // THEN  Paid from lists his pocket, then both funds with ৳0 to spend,
-    //       which can't be chosen; no "+ my pocket" option, and no hint
-    //       about paying from two places
+    //       which can't be chosen
     this.owner.lookup('service:session').me = me('member');
 
     await render(<template><AddGroceries /></template>);
@@ -685,9 +678,6 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
         ['Home fund (৳0 to spend)', true],
       ],
     );
-    assert
-      .dom('[data-test-add-groceries]')
-      .doesNotIncludeText('Paid from two places?');
   });
 
   test('editing fund groceries offers Paid from from what the answer says the buyer can spend', async function (assert) {
@@ -713,12 +703,7 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       findAll('[data-test-groceries-paid-from] option').map((each) =>
         each.textContent?.trim(),
       ),
-      [
-        'My pocket',
-        'Grocery fund (৳500)',
-        'Home fund (৳0 to spend)',
-        'Grocery fund + my pocket',
-      ],
+      ['My pocket', 'Grocery fund (৳500)', 'Home fund (৳0 to spend)'],
     );
     assert.dom('[data-test-groceries-paid-from]').hasValue('grocery_fund');
   });

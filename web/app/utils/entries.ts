@@ -35,47 +35,50 @@ export function pocketText(mine: boolean): string {
  */
 export type Spendable = Record<string, string | undefined>;
 
+/** Shared money an expense can be paid from. */
+type Source = { value: string; name: string };
+
+/** What pays for groceries, beside the pocket (Phase 4: B19, B27, B33). */
+export const GROCERY_SOURCES: Source[] = [
+  { value: 'grocery_fund', name: 'Grocery fund' },
+  { value: 'given', name: 'Grocery money given' },
+  { value: 'home_fund', name: 'Home fund' },
+];
+
+/** What pays bills and household things: never the grocery fund (B61). */
+export const BILL_SOURCES: Source[] = [
+  { value: 'home_fund', name: 'Home fund' },
+  { value: 'given', name: 'Money given for bills' },
+];
+
 /**
- * Add groceries' Paid from for a buyer: their pocket; the grocery fund
- * cash they hold (B19), the grocery money given to them (B27) and the home
- * fund cash they hold (B33); then each they can spend some of with their
- * pocket ("+ pocket"). Both funds are always listed (B59): one with nothing
- * to spend can't be chosen. Money given is listed while some is left.
+ * Paid from's choices for a payer: their pocket, then the shared money it
+ * may be, with what they can spend of each. A fund with nothing to spend is
+ * listed but can't be chosen (Phase 4, B59); money given is listed while
+ * some is left.
  */
 export function paidFromOptions(
   mine: boolean,
   spendable: Spendable,
+  sources: readonly Source[],
 ): Array<{ value: string; label: string; disabled?: boolean }> {
   const canSpend = (value: string) => Number(spendable[value] ?? 0) > 0;
-  const sources = [
-    { value: 'grocery_fund', name: 'Grocery fund' },
-    { value: 'given', name: 'Grocery money given' },
-    { value: 'home_fund', name: 'Home fund' },
-  ].filter(({ value }) => value !== 'given' || canSpend(value));
-  const pocket = mine ? 'my' : 'their';
   return [
     { value: 'pocket', label: pocketText(mine) },
-    ...sources.map(({ value, name }) =>
-      canSpend(value)
-        ? { value, label: `${name} (${formatTaka(spendable[value] ?? '0')})` }
-        : { value, label: `${name} (৳0 to spend)`, disabled: true },
-    ),
     ...sources
-      .filter(({ value }) => canSpend(value))
-      .map(({ value, name }) => ({
-        value: `${value}+pocket`,
-        label: `${name} + ${pocket} pocket`,
-      })),
+      .filter(({ value }) => value !== 'given' || canSpend(value))
+      .map(({ value, name }) =>
+        canSpend(value)
+          ? { value, label: `${name} (${formatTaka(spendable[value] ?? '0')})` }
+          : { value, label: `${name} (৳0 to spend)`, disabled: true },
+      ),
   ];
 }
 
-/**
- * Under Paid from, while a "+ pocket" option is offered
- * (colivo-design/web/WebExpenses.html, B21).
- */
-export function twoPlacesHint(mine: boolean): string {
-  const pocket = mine ? 'my' : 'their';
-  return `Paid from two places? Pick a "+ ${pocket} pocket" option: one entry, one receipt. The shared money is used first (never more than is there) and only the pocket part is credited.`;
+/** Under a fund's part: what it can be, and what pays the rest (B61). */
+export function partHint(mine: boolean, cash: string | undefined): string {
+  const [who, whose] = mine ? ['you', 'your'] : ['they', 'their'];
+  return `Up to ${formatTaka(cash ?? '0')}. Leave empty to use all ${who} can. Anything above it comes from ${whose} pocket.`;
 }
 
 /** Who paid?: me first, then the others A to Z. */
@@ -310,15 +313,20 @@ interface Row {
 }
 
 /**
- * Where an entry's money came from, for the Source filter: the buyer's
- * pocket when all of it did (B1), else the grocery money given to them
+ * Where an entry's money came from, as the Source filter and Paid from
+ * name it: the buyer's pocket when all of it did (B1), else the grocery money given to them
  * (B27), or the cash they hold of the home fund (B33) or the grocery fund
  * (B19).
  */
-function sourceOf(entry: Row): string {
+export function sourceOf(entry: Row): string {
   if (entry.pocket_part === entry.amount) return 'pocket';
   if (entry.shared_from === 'given') return 'given';
   return entry.fund === 'home' ? 'home_fund' : 'grocery_fund';
+}
+
+/** Some of it came from the payer's own pocket. */
+export function hasPocketPart(entry: { pocket_part: string }): boolean {
+  return Number(entry.pocket_part) > 0;
 }
 
 /** Paid from, by an entry's shared source. */
@@ -370,7 +378,7 @@ export function paidFromText(entry: Row, myId: string): string {
   const source = sourceOf(entry);
   if (source === 'pocket') return pocketText(entry.member.id === myId);
   const words = sourceWords(source, entry.fund);
-  return Number(entry.pocket_part) > 0 ? `${words} + pocket` : words;
+  return hasPocketPart(entry) ? `${words} + pocket` : words;
 }
 
 /** What one source paid of an entry (B57). */
@@ -401,14 +409,14 @@ export function paidParts(
     source: sourceWords(source, entry.fund),
     amount: entry.shared_part,
   };
-  return Number(entry.pocket_part) > 0 ? [shared, pocket] : [shared];
+  return hasPocketPart(entry) ? [shared, pocket] : [shared];
 }
 
 /** An entry's Paid from as the form's value: "grocery_fund+pocket" (B41). */
 export function paidFromValue(entry: Row): string {
   const source = sourceOf(entry);
   if (source === 'pocket') return source;
-  return Number(entry.pocket_part) > 0 ? `${source}+pocket` : source;
+  return hasPocketPart(entry) ? `${source}+pocket` : source;
 }
 
 /** A price as typed: taka, with up to two decimals. */

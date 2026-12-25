@@ -15,6 +15,8 @@ import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import {
   corrects,
+  GROCERY_SOURCES,
+  hasPocketPart,
   itemsText,
   KEEPS_SOURCE_HINT,
   keepsSource,
@@ -22,21 +24,21 @@ import {
   NEW_RECEIPT_LABEL,
   paidFromOptions,
   paidFromText,
-  paidFromValue,
   PART_LABELS,
+  partHint,
   payerOptions,
   pocketText,
   reasonCheck,
   reasonLabelText,
   saveChangeText,
   sendsAgain,
-  twoPlacesHint,
+  sourceOf,
   type Spendable,
   whoConfirmsText,
 } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
-import { amountToType, formatTaka } from '../../utils/money';
+import { amountToType } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import FilePicker from '../files/file-picker';
@@ -124,8 +126,10 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     const { entry } = args;
     if (!entry) return;
     this.typedDate = entry.occurred_on;
-    this.typedPaidFrom = paidFromValue(entry);
-    this.sharedPart = this.withPocket ? amountToType(entry.shared_part) : '';
+    this.typedPaidFrom = sourceOf(entry);
+    if (this.fromFund && (this.sourceKept || hasPocketPart(entry))) {
+      this.sharedPart = amountToType(entry.shared_part);
+    }
     this.lines = entry.lines.map(({ name, price }) => ({
       name,
       price: amountToType(price),
@@ -185,52 +189,38 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     const { entry } = this.args;
     if (entry && this.sourceKept) {
       const label = paidFromText(entry, this.myId);
-      return [{ value: this.paidFromValue, label }];
+      return [{ value: this.source, label }];
     }
     const mine = this.boughtBy === this.myId;
     // A member's groceries for someone else are from their pocket (B32).
     if (!mine && !this.session.isOwnerOrManager) {
       return [{ value: 'pocket', label: pocketText(false) }];
     }
-    return paidFromOptions(mine, this.spendable);
+    return paidFromOptions(mine, this.spendable, GROCERY_SOURCES);
   }
 
-  /** How to pay from two places, once a "+ pocket" option is offered (B21). */
   get paidFromHint(): string | undefined {
-    if (this.sourceKept) return KEEPS_SOURCE_HINT;
-    return this.paidFrom.some(({ value }) => value.endsWith('+pocket'))
-      ? twoPlacesHint(this.boughtBy === this.myId)
-      : undefined;
+    return this.sourceKept ? KEEPS_SOURCE_HINT : undefined;
   }
 
-  get paidFromValue(): string {
-    return this.typedPaidFrom ?? 'pocket';
-  }
-
-  /** The source the API is sent: pocket, grocery_fund or given. */
+  /** The source the API is sent; every Paid from value is one. */
   get source(): GroceryFields['paid_from'] {
-    // Every Paid from value is a source, or one with "+pocket".
-    return this.paidFromValue.replace(
-      '+pocket',
-      '',
-    ) as GroceryFields['paid_from'];
+    return (this.typedPaidFrom ?? 'pocket') as GroceryFields['paid_from'];
   }
 
-  /** Paid from shared money and the buyer's pocket together (B21, B27). */
-  get withPocket(): boolean {
-    // Kept, the shared part stays: a new amount is the pocket's (B41).
-    if (this.sourceKept) return this.source !== 'pocket';
-    return this.paidFromValue.endsWith('+pocket');
+  /** From shared money: what it doesn't cover is the pocket's (B61). */
+  get fromFund(): boolean {
+    return this.source !== 'pocket';
   }
 
   get sharedPartLabel(): string {
     return PART_LABELS[this.source] ?? '';
   }
 
-  /** The shared part can be all the buyer has of it, and no more (B21). */
-  get upTo(): string {
-    const cash = this.spendable[this.source];
-    return `Up to ${formatTaka(cash ?? '0')}`;
+  get sharedPartHint(): string | undefined {
+    if (this.sourceKept) return undefined;
+    const mine = this.boughtBy === this.myId;
+    return partHint(mine, this.spendable[this.source]);
   }
 
   get whoConfirms(): string {
@@ -241,10 +231,12 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   @action setBuyer(value: string): void {
     this.typedBuyer = value;
     this.typedPaidFrom = null;
+    this.sharedPart = '';
   }
 
   @action setPaidFrom(value: string): void {
     this.typedPaidFrom = value;
+    this.sharedPart = '';
   }
 
   @action setDate(value: string): void {
@@ -311,9 +303,9 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         : { amount: this.amount, items: this.items }),
       receipt_id: this.receipt.id,
       paid_from: this.source,
-      with_pocket: this.withPocket,
+      with_pocket: this.fromFund,
       // Left empty, the API takes all the buyer holds, up to the amount.
-      ...(this.withPocket && this.sharedPart
+      ...(this.fromFund && this.sharedPart
         ? { shared_part: this.sharedPart }
         : {}),
     };
@@ -434,16 +426,17 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         <Select
           id={{id}}
           @options={{this.paidFrom}}
-          @value={{this.paidFromValue}}
+          @value={{this.source}}
           @onChange={{this.setPaidFrom}}
           class="disabled:bg-page disabled:text-ink-soft"
           disabled={{this.sourceKept}}
           data-test-groceries-paid-from
         />
       </Field>
-      {{#if this.withPocket}}
+      {{#if this.fromFund}}
         <Field
           @label={{this.sharedPartLabel}}
+          @hint={{this.sharedPartHint}}
           @errors={{get this.fieldErrors "shared_part"}}
           data-test-field="shared_part"
           as |id|
@@ -453,7 +446,6 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
             inputmode="decimal"
             class="read-only:bg-page read-only:text-ink-soft"
             readonly={{this.sourceKept}}
-            placeholder={{this.upTo}}
             @value={{this.sharedPart}}
             @onInput={{this.setSharedPart}}
             data-test-groceries-shared-part

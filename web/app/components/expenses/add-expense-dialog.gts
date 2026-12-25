@@ -125,6 +125,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
           {{else if (eq this.kind "bill")}}
             <BillForm
               @members={{choices.members}}
+              @spendableBy={{choices.spendableBy}}
               @categories={{choices.categories}}
               @contacts={{choices.contacts}}
               @toPay={{choices.toPay}}
@@ -135,6 +136,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
             <BillForm
               @household={{true}}
               @members={{choices.members}}
+              @spendableBy={{choices.spendableBy}}
               @categories={{choices.categories}}
               @contacts={{choices.contacts}}
               @toPay={{choices.toPay}}

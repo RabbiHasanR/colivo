@@ -269,7 +269,7 @@ module('Acceptance | funds', function (hooks) {
 
     assert.deepEqual(
       bought.map(({ paid_from, with_pocket }) => [paid_from, with_pocket]),
-      [['grocery_fund', false]],
+      [['grocery_fund', true]],
     );
   });
 
@@ -529,7 +529,7 @@ module('Acceptance | funds', function (hooks) {
 
     assert.deepEqual(
       bought.map(({ paid_from, with_pocket }) => [paid_from, with_pocket]),
-      [['given', false]],
+      [['given', true]],
     );
   });
 

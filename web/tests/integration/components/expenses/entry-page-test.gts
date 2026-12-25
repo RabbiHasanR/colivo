@@ -339,9 +339,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     assert
       .dom('[data-test-groceries-items]')
       .hasValue('Potatoes, onions, eggs');
-    assert
-      .dom('[data-test-groceries-paid-from]')
-      .hasValue('grocery_fund+pocket');
+    assert.dom('[data-test-groceries-paid-from]').hasValue('grocery_fund');
     assert.dom('[data-test-groceries-shared-part]').hasValue('300');
     assert.dom('[data-test-groceries-bought-by]').doesNotExist();
     assert.dom('[data-test-groceries-who-confirms]').doesNotExist();

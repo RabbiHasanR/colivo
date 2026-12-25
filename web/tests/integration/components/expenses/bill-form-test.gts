@@ -33,6 +33,7 @@ import {
   ME_ID,
   RECEIPT_ID,
   entry,
+  spends,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import BillForm from 'colivo-web/components/expenses/bill-form';
@@ -317,4 +318,114 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       ],
     );
   });
+
+  test('a bill is paid from the pocket, the home fund or money given for bills, never the grocery fund', async function (assert) {
+    // GIVEN I (the owner) can spend ৳5,450 of the home fund and ৳500 of the
+    //       grocery fund; Maruf has ৳1,500 given to him for a bill, and
+    //       ৳300 for groceries
+    // WHEN  I choose the home fund, then that Maruf paid
+    // THEN  mine offers my pocket and the home fund; Maruf's starts again at
+    //       his pocket and offers the money given for bills
+    this.owner.lookup('service:session').me = me('owner');
+    const spendableBy = [
+      spends(RABBI, { home_fund: '5450.00', grocery_fund: '500.00' }),
+      spends(MARUF, { given: '300.00', given_for_bills: '1500.00' }),
+    ];
+    await render(
+      <template>
+        <BillForm
+          @members={{members}}
+          @spendableBy={{spendableBy}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{owing}}
+          @now={{now}}
+        />
+      </template>,
+    );
+
+    assert.deepEqual(optionsOf('[data-test-expense-paid-from]'), [
+      'My pocket',
+      'Home fund (৳5,450)',
+    ]);
+    await select('[data-test-expense-paid-from]', 'home_fund');
+    await select('[data-test-expense-who-paid]', MARUF.id);
+
+    assert.dom('[data-test-expense-paid-from]').hasValue('pocket');
+    assert.deepEqual(optionsOf('[data-test-expense-paid-from]'), [
+      'Their pocket',
+      'Home fund (৳0 to spend)',
+      'Money given for bills (৳1,500)',
+    ]);
+  });
+
+  const parts = [
+    // [the part from the money given, as typed, what is sent for it]
+    ['left empty', '', {}],
+    ['filled', '1000', { shared_part: '1000' }],
+  ] as const;
+  for (const [what, typed, part] of parts) {
+    test(`money given asks its part of a bill, and sends it only when filled (${what})`, async function (assert) {
+      // GIVEN Maruf (a member) has ৳1,500 given to him for the cook's
+      //       ৳2,500 bill
+      // WHEN  he pays it from the money given, with its part ${what}
+      // THEN  the part shows only for a fund, says what it can be and that
+      //       the rest comes from his pocket; the save sends the source with
+      //       his pocket, and the part typed, if any
+      const sent: BillPaymentFields[] = [];
+      worker.use(
+        ...uploadsApi(),
+        payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
+      );
+      this.owner.lookup('service:session').me = me('member');
+      const spendableBy = [
+        spends({ id: ME_ID }, { given_for_bills: '1500.00' }),
+      ];
+      await render(
+        <template>
+          <BillForm
+            @members={{members}}
+            @spendableBy={{spendableBy}}
+            @categories={{categories}}
+            @contacts={{contacts}}
+            @toPay={{owing}}
+            @now={{now}}
+          />
+        </template>,
+      );
+      await select('[data-test-expense-bill]', COOK_BILL_ID);
+      assert.dom('[data-test-expense-shared-part]').doesNotExist();
+
+      await select('[data-test-expense-paid-from]', 'given');
+      assert
+        .dom('[data-test-field="shared_part"]')
+        .includesText('From the money given (৳)')
+        .includesText(
+          'Up to ৳1,500. Leave empty to use all you can. Anything above it comes from your pocket.',
+        );
+      await fillIn('[data-test-expense-amount]', '2500');
+      if (typed) await fillIn('[data-test-expense-shared-part]', typed);
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      await click('[data-test-save-expense]');
+
+      assert.deepEqual(
+        sent.map(({ bill_id, paid_from, with_pocket, shared_part }) => ({
+          bill_id,
+          paid_from,
+          with_pocket,
+          ...(shared_part ? { shared_part } : {}),
+        })),
+        [
+          {
+            bill_id: COOK_BILL_ID,
+            paid_from: 'given',
+            with_pocket: true,
+            ...part,
+          },
+        ],
+      );
+    });
+  }
 });
