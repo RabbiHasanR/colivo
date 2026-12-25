@@ -11,6 +11,7 @@ import type { Bill } from '../../services/bills';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
 import type SessionService from '../../services/session';
+import { linesLeft } from '../../utils/bills';
 import { dayMonth } from '../../utils/dates';
 import {
   expenseName,
@@ -35,6 +36,7 @@ import EntryActions from './entry-actions';
 import EntryStatus from './entry-status';
 import ExpensesHeader from './expenses-header';
 import ExpensesTabs from './expenses-tabs';
+import ToPayTab from './to-pay-tab';
 
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
@@ -66,6 +68,8 @@ interface ExpensesPageSignature {
     month?: string;
     /** What Add expense is open on, from the address; none is closed. */
     add?: string | null;
+    /** The bill to pay it is open on, from the address. */
+    bill?: string | null;
   };
 }
 
@@ -89,6 +93,11 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
 
   get myId(): string {
     return this.session.me?.membership.id ?? '';
+  }
+
+  /** To pay lists bills (B60); the other tabs list what was spent. */
+  get showsToPay(): boolean {
+    return this.args.tab === 'to-pay';
   }
 
   /** What was spent, and what is still to pay, as the server says (B53). */
@@ -166,23 +175,33 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     this.router.transitionTo('authenticated.expenses.entry', entry.id);
   }
 
+  /** How many bills are left to pay, for the tab. */
+  get billsLeft(): number {
+    return this.bills.toPay ? linesLeft(this.bills.toPay).length : 0;
+  }
+
   /** Add expense closed: the address no longer says it is open. */
   @action closeForm(): void {
-    this.router.transitionTo({ queryParams: { add: null } });
+    this.router.transitionTo({ queryParams: { add: null, bill: null } });
+  }
+
+  /** Add expense closed, on the tab where what was saved is. */
+  private closeOnto(tab: string): void {
+    this.router.transitionTo({ queryParams: { add: null, bill: null, tab } });
   }
 
   /** An expense saved: say so, and show it among them all. */
   @action expenseSaved(entry: Entry, newBill?: string): void {
     const what = `${expenseName(entry)} ${formatTaka(entry.amount)}`;
     this.saved = `${what} is saved.${nowOurs(newBill)}`;
-    this.router.transitionTo({ queryParams: { add: null, tab: 'all' } });
+    this.closeOnto('all');
   }
 
   /** A bill added, not paid yet: it waits on To pay. */
   @action billAdded(bill: Bill, newBill?: string): void {
     const what = `${bill.name} ${formatTaka(bill.amount)}`;
     this.saved = `${what} is on To pay.${nowOurs(newBill)}`;
-    this.closeForm();
+    this.closeOnto('to-pay');
   }
 
   <template>
@@ -210,94 +229,103 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
       {{/each}}
     </section>
     <div class="flex flex-wrap items-center gap-2">
-      <ExpensesTabs @current={{@tab}} />
-      <Select
-        aria-label="Who paid"
-        class={{FILTER}}
-        @options={{this.payers}}
-        @value={{this.filters.member}}
-        @onChange={{fn this.filterBy "member"}}
-        data-test-filter-member
-      />
-      <Select
-        aria-label="Paid from"
-        class={{FILTER}}
-        @options={{this.sources}}
-        @value={{this.filters.source}}
-        @onChange={{fn this.filterBy "source"}}
-        data-test-filter-source
-      />
-      <Select
-        aria-label="Status"
-        class={{FILTER}}
-        @options={{this.statuses}}
-        @value={{this.filters.status}}
-        @onChange={{fn this.filterBy "status"}}
-        data-test-filter-status
-      />
+      <ExpensesTabs @current={{@tab}} @toPay={{this.billsLeft}} />
+      {{#unless this.showsToPay}}
+        <Select
+          aria-label="Who paid"
+          class={{FILTER}}
+          @options={{this.payers}}
+          @value={{this.filters.member}}
+          @onChange={{fn this.filterBy "member"}}
+          data-test-filter-member
+        />
+        <Select
+          aria-label="Paid from"
+          class={{FILTER}}
+          @options={{this.sources}}
+          @value={{this.filters.source}}
+          @onChange={{fn this.filterBy "source"}}
+          data-test-filter-source
+        />
+        <Select
+          aria-label="Status"
+          class={{FILTER}}
+          @options={{this.statuses}}
+          @value={{this.filters.status}}
+          @onChange={{fn this.filterBy "status"}}
+          data-test-filter-status
+        />
+      {{/unless}}
     </div>
-    <Card class="flex min-w-0 flex-col overflow-hidden">
-      <ScrollBox>
-        <table
-          class="w-full border-collapse text-sm tabular-nums"
-          data-test-expenses-table
-        >
-          <thead>
-            <tr>
-              <th scope="col" class={{HEAD}}>Date</th>
-              <th scope="col" class={{HEAD}}>What</th>
-              <th scope="col" class={{HEAD}}>Type</th>
-              <th scope="col" class={{HEAD}}>Who paid</th>
-              <th scope="col" class={{HEAD}}>Paid from</th>
-              <th scope="col" class="{{HEAD}} text-right">Amount</th>
-              <th scope="col" class={{HEAD}}>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {{#each this.rows as |entry|}}
-              {{! The name is the link, for keyboards and screen readers. }}
-              {{! template-lint-disable no-invalid-interactive }}
-              <tr
-                class="cursor-pointer border-t border-divider hover:bg-page"
-                data-test-entry={{entry.id}}
-                {{on "click" (fn this.openEntry entry)}}
-              >
-                <td class={{CELL}}>{{dayMonth entry.occurred_on}}</td>
-                <td class="{{CELL}} whitespace-normal"><LinkTo
-                    @route="authenticated.expenses.entry"
-                    @model={{entry.id}}
-                    class="hover:underline"
-                    data-test-entry-link
-                  >{{expenseName entry}}</LinkTo></td>
-                <td class={{CELL}}>
-                  {{#let (expenseType entry) as |type|}}
-                    <Tag @tone={{type.tone}}>{{type.label}}</Tag>
-                  {{/let}}
-                </td>
-                <td class={{CELL}} data-test-who-paid>
-                  {{firstName entry.member.name}}
-                  {{#if (addedByOther entry)}}
-                    <span class="block text-xs text-muted">added by
-                      {{firstName entry.created_by}}</span>
-                  {{/if}}
-                </td>
-                <td class={{CELL}}>{{this.paidFrom entry}}</td>
-                <td class="{{CELL}} text-right">{{formatTaka entry.amount}}</td>
-                <td class={{CELL}}>
-                  <span class="flex flex-col items-start gap-1.5">
-                    <EntryStatus @entry={{entry}} />
-                    <EntryActions @entry={{entry}} />
-                  </span>
-                </td>
+    {{#if this.showsToPay}}
+      <ToPayTab />
+    {{else}}
+      <Card class="flex min-w-0 flex-col overflow-hidden">
+        <ScrollBox>
+          <table
+            class="w-full border-collapse text-sm tabular-nums"
+            data-test-expenses-table
+          >
+            <thead>
+              <tr>
+                <th scope="col" class={{HEAD}}>Date</th>
+                <th scope="col" class={{HEAD}}>What</th>
+                <th scope="col" class={{HEAD}}>Type</th>
+                <th scope="col" class={{HEAD}}>Who paid</th>
+                <th scope="col" class={{HEAD}}>Paid from</th>
+                <th scope="col" class="{{HEAD}} text-right">Amount</th>
+                <th scope="col" class={{HEAD}}>Status</th>
               </tr>
-            {{/each}}
-          </tbody>
-        </table>
-      </ScrollBox>
-    </Card>
+            </thead>
+            <tbody>
+              {{#each this.rows as |entry|}}
+                {{! The name is the link, for keyboards and screen readers. }}
+                {{! template-lint-disable no-invalid-interactive }}
+                <tr
+                  class="cursor-pointer border-t border-divider hover:bg-page"
+                  data-test-entry={{entry.id}}
+                  {{on "click" (fn this.openEntry entry)}}
+                >
+                  <td class={{CELL}}>{{dayMonth entry.occurred_on}}</td>
+                  <td class="{{CELL}} whitespace-normal"><LinkTo
+                      @route="authenticated.expenses.entry"
+                      @model={{entry.id}}
+                      class="hover:underline"
+                      data-test-entry-link
+                    >{{expenseName entry}}</LinkTo></td>
+                  <td class={{CELL}}>
+                    {{#let (expenseType entry) as |type|}}
+                      <Tag @tone={{type.tone}}>{{type.label}}</Tag>
+                    {{/let}}
+                  </td>
+                  <td class={{CELL}} data-test-who-paid>
+                    {{firstName entry.member.name}}
+                    {{#if (addedByOther entry)}}
+                      <span class="block text-xs text-muted">added by
+                        {{firstName entry.created_by}}</span>
+                    {{/if}}
+                  </td>
+                  <td class={{CELL}}>{{this.paidFrom entry}}</td>
+                  <td class="{{CELL}} text-right">{{formatTaka
+                      entry.amount
+                    }}</td>
+                  <td class={{CELL}}>
+                    <span class="flex flex-col items-start gap-1.5">
+                      <EntryStatus @entry={{entry}} />
+                      <EntryActions @entry={{entry}} />
+                    </span>
+                  </td>
+                </tr>
+              {{/each}}
+            </tbody>
+          </table>
+        </ScrollBox>
+      </Card>
+    {{/if}}
     {{#if @add}}
       <AddExpenseDialog
         @kind={{@add}}
+        @bill={{@bill}}
         @onClose={{this.closeForm}}
         @onSaved={{this.expenseSaved}}
         @onAdded={{this.billAdded}}

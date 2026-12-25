@@ -14,6 +14,7 @@ const ExpensesTemplate: TOC<{
     @month={{@model.month}}
     @tab={{@controller.tab}}
     @add={{@controller.add}}
+    @bill={{@controller.bill}}
   />
 </template>;
 

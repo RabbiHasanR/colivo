@@ -374,6 +374,14 @@ export default class EntryPage extends Component {
                       >Open receipt for what was taken</Button>
                     {{/if}}
                   {{/if}}
+                  {{#if this.entry.bill}}
+                    <LinkTo
+                      @route="authenticated.expenses.bill"
+                      @model={{this.entry.bill.id}}
+                      class="inline-flex min-h-touch items-center text-sm text-primary hover:text-primary-hover"
+                      data-test-see-bill
+                    >See the bill ›</LinkTo>
+                  {{/if}}
                   {{#if this.entry.lines.length}}
                     <ul class="flex flex-col text-sm tabular-nums">
                       {{#each this.entry.lines as |line|}}

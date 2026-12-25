@@ -1073,6 +1073,37 @@ module('Unit | Service | entries', function (hooks) {
     });
   }
 
+  for (const what of ['saved', 'withdrawn'] as const) {
+    test(`groceries from the home fund have the bills to pay on screen read again, as less is free to spend (${what})`, async function (assert) {
+      // GIVEN December's bills to pay, and what the home fund has for them,
+      //       are on screen
+      // WHEN  ৳450 of groceries from the home fund are ${what}
+      // THEN  the bills to pay are read again, once
+      const log = requestLog();
+      const bought = entry({
+        fund: 'home',
+        shared_from: 'held',
+        shared_part: '450.00',
+        pocket_part: '0.00',
+      });
+      worker.use(
+        log.handler,
+        billsToPayApi(),
+        saveGroceriesApi(() => bought),
+        decideEntryApi({ ...bought, status: 'withdrawn' }),
+      );
+      const entries = entriesService(this.owner);
+      await this.owner.lookup('service:bills').readToPay();
+      log.clear();
+
+      if (what === 'saved') await entries.saveGroceries(groceries());
+      if (what === 'withdrawn') await entries.withdraw(ENTRY_ID);
+
+      const reads = (await log.sent()).filter((each) => each.startsWith('GET'));
+      assert.deepEqual(reads, ['GET bills/to-pay']);
+    });
+  }
+
   test('a refund sends only its save; it joins the month on screen and the funds take the answer', async function (assert) {
     // GIVEN December's entries and the funds are on screen
     // WHEN  Rabbi refunds Hijam ৳2,000 of the ৳5,000 he holds

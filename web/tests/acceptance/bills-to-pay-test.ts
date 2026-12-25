@@ -1,6 +1,7 @@
 import { module, test } from 'qunit';
 import {
   click,
+  currentURL,
   fillIn,
   select,
   triggerEvent,
@@ -29,8 +30,13 @@ import {
 import { contactsApi } from 'colivo-web/tests/helpers/contacts';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import { entriesApi, entry } from 'colivo-web/tests/helpers/entries';
-import { fundsApi } from 'colivo-web/tests/helpers/funds';
-import { membersApi } from 'colivo-web/tests/helpers/members';
+import {
+  fundsApi,
+  groceryFund,
+  holder,
+  homeFund,
+} from 'colivo-web/tests/helpers/funds';
+import { membersApi, owner } from 'colivo-web/tests/helpers/members';
 
 module('Acceptance | bills to pay', function (hooks) {
   setupApplicationTest(hooks);
@@ -40,10 +46,10 @@ module('Acceptance | bills to pay', function (hooks) {
     // GIVEN Rabbi (owner) holds home fund cash; the home pays its cook,
     //       Rahima Begum; December has no bills
     // WHEN  on Expenses he adds Cook, not paid yet, ৳2,500 for December, and
-    //       saves; then on Bills to pay he presses Mark paid on Cook, adds
-    //       the receipt and saves
-    // THEN  Expenses says Cook is on To pay; Bills to pay lists Cook to
-    //       Rahima Begum, ৳2,500; once paid, Cook leaves Whom we owe
+    //       saves; there, on To pay, he presses Mark paid on Cook, chooses
+    //       the home fund, adds the receipt and saves
+    // THEN  To pay opens, saying Cook is on it, to Rahima Begum, ৳2,500;
+    //       once paid, Cook is on All and no longer on To pay
     const added: BillFields[] = [];
     const paid: BillPaymentFields[] = [];
     worker.use(
@@ -118,22 +124,23 @@ module('Acceptance | bills to pay', function (hooks) {
     );
     assert.dom('[data-test-saved]').hasText('Cook ৳2,500 is on To pay.');
 
-    await visit('/bills-to-pay');
+    assert.strictEqual(currentURL(), '/expenses?tab=to-pay');
     assert
       .dom('[data-test-to-pay-line="Cook"]')
       .includesText('To Rahima Begum · 01911-223344')
       .includesText('৳2,500');
 
     await click('[data-test-mark-paid="Cook"]');
-    assert.dom('[data-test-mark-paid-amount]').hasValue('2500');
-    await triggerEvent(
-      '[data-test-mark-paid-dialog] [data-test-receipt] input',
-      'change',
-      {
-        files: [pngFile('receipt.png')],
-      },
+    assert.strictEqual(
+      currentURL(),
+      `/expenses?add=bill&bill=${added[0]!.id}&tab=to-pay`,
     );
-    await click('[data-test-save-mark-paid]');
+    assert.dom('[data-test-expense-amount]').hasValue('2500');
+    await select('[data-test-expense-paid-from]', 'home_fund');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-expense]');
 
     assert.deepEqual(
       paid.map(({ bill_id, amount, paid_from }) => ({
@@ -143,6 +150,36 @@ module('Acceptance | bills to pay', function (hooks) {
       })),
       [{ bill_id: added[0]!.id, amount: '2500', paid_from: 'home_fund' }],
     );
+    assert.strictEqual(currentURL(), '/expenses');
+    assert.dom(`[data-test-entry="${paid[0]!.id}"]`).includesText('Cook');
+    await click('[data-test-expenses-tab="to-pay"]');
     assert.dom('[data-test-to-pay-line]').doesNotExist();
+  });
+
+  test('Give money to a member opens Give money on that bill', async function (assert) {
+    // GIVEN Rabbi (owner) holds home fund cash; December owes the cook
+    // WHEN  on Expenses → To pay he presses Give money to a member on Cook
+    // THEN  Give money opens with the cook's bill chosen
+    worker.use(
+      loggedInAs('owner', { id: owner.id }),
+      ...fundsApi([
+        groceryFund(),
+        homeFund({ holders: [holder(owner, '3000.00', 'owner')] }),
+      ]),
+      ...membersApi(),
+      billsToPayApi(
+        billsToPay({
+          lines: [toPayLine()],
+          total: '2500.00',
+          free_to_spend: '3000.00',
+          can_pay: true,
+        }),
+      ),
+    );
+    await visit('/expenses?tab=to-pay');
+
+    await click('[data-test-give-to-member="Cook"]');
+
+    assert.dom('[data-test-give-bill]').hasValue(toPayLine().bill_id!);
   });
 });

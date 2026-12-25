@@ -12,16 +12,16 @@ import {
   toPayLine,
 } from 'colivo-web/tests/helpers/bills';
 import BillPage from 'colivo-web/components/bills/bill-page';
-import BillsToPayPage from 'colivo-web/components/bills/bills-to-pay-page';
+import ToPayTab from 'colivo-web/components/expenses/to-pay-tab';
 
 module('Integration | Component | bills/member view', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test('a member sees a bill and Bills to pay with nothing to change', async function (assert) {
+  test('a member sees a bill and To pay with nothing to change', async function (assert) {
     // GIVEN Maruf (member) is looking; December owes the cook ৳2,500; the
     //       server says he can't change the bill nor pay it
-    // WHEN  he opens the cook's bill and Bills to pay
+    // WHEN  he opens the cook's bill and To pay
     // THEN  he sees the cook on both, with no Edit, Remove or Mark paid
     this.owner.lookup('service:session').me = me('member');
     worker.use(
@@ -37,7 +37,7 @@ module('Integration | Component | bills/member view', function (hooks) {
     assert.dom('[data-test-edit-bill]').doesNotExist();
     assert.dom('[data-test-remove-bill]').doesNotExist();
 
-    await render(<template><BillsToPayPage /></template>);
+    await render(<template><ToPayTab /></template>);
     assert.dom('[data-test-to-pay-line="Cook"]').exists();
     assert.dom('[data-test-mark-paid]').doesNotExist();
   });

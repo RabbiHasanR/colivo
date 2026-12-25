@@ -67,6 +67,14 @@ export type {
   ReturnReason,
 } from '../data/builders/entries';
 
+/**
+ * Whether an entry changes the bills to pay on screen: a bill paid does,
+ * and groceries from the home fund change what is free to pay them with
+ * (Phase 5, B60).
+ */
+const changesBills = (entry: { kind: string; fund: string | null }): boolean =>
+  entry.kind === 'bill' || (entry.kind === 'grocery' && entry.fund === 'home');
+
 /** Money recorded in the home (Phase 4): groceries in group 2. */
 export default class EntriesService extends Service {
   @service declare bills: BillsService;
@@ -260,7 +268,11 @@ export default class EntriesService extends Service {
       saveGroceries(fields),
     );
     const saved = content.data;
-    await Promise.all([this.fundsChanged(saved), this.homeSummary.changed()]);
+    await Promise.all([
+      this.fundsChanged(saved),
+      // Which reads Home's summary again too.
+      changesBills(saved) ? this.bills.changed() : this.homeSummary.changed(),
+    ]);
     this.showSaved(saved);
     if (saved.status === 'confirmed') this.totalsChanged();
     return saved;
@@ -387,15 +399,15 @@ export default class EntriesService extends Service {
 
   /**
    * What else a decision changed: a correction's entry, so the month on
-   * screen is read again (Phase 5, B40); a bill paid's bill, so the bills
-   * and Home's summary are.
+   * screen is read again (Phase 5, B40); a bill, or what is free to pay
+   * them with, so the bills to pay and Home's summary are.
    */
   private async decided(entry: Entry): Promise<void> {
     if (isCorrection(entry)) {
       this.store.markStale('entry');
       if (this.month) await this.readMonth(this.asked);
     }
-    if (entry.kind === 'bill') await this.bills.changed();
+    if (changesBills(entry)) await this.bills.changed();
   }
 
   /**

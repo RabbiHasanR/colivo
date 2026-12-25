@@ -6,13 +6,16 @@ import { tracked } from '@glimmer/tracking';
  * `/expenses?tab=groceries&add=bill` (Phase 5, B52, B54).
  */
 export default class AuthenticatedExpensesIndexController extends Controller {
-  queryParams = ['tab', 'add'];
+  queryParams = ['tab', 'add', 'bill'];
 
   /** 'all', 'groceries' or 'bills'. */
   @tracked tab = 'all';
 
   /** What Add expense opens on: 'groceries', 'bill' or 'household'; none is closed. */
   @tracked add: string | null = null;
+
+  /** The bill to pay the form opens on: Mark paid's (B60). */
+  @tracked bill: string | null = null;
 }
 
 declare module '@ember/controller' {

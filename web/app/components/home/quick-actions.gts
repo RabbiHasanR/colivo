@@ -11,7 +11,7 @@ const ACTION =
 /**
  * Home's Quick actions (colivo-design/web/WebManagerHome.html): Add expense,
  * opening its form on Expenses (Phase 5 B54), for the owner and managers
- * Record payment (Phase 5 B6), and Bills to pay (Phase 5 B13).
+ * Record payment (Phase 5 B6), and To pay (Phase 5 B60).
  */
 export default class QuickActions extends Component {
   @service declare session: SessionService;
@@ -22,7 +22,7 @@ export default class QuickActions extends Component {
       <div class="grid grid-cols-2 gap-2 px-4 pb-4">
         <LinkTo
           @route="authenticated.expenses.index"
-          @query={{hash add="groceries"}}
+          @query={{hash add="groceries" month=null}}
           class={{ACTION}}
           data-test-quick-add-expense
         >Add expense</LinkTo>
@@ -34,10 +34,11 @@ export default class QuickActions extends Component {
           >Record payment</LinkTo>
         {{/if}}
         <LinkTo
-          @route="authenticated.bills-to-pay"
+          @route="authenticated.expenses.index"
+          @query={{hash tab="to-pay" month=null}}
           class={{ACTION}}
-          data-test-quick-bills-to-pay
-        >Bills to pay</LinkTo>
+          data-test-quick-to-pay
+        >To pay</LinkTo>
       </div>
     </Card>
   </template>

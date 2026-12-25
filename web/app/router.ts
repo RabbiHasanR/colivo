@@ -18,7 +18,6 @@ Router.map(function () {
     // I paid a bill (Phase 5): `?bill=<id>` starts on that bill.
     this.route('pay-bill', { path: '/i-paid/bill' });
     // What the home still owes (Phase 5), a month at a time: `?month=`.
-    this.route('bills-to-pay');
     // Expenses (Phase 4), a month at a time: `?month=2026-12-01`. Its index
     // lists them, by `?tab=`, and opens Add expense at `?add=` (Phase 5);
     // Funds (group 4) and Give money (group 5) read the same month.

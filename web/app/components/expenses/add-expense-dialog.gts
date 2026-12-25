@@ -39,6 +39,8 @@ interface AddExpenseDialogSignature {
   Args: {
     /** What it opens on: groceries, a bill or household things. */
     kind: string;
+    /** The bill to pay it opens on: Mark paid's (B60). */
+    bill?: string | null;
     onClose: () => void;
     /** Called once an expense is saved, and the new bill's name, if any. */
     onSaved: (saved: Entry, newBill?: string) => void;
@@ -124,6 +126,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
             />
           {{else if (eq this.kind "bill")}}
             <BillForm
+              @bill={{@bill}}
               @members={{choices.members}}
               @spendableBy={{choices.spendableBy}}
               @categories={{choices.categories}}

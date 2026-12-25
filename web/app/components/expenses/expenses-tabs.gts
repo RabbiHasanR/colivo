@@ -11,9 +11,17 @@ const LISTS = [
   { tab: 'bills', label: 'Bills and household' },
 ];
 
+/** "To pay · 3", or "To pay" with nothing left or not known (B60). */
+const toPayLabel = (left: number | undefined): string =>
+  left ? `To pay · ${left}` : 'To pay';
+
 interface ExpensesTabsSignature {
-  /** The tab on screen: 'all', 'groceries', 'bills' or 'funds'. */
-  Args: { current: string };
+  Args: {
+    /** The tab on screen: 'all', 'groceries', 'bills', 'to-pay' or 'funds'. */
+    current: string;
+    /** How many bills are left to pay, where that is known. */
+    toPay?: number;
+  };
 }
 
 /**
@@ -32,6 +40,13 @@ const ExpensesTabs: TOC<ExpensesTabsSignature> = <template>
         data-test-expenses-tab={{list.tab}}
       >{{list.label}}</LinkTo>
     {{/each}}
+    <LinkTo
+      @route="authenticated.expenses.index"
+      @query={{hash tab="to-pay"}}
+      class={{segmentClasses (eq @current "to-pay")}}
+      aria-current={{if (eq @current "to-pay") "page"}}
+      data-test-expenses-tab="to-pay"
+    >{{toPayLabel @toPay}}</LinkTo>
     <LinkTo
       @route="authenticated.expenses.funds"
       class={{segmentClasses (eq @current "funds")}}

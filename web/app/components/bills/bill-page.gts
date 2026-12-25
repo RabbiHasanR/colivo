@@ -1,6 +1,6 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
-import { fn, get } from '@ember/helper';
+import { fn, get, hash } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
@@ -159,8 +159,9 @@ export default class BillPage extends Component<BillPageSignature> {
         <div class="flex flex-col gap-1">
           <LinkTo
             @route="authenticated.expenses.index"
+            @query={{hash tab="to-pay"}}
             class="text-[13px] text-muted hover:underline"
-          >‹ Expenses</LinkTo>
+          >‹ To pay</LinkTo>
           <h1 class="text-3xl font-semibold">{{this.title}}</h1>
         </div>
         {{#if this.canChange}}

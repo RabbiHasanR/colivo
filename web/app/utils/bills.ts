@@ -85,19 +85,35 @@ interface BillLine {
   amount: string;
 }
 
-/**
- * The bills money can be given for or paid toward (B23, B24): this month's
- * with something left, then earlier months'; worked-out lines have no bill
- * yet, so they aren't among them.
- */
-export function billsToChoose<T extends BillLine>(toPay: {
+/** What the home still owes: this month's bills, then earlier months'. */
+export function linesLeft<T>(toPay: {
   lines: readonly T[];
   earlier: ReadonlyArray<{ lines: readonly T[] }>;
 }): T[] {
-  return [
-    ...toPay.lines,
-    ...toPay.earlier.flatMap((each) => each.lines),
-  ].filter((line) => line.bill_id !== null);
+  return [...toPay.lines, ...toPay.earlier.flatMap((each) => each.lines)];
+}
+
+/**
+ * The bills money can be given for or paid toward (B23, B24): those with
+ * something left; Estimated lines have no bill yet, so they aren't among
+ * them.
+ */
+export function billsToChoose<T extends BillLine>(
+  toPay: Parameters<typeof linesLeft<T>>[0],
+): T[] {
+  return linesLeft(toPay).filter((line) => line.bill_id !== null);
+}
+
+/**
+ * What Mark paid opens the form on (Phase 5, B60): the line's bill, or for
+ * an Estimated one, which has none yet, its bill category and month.
+ */
+export function lineId(line: {
+  bill_id: string | null;
+  bill_category: { id: string };
+  month: string;
+}): string {
+  return line.bill_id ?? `${line.bill_category.id}.${line.month}`;
 }
 
 /**
@@ -114,16 +130,17 @@ export function billChoiceText(line: BillLine, month: string): string {
 
 /**
  * A bill to pay among Add expense's bills: "Electricity · ৳1,840 to pay",
- * or "Cook · ৳300 to pay · From November" for an earlier month's (Phase 5,
- * B54).
+ * "Gas · Estimated ৳1,080", or "Cook · ৳300 to pay · From November" for an
+ * earlier month's (Phase 5, B54).
  */
 export function toPayChoiceText(
-  line: { name: string; month: string; amount: string },
+  line: { name: string; month: string; amount: string; estimated: boolean },
   month: string,
 ): string {
+  const amount = formatTaka(line.amount);
   return [
     line.name,
-    `${formatTaka(line.amount)} to pay`,
+    line.estimated ? `Estimated ${amount}` : `${amount} to pay`,
     ...(line.month === month ? [] : [`From ${monthName(line.month)}`]),
   ].join(' · ');
 }

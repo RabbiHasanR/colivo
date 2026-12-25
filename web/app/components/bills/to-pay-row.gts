@@ -1,27 +1,49 @@
 import type { TOC } from '@ember/component/template-only';
+import { hash } from '@ember/helper';
+import { LinkTo } from '@ember/routing';
 import type { ToPayLine } from '../../services/bills';
-import { classLabel, classTone, dueText, paidToText } from '../../utils/bills';
+import {
+  classLabel,
+  classTone,
+  dueText,
+  lineId,
+  paidToText,
+} from '../../utils/bills';
 import { formatTaka } from '../../utils/money';
+import { buttonClasses } from '../ui/button';
 import Tag from '../ui/tag';
 
 const CELL = 'px-3.5 py-3 text-left align-middle';
 
 interface ToPayRowSignature {
-  Args: { line: ToPayLine };
-  /** What can be done about it: Mark paid (B16). */
-  Blocks: { default: [] };
+  Args: {
+    line: ToPayLine;
+    /** I can record it paid (B60). */
+    marksPaid: boolean;
+    /** I can give a member money for it, from the home fund I hold (B23). */
+    givesMoney: boolean;
+  };
 }
 
 /**
  * A bill left to pay (colivo-design/web/WebBillsToPay.html): its name and
- * whom it is paid to, its class, note and due date, and what is left (B13).
+ * whom it is paid to, its class, note and due date, what is left (B13), and
+ * what I can do about it. An Estimated one has no bill, so no page, yet.
  */
 const ToPayRow: TOC<ToPayRowSignature> = <template>
-  <tr
-    class="border-t border-divider"
-    data-test-to-pay-line={{@line.bill_category.name}}
-  >
-    <td class={{CELL}}>{{@line.bill_category.name}}</td>
+  <tr class="border-t border-divider" data-test-to-pay-line={{@line.name}}>
+    <td class={{CELL}}>
+      {{#if @line.bill_id}}
+        <LinkTo
+          @route="authenticated.expenses.bill"
+          @model={{@line.bill_id}}
+          class="hover:underline"
+          data-test-bill-link
+        >{{@line.name}}</LinkTo>
+      {{else}}
+        {{@line.name}}
+      {{/if}}
+    </td>
     <td class={{CELL}}>
       <span class="flex flex-wrap gap-1">
         <Tag @tone={{classTone @line.bill_category.bill_class}}>{{classLabel
@@ -44,7 +66,26 @@ const ToPayRow: TOC<ToPayRowSignature> = <template>
     <td class="{{CELL}} text-right tabular-nums">{{formatTaka
         @line.amount
       }}</td>
-    <td class="{{CELL}} text-right whitespace-nowrap">{{yield}}</td>
+    <td class={{CELL}}>
+      <span class="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+        {{#if @marksPaid}}
+          <LinkTo
+            @route="authenticated.expenses.index"
+            @query={{hash add="bill" bill=(lineId @line)}}
+            class={{buttonClasses "secondary"}}
+            data-test-mark-paid={{@line.name}}
+          >Mark paid</LinkTo>
+        {{/if}}
+        {{#if @givesMoney}}
+          <LinkTo
+            @route="authenticated.expenses.give"
+            @query={{hash bill=@line.bill_id}}
+            class="text-sm font-semibold text-primary hover:text-primary-hover"
+            data-test-give-to-member={{@line.name}}
+          >Give money to a member</LinkTo>
+        {{/if}}
+      </span>
+    </td>
   </tr>
 </template>;
 

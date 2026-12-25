@@ -45,6 +45,7 @@ import {
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import BillForm from 'colivo-web/components/expenses/bill-form';
+import { lineId } from 'colivo-web/utils/bills';
 
 /** 10 am in Dhaka on 12 Dec 2026. */
 const now = new Date('2026-12-12T04:00:00Z');
@@ -810,5 +811,206 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
     await click('[data-test-save-expense]');
     assert.strictEqual(sent.length, 2);
     assert.strictEqual(sent[0]!.id, sent[1]!.id);
+  });
+
+  test('Mark paid starts on that bill, what is left of it and whom it is paid to, and pays it', async function (assert) {
+    // GIVEN December owes the cook ৳1,000 more, paid to Rahima Begum; I (the
+    //       owner) hold ৳3,000 of the home fund
+    // WHEN  the form opens on that bill; I choose the home fund, add the
+    //       receipt and save
+    // THEN  it starts on the cook's bill, ৳1,000 and Rahima; one POST
+    //       /entries/bills pays that bill
+    const sent: BillPaymentFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    const spendableBy = [spends(RABBI, { home_fund: '3000.00' })];
+    const left = billsToPay({ lines: [toPayLine({ amount: '1000.00' })] });
+    await render(
+      <template>
+        <BillForm
+          @bill={{COOK_BILL_ID}}
+          @members={{members}}
+          @spendableBy={{spendableBy}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{left}}
+          @now={{now}}
+        />
+      </template>,
+    );
+
+    assert.dom('[data-test-expense-bill]').hasValue(COOK_BILL_ID);
+    assert.dom('[data-test-expense-amount]').hasValue('1000');
+    assert.dom('[data-test-expense-paid-to]').hasValue(paidToRahima.id);
+    await select('[data-test-expense-paid-from]', 'home_fund');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      sent.map(({ id, ...fields }) => ({ ...fields, has_id: Boolean(id) })),
+      [
+        {
+          has_id: true,
+          bill_id: COOK_BILL_ID,
+          occurred_on: '2026-12-12',
+          amount: '1000',
+          paid_from: 'home_fund',
+          with_pocket: true,
+          paid_to_contact_id: paidToRahima.id,
+          receipt_id: RECEIPT_ID,
+        },
+      ],
+    );
+  });
+
+  test('Mark paid on an Estimated line asks the actual amount, adds the bill for its month, then pays it', async function (assert) {
+    // GIVEN November's Landlord rent is worked out at ৳15,645, Estimated
+    // WHEN  the form opens on it; I (the owner) type the actual ৳15,800, add
+    //       the receipt and save
+    // THEN  the amount starts empty, saying what was estimated; POST /bills
+    //       adds Landlord rent for November at 15800, then POST
+    //       /entries/bills pays that bill
+    const rent = {
+      id: '01a1fd00-0000-7000-8000-0000000000d9',
+      name: 'Landlord rent',
+      bill_class: 'rent' as const,
+      starting: 'landlord_rent' as const,
+    };
+    const added: BillFields[] = [];
+    const paid: BillPaymentFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      addBillApi(
+        (fields) => bill({ id: fields.id, bill_category: rent }),
+        added,
+      ),
+      payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), paid),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    const estimated = toPayLine({
+      bill_id: null,
+      bill_category: rent,
+      month: '2026-11-01',
+      due_on: null,
+      note: null,
+      paid_to: null,
+      amount: '15645.00',
+      estimated: true,
+    });
+    const rentDue = billsToPay({
+      earlier: [{ month: '2026-11-01', lines: [estimated] }],
+    });
+    const chosen = lineId(estimated);
+    await render(
+      <template>
+        <BillForm
+          @bill={{chosen}}
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{rentDue}}
+          @now={{now}}
+        />
+      </template>,
+    );
+    assert
+      .dom('[data-test-expense-bill] option:checked')
+      .hasText('Landlord rent · Estimated ৳15,645 · From November');
+    assert.dom('[data-test-expense-amount]').hasValue('');
+    assert
+      .dom('[data-test-field="amount"]')
+      .includesText('Estimated ৳15,645. Enter what was really paid.');
+
+    await fillIn('[data-test-expense-amount]', '15800');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      added.map(({ bill_category_id, month, amount }) => ({
+        bill_category_id,
+        month,
+        amount,
+      })),
+      [{ bill_category_id: rent.id, month: '2026-11-01', amount: '15800' }],
+    );
+    assert.deepEqual(
+      paid.map(({ bill_id, amount }) => ({ bill_id, amount })),
+      [{ bill_id: added[0]?.id, amount: '15800' }],
+    );
+  });
+
+  test('a refused payment of an Estimated line is sent again without adding its bill twice', async function (assert) {
+    // GIVEN the Estimated Landlord rent was marked paid: its bill was added,
+    //       but the payment was refused
+    // WHEN  I (the owner) press Save again
+    // THEN  only the payment is sent again, for the bill already added
+    const added: BillFields[] = [];
+    const paid: BillPaymentFields[] = [];
+    let refuses = true;
+    worker.use(
+      ...uploadsApi(),
+      addBillApi((fields) => bill({ id: fields.id }), added),
+      http.post('*/api/v1/entries/bills', async ({ request }) => {
+        paid.push((await request.json()) as BillPaymentFields);
+        if (!refuses) {
+          const saved = entry({ id: paid[0]?.id, kind: 'bill' });
+          const data = { funds: null, spendable_by: null, spent: null };
+          return HttpResponse.json(
+            { success: true, data: { ...data, ...saved } },
+            { status: 201 },
+          );
+        }
+        refuses = false;
+        const message = 'Not enough cash in the home fund.';
+        return HttpResponse.json(
+          { success: false, message, errors: [message] },
+          { status: 409 },
+        );
+      }),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    const estimated = toPayLine({
+      bill_id: null,
+      name: 'Landlord rent',
+      amount: '15645.00',
+      estimated: true,
+    });
+    const rentDue = billsToPay({ lines: [estimated] });
+    const chosen = lineId(estimated);
+    await render(
+      <template>
+        <BillForm
+          @bill={{chosen}}
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{rentDue}}
+          @now={{now}}
+        />
+      </template>,
+    );
+    await fillIn('[data-test-expense-amount]', '15800');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-expense]');
+    assert
+      .dom('[data-test-expense-error]')
+      .hasText('Not enough cash in the home fund.');
+
+    await click('[data-test-save-expense]');
+
+    assert.strictEqual(added.length, 1, 'the bill is added once');
+    assert.deepEqual(
+      paid.map(({ id, bill_id }) => ({ id, bill_id })),
+      [0, 1].map(() => ({ id: paid[0]!.id, bill_id: added[0]!.id })),
+    );
   });
 });

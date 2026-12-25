@@ -28,6 +28,8 @@ export default class AuthenticatedExpensesIndexRoute extends Route {
     controller: AuthenticatedExpensesIndexController,
     isExiting: boolean,
   ): void {
-    if (isExiting) controller.add = null;
+    if (!isExiting) return;
+    controller.add = null;
+    controller.bill = null;
   }
 }

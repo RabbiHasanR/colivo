@@ -666,12 +666,15 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 
 ### B60 — To pay
 
-- [x] T60.1 web integration — this month's lines, "From September", the total and free to spend; no class cards and no Already paid
-- [x] T60.2 web integration — Mark paid opens the form with that bill and what is left of it
-- [x] T60.3 web integration — Mark paid on an Estimated line asks the actual amount, adds the bill, then pays it
-- [x] T60.4 web integration — a home fund keeper has Mark paid on entered bills, not on Estimated ones (the API refuses them a new bill, 403)
-- [x] T60.5 web integration — a bill's name links to its page
-- [x] T60.6 web integration — the entry page of a payment links to its bill
+- [x] T60.1 web integration — this month's lines, "From September", the total and free to spend; no class cards and no Already paid ✅
+- [x] T60.2 web integration — Mark paid opens the form with that bill and what is left of it ✅
+- [x] T60.3 web integration — Mark paid on an Estimated line asks the actual amount, adds the bill, then pays it ✅
+- [x] T60.4 web integration — a home fund keeper has Mark paid on entered bills, not on Estimated ones (the API refuses them a new bill, 403) ✅
+- [x] T60.5 web integration — a bill's name links to its page ✅
+- [x] T60.6 web integration — the entry page of a payment links to its bill ✅
+- [x] T60.7 web integration — a refused payment of an Estimated line is sent again without adding its bill twice (added while building) ✅
+- [x] T60.8 web unit — groceries paid from the home fund have the bills to pay on screen read again (added while building) ✅
+- [x] T60.9 web acceptance — Home's Add expense opens this month, whatever month Expenses was last on (added while building) ✅
 
 ### B61 — The rest comes from the pocket
 

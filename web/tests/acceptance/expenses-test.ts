@@ -244,6 +244,19 @@ module('Acceptance | expenses', function (hooks) {
     assert.dom('[data-test-add-expense-dialog]').doesNotExist();
   });
 
+  test("Home's Add expense opens this month, whatever month Expenses was last on", async function (assert) {
+    // GIVEN Maruf (a member) looked at November's expenses, then went Home
+    // WHEN  he presses Quick actions → Add expense
+    // THEN  Expenses opens on this month, with the form
+    worker.use(loggedInAs('member'));
+    await visit('/expenses?month=2026-11-01');
+    await visit('/');
+
+    await click('[data-test-quick-add-expense]');
+
+    assert.strictEqual(currentURL(), '/expenses?add=groceries');
+  });
+
   test('once an expense is saved, Expenses says so and shows them all', async function (assert) {
     // GIVEN Rabbi (owner) is on Expenses → Groceries, adding household things
     // WHEN  he saves ৳360 of LED bulbs with a receipt
@@ -281,7 +294,7 @@ module('Acceptance | expenses', function (hooks) {
     // GIVEN Rabbi (owner) is adding "Water bill", not one of our bills
     // WHEN  he ticks Save it to our bills, says it isn't paid yet, and
     //       saves ৳900
-    // THEN  Expenses says it is on To pay and now in our bills; opened
+    // THEN  To pay opens, saying it is on it and now in our bills; opened
     //       again, the form offers it
     const water = billCategory({ name: 'Water bill' });
     worker.use(
@@ -303,6 +316,7 @@ module('Acceptance | expenses', function (hooks) {
     assert
       .dom('[data-test-saved]')
       .hasText('Water bill ৳900 is on To pay. Water bill is now in our bills.');
+    assert.strictEqual(currentURL(), '/expenses?tab=to-pay');
     await click('[data-test-add-expense]');
     await click('[data-test-expense-for="bill"]');
     assert.dom('[data-test-expense-bill]').includesText('Water bill');

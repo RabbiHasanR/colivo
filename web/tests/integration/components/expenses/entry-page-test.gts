@@ -896,4 +896,31 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     assert.dom('[data-test-edit-entry]').doesNotExist();
     assert.dom('[data-test-correct-entry]').doesNotExist();
   });
+
+  test("a payment of a bill the home owed links to that bill's page", async function (assert) {
+    // GIVEN Maruf's ৳1,000 toward the cook's bill, then ৳300 of bulbs, of no
+    //       bill the home owed
+    // WHEN  each one's page shows
+    // THEN  the first has "See the bill ›" to the cook's bill; the bulbs
+    //       don't
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    this.owner.lookup('service:session').me = me('member');
+    const entries = this.owner.lookup('service:entries');
+    entries.opened = entry({
+      kind: 'bill',
+      bill_category: COOK,
+      bill: COOK_BILL_REF,
+      history: [],
+    });
+    await render(<template><EntryPage /></template>);
+
+    assert
+      .dom('[data-test-see-bill]')
+      .hasText('See the bill ›')
+      .hasAttribute('href', `/expenses/bills/${COOK_BILL_REF.id}`);
+
+    entries.opened = entry({ kind: 'bill', note: 'Bulbs', history: [] });
+    await settled();
+    assert.dom('[data-test-see-bill]').doesNotExist();
+  });
 });

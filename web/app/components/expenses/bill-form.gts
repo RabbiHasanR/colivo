@@ -15,7 +15,12 @@ import type {
   Entry,
 } from '../../services/entries';
 import type SessionService from '../../services/session';
-import { billsToChoose, classLabel, toPayChoiceText } from '../../utils/bills';
+import {
+  classLabel,
+  lineId,
+  linesLeft,
+  toPayChoiceText,
+} from '../../utils/bills';
 import { todayIn } from '../../utils/dates';
 import {
   BILL_SOURCES,
@@ -40,7 +45,7 @@ import {
 } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
-import { amountToType } from '../../utils/money';
+import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, formatMonth } from '../../utils/months';
 import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
@@ -90,6 +95,8 @@ interface BillFormSignature {
   Args: {
     /** Things bought for the home, not one of its bills. */
     household?: boolean;
+    /** The bill to pay it opens on, by its `lineId` (B60). */
+    bill?: string | null;
     /** A bill paid to edit, fix and send again, or correct; none is new. */
     entry?: Entry;
     /** The home's current members, who may have paid it. */
@@ -127,6 +134,10 @@ export default class BillForm extends Component<BillFormSignature> {
   @service declare session: SessionService;
 
   @tracked id = newId();
+  /** The id an Estimated line is added with, kept for a retry. */
+  readonly newBillId = newId();
+  /** The bill an Estimated line became, once added (B60). */
+  private addedBillId: string | null = null;
   /** Which bill?: a bill to pay's id, a bill category's, or another. */
   @tracked choice = '';
   /** What another bill is called. */
@@ -136,7 +147,7 @@ export default class BillForm extends Component<BillFormSignature> {
   @tracked billClass: NewBill['bill_class'] = 'postpaid';
   @tracked saidPaid = true;
   @tracked note = '';
-  @tracked amount = '';
+  @tracked typedAmount: string | null = null;
   /** Household things as priced items, instead of an amount (B55). */
   @tracked lines: ItemLine[] = [];
   @tracked typedMonth: string | null = null;
@@ -155,6 +166,9 @@ export default class BillForm extends Component<BillFormSignature> {
   constructor(owner: Owner, args: BillFormSignature['Args']) {
     super(owner, args);
     const { entry } = args;
+    if (args.bill && this.owed.some((line) => lineId(line) === args.bill)) {
+      this.choice = args.bill;
+    }
     if (!entry) return;
     this.choice = entry.bill?.id ?? entry.bill_category?.id ?? '';
     this.typedDate = entry.occurred_on;
@@ -163,7 +177,7 @@ export default class BillForm extends Component<BillFormSignature> {
       name,
       price: amountToType(price),
     }));
-    if (!this.hasLines) this.amount = amountToType(entry.amount);
+    if (!this.hasLines) this.typedAmount = amountToType(entry.amount);
     this.typedPaidTo = entry.paid_to?.id ?? '';
     this.setPaidFrom(sourceOf(entry));
     if (this.fromFund && (this.sourceKept || hasPocketPart(entry))) {
@@ -189,9 +203,16 @@ export default class BillForm extends Component<BillFormSignature> {
     return sendsAgain(this.args.entry) && !this.receipt;
   }
 
-  /** The bills to pay of this month and earlier ones. */
+  /**
+   * The bills to pay of this month and earlier ones. An Estimated line has
+   * no bill yet: it is there only when it is the one marked paid (B60).
+   */
   get owed(): ToPayLine[] {
-    return this.args.toPay ? billsToChoose(this.args.toPay) : [];
+    const { toPay, bill } = this.args;
+    if (!toPay) return [];
+    return linesLeft(toPay).filter(
+      (line) => line.bill_id !== null || lineId(line) === bill,
+    );
   }
 
   /**
@@ -249,7 +270,7 @@ export default class BillForm extends Component<BillFormSignature> {
     return [
       { value: '', label: 'Choose the bill' },
       ...this.owed.map((line) => ({
-        value: line.bill_id ?? '',
+        value: lineId(line),
         label: toPayChoiceText(line, month),
       })),
       ...this.others.map(({ id, name }) => ({ value: id, label: name })),
@@ -259,7 +280,7 @@ export default class BillForm extends Component<BillFormSignature> {
 
   /** The bill to pay chosen. */
   get line(): ToPayLine | undefined {
-    return this.owed.find((each) => each.bill_id === this.choice);
+    return this.owed.find((each) => lineId(each) === this.choice);
   }
 
   /** A bill that isn't in our bills. */
@@ -312,6 +333,20 @@ export default class BillForm extends Component<BillFormSignature> {
 
   get hasLines(): boolean {
     return this.lines.length > 0;
+  }
+
+  /** The amount typed; a bill to pay starts at what is left of it (B60). */
+  get amount(): string {
+    const { line } = this;
+    const left = line && !line.estimated ? amountToType(line.amount) : '';
+    return this.typedAmount ?? left;
+  }
+
+  /** An Estimated line asks what was really paid. */
+  get amountHint(): string | undefined {
+    return this.line?.estimated
+      ? `Estimated ${formatTaka(this.line.amount)}. Enter what was really paid.`
+      : undefined;
   }
 
   /** The amount typed, or the running sum of the items' prices. */
@@ -469,10 +504,11 @@ export default class BillForm extends Component<BillFormSignature> {
     return sendsAgain(this.args.entry) ? NEW_RECEIPT_LABEL : RECEIPT_LABEL;
   }
 
-  /** Another bill is paid to its own contact. */
+  /** Another bill is paid to its own contact, and starts at what is left. */
   @action choose(value: string): void {
     this.choice = value;
     this.typedPaidTo = null;
+    if (this.line) this.typedAmount = null;
   }
 
   @action setNewName(value: string): void {
@@ -508,7 +544,7 @@ export default class BillForm extends Component<BillFormSignature> {
   }
 
   @action setAmount(value: string): void {
-    this.amount = value;
+    this.typedAmount = value;
   }
 
   @action setDate(value: string): void {
@@ -623,13 +659,29 @@ export default class BillForm extends Component<BillFormSignature> {
     });
   }
 
+  /** The bill a line is; an Estimated one is first added, at what was paid. */
+  private async billOf(line: ToPayLine): Promise<string> {
+    if (line.bill_id) return line.bill_id;
+    this.addedBillId ??= (
+      await this.bills.add({
+        id: this.newBillId,
+        bill_category_id: line.bill_category.id,
+        month: line.month,
+        amount: this.amount,
+      })
+    ).id;
+    return this.addedBillId;
+  }
+
   /** Report it paid, with its receipt. */
-  private pay(): Promise<Entry> {
+  private async pay(): Promise<Entry> {
+    const { line } = this;
+    const paysFor = line ? { bill_id: await this.billOf(line) } : this.bill;
     return this.entries.payBill({
       id: this.id,
       // None means mine.
       ...(this.payer !== this.myId ? { member_id: this.payer } : {}),
-      ...(this.line ? { bill_id: this.choice } : this.bill),
+      ...paysFor,
       ...this.spent,
       ...(this.asksPaidTo && this.paidTo
         ? { paid_to_contact_id: this.paidTo }
@@ -761,6 +813,7 @@ export default class BillForm extends Component<BillFormSignature> {
       {{/if}}
       <Field
         @label="Amount (৳)"
+        @hint={{this.amountHint}}
         @errors={{get this.fieldErrors "amount"}}
         data-test-field="amount"
         as |id|
