@@ -2,7 +2,7 @@ import Component from '@glimmer/component';
 import type Owner from '@ember/owner';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { fn, get } from '@ember/helper';
+import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
@@ -46,6 +46,7 @@ import Field from '../ui/field';
 import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import TextInput from '../ui/text-input';
+import ItemLines, { type ItemLine } from './item-lines';
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
@@ -71,12 +72,6 @@ interface AddGroceriesSignature {
   };
 }
 
-/** One priced item as typed (B38). */
-interface Line {
-  name: string;
-  price: string;
-}
-
 /**
  * The Add groceries form (colivo-design/web/WebExpenses.html): bought from
  * the buyer's own pocket, with a receipt (B1). Each new entry gets its own
@@ -94,7 +89,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   @tracked sharedPart = '';
   @tracked items = '';
   /** Priced items instead of the amount and items written out (B38). */
-  @tracked lines: Line[] = [];
+  @tracked lines: ItemLine[] = [];
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
   /** Why an edit was made, for its history row (B41). */
@@ -283,20 +278,8 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       : this.amount;
   }
 
-  @action addLine(): void {
-    this.lines = [...this.lines, { name: '', price: '' }];
-  }
-
-  @action removeLine(index: number): void {
-    this.lines = this.lines.toSpliced(index, 1);
-  }
-
-  @action setLineName(index: number, name: string): void {
-    this.lines = this.lines.with(index, { ...this.lines[index]!, name });
-  }
-
-  @action setLinePrice(index: number, price: string): void {
-    this.lines = this.lines.with(index, { ...this.lines[index]!, price });
+  @action setLines(lines: ItemLine[]): void {
+    this.lines = lines;
   }
 
   @action uploaded(file: UploadedFile): void {
@@ -401,44 +384,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           />
         </Field>
       {{/unless}}
-      {{! By position: each keystroke makes a new line object, and by identity
-        its row would be built again, losing the cursor (B45). }}
-      {{#each this.lines key="@index" as |line index|}}
-        <div class="flex items-center gap-2" data-test-line={{index}}>
-          <div class="min-w-0 flex-1">
-            <TextInput
-              aria-label="Item"
-              placeholder="Item"
-              @value={{line.name}}
-              @onInput={{fn this.setLineName index}}
-              data-test-line-name
-            />
-          </div>
-          <div class="w-28 shrink-0">
-            <TextInput
-              inputmode="decimal"
-              aria-label="Price (৳)"
-              placeholder="Price"
-              @value={{line.price}}
-              @onInput={{fn this.setLinePrice index}}
-              data-test-line-price
-            />
-          </div>
-          <button
-            type="button"
-            class="px-2 text-lg text-muted hover:text-ink"
-            aria-label="Remove item"
-            {{on "click" (fn this.removeLine index)}}
-            data-test-remove-line
-          >×</button>
-        </div>
-      {{/each}}
-      <Button
-        @variant="link"
-        class="self-start"
-        {{on "click" this.addLine}}
-        data-test-add-line
-      >+ Add item</Button>
+      <ItemLines @lines={{this.lines}} @onChange={{this.setLines}} />
       <Field
         @label="Amount (৳)"
         @errors={{get this.fieldErrors "amount"}}

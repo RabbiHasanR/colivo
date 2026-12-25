@@ -256,4 +256,65 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
     await select('[data-test-expense-bill]', internet.id);
     assert.dom('[data-test-expense-paid]').doesNotExist();
   });
+
+  test('household things as priced items are sent in order, with no amount or note', async function (assert) {
+    // GIVEN I am a member
+    // WHEN  I add LED bulbs ৳180 and a bucket ৳250.50, and save with a
+    //       receipt
+    // THEN  What did you buy? goes as the first is added; one POST
+    //       /entries/bills carries the two in order under Household, with
+    //       no amount or note, as the API adds them up
+    const sent: BillPaymentFields[] = [];
+    const nothingOwed = billsToPay();
+    worker.use(
+      ...uploadsApi(),
+      payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(
+      <template>
+        <BillForm
+          @household={{true}}
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{nothingOwed}}
+          @now={{now}}
+        />
+      </template>,
+    );
+    await fillIn('[data-test-expense-note]', 'bulbs');
+
+    await click('[data-test-add-line]');
+    assert.dom('[data-test-expense-note]').doesNotExist();
+    await fillIn('[data-test-line="0"] [data-test-line-name]', 'LED bulbs');
+    await fillIn('[data-test-line="0"] [data-test-line-price]', '180');
+    await click('[data-test-add-line]');
+    await fillIn('[data-test-line="1"] [data-test-line-name]', 'Bucket');
+    await fillIn('[data-test-line="1"] [data-test-line-price]', '250.50');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      sent.map(({ bill_category_id, lines, amount, note }) => ({
+        bill_category_id,
+        lines,
+        amount,
+        note,
+      })),
+      [
+        {
+          bill_category_id: household.id,
+          lines: [
+            { name: 'LED bulbs', price: '180' },
+            { name: 'Bucket', price: '250.50' },
+          ],
+          amount: undefined,
+          note: undefined,
+        },
+      ],
+    );
+  });
 });

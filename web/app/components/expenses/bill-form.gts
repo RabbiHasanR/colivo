@@ -12,7 +12,12 @@ import type { Entry } from '../../services/entries';
 import type SessionService from '../../services/session';
 import { billsToChoose, toPayChoiceText } from '../../utils/bills';
 import { todayIn } from '../../utils/dates';
-import { payerOptions, pocketText, whoConfirmsText } from '../../utils/entries';
+import {
+  linesSum,
+  payerOptions,
+  pocketText,
+  whoConfirmsText,
+} from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
 import { DEFAULT_TIME_ZONE, formatMonth } from '../../utils/months';
@@ -26,6 +31,7 @@ import Field from '../ui/field';
 import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import TextInput from '../ui/text-input';
+import ItemLines, { type ItemLine } from './item-lines';
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
@@ -79,6 +85,8 @@ export default class BillForm extends Component<BillFormSignature> {
   @tracked saidPaid = true;
   @tracked note = '';
   @tracked amount = '';
+  /** Household things as priced items, instead of an amount (B55). */
+  @tracked lines: ItemLine[] = [];
   @tracked typedMonth: string | null = null;
   @tracked dueOn = '';
   @tracked typedDate: string | null = null;
@@ -88,7 +96,7 @@ export default class BillForm extends Component<BillFormSignature> {
   @tracked refusal: Refusal | null = null;
 
   /** The bills to pay of this month and earlier ones. */
-  get lines(): ToPayLine[] {
+  get owed(): ToPayLine[] {
     return billsToChoose(this.args.toPay);
   }
 
@@ -98,11 +106,11 @@ export default class BillForm extends Component<BillFormSignature> {
    */
   get others(): BillCategory[] {
     const { month } = this.args.toPay;
-    const owed = this.lines
+    const owedNow = this.owed
       .filter((line) => line.month === month)
       .map((line) => line.bill_category.id);
     return this.args.categories.filter(
-      ({ id, starting }) => starting !== 'household' && !owed.includes(id),
+      ({ id, starting }) => starting !== 'household' && !owedNow.includes(id),
     );
   }
 
@@ -110,7 +118,7 @@ export default class BillForm extends Component<BillFormSignature> {
     const { month } = this.args.toPay;
     return [
       { value: '', label: 'Choose the bill' },
-      ...this.lines.map((line) => ({
+      ...this.owed.map((line) => ({
         value: line.bill_id ?? '',
         label: toPayChoiceText(line, month),
       })),
@@ -120,7 +128,7 @@ export default class BillForm extends Component<BillFormSignature> {
 
   /** The bill to pay chosen. */
   get line(): ToPayLine | undefined {
-    return this.lines.find((each) => each.bill_id === this.choice);
+    return this.owed.find((each) => each.bill_id === this.choice);
   }
 
   /** The bill category paid on the spot. */
@@ -140,6 +148,17 @@ export default class BillForm extends Component<BillFormSignature> {
 
   get isPaid(): boolean {
     return !this.asksIfPaid || this.saidPaid;
+  }
+
+  get hasLines(): boolean {
+    return this.lines.length > 0;
+  }
+
+  /** The amount typed, or the running sum of the items' prices. */
+  get amountShown(): string {
+    return this.hasLines
+      ? linesSum(this.lines.map((line) => line.price))
+      : this.amount;
   }
 
   /** One of our bills paid on the spot may say what it was. */
@@ -248,6 +267,10 @@ export default class BillForm extends Component<BillFormSignature> {
     this.note = value;
   }
 
+  @action setLines(lines: ItemLine[]): void {
+    this.lines = lines;
+  }
+
   @action setAmount(value: string): void {
     this.amount = value;
   }
@@ -316,9 +339,13 @@ export default class BillForm extends Component<BillFormSignature> {
       ...(this.line
         ? { bill_id: this.choice }
         : { bill_category_id: this.category?.id }),
-      ...(this.note && !this.line ? { note: this.note } : {}),
+      ...(this.hasLines
+        ? { lines: this.lines }
+        : {
+            amount: this.amount,
+            ...(this.note && !this.line ? { note: this.note } : {}),
+          }),
       occurred_on: this.date,
-      amount: this.amount,
       paid_from: 'pocket',
       with_pocket: false,
       ...(this.asksPaidTo && this.paidTo
@@ -335,20 +362,23 @@ export default class BillForm extends Component<BillFormSignature> {
       {{on "submit" this.submit}}
     >
       {{#if @household}}
-        <Field
-          @label="What did you buy?"
-          @errors={{get this.fieldErrors "note"}}
-          data-test-field="note"
-          as |id|
-        >
-          <TextInput
-            id={{id}}
-            placeholder="e.g. bulbs, bucket, phenyl"
-            @value={{this.note}}
-            @onInput={{this.setNote}}
-            data-test-expense-note
-          />
-        </Field>
+        {{#unless this.hasLines}}
+          <Field
+            @label="What did you buy?"
+            @errors={{get this.fieldErrors "note"}}
+            data-test-field="note"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              placeholder="e.g. bulbs, bucket, phenyl"
+              @value={{this.note}}
+              @onInput={{this.setNote}}
+              data-test-expense-note
+            />
+          </Field>
+        {{/unless}}
+        <ItemLines @lines={{this.lines}} @onChange={{this.setLines}} />
       {{else}}
         <Field
           @label="Which bill?"
@@ -413,7 +443,9 @@ export default class BillForm extends Component<BillFormSignature> {
         <TextInput
           id={{id}}
           inputmode="decimal"
-          @value={{this.amount}}
+          class="read-only:bg-page read-only:text-ink-soft"
+          readonly={{this.hasLines}}
+          @value={{this.amountShown}}
           @onInput={{this.setAmount}}
           data-test-expense-amount
         />
