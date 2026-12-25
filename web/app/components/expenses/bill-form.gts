@@ -15,7 +15,7 @@ import type {
   Entry,
 } from '../../services/entries';
 import type SessionService from '../../services/session';
-import { billsToChoose, toPayChoiceText } from '../../utils/bills';
+import { billsToChoose, classLabel, toPayChoiceText } from '../../utils/bills';
 import { todayIn } from '../../utils/dates';
 import {
   BILL_SOURCES,
@@ -46,6 +46,7 @@ import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
+import Checkbox from '../ui/checkbox';
 import { choiceClasses } from '../ui/choice-classes';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
@@ -60,6 +61,12 @@ const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
 /** Which bill?'s last choice: one that isn't in our bills (B57). */
 const ANOTHER = 'another';
 
+/** What type of bill is it? The landlord's rent is always there. */
+const CLASS_OPTIONS = ['prepaid', 'postpaid', 'other'].map((value) => ({
+  value,
+  label: classLabel(value),
+}));
+
 /** Is it paid? */
 const PAID = [
   { paid: true, value: 'yes', label: 'Yes, paid' },
@@ -71,6 +78,9 @@ interface Person {
   id: string;
   name: string;
 }
+
+/** A bill saved to our bills with its first payment, or its amount. */
+type NewBill = NonNullable<BillPaymentFields['new_bill']>;
 
 /** A bill category to choose: one of our bills, or an entry's own. */
 type Category = Pick<BillCategory, 'id' | 'name' | 'starting'> &
@@ -94,10 +104,13 @@ interface BillFormSignature {
     toPay?: BillsToPay;
     /** The current time; tests fix it. */
     now?: Date;
-    /** Called once it is saved, with it as saved. */
-    onSaved?: (saved: Entry) => void;
+    /**
+     * Called once it is saved, with it as saved, and what the bill saved to
+     * our bills with it is called, if one was.
+     */
+    onSaved?: (saved: Entry, newBill?: string) => void;
     /** Called once a bill not paid yet is added. */
-    onAdded?: (added: Bill) => void;
+    onAdded?: (added: Bill, newBill?: string) => void;
   };
 }
 
@@ -118,6 +131,9 @@ export default class BillForm extends Component<BillFormSignature> {
   @tracked choice = '';
   /** What another bill is called. */
   @tracked newName = '';
+  /** Save it to our bills for next time, as this type (B58). */
+  @tracked savesBill = false;
+  @tracked billClass: NewBill['bill_class'] = 'postpaid';
   @tracked saidPaid = true;
   @tracked note = '';
   @tracked amount = '';
@@ -249,6 +265,18 @@ export default class BillForm extends Component<BillFormSignature> {
   /** A bill that isn't in our bills. */
   get isAnother(): boolean {
     return this.choice === ANOTHER;
+  }
+
+  /** The owner and managers can save another bill to our bills (B58). */
+  get asksToSaveBill(): boolean {
+    return this.isAnother && this.session.isOwnerOrManager;
+  }
+
+  /** Another bill, to be one of our bills from now on. */
+  get newBill(): NewBill | undefined {
+    return this.asksToSaveBill && this.savesBill
+      ? { name: this.newName, bill_class: this.billClass }
+      : undefined;
   }
 
   /** The bill category paid on the spot; another bill is Household's. */
@@ -427,6 +455,11 @@ export default class BillForm extends Component<BillFormSignature> {
     return this.refusal?.fieldErrors ?? {};
   }
 
+  /** What another bill is called goes as its note, or as a new bill's name. */
+  get nameErrors(): string[] | undefined {
+    return this.fieldErrors['new_bill.name'] ?? this.fieldErrors['note'];
+  }
+
   get receiptError(): string | undefined {
     return this.refusal?.fieldErrors['receipt_id']?.[0];
   }
@@ -444,6 +477,14 @@ export default class BillForm extends Component<BillFormSignature> {
 
   @action setNewName(value: string): void {
     this.newName = value;
+  }
+
+  @action setSavesBill(checked: boolean): void {
+    this.savesBill = checked;
+  }
+
+  @action setBillClass(value: string): void {
+    this.billClass = value as NewBill['bill_class'];
   }
 
   @action sayPaid(paid: boolean): void {
@@ -515,10 +556,10 @@ export default class BillForm extends Component<BillFormSignature> {
     try {
       if (entry || this.isPaid) {
         const saved = await (entry ? this.change(entry) : this.pay());
-        this.args.onSaved?.(saved);
+        this.args.onSaved?.(saved, this.newBill?.name);
       } else {
         const added = await this.add();
-        this.args.onAdded?.(added);
+        this.args.onAdded?.(added, this.newBill?.name);
       }
     } catch (error) {
       // Not saved: the form keeps what was typed, and the same id goes
@@ -528,8 +569,10 @@ export default class BillForm extends Component<BillFormSignature> {
     }
   }
 
-  /** The bill category it goes under, and what it was. */
+  /** The new bill it is for, or the bill category it goes under and what
+   * it was. */
   private get bill() {
+    if (this.newBill) return { new_bill: this.newBill };
     const said = this.isAnother ? this.newName : this.note;
     return {
       bill_category_id: this.category?.id,
@@ -621,7 +664,7 @@ export default class BillForm extends Component<BillFormSignature> {
       {{#if this.isAnother}}
         <Field
           @label="What is the bill?"
-          @errors={{get this.fieldErrors "note"}}
+          @errors={{this.nameErrors}}
           data-test-field="bill_name"
           as |id|
         >
@@ -632,6 +675,29 @@ export default class BillForm extends Component<BillFormSignature> {
             @value={{this.newName}}
             @onInput={{this.setNewName}}
             data-test-expense-bill-name
+          />
+        </Field>
+      {{/if}}
+      {{#if this.asksToSaveBill}}
+        <Checkbox
+          @checked={{this.savesBill}}
+          @onChange={{this.setSavesBill}}
+          data-test-expense-save-bill
+        >Save it to our bills for next time</Checkbox>
+      {{/if}}
+      {{#if this.newBill}}
+        <Field
+          @label="What type of bill is it?"
+          @errors={{get this.fieldErrors "new_bill.bill_class"}}
+          data-test-field="bill_class"
+          as |id|
+        >
+          <Select
+            id={{id}}
+            @options={{CLASS_OPTIONS}}
+            @value={{this.billClass}}
+            @onChange={{this.setBillClass}}
+            data-test-expense-bill-class
           />
         </Field>
       {{/if}}

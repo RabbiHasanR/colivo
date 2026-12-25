@@ -54,6 +54,10 @@ const STATUSES: SelectOption[] = [
 const addedByOther = (entry: Entry): boolean =>
   entry.created_by !== entry.member.name;
 
+/** Added to what was saved: a new bill is one of ours from now on (B58). */
+const nowOurs = (newBill: string | undefined): string =>
+  newBill ? ` ${newBill} is now in our bills.` : '';
+
 interface ExpensesPageSignature {
   Args: {
     /** The tab on screen, from the address. */
@@ -168,14 +172,16 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   }
 
   /** An expense saved: say so, and show it among them all. */
-  @action expenseSaved(entry: Entry): void {
-    this.saved = `${expenseName(entry)} ${formatTaka(entry.amount)} is saved.`;
+  @action expenseSaved(entry: Entry, newBill?: string): void {
+    const what = `${expenseName(entry)} ${formatTaka(entry.amount)}`;
+    this.saved = `${what} is saved.${nowOurs(newBill)}`;
     this.router.transitionTo({ queryParams: { add: null, tab: 'all' } });
   }
 
   /** A bill added, not paid yet: it waits on To pay. */
-  @action billAdded(bill: Bill): void {
-    this.saved = `${bill.name} ${formatTaka(bill.amount)} is on To pay.`;
+  @action billAdded(bill: Bill, newBill?: string): void {
+    const what = `${bill.name} ${formatTaka(bill.amount)}`;
+    this.saved = `${what} is on To pay.${nowOurs(newBill)}`;
     this.closeForm();
   }
 

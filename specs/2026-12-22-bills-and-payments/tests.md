@@ -646,6 +646,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 - [x] T57.3 integration — `GET /bill-categories` ✅ says which are `household` and `landlord_rent` (extends the list test)
 - [x] T57.4 web integration — + Another bill asks for its name and sends it under Household; a member isn't offered Save it to our bills ✅
 - [x] T57.5 web unit — Needs you, Your entries and the entry's title use its own name ✅
+- [x] T57.6 web unit and integration — Give money's list and the bill's page use its own name _(added while building, the web half of T57.2)_ ✅
 
 ### B58 — Save it to our bills in the same save
 
@@ -654,13 +655,14 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 - [x] T58.3 unit — `test_a_payment_with_a_new_bill_sent_twice_saves_both_once` ✅ (the same id with another name → 409)
 - [x] T58.4 unit — `test_a_new_bill_is_added_not_paid_yet` ✅ (sent twice, saved once)
 - [x] T58.5 integration — `POST /bills` ✅ with neither or both → 422 (extends the endpoint's 422 test)
-- [x] T58.6 web integration — Not paid yet with Save it sends `new_bill` in the one request
+- [x] T58.6 web integration — Not paid yet with Save it sends `new_bill` in the one request ✅
+- [x] T58.7 web acceptance — once a bill is saved to our bills, Expenses says so and the form offers it _(added while building, from the agreed mockup)_ ✅
 
 ### B59 — A name already in our bills
 
 - [x] T59.1 unit — `test_a_new_bill_named_like_one_of_ours_is_refused` ✅ (any letter case, paid or not → 409, nothing saved; a removed bill's name is free)
 - [x] T59.2 integration — `test_a_member_or_fund_keeper_cant_save_a_new_bill` ✅ (403, nothing saved)
-- [x] T59.3 web integration — the 409 shows on the form, what was typed stays, and the next try sends the same id
+- [x] T59.3 web integration — the 409 shows on the form, what was typed stays, and the next try sends the same id ✅
 
 ### B60 — To pay
 

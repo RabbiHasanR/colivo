@@ -4,6 +4,7 @@ import {
   click,
   currentURL,
   fillIn,
+  select,
   triggerEvent,
   visit,
 } from '@ember/test-helpers';
@@ -11,7 +12,12 @@ import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
-import { payBillApi } from 'colivo-web/tests/helpers/bills';
+import {
+  billCategoriesApi,
+  billCategory,
+  startingBills,
+} from 'colivo-web/tests/helpers/bill-categories';
+import { addBillApi, bill, payBillApi } from 'colivo-web/tests/helpers/bills';
 import {
   ENTRY_ID,
   HIJAM,
@@ -269,6 +275,37 @@ module('Acceptance | expenses', function (hooks) {
     assert.dom('[data-test-add-expense-dialog]').doesNotExist();
     assert.dom('[data-test-saved]').hasText('LED bulbs ৳360 is saved.');
     assert.strictEqual(currentURL(), '/expenses');
+  });
+
+  test('once a bill is saved to our bills, Expenses says so and the form offers it', async function (assert) {
+    // GIVEN Rabbi (owner) is adding "Water bill", not one of our bills
+    // WHEN  he ticks Save it to our bills, says it isn't paid yet, and
+    //       saves ৳900
+    // THEN  Expenses says it is on To pay and now in our bills; opened
+    //       again, the form offers it
+    const water = billCategory({ name: 'Water bill' });
+    worker.use(
+      loggedInAs('owner'),
+      addBillApi((fields) => {
+        worker.use(...billCategoriesApi([...startingBills, water]));
+        return bill({ id: fields.id, name: 'Water bill', amount: '900.00' });
+      }),
+    );
+    await visit('/expenses?add=bill');
+    await select('[data-test-expense-bill]', 'another');
+    await fillIn('[data-test-expense-bill-name]', 'Water bill');
+    await click('[data-test-expense-save-bill]');
+    await click('[data-test-expense-paid="no"]');
+    await fillIn('[data-test-expense-amount]', '900');
+
+    await click('[data-test-save-expense]');
+
+    assert
+      .dom('[data-test-saved]')
+      .hasText('Water bill ৳900 is on To pay. Water bill is now in our bills.');
+    await click('[data-test-add-expense]');
+    await click('[data-test-expense-for="bill"]');
+    assert.dom('[data-test-expense-bill]').includesText('Water bill');
   });
 
   test('the members, bills and contacts are read only when the form opens', async function (assert) {

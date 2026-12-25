@@ -40,10 +40,10 @@ interface AddExpenseDialogSignature {
     /** What it opens on: groceries, a bill or household things. */
     kind: string;
     onClose: () => void;
-    /** Called once an expense is saved. */
-    onSaved: (saved: Entry) => void;
+    /** Called once an expense is saved, and the new bill's name, if any. */
+    onSaved: (saved: Entry, newBill?: string) => void;
     /** Called once a bill not paid yet is added. */
-    onAdded: (added: Bill) => void;
+    onAdded: (added: Bill, newBill?: string) => void;
   };
 }
 

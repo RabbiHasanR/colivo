@@ -79,9 +79,13 @@ export default class BillsService extends Service {
     await this.changed();
   }
 
-  /** Add a bill not paid yet (B10): what it changes is read again. */
+  /**
+   * Add a bill not paid yet (B10): what it changes is read again. One saved
+   * to our bills with it is on their list when next shown (B58).
+   */
   async add(fields: BillFields): Promise<Bill> {
     const { content } = await this.store.request<Doc<Bill>>(addBill(fields));
+    if (fields.new_bill) this.store.markStale('bill-category');
     await this.changed();
     return content.data;
   }

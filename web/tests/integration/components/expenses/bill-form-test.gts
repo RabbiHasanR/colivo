@@ -1,4 +1,5 @@
 import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
 import {
   click,
   fillIn,
@@ -715,5 +716,99 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
         },
       ],
     );
+  });
+
+  test('Not paid yet with Save it to our bills sends the new bill and its amount in the one request', async function (assert) {
+    // GIVEN I am the owner; "Water bill" isn't one of our bills
+    // WHEN  I choose + Another bill, "Water bill", tick Save it to our
+    //       bills, Prepaid, Not paid yet, ৳900, and save
+    // THEN  its type is asked only once ticked, and starts at Postpaid; one
+    //       POST /bills carries the new bill and the amount, with no bill
+    //       category or note
+    const sent: BillFields[] = [];
+    worker.use(addBillApi((fields) => bill({ id: fields.id }), sent));
+    this.owner.lookup('service:session').me = me('owner');
+    await render(
+      <template>
+        <BillForm
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{owing}}
+          @now={{now}}
+        />
+      </template>,
+    );
+    await select('[data-test-expense-bill]', 'another');
+    await fillIn('[data-test-expense-bill-name]', 'Water bill');
+    assert.dom('[data-test-expense-bill-class]').doesNotExist();
+    await click('[data-test-expense-save-bill]');
+    assert.dom('[data-test-expense-bill-class]').hasValue('postpaid');
+    await select('[data-test-expense-bill-class]', 'prepaid');
+    await click('[data-test-expense-paid="no"]');
+    await fillIn('[data-test-expense-amount]', '900');
+
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      sent.map(({ id, ...fields }) => ({ ...fields, has_id: Boolean(id) })),
+      [
+        {
+          has_id: true,
+          new_bill: { name: 'Water bill', bill_class: 'prepaid' },
+          month: '2026-12-01',
+          amount: '900',
+        },
+      ],
+    );
+  });
+
+  test("the server's refusal shows on the form, what was typed stays, and the next try sends the same id", async function (assert) {
+    // GIVEN I am the owner; the server refuses a new bill called "Internet",
+    //       as we already have one (409)
+    // WHEN  I save it with ৳900 and a receipt, then press Save again
+    // THEN  the server's words show; the name, amount and receipt stay; both
+    //       tries carry the same id
+    const refused = "There's already a bill called Internet.";
+    const sent: BillPaymentFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      http.post('*/api/v1/entries/bills', async ({ request }) => {
+        sent.push((await request.json()) as BillPaymentFields);
+        return HttpResponse.json(
+          { success: false, message: refused, errors: [refused] },
+          { status: 409 },
+        );
+      }),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await render(
+      <template>
+        <BillForm
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{owing}}
+          @now={{now}}
+        />
+      </template>,
+    );
+    await select('[data-test-expense-bill]', 'another');
+    await fillIn('[data-test-expense-bill-name]', 'Internet');
+    await click('[data-test-expense-save-bill]');
+    await fillIn('[data-test-expense-amount]', '900');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+
+    await click('[data-test-save-expense]');
+
+    assert.dom('[data-test-expense-error]').hasText(refused);
+    assert.dom('[data-test-expense-bill-name]').hasValue('Internet');
+    assert.dom('[data-test-expense-amount]').hasValue('900');
+    assert.dom('[data-test-receipt]').hasText('receipt.png');
+    await click('[data-test-save-expense]');
+    assert.strictEqual(sent.length, 2);
+    assert.strictEqual(sent[0]!.id, sent[1]!.id);
   });
 });

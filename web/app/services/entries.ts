@@ -330,13 +330,15 @@ export default class EntriesService extends Service {
   /**
    * Record a bill paid (Phase 5, B11, B16): its cash leaves the funds at
    * once, it joins the month on screen, and the bills and Home's summary
-   * are read again where shown.
+   * are read again where shown. A bill saved to our bills with it is on
+   * their list when next shown (B58).
    */
   async payBill(fields: BillPaymentFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
       saveBillPayment(fields),
     );
     const saved = content.data;
+    if (fields.new_bill) this.store.markStale('bill-category');
     await Promise.all([this.fundsChanged(saved), this.bills.changed()]);
     this.showSaved(saved);
     return saved;
