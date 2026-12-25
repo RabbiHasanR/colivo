@@ -1,0 +1,237 @@
+import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
+import { fn } from '@ember/helper';
+import { on } from '@ember/modifier';
+import { action } from '@ember/object';
+import { LinkTo } from '@ember/routing';
+import type RouterService from '@ember/routing/router-service';
+import { service } from '@ember/service';
+import type EntriesService from '../../services/entries';
+import type { Entry } from '../../services/entries';
+import type SessionService from '../../services/session';
+import { dayMonth } from '../../utils/dates';
+import {
+  expenseName,
+  expenseType,
+  filterEntries,
+  isExpense,
+  paidFromText,
+  SOURCE_FILTERS,
+  type EntryFilters,
+} from '../../utils/entries';
+import { formatTaka } from '../../utils/money';
+import { monthName } from '../../utils/months';
+import { byName, firstName } from '../../utils/names';
+import { onOwnControl } from '../../utils/rows';
+import Card from '../ui/card';
+import ScrollBox from '../ui/scroll-box';
+import Select, { type SelectOption } from '../ui/select';
+import Tag from '../ui/tag';
+import AddGroceries from './add-groceries';
+import EntryActions from './entry-actions';
+import EntryStatus from './entry-status';
+import ExpensesTabs from './expenses-tabs';
+
+const HEAD =
+  'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
+const CELL = 'px-3.5 py-1.5 text-left whitespace-nowrap';
+/** The toolbar's drop-downs: 40px, as the design's filters. */
+const FILTER = 'h-10! w-auto! text-sm!';
+
+const STATUSES: SelectOption[] = [
+  { value: '', label: 'Any status' },
+  { value: 'waiting', label: 'Waiting' },
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'rejected', label: 'Rejected' },
+  { value: 'withdrawn', label: 'Withdrawn' },
+];
+
+/** Groceries one member recorded for another, who paid (B31). */
+const addedByOther = (entry: Entry): boolean =>
+  entry.created_by !== entry.member.name;
+
+interface ExpensesPageSignature {
+  Args: {
+    /** The tab on screen, from the address. */
+    tab: string;
+    /** The home's current members, for Add groceries' Bought by. */
+    members?: Array<{ id: string; name: string }>;
+  };
+}
+
+/**
+ * Expenses (colivo-design/web/WebExpenses.html; Phase 5, B52): the money
+ * that left the home in a month, groceries and bills paid, latest first.
+ */
+export default class ExpensesPage extends Component<ExpensesPageSignature> {
+  @service declare entries: EntriesService;
+  @service declare router: RouterService;
+  @service declare session: SessionService;
+
+  readonly sources = SOURCE_FILTERS;
+  readonly statuses = STATUSES;
+
+  @tracked filters: EntryFilters = { member: '', source: '', status: '' };
+
+  get myId(): string {
+    return this.session.me?.membership.id ?? '';
+  }
+
+  get monthName(): string {
+    const month = this.entries.month?.month;
+    return month ? monthName(month) : '';
+  }
+
+  /** The month's groceries and bills paid. */
+  get expenses(): Entry[] {
+    return (this.entries.month?.entries ?? []).filter(isExpense);
+  }
+
+  /** Those of the tab on screen that the filters keep. */
+  get rows(): Entry[] {
+    const kind = { groceries: 'grocery', bills: 'bill' }[this.args.tab];
+    const onTab = this.expenses.filter((each) => !kind || each.kind === kind);
+    return filterEntries(onTab, this.filters);
+  }
+
+  /** Who paid: everyone, me, then each other payer of the month A to Z. */
+  get payers(): SelectOption[] {
+    const others = new Map<string, string>();
+    for (const { member } of this.expenses) {
+      if (member.id !== this.myId) others.set(member.id, member.name);
+    }
+    return [
+      { value: '', label: 'Everyone' },
+      { value: this.myId, label: 'Me' },
+      ...byName([...others].map(([id, name]) => ({ id, name }))).map(
+        ({ id, name }) => ({ value: id, label: name }),
+      ),
+    ];
+  }
+
+  @action filterBy(field: keyof EntryFilters, value: string): void {
+    this.filters = { ...this.filters, [field]: value };
+  }
+
+  paidFrom = (entry: Entry): string => paidFromText(entry, this.myId);
+
+  /** A click on a row opens its entry, unless on its own buttons (B46). */
+  @action openEntry(entry: Entry, event: Event): void {
+    if (onOwnControl(event)) return;
+    this.router.transitionTo('authenticated.expenses.entry', entry.id);
+  }
+
+  <template>
+    <div class="flex flex-wrap items-center gap-2">
+      <ExpensesTabs @current={{@tab}} />
+      <Select
+        aria-label="Who paid"
+        class={{FILTER}}
+        @options={{this.payers}}
+        @value={{this.filters.member}}
+        @onChange={{fn this.filterBy "member"}}
+        data-test-filter-member
+      />
+      <Select
+        aria-label="Paid from"
+        class={{FILTER}}
+        @options={{this.sources}}
+        @value={{this.filters.source}}
+        @onChange={{fn this.filterBy "source"}}
+        data-test-filter-source
+      />
+      <Select
+        aria-label="Status"
+        class={{FILTER}}
+        @options={{this.statuses}}
+        @value={{this.filters.status}}
+        @onChange={{fn this.filterBy "status"}}
+        data-test-filter-status
+      />
+    </div>
+    <Card class="flex min-w-0 flex-col overflow-hidden">
+      <ScrollBox>
+        <table
+          class="w-full border-collapse text-sm tabular-nums"
+          data-test-expenses-table
+        >
+          <thead>
+            <tr>
+              <th scope="col" class={{HEAD}}>Date</th>
+              <th scope="col" class={{HEAD}}>What</th>
+              <th scope="col" class={{HEAD}}>Type</th>
+              <th scope="col" class={{HEAD}}>Who paid</th>
+              <th scope="col" class={{HEAD}}>Paid from</th>
+              <th scope="col" class="{{HEAD}} text-right">Amount</th>
+              <th scope="col" class={{HEAD}}>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {{#each this.rows as |entry|}}
+              {{! The name is the link, for keyboards and screen readers. }}
+              {{! template-lint-disable no-invalid-interactive }}
+              <tr
+                class="cursor-pointer border-t border-divider hover:bg-page"
+                data-test-entry={{entry.id}}
+                {{on "click" (fn this.openEntry entry)}}
+              >
+                <td class={{CELL}}>{{dayMonth entry.occurred_on}}</td>
+                <td class="{{CELL}} whitespace-normal"><LinkTo
+                    @route="authenticated.expenses.entry"
+                    @model={{entry.id}}
+                    class="hover:underline"
+                    data-test-entry-link
+                  >{{expenseName entry}}</LinkTo></td>
+                <td class={{CELL}}>
+                  {{#let (expenseType entry) as |type|}}
+                    <Tag @tone={{type.tone}}>{{type.label}}</Tag>
+                  {{/let}}
+                </td>
+                <td class={{CELL}} data-test-who-paid>
+                  {{firstName entry.member.name}}
+                  {{#if (addedByOther entry)}}
+                    <span class="block text-xs text-muted">added by
+                      {{firstName entry.created_by}}</span>
+                  {{/if}}
+                </td>
+                <td class={{CELL}}>{{this.paidFrom entry}}</td>
+                <td class="{{CELL}} text-right">{{formatTaka entry.amount}}</td>
+                <td class={{CELL}}>
+                  <span class="flex flex-col items-start gap-1.5">
+                    <EntryStatus @entry={{entry}} />
+                    <EntryActions @entry={{entry}} />
+                  </span>
+                </td>
+              </tr>
+            {{/each}}
+          </tbody>
+          {{#if this.entries.month}}
+            <tfoot>
+              <tr
+                class="border-t-2 border-line font-semibold"
+                data-test-entries-total
+              >
+                <td></td>
+                <td class={{CELL}} colspan="4">{{this.monthName}} total</td>
+                <td class="{{CELL}} text-right">{{formatTaka
+                    this.entries.month.spent.total
+                  }}</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          {{/if}}
+        </table>
+      </ScrollBox>
+    </Card>
+    <Card class="flex min-w-0 flex-col" aria-label="Add groceries">
+      <h2 class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold">Add
+        groceries</h2>
+      <div class="px-4 pt-1 pb-4">
+        <AddGroceries
+          @members={{@members}}
+          @spendableBy={{this.entries.month.spendable_by}}
+        />
+      </div>
+    </Card>
+  </template>
+}

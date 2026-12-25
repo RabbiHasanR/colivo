@@ -6,15 +6,15 @@ import ExpensesTabs from 'colivo-web/components/expenses/expenses-tabs';
 module('Integration | Component | expenses/expenses-tabs', function (hooks) {
   setupRenderingTest(hooks);
 
-  test('the tabs read Groceries, Bills and Funds', async function (assert) {
+  test('the tabs read All, Groceries, Bills and household, then Funds', async function (assert) {
     // GIVEN Expenses' tabs, on the Funds tab
     // WHEN  they are shown
-    // THEN  they read Groceries, Bills, then Funds (B55; Bills: Phase 5)
+    // THEN  they read All, Groceries, Bills and household, then Funds
     await render(<template><ExpensesTabs @current="funds" /></template>);
 
     assert.deepEqual(
       findAll('[data-test-expenses-tab]').map((tab) => tab.textContent?.trim()),
-      ['Groceries', 'Bills', 'Funds'],
+      ['All', 'Groceries', 'Bills and household', 'Funds'],
     );
   });
 });

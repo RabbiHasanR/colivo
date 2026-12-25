@@ -444,6 +444,35 @@ export function itemsText(entry: {
   return entry.note ?? entry.lines.map((line) => line.name).join(', ');
 }
 
+/**
+ * Whether an entry is money that left the home, as Expenses lists it:
+ * groceries or a bill paid. Money put in, given, handed over, returned or
+ * refunded isn't (Phase 5, B52).
+ */
+export function isExpense(entry: { kind: string }): boolean {
+  return entry.kind === 'grocery' || entry.kind === 'bill';
+}
+
+/** What an expense was for: groceries' items, or the name a bill shows by. */
+export function expenseName(entry: {
+  note: string | null;
+  lines: ReadonlyArray<{ name: string }>;
+  bill_name: string | null;
+}): string {
+  return entry.bill_name ?? itemsText(entry);
+}
+
+/** An expense's type and its tag's colour: Groceries, Bill or Household. */
+export function expenseType(entry: {
+  kind: string;
+  bill_category: { starting: string | null } | null;
+}): { label: string; tone: 'amber' | 'blue' | 'grey' } {
+  if (entry.kind === 'grocery') return { label: 'Groceries', tone: 'amber' };
+  return entry.bill_category?.starting === 'household'
+    ? { label: 'Household', tone: 'grey' }
+    : { label: 'Bill', tone: 'blue' };
+}
+
 /** A history row as these helpers read it (`HistoryOut`). */
 interface HistoryRow {
   action: string;

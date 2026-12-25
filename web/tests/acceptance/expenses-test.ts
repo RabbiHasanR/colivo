@@ -110,12 +110,51 @@ module('Acceptance | expenses', function (hooks) {
     assert.dom('[data-test-entries-total]').hasText('November total ৳620');
   });
 
-  test('the Groceries and Funds tabs keep the chosen month', async function (assert) {
+  test('the tab and month are in the address, and changing tab reads nothing', async function (assert) {
+    // GIVEN Maruf (a member) opens Expenses at November's Groceries, by its
+    //       address; November has his groceries and Hijam's internet bill
+    // WHEN  he opens Bills and household, then All
+    // THEN  each tab is in the address with the month, and nothing is read
+    const log = requestLog();
+    const internet = entry({
+      id: HIJAMS_ID,
+      kind: 'bill',
+      occurred_on: '2026-11-10',
+      member: HIJAM,
+      created_by: HIJAM.name,
+      note: null,
+      bill_name: 'Internet',
+    });
+    worker.use(
+      log.handler,
+      loggedInAs('member'),
+      entriesApi(
+        entriesMonth({
+          month: '2026-11-01',
+          entries: [entry({ occurred_on: '2026-11-12' }), internet],
+        }),
+      ),
+    );
+    await visit('/expenses?month=2026-11-01&tab=groceries');
+    assert.dom('[data-test-entry]').exists({ count: 1 }, 'his groceries');
+    log.clear();
+
+    await click('[data-test-expenses-tab="bills"]');
+    assert.strictEqual(currentURL(), '/expenses?month=2026-11-01&tab=bills');
+    assert.dom(`[data-test-entry="${HIJAMS_ID}"]`).exists();
+    await click('[data-test-expenses-tab="all"]');
+
+    assert.strictEqual(currentURL(), '/expenses?month=2026-11-01');
+    assert.dom('[data-test-entry]').exists({ count: 2 }, 'both');
+    assert.deepEqual(await log.sent(), []);
+  });
+
+  test('the All and Funds tabs keep the chosen month', async function (assert) {
     // GIVEN Maruf (a member) is logged in
     // WHEN  on Expenses he picks November 2026, opens the Funds tab,
-    //       then Groceries again
+    //       then All again
     // THEN  the Funds tab shows November and read November's funds;
-    //       Groceries still shows November
+    //       All still shows November
     const log = requestLog();
     worker.use(
       log.handler,
@@ -141,13 +180,13 @@ module('Acceptance | expenses', function (hooks) {
       (await log.sent()).includes('GET funds?month=2026-11-01'),
       "November's funds were read",
     );
-    await click('[data-test-expenses-tab="groceries"]');
+    await click('[data-test-expenses-tab="all"]');
     assert.strictEqual(currentURL(), '/expenses?month=2026-11-01');
   });
 
   test('Expenses reads the funds only once the Funds tab opens, and switching tabs reads nothing more', async function (assert) {
     // GIVEN Maruf (a member) is logged in
-    // WHEN  he opens Expenses, then Funds, then switches to Groceries and
+    // WHEN  he opens Expenses, then Funds, then switches to All and
     //       back
     // THEN  opening Expenses reads the entries and the members (anyone
     //       chooses who bought: Phase 5 B31); opening Funds reads the funds;
@@ -167,7 +206,7 @@ module('Acceptance | expenses', function (hooks) {
     await click('[data-test-expenses-tab="funds"]');
     const funds = await log.sent();
     log.clear();
-    await click('[data-test-expenses-tab="groceries"]');
+    await click('[data-test-expenses-tab="all"]');
     await click('[data-test-expenses-tab="funds"]');
 
     assert.deepEqual(opening.sort(), ['GET entries', 'GET me', 'GET members']);

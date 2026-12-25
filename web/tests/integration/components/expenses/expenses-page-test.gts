@@ -1,0 +1,266 @@
+import { module, test } from 'qunit';
+import { fillIn, findAll, render } from '@ember/test-helpers';
+import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { me } from 'colivo-web/tests/helpers/accounts';
+import { household } from 'colivo-web/tests/helpers/bill-categories';
+import { COOK } from 'colivo-web/tests/helpers/bills';
+import {
+  ENTRY_ID,
+  HIJAM,
+  ME_ID,
+  entriesApi,
+  entriesMonth,
+  entry,
+  refundEntry,
+  returnEntry,
+} from 'colivo-web/tests/helpers/entries';
+import ExpensesPage from 'colivo-web/components/expenses/expenses-page';
+
+const RABBI = { id: ME_ID, name: 'Rabbi Hasan' };
+
+/** Rabbi's ৳620 of vegetables from the grocery fund, confirmed. */
+const vegetables = entry({
+  id: 'vegetables',
+  occurred_on: '2026-12-24',
+  amount: '620.00',
+  pocket_part: '0.00',
+  shared_part: '620.00',
+  shared_from: 'held',
+  fund: 'grocery',
+  member: RABBI,
+  created_by: RABBI.name,
+  note: 'Vegetables, eggs',
+  status: 'confirmed',
+});
+
+/** Hijam's ৳1,000 toward the cook's bill, from the home fund, waiting. */
+const cook = entry({
+  id: 'cook',
+  kind: 'bill',
+  occurred_on: '2026-12-23',
+  amount: '1000.00',
+  pocket_part: '0.00',
+  shared_part: '1000.00',
+  shared_from: 'held',
+  fund: 'home',
+  member: HIJAM,
+  created_by: HIJAM.name,
+  note: null,
+  bill_category: COOK,
+  bill_name: 'Cook',
+});
+
+/** Maruf's ৳360 of bulbs from his pocket, confirmed. */
+const bulbs = entry({
+  id: 'bulbs',
+  kind: 'bill',
+  occurred_on: '2026-12-20',
+  amount: '360.00',
+  pocket_part: '360.00',
+  note: 'LED bulbs',
+  bill_category: {
+    id: household.id,
+    name: 'Household',
+    bill_class: 'other',
+    starting: 'household',
+  },
+  bill_name: 'LED bulbs',
+  status: 'confirmed',
+});
+
+/** Money that stayed in someone's hands, or came back: never an expense. */
+const notExpenses = [
+  entry({ id: 'put-in', kind: 'fund_in', fund: 'grocery', note: null }),
+  entry({ id: 'given', kind: 'give', fund: 'home', note: null }),
+  entry({ id: 'handed-over', kind: 'handover', fund: 'home', note: null }),
+  returnEntry(),
+  refundEntry(),
+];
+
+/** The rows on screen, by their entry's id. */
+const rows = () =>
+  findAll('[data-test-entry]').map((row) =>
+    row.getAttribute('data-test-entry'),
+  );
+
+const texts = (selector: string) =>
+  findAll(selector).map((each) => each.textContent?.trim());
+
+module('Integration | Component | expenses/expenses-page', function (hooks) {
+  setupRenderingTest(hooks);
+  setupMsw(hooks);
+
+  test("All lists the month's groceries, bills and household things, and no other money", async function (assert) {
+    // GIVEN December has Rabbi's vegetables from the grocery fund, Hijam's
+    //       payment toward the cook's bill from the home fund, waiting, and
+    //       Maruf's bulbs from his pocket; and money put in, given, handed
+    //       over, returned and refunded
+    // WHEN  Rabbi (owner) sees All
+    // THEN  it lists the first three only, latest first, each with its date,
+    //       name, type, who paid, where from, amount and status
+    worker.use(
+      entriesApi(
+        entriesMonth({ entries: [vegetables, cook, bulbs, ...notExpenses] }),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+
+    await render(<template><ExpensesPage @tab="all" /></template>);
+
+    assert.deepEqual(texts('[data-test-expenses-table] thead th'), [
+      'Date',
+      'What',
+      'Type',
+      'Who paid',
+      'Paid from',
+      'Amount',
+      'Status',
+    ]);
+    assert.deepEqual(
+      findAll('[data-test-entry]').map((row) =>
+        [...row.querySelectorAll('td')].map((cell) => cell.textContent?.trim()),
+      ),
+      [
+        [
+          '24 Dec',
+          'Vegetables, eggs',
+          'Groceries',
+          'Rabbi',
+          'Grocery fund',
+          '৳620',
+          'Confirmed',
+        ],
+        ['23 Dec', 'Cook', 'Bill', 'Hijam', 'Home fund', '৳1,000', 'Waiting'],
+        [
+          '20 Dec',
+          'LED bulbs',
+          'Household',
+          'Maruf',
+          'Their pocket',
+          '৳360',
+          'Confirmed',
+        ],
+      ],
+    );
+  });
+
+  test('Groceries and Bills and household each list only their own', async function (assert) {
+    // GIVEN December has Rabbi's vegetables, Hijam's payment toward the
+    //       cook's bill and Maruf's bulbs
+    // WHEN  Rabbi opens the Groceries tab, then Bills and household
+    // THEN  the first lists the vegetables; the second the cook and the bulbs
+    worker.use(
+      entriesApi(entriesMonth({ entries: [vegetables, cook, bulbs] })),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+
+    await render(<template><ExpensesPage @tab="groceries" /></template>);
+    assert.deepEqual(rows(), ['vegetables']);
+
+    await render(<template><ExpensesPage @tab="bills" /></template>);
+    assert.deepEqual(rows(), ['cook', 'bulbs']);
+  });
+
+  test('Who paid offers Everyone, Me, then the others, and narrows the rows with Paid from and Status', async function (assert) {
+    // GIVEN December has Rabbi's vegetables from the grocery fund and his
+    //       fish from his pocket, waiting; Hijam's payment toward the cook's
+    //       bill, and Maruf's bulbs
+    // WHEN  Rabbi picks Me in Who paid, then Own pocket in Paid from, then
+    //       Confirmed in Status
+    // THEN  Who paid lists Everyone, Me, Hijam and Maruf; the rows are his
+    //       two, then his fish, then none
+    const fish = entry({
+      id: 'fish',
+      member: RABBI,
+      created_by: RABBI.name,
+      note: 'Fish',
+    });
+    worker.use(
+      entriesApi(entriesMonth({ entries: [vegetables, cook, bulbs, fish] })),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+    await render(<template><ExpensesPage @tab="all" /></template>);
+
+    assert.deepEqual(texts('[data-test-filter-member] option'), [
+      'Everyone',
+      'Me',
+      'Hijam Shusil',
+      'Maruf',
+    ]);
+    await fillIn('[data-test-filter-member]', ME_ID);
+    assert.deepEqual(rows(), ['vegetables', 'fish']);
+    await fillIn('[data-test-filter-source]', 'pocket');
+    assert.deepEqual(rows(), ['fish']);
+    await fillIn('[data-test-filter-status]', 'confirmed');
+    assert.deepEqual(rows(), []);
+  });
+
+  test('groceries added for someone else name the buyer and who added them', async function (assert) {
+    // GIVEN Hijam added ৳450 of groceries that Maruf bought
+    // WHEN  the owner sees Expenses
+    // THEN  Who paid says Maruf, added by Hijam
+    worker.use(
+      entriesApi(
+        entriesMonth({ entries: [entry({ created_by: HIJAM.name })] }),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+
+    await render(<template><ExpensesPage @tab="all" /></template>);
+
+    assert.dom('[data-test-who-paid]').hasText('Maruf added by Hijam');
+  });
+
+  test("a row's name is the link to its page; there is no Open", async function (assert) {
+    // GIVEN December lists Maruf's ৳450 of groceries and the cook's payment
+    // WHEN  Expenses shows the month
+    // THEN  each row's name links to the entry's page, and none has Open
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    worker.use(entriesApi(entriesMonth({ entries: [entry(), cook] })));
+    this.owner.lookup('service:session').me = me('member');
+    await this.owner.lookup('service:entries').readMonth();
+
+    await render(<template><ExpensesPage @tab="all" /></template>);
+
+    assert
+      .dom(`[data-test-entry="${ENTRY_ID}"] [data-test-entry-link]`)
+      .hasText('Potatoes, onions, eggs')
+      .hasAttribute('href', `/expenses/entries/${ENTRY_ID}`);
+    assert
+      .dom('[data-test-entry="cook"] [data-test-entry-link]')
+      .hasText('Cook')
+      .hasAttribute('href', '/expenses/entries/cook');
+    assert.dom('[data-test-open-entry]').doesNotExist();
+  });
+
+  test('a row with priced items names them', async function (assert) {
+    // GIVEN December lists Maruf's groceries as Rice, Oil and Chicken
+    // WHEN  Expenses shows the month
+    // THEN  his row reads "Rice, Oil, Chicken"
+    const lines = [
+      { name: 'Rice', price: '300.00' },
+      { name: 'Oil', price: '180.50' },
+      { name: 'Chicken', price: '420.00' },
+    ];
+    worker.use(
+      entriesApi(
+        entriesMonth({
+          entries: [entry({ amount: '900.50', note: null, lines })],
+        }),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await this.owner.lookup('service:entries').readMonth();
+
+    await render(<template><ExpensesPage @tab="all" /></template>);
+
+    assert
+      .dom(`[data-test-entry="${ENTRY_ID}"]`)
+      .includesText('Rice, Oil, Chicken');
+  });
+});

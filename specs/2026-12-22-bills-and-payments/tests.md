@@ -602,10 +602,10 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 
 ### B52 — Expenses lists the month's groceries and bills paid
 
-- [x] T52.1 web integration — All lists both, latest first, with type (Groceries, Bill, Household), who paid, paid from, amount and status; money put in, given, handed over, returned or refunded is not a row
-- [x] T52.2 web integration — Groceries and Bills and household each list only their own
-- [x] T52.3 web integration — Who paid offers Everyone, Me, then the others; it narrows the rows together with paid from and status
-- [x] T52.4 web acceptance — the tab and month are in the address, and changing tab reads nothing
+- [x] T52.1 web integration — All lists both, latest first, with type (Groceries, Bill, Household), who paid, paid from, amount and status; money put in, given, handed over, returned or refunded is not a row ✅
+- [x] T52.2 web integration — Groceries and Bills and household each list only their own ✅
+- [x] T52.3 web integration — Who paid offers Everyone, Me, then the others; it narrows the rows together with paid from and status ✅
+- [x] T52.4 web acceptance — the tab and month are in the address, and changing tab reads nothing ✅
 
 ### B53 — What was spent this month, and still to pay
 
