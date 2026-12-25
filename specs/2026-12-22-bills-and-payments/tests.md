@@ -606,6 +606,8 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 - [x] T52.2 web integration — Groceries and Bills and household each list only their own ✅
 - [x] T52.3 web integration — Who paid offers Everyone, Me, then the others; it narrows the rows together with paid from and status ✅
 - [x] T52.4 web acceptance — the tab and month are in the address, and changing tab reads nothing ✅
+- [x] T52.5 web integration — a bill's note shows on its row, unless it is the bill's name (after review) ✅
+- [x] T52.6 web integration — and on its page (after review) ✅
 
 ### B53 — What was spent this month, and still to pay
 
@@ -624,6 +626,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 - [x] T54.5 web acceptance — the members, bills and contacts are read only when the form opens ✅
 - [x] T54.6 web acceptance — once an expense is saved, Expenses says so and shows them all _(added while building, from the agreed mockup)_ ✅
 - [x] T54.7 web integration — Add expense points to Funds for money given to someone at home (added while building) ✅
+- [x] T54.8 web integration — Add expense opened from money I hold starts Paid from there; another choice starts at the pocket (after review) ✅
 
 ### B55 — Household things with priced items
 
@@ -686,6 +689,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 - [x] T61.5 web integration — Pay › on money given for a bill opens Add expense on that bill (added while building) ✅
 - [x] T61.6 web acceptance — I paid asks only for what it shows (added while building) ✅
 - [x] T61.7 web acceptance — once Expenses is left, a bill confirmed on Home no longer has the bills to pay read (added while building) ✅
+- [x] T61.8 web integration — opened from money given for a bill, Paid from starts there while some is left (after review; Pay › on Home) ✅
 
 ### Choices (approved at the sketch and Gate 2)
 
@@ -723,3 +727,4 @@ Web (`web/tests/`):
 - Acceptance `expenses`, `groceries`, `funds`, `home`, `pay-a-bill` and `bills-to-pay`, both end-to-end tests that add expenses, and `screens.mjs`: the same journeys through the popup.
 - `services/entries` unit tests: `spent` in place of `month_total`.
 - Changed while building, for the same rules: a 5th `add-groceries` test pinned a "+ pocket" choice; the `utils/entries` unit test of `paidFromValue` went with the function, which only the old bill form used.
+- Changed after review (25 Dec): `money-given-card` and `you-hold-card` pin the links with the money they start from, and the `pay-a-bill` and `funds` journeys no longer choose it; the source filter reads Money given; the contact page's documents test finds the file by its name, as either upload can finish first.
