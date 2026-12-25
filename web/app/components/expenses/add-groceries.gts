@@ -33,6 +33,7 @@ import {
   saveChangeText,
   sendsAgain,
   sourceOf,
+  startingSource,
   type Spendable,
   whoConfirmsText,
 } from '../../utils/entries';
@@ -65,6 +66,8 @@ interface AddGroceriesSignature {
     members?: Buyer[];
     /** What each member can spend now; those with nothing left out (B60). */
     spendableBy?: EntriesMonth['spendable_by'];
+    /** The money it opens from, by its Paid from value: "grocery_fund". */
+    from?: string | null;
     /** The current time; tests fix it. */
     now?: Date;
     /** Groceries to edit (B41) or correct (Phase 5 B39), not new ones. */
@@ -124,7 +127,10 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   constructor(owner: Owner, args: AddGroceriesSignature['Args']) {
     super(owner, args);
     const { entry } = args;
-    if (!entry) return;
+    if (!entry) {
+      this.typedPaidFrom = startingSource(args.from, this.paidFrom);
+      return;
+    }
     this.typedDate = entry.occurred_on;
     this.typedPaidFrom = sourceOf(entry);
     if (this.fromFund && (this.sourceKept || hasPocketPart(entry))) {

@@ -40,6 +40,7 @@ import {
   saveChangeText,
   sendsAgain,
   sourceOf,
+  startingSource,
   type Spendable,
   whoConfirmsText,
 } from '../../utils/entries';
@@ -97,6 +98,8 @@ interface BillFormSignature {
     household?: boolean;
     /** The bill to pay it opens on, by its `lineId` (B60). */
     bill?: string | null;
+    /** The money it opens from, by its Paid from value: Pay ›'s "given". */
+    from?: string | null;
     /** A bill paid to edit, fix and send again, or correct; none is new. */
     entry?: Entry;
     /** The home's current members, who may have paid it. */
@@ -169,7 +172,10 @@ export default class BillForm extends Component<BillFormSignature> {
     if (args.bill && this.owed.some((line) => lineId(line) === args.bill)) {
       this.choice = args.bill;
     }
-    if (!entry) return;
+    if (!entry) {
+      this.setPaidFrom(startingSource(args.from, this.paidFrom));
+      return;
+    }
     this.choice = entry.bill?.id ?? entry.bill_category?.id ?? '';
     this.typedDate = entry.occurred_on;
     this.note = entry.note ?? '';

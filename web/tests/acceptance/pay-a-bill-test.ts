@@ -1,8 +1,8 @@
 import { module, test } from 'qunit';
 import {
   click,
+  currentURL,
   fillIn,
-  select,
   triggerEvent,
   visit,
 } from '@ember/test-helpers';
@@ -47,9 +47,8 @@ module('Acceptance | pay a bill', function (hooks) {
   test('acceptance: a member given money for the cook pays it in Add expense', async function (assert) {
     // GIVEN Rabbi gave Maruf (member) ৳1,500 of the home fund for the
     //       cook's ৳2,500 December salary, which Maruf confirmed
-    // WHEN  on Home he presses Pay › on that money, keeps the cook's bill,
-    //       picks the money given for bills, types ৳1,600, adds a receipt
-    //       and sends it
+    // WHEN  on Home he presses Pay › on that money, keeps the cook's bill
+    //       and the money given, types ৳1,600, adds a receipt and sends it
     // THEN  Home's Money given to you read "Cook · ৳1,500"; one bill paid
     //       is sent toward the cook's bill, ৳1,600 from the money given and
     //       his pocket; Expenses lists it, Waiting
@@ -97,7 +96,7 @@ module('Acceptance | pay a bill', function (hooks) {
 
     await click('[data-test-pay-given]');
     assert.dom('[data-test-expense-bill]').hasValue(COOK_BILL_ID);
-    await select('[data-test-expense-paid-from]', 'given');
+    assert.dom('[data-test-expense-paid-from]').hasValue('given');
     await fillIn('[data-test-expense-amount]', '1600');
     await triggerEvent('[data-test-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
@@ -120,6 +119,7 @@ module('Acceptance | pay a bill', function (hooks) {
         },
       ],
     );
+    assert.strictEqual(currentURL(), '/expenses');
     assert.dom(`[data-test-entry="${sent[0]!.id}"]`).includesText('Waiting');
   });
 });

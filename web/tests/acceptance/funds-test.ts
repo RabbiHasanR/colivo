@@ -255,11 +255,9 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-you-hold]').includesText('৳2,000');
 
     await click('[data-test-spent-from-fund]');
-    await click('[data-test-add-expense]');
     assert
-      .dom('[data-test-groceries-paid-from]')
-      .includesText('Grocery fund (৳2,000)');
-    await fillIn('[data-test-groceries-paid-from]', 'grocery_fund');
+      .dom('[data-test-groceries-paid-from] option:checked')
+      .hasText('Grocery fund (৳2,000)');
     await fillIn('[data-test-groceries-amount]', '450');
     await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
     await triggerEvent('[data-test-receipt] input', 'change', {

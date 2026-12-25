@@ -61,6 +61,9 @@ const addedByOther = (entry: Entry): boolean =>
 const nowOurs = (newBill: string | undefined): string =>
   newBill ? ` ${newBill} is now in our bills.` : '';
 
+/** The address without Add expense. */
+const CLOSED = { add: null, bill: null, from: null };
+
 interface ExpensesPageSignature {
   Args: {
     /** The tab on screen, from the address. */
@@ -71,6 +74,8 @@ interface ExpensesPageSignature {
     add?: string | null;
     /** The bill to pay it is open on, from the address. */
     bill?: string | null;
+    /** The money it opened from, from the address. */
+    from?: string | null;
   };
 }
 
@@ -183,12 +188,12 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
 
   /** Add expense closed: the address no longer says it is open. */
   @action closeForm(): void {
-    this.router.transitionTo({ queryParams: { add: null, bill: null } });
+    this.router.transitionTo({ queryParams: CLOSED });
   }
 
   /** Add expense closed, on the tab where what was saved is. */
   private closeOnto(tab: string): void {
-    this.router.transitionTo({ queryParams: { add: null, bill: null, tab } });
+    this.router.transitionTo({ queryParams: { ...CLOSED, tab } });
   }
 
   /** An expense saved: say so, and show it among them all. */
@@ -335,6 +340,7 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
       <AddExpenseDialog
         @kind={{@add}}
         @bill={{@bill}}
+        @from={{@from}}
         @onClose={{this.closeForm}}
         @onSaved={{this.expenseSaved}}
         @onAdded={{this.billAdded}}

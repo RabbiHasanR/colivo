@@ -100,7 +100,9 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
       .includesText(
         'Running low. You can spend or give out only the cash you hold.',
       );
-    assert.dom('[data-test-spent-from-fund]').hasAttribute('href', '/expenses');
+    assert
+      .dom('[data-test-spent-from-fund]')
+      .hasAttribute('href', '/expenses?add=groceries&from=grocery_fund');
     assert.deepEqual(
       findAll('[data-test-in-out] tbody tr').map((row) =>
         [...row.querySelectorAll('th, td')].map((cell) =>

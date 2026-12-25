@@ -1013,4 +1013,39 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       [0, 1].map(() => ({ id: paid[0]!.id, bill_id: added[0]!.id })),
     );
   });
+
+  const starts = [
+    // [the case, the money given for bills, what Paid from starts at]
+    ['while some is left', '1500.00', 'given'],
+    ['with none left', '0.00', 'pocket'],
+  ] as const;
+  for (const [name, given, source] of starts) {
+    test(`opened from money given for a bill, Paid from starts there (${name})`, async function (assert) {
+      // GIVEN I (a member) have ৳${given} left of money given for bills
+      // WHEN  the form opens from it, on the cook's bill
+      // THEN  Paid from starts at "${source}"; the money given's part is
+      //       asked for only when it starts there
+      this.owner.lookup('service:session').me = me('member');
+      const mine = [spends(RABBI, { given_for_bills: given })];
+
+      await render(
+        <template>
+          <BillForm
+            @bill={{COOK_BILL_ID}}
+            @from="given"
+            @spendableBy={{mine}}
+            @categories={{categories}}
+            @contacts={{contacts}}
+            @toPay={{owing}}
+            @now={{now}}
+          />
+        </template>,
+      );
+
+      assert.dom('[data-test-expense-paid-from]').hasValue(source);
+      assert
+        .dom('[data-test-expense-shared-part]')
+        .exists({ count: source === 'given' ? 1 : 0 });
+    });
+  }
 });

@@ -42,6 +42,8 @@ interface AddExpenseDialogSignature {
     kind: string;
     /** The bill to pay it opens on: Mark paid's (B60). */
     bill?: string | null;
+    /** The money it opens from, by its Paid from value. */
+    from?: string | null;
     onClose: () => void;
     /** Called once an expense is saved, and the new bill's name, if any. */
     onSaved: (saved: Entry, newBill?: string) => void;
@@ -67,6 +69,11 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
   @tracked kind = KINDS.some(({ value }) => value === this.args.kind)
     ? this.args.kind
     : 'groceries';
+
+  /** Where Paid from starts, for what it opened on only. */
+  get from(): string | null | undefined {
+    return this.kind === this.args.kind ? this.args.from : null;
+  }
 
   @action choose(kind: string): void {
     this.kind = kind;
@@ -121,6 +128,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
         >
           {{#if (eq this.kind "groceries")}}
             <AddGroceries
+              @from={{this.from}}
               @members={{choices.members}}
               @spendableBy={{choices.spendableBy}}
               @onSaved={{@onSaved}}
@@ -128,6 +136,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
           {{else if (eq this.kind "bill")}}
             <BillForm
               @bill={{@bill}}
+              @from={{this.from}}
               @members={{choices.members}}
               @spendableBy={{choices.spendableBy}}
               @categories={{choices.categories}}

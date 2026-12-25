@@ -1718,7 +1718,9 @@ const EXPENSES = {
       MARUF,
       '620.00',
     ),
-    paidBill('x3', '2026-12-02', 'Internet', INTERNET, RABBI, '1050.00'),
+    paidBill('x3', '2026-12-02', 'Internet', INTERNET, RABBI, '1050.00', {
+      note: 'New router',
+    }),
   ],
   spent: { total: '7090.00', groceries: '3580.00', bills: '3510.00' },
 };
@@ -1895,10 +1897,9 @@ const PAGES = [
     api: { funds: BILL_FUNDS, 'bills/to-pay': BILLS_TO_PAY },
   },
   {
-    ...asMember('expense-pay-given', '/expenses?add=bill&bill=bl2'),
+    ...asMember('expense-pay-given', '/expenses?add=bill&bill=bl2&from=given'),
     height: 1000,
     api: { ...MEMBER, funds: BILL_FUNDS },
-    select: ['[data-test-expense-paid-from]', 'given'],
   },
   {
     ...asMember('home-given-bill', '/'),

@@ -152,6 +152,7 @@ export default class MoneyGivenCard extends Component {
                   @query={{hash
                     add="bill"
                     bill=this.forBill.bill.id
+                    from="given"
                     month=null
                   }}
                   class="text-[13px] font-semibold"

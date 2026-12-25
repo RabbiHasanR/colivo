@@ -1,5 +1,6 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
+import { hash } from '@ember/helper';
 import { action } from '@ember/object';
 import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
@@ -80,7 +81,8 @@ export default class YouHoldCard extends Component {
                 data-test-give-for-groceries
               >Give for groceries</LinkTo>
               <LinkTo
-                @route="authenticated.expenses"
+                @route="authenticated.expenses.index"
+                @query={{hash add="groceries" from="grocery_fund" month=null}}
                 class={{buttonClasses "secondary"}}
                 data-test-spent-from-fund
               >I spent from the fund</LinkTo>

@@ -113,7 +113,9 @@ test('a member pays rent, and pays the cook with money given and their pocket', 
   // Maruf pays the cook with it and ৳1,000 of his own; Rabbi confirms it.
   await maruf.goto('/');
   await maruf.locator('[data-test-pay-given]').click();
-  await maruf.locator('[data-test-expense-paid-from]').selectOption('given');
+  await expect(maruf.locator('[data-test-expense-paid-from]')).toHaveValue(
+    'given',
+  );
   await expect(maruf.locator('[data-test-expense-amount]')).toHaveValue('2500');
   await addReceipt(maruf, '[data-test-receipt]');
   await save(maruf, '[data-test-save-expense]', 'entries/bills');

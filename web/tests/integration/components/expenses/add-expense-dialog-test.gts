@@ -11,7 +11,11 @@ import {
 } from 'colivo-web/tests/helpers/bill-categories';
 import { billsToPayApi } from 'colivo-web/tests/helpers/bills';
 import { contactsApi } from 'colivo-web/tests/helpers/contacts';
-import { entriesApi } from 'colivo-web/tests/helpers/entries';
+import {
+  entriesApi,
+  entriesMonth,
+  spends,
+} from 'colivo-web/tests/helpers/entries';
 import { membersApi, owner } from 'colivo-web/tests/helpers/members';
 import AddExpenseDialog from 'colivo-web/components/expenses/add-expense-dialog';
 
@@ -130,6 +134,44 @@ module(
       assert
         .dom('[data-test-expense-use-funds] a')
         .hasAttribute('href', '/expenses/funds');
+    });
+
+    test('opened from money I hold, it starts there; another choice starts at the pocket', async function (assert) {
+      // GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund and ৳5,000 of
+      //       the home fund
+      // WHEN  Add expense opens on groceries from the grocery fund; then he
+      //       chooses A bill
+      // THEN  groceries' Paid from is the grocery fund; the bill's is his
+      //       pocket
+      const mine = spends(owner, {
+        grocery_fund: '2000.00',
+        home_fund: '5000.00',
+      });
+      worker.use(
+        ...membersApi([owner]),
+        ...billCategoriesApi([internet]),
+        ...contactsApi([]),
+        billsToPayApi(),
+        entriesApi(entriesMonth({ spendable_by: [mine] })),
+      );
+      (this.owner as unknown as { setupRouter(): void }).setupRouter();
+      this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+      await render(
+        <template>
+          <AddExpenseDialog
+            @kind="groceries"
+            @from="grocery_fund"
+            @onClose={{noop}}
+            @onSaved={{noop}}
+            @onAdded={{noop}}
+          />
+        </template>,
+      );
+      assert.dom('[data-test-groceries-paid-from]').hasValue('grocery_fund');
+
+      await click('[data-test-expense-for="bill"]');
+
+      assert.dom('[data-test-expense-paid-from]').hasValue('pocket');
     });
   },
 );

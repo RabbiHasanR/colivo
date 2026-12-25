@@ -75,6 +75,18 @@ export function paidFromOptions(
   ];
 }
 
+/**
+ * Where Paid from starts: the money the form was opened from, while there is
+ * some to spend, else the pocket.
+ */
+export function startingSource(
+  from: string | null | undefined,
+  choices: ReadonlyArray<{ value: string; disabled?: boolean }>,
+): string {
+  const start = choices.find((each) => each.value === from && !each.disabled);
+  return start?.value ?? 'pocket';
+}
+
 /** Under a fund's part: what it can be, and what pays the rest (B61). */
 export function partHint(mine: boolean, cash: string | undefined): string {
   const [who, whose] = mine ? ['you', 'your'] : ['they', 'their'];
@@ -476,18 +488,6 @@ export function expenseName(entry: {
   return entry.bill_name ?? itemsText(entry);
 }
 
-/** An expense's type and its tag's colour: Groceries, Bill or Household. */
-export function expenseType(entry: {
-  kind: string;
-  bill_category: { starting: string | null } | null;
-}): { label: string; tone: 'amber' | 'blue' | 'grey' } {
-  if (entry.kind === 'grocery') return { label: 'Groceries', tone: 'amber' };
-  return entry.bill_category?.starting === 'household'
-    ? { label: 'Household', tone: 'grey' }
-    : { label: 'Bill', tone: 'blue' };
-}
-
-/** A history row as these helpers read it (`HistoryOut`). */
 /**
  * A bill's note, as typed when it was added or paid: "December salary".
  * None when the bill is named by it, as household things are.
@@ -502,6 +502,18 @@ export function billNote(entry: {
   return note === entry.bill_name ? null : note;
 }
 
+/** An expense's type and its tag's colour: Groceries, Bill or Household. */
+export function expenseType(entry: {
+  kind: string;
+  bill_category: { starting: string | null } | null;
+}): { label: string; tone: 'amber' | 'blue' | 'grey' } {
+  if (entry.kind === 'grocery') return { label: 'Groceries', tone: 'amber' };
+  return entry.bill_category?.starting === 'household'
+    ? { label: 'Household', tone: 'grey' }
+    : { label: 'Bill', tone: 'blue' };
+}
+
+/** A history row as these helpers read it (`HistoryOut`). */
 interface HistoryRow {
   action: string;
   changes: ReadonlyArray<{
