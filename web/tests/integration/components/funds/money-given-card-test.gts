@@ -39,7 +39,7 @@ module('Integration | Component | funds/money-given-card', function (hooks) {
     // GIVEN Shusil gave me (Maruf, a member) ৳500 for groceries
     // WHEN  my Home shows, and I press Hand back ›
     // THEN  "Money given to you" reads "For groceries · ৳500" and "From the
-    //       grocery fund"; Spend › opens Expenses; Hand back › opens the
+    //       grocery fund"; Spend › opens Add expense; Hand back › opens the
     //       hand-back dialog
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
     this.owner.lookup('service:session').me = me('member', {
@@ -52,7 +52,9 @@ module('Integration | Component | funds/money-given-card', function (hooks) {
     assert.dom('[data-test-money-given]').includesText('Money given to you');
     assert.dom('[data-test-given-for]').hasText('For groceries · ৳500');
     assert.dom('[data-test-given-from]').hasText('From the grocery fund');
-    assert.dom('[data-test-spend-given]').hasAttribute('href', '/expenses');
+    assert
+      .dom('[data-test-spend-given]')
+      .hasAttribute('href', '/expenses?add=groceries');
     await click('[data-test-hand-back]');
     assert.dom('[data-test-hand-back-dialog]').exists();
   });

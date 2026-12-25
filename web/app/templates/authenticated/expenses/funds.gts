@@ -5,7 +5,10 @@ import type { ExpensesModel } from '../../../routes/authenticated/expenses';
 
 /** Expenses · Funds (colivo-design/web/WebGroceryFund.html). */
 const FundsTemplate: TOC<{ Args: { model: ExpensesModel } }> = <template>
-  <ExpensesHeader @month={{@model.month}} />
+  <ExpensesHeader
+    @eyebrow="Money still in someone's hands"
+    @month={{@model.month}}
+  />
   <FundsPage />
 </template>;
 

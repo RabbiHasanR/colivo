@@ -1,0 +1,148 @@
+import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
+import { fn } from '@ember/helper';
+import { on } from '@ember/modifier';
+import { action } from '@ember/object';
+import { service } from '@ember/service';
+import type BillCategoriesService from '../../services/bill-categories';
+import type { BillCategory } from '../../services/bill-categories';
+import type BillsService from '../../services/bills';
+import type { Bill, BillsToPay } from '../../services/bills';
+import type ContactsService from '../../services/contacts';
+import type EntriesService from '../../services/entries';
+import type { EntriesMonth, Entry } from '../../services/entries';
+import type MembersService from '../../services/members';
+import { eq } from '../../utils/template';
+import { choiceClasses } from '../ui/choice-classes';
+import FormDialog from '../ui/form-dialog';
+import LoadingCard from '../ui/loading-card';
+import AddGroceries from './add-groceries';
+import BillForm from './bill-form';
+
+/** What was it for? */
+const KINDS = [
+  { value: 'groceries', label: 'Groceries' },
+  { value: 'bill', label: 'A bill' },
+  { value: 'household', label: 'Household things' },
+];
+
+/** What the forms choose from. */
+interface Choices {
+  members: Array<{ id: string; name: string }>;
+  categories: BillCategory[];
+  contacts: Array<{ id: string; name: string }>;
+  toPay: BillsToPay;
+  spendableBy: EntriesMonth['spendable_by'];
+}
+
+interface AddExpenseDialogSignature {
+  Args: {
+    /** What it opens on: groceries, a bill or household things. */
+    kind: string;
+    onClose: () => void;
+    /** Called once an expense is saved. */
+    onSaved: (saved: Entry) => void;
+    /** Called once a bill not paid yet is added. */
+    onAdded: (added: Bill) => void;
+  };
+}
+
+/**
+ * Add expense (Phase 5, B54): the one form for groceries, a bill or
+ * household things, showing only the fields of the choice made. It reads
+ * what they choose from as it opens.
+ */
+export default class AddExpenseDialog extends Component<AddExpenseDialogSignature> {
+  @service declare billCategories: BillCategoriesService;
+  @service declare bills: BillsService;
+  @service declare contacts: ContactsService;
+  @service declare entries: EntriesService;
+  @service declare members: MembersService;
+
+  readonly kinds = KINDS;
+
+  @tracked kind = KINDS.some(({ value }) => value === this.args.kind)
+    ? this.args.kind
+    : 'groceries';
+
+  @action choose(kind: string): void {
+    this.kind = kind;
+  }
+
+  readChoices = async (): Promise<Choices> => {
+    const [members, categories, contacts, toPay, spendableBy] =
+      await Promise.all([
+        this.members.current(),
+        this.billCategories.list(),
+        this.contacts.list(),
+        this.bills.toPayNow(),
+        this.entries.spendableBy(),
+      ]);
+    return { members, categories, contacts, toPay, spendableBy };
+  };
+
+  <template>
+    <FormDialog
+      @title="Add expense"
+      @onClose={{@onClose}}
+      data-test-add-expense-dialog
+    >
+      <div class="flex flex-col gap-3">
+        <p class="-mt-3 text-[13px] text-muted">Paid to a shop, the landlord or
+          a company.</p>
+        <fieldset class="flex min-w-0 flex-col">
+          <legend class="pb-1.5 text-xs text-muted">What was it for?</legend>
+          <div class="flex flex-wrap gap-1.5">
+            {{#each this.kinds as |choice|}}
+              <label
+                class={{choiceClasses (eq choice.value this.kind)}}
+                data-test-expense-for={{choice.value}}
+              >
+                <input
+                  type="radio"
+                  class="sr-only"
+                  name="expense-for"
+                  value={{choice.value}}
+                  checked={{eq choice.value this.kind}}
+                  {{on "change" (fn this.choose choice.value)}}
+                />
+                {{choice.label}}
+              </label>
+            {{/each}}
+          </div>
+        </fieldset>
+        <LoadingCard
+          @title="Add expense"
+          @load={{this.readChoices}}
+          as |choices|
+        >
+          {{#if (eq this.kind "groceries")}}
+            <AddGroceries
+              @members={{choices.members}}
+              @spendableBy={{choices.spendableBy}}
+              @onSaved={{@onSaved}}
+            />
+          {{else if (eq this.kind "bill")}}
+            <BillForm
+              @members={{choices.members}}
+              @categories={{choices.categories}}
+              @contacts={{choices.contacts}}
+              @toPay={{choices.toPay}}
+              @onSaved={{@onSaved}}
+              @onAdded={{@onAdded}}
+            />
+          {{else}}
+            <BillForm
+              @household={{true}}
+              @members={{choices.members}}
+              @categories={{choices.categories}}
+              @contacts={{choices.contacts}}
+              @toPay={{choices.toPay}}
+              @onSaved={{@onSaved}}
+            />
+          {{/if}}
+        </LoadingCard>
+      </div>
+    </FormDialog>
+  </template>
+}

@@ -1,12 +1,18 @@
 import Controller from '@ember/controller';
 import { tracked } from '@glimmer/tracking';
 
-/** Expenses' tab, in the URL: `/expenses?tab=groceries` (Phase 5, B52). */
+/**
+ * Expenses' tab, and the form open over it, in the URL:
+ * `/expenses?tab=groceries&add=bill` (Phase 5, B52, B54).
+ */
 export default class AuthenticatedExpensesIndexController extends Controller {
-  queryParams = ['tab'];
+  queryParams = ['tab', 'add'];
 
   /** 'all', 'groceries' or 'bills'. */
   @tracked tab = 'all';
+
+  /** What Add expense opens on: 'groceries', 'bill' or 'household'; none is closed. */
+  @tracked add: string | null = null;
 }
 
 declare module '@ember/controller' {

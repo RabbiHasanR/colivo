@@ -24,6 +24,7 @@ import {
   paidFromText,
   paidFromValue,
   PART_LABELS,
+  payerOptions,
   pocketText,
   reasonCheck,
   reasonLabelText,
@@ -37,7 +38,6 @@ import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
 import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
-import { byName } from '../../utils/names';
 import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
@@ -167,15 +167,8 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     return this.typedBuyer ?? this.args.entry?.member.id ?? this.myId;
   }
 
-  /** Bought by: me first, then the others A to Z. */
   get buyers(): SelectOption[] {
-    const members = this.args.members ?? [];
-    const me = members.filter((each) => each.id === this.myId);
-    const others = members.filter((each) => each.id !== this.myId);
-    return [...me, ...byName(others)].map((each) => ({
-      value: each.id,
-      label: each.name,
-    }));
+    return payerOptions(this.args.members ?? [], this.myId);
   }
 
   /**
@@ -392,38 +385,9 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       data-test-add-groceries
       {{on "submit" this.submit}}
     >
-      <Field
-        @label="Date"
-        @errors={{get this.fieldErrors "occurred_on"}}
-        data-test-field="occurred_on"
-        as |id|
-      >
-        <DateInput
-          id={{id}}
-          @value={{this.date}}
-          @onInput={{this.setDate}}
-          data-test-groceries-date
-        />
-      </Field>
-      <Field
-        @label="Amount (৳)"
-        @errors={{get this.fieldErrors "amount"}}
-        data-test-field="amount"
-        as |id|
-      >
-        <TextInput
-          id={{id}}
-          inputmode="decimal"
-          class="read-only:bg-page read-only:text-ink-soft"
-          readonly={{this.hasLines}}
-          @value={{this.amountShown}}
-          @onInput={{this.setAmount}}
-          data-test-groceries-amount
-        />
-      </Field>
       {{#unless this.hasLines}}
         <Field
-          @label="Items"
+          @label="What did you buy?"
           @errors={{get this.fieldErrors "items"}}
           data-test-field="items"
           as |id|
@@ -475,9 +439,38 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         {{on "click" this.addLine}}
         data-test-add-line
       >+ Add item</Button>
+      <Field
+        @label="Amount (৳)"
+        @errors={{get this.fieldErrors "amount"}}
+        data-test-field="amount"
+        as |id|
+      >
+        <TextInput
+          id={{id}}
+          inputmode="decimal"
+          class="read-only:bg-page read-only:text-ink-soft"
+          readonly={{this.hasLines}}
+          @value={{this.amountShown}}
+          @onInput={{this.setAmount}}
+          data-test-groceries-amount
+        />
+      </Field>
+      <Field
+        @label="Date"
+        @errors={{get this.fieldErrors "occurred_on"}}
+        data-test-field="occurred_on"
+        as |id|
+      >
+        <DateInput
+          id={{id}}
+          @value={{this.date}}
+          @onInput={{this.setDate}}
+          data-test-groceries-date
+        />
+      </Field>
       {{#if this.choosesBuyer}}
         <Field
-          @label="Bought by"
+          @label="Who paid?"
           @errors={{get this.fieldErrors "member_id"}}
           data-test-field="member_id"
           as |id|
@@ -557,7 +550,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           data-test-save-groceries
         >{{this.editLabel}}</Button>
       {{else}}
-        <Button type="submit" data-test-save-groceries>Save groceries</Button>
+        <Button type="submit" data-test-save-groceries>Save expense</Button>
         <p
           class="text-xs text-muted"
           data-test-groceries-who-confirms

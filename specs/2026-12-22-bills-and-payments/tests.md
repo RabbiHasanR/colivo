@@ -617,11 +617,12 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 
 ### B54 — One + Add expense form
 
-- [x] T54.1 web integration — each choice shows only its own fields
-- [x] T54.2 web integration — who confirms, and who can be chosen as payer, by role
-- [x] T54.3 web integration — Is it paid? is offered to the owner and managers only; Not paid yet asks the month, due date and note, with no receipt or Paid from, and sends `POST /bills`
-- [x] T54.4 web acceptance — Home's Add expense opens it on Expenses; closing it clears the address
-- [x] T54.5 web acceptance — the members, bills and contacts are read only when the form opens
+- [x] T54.1 web integration — each choice shows only its own fields ✅
+- [x] T54.2 web integration — who confirms, and who can be chosen as payer, by role ✅
+- [x] T54.3 web integration — Is it paid? is offered to the owner and managers only; Not paid yet asks the month, due date and note, with no receipt or Paid from, and sends `POST /bills` ✅
+- [x] T54.4 web acceptance — Home's Add expense opens it on Expenses; closing it clears the address ✅
+- [x] T54.5 web acceptance — the members, bills and contacts are read only when the form opens ✅
+- [x] T54.6 web acceptance — once an expense is saved, Expenses says so and shows them all _(added while building, from the agreed mockup)_ ✅
 
 ### B55 — Household things with priced items
 

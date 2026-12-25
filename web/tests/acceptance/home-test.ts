@@ -163,7 +163,7 @@ module('Acceptance | home', function (hooks) {
       findAll('[data-test-loading] h2').map((each) => each.textContent?.trim()),
       ["Today's meals", 'Set up your home', 'Needs you'],
     );
-    assert.dom('[data-test-quick-add-groceries]').exists();
+    assert.dom('[data-test-quick-add-expense]').exists();
 
     release();
     await settled();

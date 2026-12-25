@@ -1,0 +1,101 @@
+import { module, test } from 'qunit';
+import { click, findAll, render, select } from '@ember/test-helpers';
+import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { me } from 'colivo-web/tests/helpers/accounts';
+import {
+  billCategoriesApi,
+  billCategory,
+  household,
+  landlordRent,
+} from 'colivo-web/tests/helpers/bill-categories';
+import { billsToPayApi } from 'colivo-web/tests/helpers/bills';
+import { contactsApi } from 'colivo-web/tests/helpers/contacts';
+import { entriesApi } from 'colivo-web/tests/helpers/entries';
+import { membersApi, owner } from 'colivo-web/tests/helpers/members';
+import AddExpenseDialog from 'colivo-web/components/expenses/add-expense-dialog';
+
+const internet = billCategory({
+  id: '01a1fd00-0000-7000-8000-0000000000d2',
+  name: 'Internet',
+  bill_class: 'prepaid',
+});
+
+/** The labels of the fields on screen, in order; not the choices' words. */
+const fields = () =>
+  findAll('[data-test-add-expense-dialog] label[for]').map((label) =>
+    label.textContent?.trim(),
+  );
+
+const noop = () => {};
+
+module(
+  'Integration | Component | expenses/add-expense-dialog',
+  function (hooks) {
+    setupRenderingTest(hooks);
+    setupMsw(hooks);
+
+    test('each choice of What was it for? shows only its own fields', async function (assert) {
+      // GIVEN our bills are Internet, Household and Landlord rent; Rabbi
+      //       (owner) opens Add expense
+      // WHEN  he looks at Groceries, then A bill, choosing Internet, then
+      //       Household things
+      // THEN  groceries and household things ask what was bought and have
+      //       no bill; a bill asks which one, then what it was and whom it
+      //       was paid to; Household isn't among the bills
+      worker.use(
+        ...membersApi([owner]),
+        ...billCategoriesApi([internet, household, landlordRent]),
+        ...contactsApi([]),
+        billsToPayApi(),
+        entriesApi(),
+      );
+      this.owner.lookup('service:session').me = me('owner');
+      await render(
+        <template>
+          <AddExpenseDialog
+            @kind="groceries"
+            @onClose={{noop}}
+            @onSaved={{noop}}
+            @onAdded={{noop}}
+          />
+        </template>,
+      );
+
+      const bought = [
+        'What did you buy?',
+        'Amount (৳)',
+        'Date',
+        'Who paid?',
+        'Paid from',
+      ];
+      assert.deepEqual(fields(), bought);
+      await click('[data-test-expense-for="bill"]');
+      assert.deepEqual(fields(), [
+        'Which bill?',
+        'Amount (৳)',
+        'Date',
+        'Who paid?',
+        'Paid from',
+      ]);
+      assert.deepEqual(
+        findAll('[data-test-expense-bill] option').map((each) =>
+          each.textContent?.trim(),
+        ),
+        ['Choose the bill', 'Internet', 'Landlord rent'],
+      );
+      await select('[data-test-expense-bill]', internet.id);
+      assert.deepEqual(fields(), [
+        'Which bill?',
+        'What was it? (optional)',
+        'Amount (৳)',
+        'Date',
+        'Who paid?',
+        'Paid from',
+        'Paid to',
+      ]);
+      await click('[data-test-expense-for="household"]');
+      assert.deepEqual(fields(), bought);
+    });
+  },
+);

@@ -1,18 +1,20 @@
 import type { TOC } from '@ember/component/template-only';
-import ExpensesHeader from '../../../components/expenses/expenses-header';
 import ExpensesPage from '../../../components/expenses/expenses-page';
 import type AuthenticatedExpensesIndexController from '../../../controllers/authenticated/expenses/index';
-import type { ExpensesIndexModel } from '../../../routes/authenticated/expenses/index';
+import type { ExpensesModel } from '../../../routes/authenticated/expenses';
 
 /** Expenses (colivo-design/web/WebExpenses.html). */
 const ExpensesTemplate: TOC<{
   Args: {
-    model: ExpensesIndexModel;
+    model: ExpensesModel;
     controller: AuthenticatedExpensesIndexController;
   };
 }> = <template>
-  <ExpensesHeader @month={{@model.month}} />
-  <ExpensesPage @tab={{@controller.tab}} @members={{@model.members}} />
+  <ExpensesPage
+    @month={{@model.month}}
+    @tab={{@controller.tab}}
+    @add={{@controller.add}}
+  />
 </template>;
 
 export default ExpensesTemplate;

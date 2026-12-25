@@ -6,10 +6,10 @@ import { requestLog } from 'colivo-web/tests/helpers/requests';
 import type EntriesService from 'colivo-web/services/entries';
 import {
   COOK_BILL_REF,
-  bill,
-  billsApi,
-  billsMonth,
+  billsToPay,
+  billsToPayApi,
   payBillApi,
+  toPayLine,
 } from 'colivo-web/tests/helpers/bills';
 import { mealMonth, mealMonthApi } from 'colivo-web/tests/helpers/meals';
 import { ApiError } from 'colivo-web/utils/api-error';
@@ -1043,8 +1043,8 @@ module('Unit | Service | entries', function (hooks) {
   }
 
   for (const decision of ['confirm', 'reject', 'withdraw'] as const) {
-    test(`a decision on a bill paid has the bills on screen read again (${decision})`, async function (assert) {
-      // GIVEN December's bills are on screen, and Maruf's ৳1,000 toward the
+    test(`a decision on a bill paid has the bills to pay on screen read again (${decision})`, async function (assert) {
+      // GIVEN December's bills to pay are on screen, and Maruf's ৳1,000 toward the
       //       cook's bill waits
       // WHEN  it is confirmed, rejected or withdrawn
       // THEN  the decision is sent and the bills are read again, once
@@ -1052,12 +1052,12 @@ module('Unit | Service | entries', function (hooks) {
       const paid = entry({ kind: 'bill', bill: COOK_BILL_REF });
       worker.use(
         log.handler,
-        billsApi(billsMonth({ bills: [bill()] })),
+        billsToPayApi(billsToPay({ lines: [toPayLine()] })),
         decideEntryApi(paid),
       );
       const entries = entriesService(this.owner);
       const bills = this.owner.lookup('service:bills');
-      await bills.readMonth();
+      await bills.readToPay();
       log.clear();
 
       if (decision === 'confirm') await entries.confirm(paid);
@@ -1068,7 +1068,7 @@ module('Unit | Service | entries', function (hooks) {
 
       assert.deepEqual(await log.sent(), [
         `POST entries/${ENTRY_ID}/${decision}`,
-        'GET bills',
+        'GET bills/to-pay',
       ]);
     });
   }

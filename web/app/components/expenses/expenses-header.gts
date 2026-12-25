@@ -12,8 +12,14 @@ import {
 import Select, { type SelectOption } from '../ui/select';
 
 interface ExpensesHeaderSignature {
-  /** The month asked for: none for this month. */
-  Args: { month: string | undefined };
+  Args: {
+    /** What the page is about, over its title. */
+    eyebrow: string;
+    /** The month asked for: none for this month. */
+    month?: string;
+  };
+  /** What can be done here, beside the month: + Add expense. */
+  Blocks: { default: [] };
 }
 
 /**
@@ -44,17 +50,20 @@ export default class ExpensesHeader extends Component<ExpensesHeaderSignature> {
   <template>
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div class="flex flex-col gap-1">
-        <p class="text-[13px] text-muted">Groceries, bills and the grocery fund</p>
+        <p class="text-[13px] text-muted">{{@eyebrow}}</p>
         <h1 class="text-3xl font-semibold">Expenses</h1>
       </div>
-      <Select
-        aria-label="Month"
-        class="h-10! w-auto! text-sm! font-medium"
-        @options={{this.monthOptions}}
-        @value={{this.month}}
-        @onChange={{this.chooseMonth}}
-        data-test-expenses-month
-      />
+      <div class="flex flex-wrap items-center gap-2.5">
+        <Select
+          aria-label="Month"
+          class="h-10! w-auto! text-sm! font-medium"
+          @options={{this.monthOptions}}
+          @value={{this.month}}
+          @onChange={{this.chooseMonth}}
+          data-test-expenses-month
+        />
+        {{yield}}
+      </div>
     </header>
   </template>
 }

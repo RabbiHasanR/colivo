@@ -4,7 +4,6 @@ import {
   addBill,
   editBill,
   getBill,
-  getBills,
   getBillsToPay,
   removeBill,
   type Bill,
@@ -12,7 +11,6 @@ import {
   type BillFields,
   type BillPage,
   type BillRemoveFields,
-  type BillsMonth,
   type BillsToPay,
 } from '../data/builders/bills';
 import type { Doc } from '../data/builders/request';
@@ -26,7 +24,6 @@ export type {
   BillFields,
   BillPage,
   BillRemoveFields,
-  BillsMonth,
   BillsToPay,
   ToPayLine,
 } from '../data/builders/bills';
@@ -35,12 +32,6 @@ export type {
 export default class BillsService extends Service {
   @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
-
-  /** The month on Expenses → Bills: its bills and total (B12). */
-  @tracked month: BillsMonth | null = null;
-
-  /** The month asked for when `month` was read: none for this month. */
-  private asked: string | undefined;
 
   /** The bill on its page, with its payments and history (B18). */
   @tracked opened: BillPage | null = null;
@@ -60,18 +51,14 @@ export default class BillsService extends Service {
     this.toPay = content;
   }
 
-  /** Read a month's bills (its 1st), or this month's (B12). */
-  async readMonth(month?: string): Promise<void> {
-    const { content } = await this.store.request<Doc<Bill[]>>(getBills(month));
-    const meta = content.meta as Omit<BillsMonth, 'bills'>;
-    this.asked = month;
-    this.month = { ...meta, bills: [...content.data] };
-  }
-
-  /** A month's bills for the Bills tab: those on screen, else read. */
-  async openMonth(month?: string): Promise<void> {
-    if (this.month && this.asked === month) return;
-    await this.readMonth(month);
+  /**
+   * What the home still owes now, for Add expense's bills (B54): the bills
+   * to pay on screen when they are this month's, else read off screen.
+   */
+  async toPayNow(): Promise<BillsToPay> {
+    if (this.toPay && this.toPayAsked === undefined) return this.toPay;
+    const { content } = await this.store.request<BillsToPay>(getBillsToPay());
+    return content;
   }
 
   /** Open a bill on its page (B18). */
@@ -86,7 +73,7 @@ export default class BillsService extends Service {
     await Promise.all([this.changed(), this.open(id)]);
   }
 
-  /** Remove a bill (B18): it leaves the month and Bills to pay. */
+  /** Remove a bill (B18): it leaves the bills to pay. */
   async remove(id: string, fields: BillRemoveFields): Promise<void> {
     await this.store.request<Doc<Bill>>(removeBill(id, fields));
     await this.changed();
@@ -100,14 +87,11 @@ export default class BillsService extends Service {
   }
 
   /**
-   * A bill or a bill paid changed: the month's bills, Bills to pay and
-   * Home's summary, where shown, are read again; the cached months when
-   * next shown.
+   * A bill or a bill paid changed: the bills to pay and Home's summary,
+   * where shown, are read again.
    */
   async changed(): Promise<void> {
-    this.store.markStale('bill');
     await Promise.all([
-      this.month ? this.readMonth(this.asked) : null,
       this.toPay ? this.readToPay(this.toPayAsked) : null,
       this.homeSummary.changed(),
     ]);

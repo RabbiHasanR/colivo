@@ -1,12 +1,13 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
-import { fn } from '@ember/helper';
+import { fn, hash } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
+import type { Bill } from '../../services/bills';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
 import type SessionService from '../../services/session';
@@ -24,13 +25,15 @@ import { formatTaka } from '../../utils/money';
 import { byName, firstName } from '../../utils/names';
 import { onOwnControl } from '../../utils/rows';
 import StatCard from '../home/stat-card';
+import { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import Select, { type SelectOption } from '../ui/select';
 import Tag from '../ui/tag';
-import AddGroceries from './add-groceries';
+import AddExpenseDialog from './add-expense-dialog';
 import EntryActions from './entry-actions';
 import EntryStatus from './entry-status';
+import ExpensesHeader from './expenses-header';
 import ExpensesTabs from './expenses-tabs';
 
 const HEAD =
@@ -55,14 +58,17 @@ interface ExpensesPageSignature {
   Args: {
     /** The tab on screen, from the address. */
     tab: string;
-    /** The home's current members, for Add groceries' Bought by. */
-    members?: Array<{ id: string; name: string }>;
+    /** The month asked for: none for this month. */
+    month?: string;
+    /** What Add expense is open on, from the address; none is closed. */
+    add?: string | null;
   };
 }
 
 /**
  * Expenses (colivo-design/web/WebExpenses.html; Phase 5, B52): the money
- * that left the home in a month, groceries and bills paid, latest first.
+ * that left the home in a month, groceries and bills paid, latest first,
+ * with + Add expense (B54).
  */
 export default class ExpensesPage extends Component<ExpensesPageSignature> {
   @service declare bills: BillsService;
@@ -74,6 +80,8 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   readonly statuses = STATUSES;
 
   @tracked filters: EntryFilters = { member: '', source: '', status: '' };
+  /** What Add expense last saved here, in words. */
+  @tracked saved = '';
 
   get myId(): string {
     return this.session.me?.membership.id ?? '';
@@ -154,7 +162,37 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     this.router.transitionTo('authenticated.expenses.entry', entry.id);
   }
 
+  /** Add expense closed: the address no longer says it is open. */
+  @action closeForm(): void {
+    this.router.transitionTo({ queryParams: { add: null } });
+  }
+
+  /** An expense saved: say so, and show it among them all. */
+  @action expenseSaved(entry: Entry): void {
+    this.saved = `${expenseName(entry)} ${formatTaka(entry.amount)} is saved.`;
+    this.router.transitionTo({ queryParams: { add: null, tab: 'all' } });
+  }
+
+  /** A bill added, not paid yet: it waits on To pay. */
+  @action billAdded(bill: Bill): void {
+    this.saved = `${bill.name} ${formatTaka(bill.amount)} is on To pay.`;
+    this.closeForm();
+  }
+
   <template>
+    <ExpensesHeader @eyebrow="Money that has left the home" @month={{@month}}>
+      <LinkTo
+        @route="authenticated.expenses.index"
+        @query={{hash add="groceries"}}
+        class={{(buttonClasses)}}
+        data-test-add-expense
+      >+ Add expense</LinkTo>
+    </ExpensesHeader>
+    <p
+      role="status"
+      class="rounded-field bg-primary-tint px-3.5 py-2.5 text-sm font-medium text-primary empty:hidden"
+      data-test-saved
+    >{{this.saved}}</p>
     <section aria-label="This month" class="flex flex-wrap gap-3">
       {{#each this.cards as |card|}}
         <StatCard
@@ -251,15 +289,13 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
         </table>
       </ScrollBox>
     </Card>
-    <Card class="flex min-w-0 flex-col" aria-label="Add groceries">
-      <h2 class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold">Add
-        groceries</h2>
-      <div class="px-4 pt-1 pb-4">
-        <AddGroceries
-          @members={{@members}}
-          @spendableBy={{this.entries.month.spendable_by}}
-        />
-      </div>
-    </Card>
+    {{#if @add}}
+      <AddExpenseDialog
+        @kind={{@add}}
+        @onClose={{this.closeForm}}
+        @onSaved={{this.expenseSaved}}
+        @onAdded={{this.billAdded}}
+      />
+    {{/if}}
   </template>
 }

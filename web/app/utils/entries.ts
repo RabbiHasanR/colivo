@@ -1,7 +1,7 @@
 import { dayMonth } from './dates';
 import { fundWords } from './funds';
 import { formatTaka } from './money';
-import { firstName } from './names';
+import { byName, firstName } from './names';
 import { methodText, paidForText, purposeText } from './payments';
 
 /** An entry as these helpers need it. */
@@ -76,6 +76,19 @@ export function paidFromOptions(
 export function twoPlacesHint(mine: boolean): string {
   const pocket = mine ? 'my' : 'their';
   return `Paid from two places? Pick a "+ ${pocket} pocket" option: one entry, one receipt. The shared money is used first (never more than is there) and only the pocket part is credited.`;
+}
+
+/** Who paid?: me first, then the others A to Z. */
+export function payerOptions(
+  members: ReadonlyArray<{ id: string; name: string }>,
+  myId: string,
+): Array<{ value: string; label: string }> {
+  const me = members.filter((each) => each.id === myId);
+  const others = members.filter((each) => each.id !== myId);
+  return [...me, ...byName(others)].map(({ id, name }) => ({
+    value: id,
+    label: name,
+  }));
 }
 
 /** Under Save groceries: who confirms the entry, by the saver's role (FR-75). */

@@ -110,3 +110,19 @@ export function billChoiceText(line: BillLine, month: string): string {
       : `From ${monthName(line.month)}`;
   return `${line.bill_category.name} · ${formatTaka(line.amount)} · ${when}`;
 }
+
+/**
+ * A bill to pay among Add expense's bills: "Electricity · ৳1,840 to pay",
+ * or "Cook · ৳300 to pay · From November" for an earlier month's (Phase 5,
+ * B54).
+ */
+export function toPayChoiceText(
+  line: { name: string; month: string; amount: string },
+  month: string,
+): string {
+  return [
+    line.name,
+    `${formatTaka(line.amount)} to pay`,
+    ...(line.month === month ? [] : [`From ${monthName(line.month)}`]),
+  ].join(' · ');
+}

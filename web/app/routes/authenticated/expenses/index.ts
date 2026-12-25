@@ -1,32 +1,33 @@
 import Route from '@ember/routing/route';
 import { service } from '@ember/service';
+import type AuthenticatedExpensesIndexController from '../../../controllers/authenticated/expenses/index';
 import type BillsService from '../../../services/bills';
 import type EntriesService from '../../../services/entries';
-import type MembersService from '../../../services/members';
 import type { ExpensesModel } from '../expenses';
-
-export interface ExpensesIndexModel extends ExpensesModel {
-  /** The current members, for Bought by (B2; Phase 5 B31). */
-  members: Array<{ id: string; name: string }>;
-}
 
 /**
  * Expenses (Phase 5, B52): the month's entries, those on screen while they
- * are; what is still to pay, read each time as money moved meanwhile
- * changes it; and who may have bought.
+ * are, and what is still to pay, read each time as money moved meanwhile
+ * changes it. Add expense reads what it chooses from itself (B54).
  */
 export default class AuthenticatedExpensesIndexRoute extends Route {
   @service declare bills: BillsService;
   @service declare entries: EntriesService;
-  @service declare members: MembersService;
 
-  async model(): Promise<ExpensesIndexModel> {
+  async model(): Promise<ExpensesModel> {
     const { month } = this.modelFor('authenticated.expenses') as ExpensesModel;
-    const [members] = await Promise.all([
-      this.members.current(),
+    await Promise.all([
       this.entries.openMonth(month),
       this.bills.readToPay(month),
     ]);
-    return { month, members };
+    return { month };
+  }
+
+  /** Expenses next opens without the form, whatever was open on it. */
+  override resetController(
+    controller: AuthenticatedExpensesIndexController,
+    isExiting: boolean,
+  ): void {
+    if (isExiting) controller.add = null;
   }
 }

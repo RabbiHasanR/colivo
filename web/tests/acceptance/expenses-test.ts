@@ -1,10 +1,17 @@
 import { module, test } from 'qunit';
 import { http, HttpResponse } from 'msw';
-import { click, currentURL, fillIn, visit } from '@ember/test-helpers';
+import {
+  click,
+  currentURL,
+  fillIn,
+  triggerEvent,
+  visit,
+} from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
+import { payBillApi } from 'colivo-web/tests/helpers/bills';
 import {
   ENTRY_ID,
   HIJAM,
@@ -16,6 +23,7 @@ import {
   historyRow,
   spent,
 } from 'colivo-web/tests/helpers/entries';
+import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   fundsApi,
   groceryFund,
@@ -188,18 +196,11 @@ module('Acceptance | expenses', function (hooks) {
     // GIVEN Maruf (a member) is logged in
     // WHEN  he opens Expenses, then Funds, then switches to All and
     //       back
-    // THEN  opening Expenses reads the entries, what is still to pay and
-    //       the members (anyone chooses who bought: Phase 5 B31); opening
-    //       Funds reads the funds; going back reads only what is still to
-    //       pay again, as money moved on Funds changes it
+    // THEN  opening Expenses reads the entries and what is still to pay;
+    //       opening Funds reads the funds; going back reads only what is
+    //       still to pay again, as money moved on Funds changes it
     const log = requestLog();
-    worker.use(
-      log.handler,
-      loggedInAs('member'),
-      entriesApi(),
-      publicMembersApi([owner]),
-      ...fundsApi(),
-    );
+    worker.use(log.handler, loggedInAs('member'), entriesApi(), ...fundsApi());
 
     await visit('/expenses');
     const opening = await log.sent();
@@ -214,18 +215,92 @@ module('Acceptance | expenses', function (hooks) {
       'GET bills/to-pay',
       'GET entries',
       'GET me',
-      'GET members',
     ]);
     assert.deepEqual(funds, ['GET funds']);
     assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
   });
 
+  test("Home's Add expense opens the form on Expenses, and closing it clears the address", async function (assert) {
+    // GIVEN Maruf (a member) is on Home
+    // WHEN  he presses Quick actions → Add expense, then Cancel
+    // THEN  Expenses opens with the form on Groceries, as the address says;
+    //       closed, the address is Expenses' own
+    worker.use(loggedInAs('member'));
+    await visit('/');
+
+    await click('[data-test-quick-add-expense]');
+
+    assert.strictEqual(currentURL(), '/expenses?add=groceries');
+    assert.dom('[data-test-add-expense-dialog]').exists();
+    assert.dom('[data-test-add-groceries]').exists();
+    await click('[data-test-add-expense-dialog] [data-test-form-cancel]');
+    assert.strictEqual(currentURL(), '/expenses');
+    assert.dom('[data-test-add-expense-dialog]').doesNotExist();
+  });
+
+  test('once an expense is saved, Expenses says so and shows them all', async function (assert) {
+    // GIVEN Rabbi (owner) is on Expenses → Groceries, adding household things
+    // WHEN  he saves ৳360 of LED bulbs with a receipt
+    // THEN  the form closes, "LED bulbs ৳360 is saved." shows, and the tab
+    //       is All, where the bulbs are
+    worker.use(
+      loggedInAs('owner'),
+      ...uploadsApi(),
+      payBillApi((fields) =>
+        entry({
+          id: fields.id,
+          kind: 'bill',
+          amount: '360.00',
+          note: 'LED bulbs',
+          bill_name: 'LED bulbs',
+          status: 'confirmed',
+        }),
+      ),
+    );
+    await visit('/expenses?tab=groceries&add=household');
+    await fillIn('[data-test-expense-note]', 'LED bulbs');
+    await fillIn('[data-test-expense-amount]', '360');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+
+    await click('[data-test-save-expense]');
+
+    assert.dom('[data-test-add-expense-dialog]').doesNotExist();
+    assert.dom('[data-test-saved]').hasText('LED bulbs ৳360 is saved.');
+    assert.strictEqual(currentURL(), '/expenses');
+  });
+
+  test('the members, bills and contacts are read only when the form opens', async function (assert) {
+    // GIVEN Rabbi (owner) opens Expenses
+    // WHEN  he presses + Add expense, closes it and opens it again
+    // THEN  Expenses read only the entries and what is still to pay; the
+    //       form reads the members, bills and contacts, once
+    const log = requestLog();
+    worker.use(log.handler, loggedInAs('owner'));
+    await visit('/expenses');
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET bills/to-pay',
+      'GET entries',
+      'GET me',
+    ]);
+    log.clear();
+
+    await click('[data-test-add-expense]');
+
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET bill-categories',
+      'GET contacts?status=current',
+      'GET members',
+    ]);
+    log.clear();
+    await click('[data-test-add-expense-dialog] [data-test-form-cancel]');
+    await click('[data-test-add-expense]');
+    assert.deepEqual(await log.sent(), []);
+  });
+
   for (const [page, url, reads] of [
-    [
-      'Expenses',
-      '/expenses',
-      ['GET bills/to-pay', 'GET entries', 'GET me', 'GET members'],
-    ],
+    ['Expenses', '/expenses', ['GET bills/to-pay', 'GET entries', 'GET me']],
     ['Give money', '/expenses/give', ['GET funds', 'GET me', 'GET members']],
     ['Hand over cash', '/expenses/handover', ['GET funds', 'GET me']],
     [

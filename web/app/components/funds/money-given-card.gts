@@ -1,9 +1,8 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { action } from '@ember/object';
-import { fn } from '@ember/helper';
+import { fn, hash } from '@ember/helper';
 import { on } from '@ember/modifier';
-import { hash } from '@ember/helper';
 import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
@@ -115,7 +114,8 @@ export default class MoneyGivenCard extends Component {
             {{#if this.canSpend}}
               <span class="flex flex-wrap items-center gap-3">
                 <LinkTo
-                  @route="authenticated.expenses"
+                  @route="authenticated.expenses.index"
+                  @query={{hash add="groceries"}}
                   class="text-[13px] font-semibold"
                   data-test-spend-given
                 >Spend ›</LinkTo>

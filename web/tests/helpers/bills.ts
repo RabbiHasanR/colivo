@@ -1,5 +1,4 @@
 import { http, HttpResponse } from 'msw';
-import type { BillsMonth } from 'colivo-web/data/builders/bills';
 import type { components } from 'colivo-web/data/types/api.generated';
 import { billCategory, paidToRahima } from './bill-categories';
 
@@ -63,11 +62,6 @@ export function billPage(fields: Partial<BillPage> = {}): BillPage {
   return { ...bill(), payments: [], history: [], ...fields };
 }
 
-/** December's bills: none, unless `fields` gives some. */
-export function billsMonth(fields: Partial<BillsMonth> = {}): BillsMonth {
-  return { month: '2026-12-01', bills: [], total: '0.00', ...fields };
-}
-
 /** Bills to pay's line for the cook's bill: ৳2,500 left. */
 export function toPayLine(fields: Partial<ToPayLine> = {}): ToPayLine {
   return {
@@ -101,11 +95,6 @@ export function billsToPay(fields: Partial<BillsToPay> = {}): BillsToPay {
 
 const answer = (data: unknown, status = 200) =>
   HttpResponse.json({ success: true, message: 'Bills', data }, { status });
-
-/** `GET /bills` answering `month`, whichever month is asked for. */
-export function billsApi(month: BillsMonth = billsMonth()) {
-  return http.get('*/api/v1/bills', () => answer(month));
-}
 
 /** `GET /bills/to-pay` answering `toPay`, whichever month is asked for. */
 export function billsToPayApi(toPay: BillsToPay = billsToPay()) {

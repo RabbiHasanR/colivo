@@ -19,17 +19,16 @@ Router.map(function () {
     this.route('pay-bill', { path: '/i-paid/bill' });
     // What the home still owes (Phase 5), a month at a time: `?month=`.
     this.route('bills-to-pay');
-    // Expenses (Phase 4), a month at a time: `?month=2026-12-01`. Its tabs
-    // are Groceries (the index) and Funds (group 4); Give money
-    // for groceries (group 5) reads the same funds and members.
+    // Expenses (Phase 4), a month at a time: `?month=2026-12-01`. Its index
+    // lists them, by `?tab=`, and opens Add expense at `?add=` (Phase 5);
+    // Funds (group 4) and Give money (group 5) read the same month.
     this.route('expenses', function () {
       this.route('funds');
       this.route('give');
       this.route('handover');
       // Record a payment (Phase 5): the owner and managers only.
       this.route('payments', { path: '/payments/new' });
-      // The month's bills, and a bill the home owes on its page (Phase 5).
-      this.route('bills');
+      // A bill the home owes, on its page (Phase 5).
       this.route('bill', { path: '/bills/:bill_id' });
       // One entry, with its history (group 9).
       this.route('entry', { path: '/entries/:entry_id' });

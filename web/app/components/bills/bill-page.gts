@@ -160,9 +160,9 @@ export default class BillPage extends Component<BillPageSignature> {
       <header class="flex flex-wrap items-end justify-between gap-3">
         <div class="flex flex-col gap-1">
           <LinkTo
-            @route="authenticated.expenses.bills"
+            @route="authenticated.expenses.index"
             class="text-[13px] text-muted hover:underline"
-          >‹ Bills</LinkTo>
+          >‹ Expenses</LinkTo>
           <h1 class="text-3xl font-semibold">{{this.title}}</h1>
         </div>
         {{#if this.canChange}}

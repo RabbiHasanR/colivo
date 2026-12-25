@@ -21,8 +21,6 @@ import {
   type BillPaymentFields,
   addBillApi,
   bill,
-  billsApi,
-  billsMonth,
   billsToPay,
   billsToPayApi,
   payBillApi,
@@ -38,21 +36,20 @@ module('Acceptance | bills to pay', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
 
-  test('acceptance: the owner adds the cook’s bill on Expenses → Bills and marks it paid on Bills to pay', async function (assert) {
+  test('acceptance: the owner adds the cook’s bill, not paid yet, and marks it paid', async function (assert) {
     // GIVEN Rabbi (owner) holds home fund cash; the home pays its cook,
     //       Rahima Begum; December has no bills
-    // WHEN  on Expenses → Bills he adds Cook, not paid yet, ৳2,500 for
-    //       December, and saves; then on Bills to pay he presses Mark paid
-    //       on Cook, adds the receipt and saves
-    // THEN  Expenses → Bills lists Cook, Not paid; Bills to pay lists Cook
-    //       to Rahima Begum, ৳2,500; once paid, Cook leaves Whom we owe
+    // WHEN  on Expenses he adds Cook, not paid yet, ৳2,500 for December, and
+    //       saves; then on Bills to pay he presses Mark paid on Cook, adds
+    //       the receipt and saves
+    // THEN  Expenses says Cook is on To pay; Bills to pay lists Cook to
+    //       Rahima Begum, ৳2,500; once paid, Cook leaves Whom we owe
     const added: BillFields[] = [];
     const paid: BillPaymentFields[] = [];
     worker.use(
       loggedInAs('owner'),
       ...uploadsApi(),
       entriesApi(),
-      billsApi(),
       ...billCategoriesApi(
         [billCategory({ paid_to: paidToRahima }), ...startingBills],
         [paidToRahima],
@@ -63,7 +60,6 @@ module('Acceptance | bills to pay', function (hooks) {
       addBillApi((fields) => {
         const owed = bill({ id: fields.id, due_on: null, note: null });
         worker.use(
-          billsApi(billsMonth({ bills: [owed], total: '2500.00' })),
           billsToPayApi(
             billsToPay({
               lines: [
@@ -106,10 +102,11 @@ module('Acceptance | bills to pay', function (hooks) {
       }, paid),
     );
 
-    await visit('/expenses/bills');
-    await select('[data-test-bill-category]', COOK.id);
-    await fillIn('[data-test-bill-amount]', '2500');
-    await click('[data-test-save-bill]');
+    await visit('/expenses?add=bill');
+    await select('[data-test-expense-bill]', COOK.id);
+    await click('[data-test-expense-paid="no"] input');
+    await fillIn('[data-test-expense-amount]', '2500');
+    await click('[data-test-save-expense]');
 
     assert.deepEqual(
       added.map(({ bill_category_id, month, amount }) => ({
@@ -119,9 +116,7 @@ module('Acceptance | bills to pay', function (hooks) {
       })),
       [{ bill_category_id: COOK.id, month: '2026-12-01', amount: '2500' }],
     );
-    assert
-      .dom(`[data-test-bill="${added[0]!.id}"] [data-test-bill-status]`)
-      .hasText('Not paid');
+    assert.dom('[data-test-saved]').hasText('Cook ৳2,500 is on To pay.');
 
     await visit('/bills-to-pay');
     assert

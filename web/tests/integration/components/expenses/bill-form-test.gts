@@ -1,0 +1,259 @@
+import { module, test } from 'qunit';
+import {
+  click,
+  fillIn,
+  findAll,
+  render,
+  select,
+  triggerEvent,
+} from '@ember/test-helpers';
+import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { me } from 'colivo-web/tests/helpers/accounts';
+import {
+  billCategory,
+  household,
+  paidToRahima,
+} from 'colivo-web/tests/helpers/bill-categories';
+import {
+  COOK_BILL_ID,
+  type Bill,
+  type BillFields,
+  type BillPaymentFields,
+  addBillApi,
+  bill,
+  billsToPay,
+  payBillApi,
+  toPayLine,
+} from 'colivo-web/tests/helpers/bills';
+import { salma } from 'colivo-web/tests/helpers/contacts';
+import {
+  HIJAM,
+  MARUF,
+  ME_ID,
+  RECEIPT_ID,
+  entry,
+} from 'colivo-web/tests/helpers/entries';
+import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
+import BillForm from 'colivo-web/components/expenses/bill-form';
+
+/** 10 am in Dhaka on 12 Dec 2026. */
+const now = new Date('2026-12-12T04:00:00Z');
+
+const RABBI = { id: ME_ID, name: 'Rabbi Hasan' };
+const members = [MARUF, HIJAM, RABBI];
+const cook = billCategory({ paid_to: paidToRahima });
+const internet = billCategory({
+  id: '01a1fd00-0000-7000-8000-0000000000d2',
+  name: 'Internet',
+  bill_class: 'prepaid',
+});
+const categories = [cook, household, internet];
+/** Whom a bill can be paid to: Rahima, the cook, and Salma. */
+const contacts = [paidToRahima, { id: salma.id, name: salma.name }];
+
+/** December owes the cook ৳2,500, due 31 Dec. */
+const owing = billsToPay({ lines: [toPayLine()], total: '2500.00' });
+
+/** The words of each choice of a drop-down. */
+const optionsOf = (selector: string) =>
+  findAll(`${selector} option`).map((each) => each.textContent?.trim());
+
+module('Integration | Component | expenses/bill-form', function (hooks) {
+  setupRenderingTest(hooks);
+  setupMsw(hooks);
+
+  const roles = [
+    // [who, who may have paid a bill, who confirms it]
+    [
+      'owner',
+      ['Rabbi Hasan', 'Hijam Shusil', 'Maruf'],
+      'As the owner your entry is saved right away.',
+    ],
+    [
+      'manager',
+      ['Rabbi Hasan', 'Hijam Shusil', 'Maruf'],
+      'As a manager your entry is saved right away.',
+    ],
+    ['member', [], 'The owner or a manager confirms it before it counts.'],
+  ] as const;
+  for (const [role, payers, words] of roles) {
+    test(`says who confirms a bill, and the owner and managers choose who paid it (${role})`, async function (assert) {
+      // GIVEN I am the ${role}
+      // WHEN  the form for a bill shows
+      // THEN  the owner and managers choose among every member, me first; a
+      //       member isn't asked, as it is theirs; it says who confirms it
+      this.owner.lookup('service:session').me = me(role);
+
+      await render(
+        <template>
+          <BillForm
+            @members={{members}}
+            @categories={{categories}}
+            @contacts={{contacts}}
+            @toPay={{owing}}
+            @now={{now}}
+          />
+        </template>,
+      );
+
+      assert.deepEqual(optionsOf('[data-test-expense-who-paid]'), [...payers]);
+      assert.dom('[data-test-expense-who-confirms]').hasText(words);
+    });
+  }
+
+  test('Not paid yet asks the month, due date and note, with no receipt or Paid from, and adds the bill', async function (assert) {
+    // GIVEN the cook isn't owed anything yet; our first month was November
+    // WHEN  the owner chooses Cook and Not paid yet, types ৳2,500, picks
+    //       November, due 30 Nov, "November salary", and saves
+    // THEN  the form asks no receipt, date, payer or Paid from, and says it
+    //       becomes an expense when someone pays it; one POST /bills
+    //       carries what was typed; the form answers with the bill added
+    const sent: BillFields[] = [];
+    const added: Bill[] = [];
+    const nothingOwed = billsToPay();
+    worker.use(addBillApi((fields) => bill({ id: fields.id }), sent));
+    this.owner.lookup('service:session').me = me('owner');
+    const onAdded = (each: Bill) => added.push(each);
+    await render(
+      <template>
+        <BillForm
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{nothingOwed}}
+          @now={{now}}
+          @onAdded={{onAdded}}
+        />
+      </template>,
+    );
+
+    await select('[data-test-expense-bill]', cook.id);
+    assert.dom('[data-test-expense-paid="yes"] input').isChecked();
+    await click('[data-test-expense-paid="no"]');
+    assert.deepEqual(
+      findAll('[data-test-bill-form] label[for]').map((label) =>
+        label.textContent?.trim(),
+      ),
+      [
+        'Which bill?',
+        'Amount (৳)',
+        'Month',
+        'Due date (optional)',
+        'Note (optional)',
+      ],
+    );
+    assert.dom('[data-test-receipt]').doesNotExist();
+    assert
+      .dom('[data-test-expense-who-confirms]')
+      .hasText('It becomes an expense when someone pays it.');
+    assert.dom('[data-test-save-expense]').hasText('Add to To pay');
+    assert.dom('[data-test-expense-month]').hasValue('2026-12-01');
+    await fillIn('[data-test-expense-amount]', '2500');
+    await select('[data-test-expense-month]', '2026-11-01');
+    await fillIn('[data-test-expense-due]', '2026-11-30');
+    await fillIn('[data-test-expense-note]', 'November salary');
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      sent.map(({ id, ...fields }) => ({ ...fields, has_id: Boolean(id) })),
+      [
+        {
+          has_id: true,
+          bill_category_id: cook.id,
+          month: '2026-11-01',
+          amount: '2500',
+          due_on: '2026-11-30',
+          note: 'November salary',
+        },
+      ],
+    );
+    assert.deepEqual(
+      added.map((each) => each.id),
+      [sent[0]?.id],
+    );
+  });
+
+  test('one of our bills paid on the spot carries who paid, the day, what it was, Paid to and the receipt', async function (assert) {
+    // GIVEN the home pays its cook, Rahima Begum, and doesn't owe it
+    // WHEN  the owner chooses Cook, paid by Maruf on 11 Dec, ৳2,500,
+    //       "December salary", keeps Paid to, adds the receipt and saves
+    // THEN  Paid to starts on Rahima; one POST /entries/bills carries them,
+    //       from Maruf's pocket
+    const sent: BillPaymentFields[] = [];
+    const nothingOwed = billsToPay();
+    worker.use(
+      ...uploadsApi(),
+      payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await render(
+      <template>
+        <BillForm
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{nothingOwed}}
+          @now={{now}}
+        />
+      </template>,
+    );
+
+    await select('[data-test-expense-bill]', cook.id);
+    assert.dom('[data-test-expense-paid-to]').hasValue(paidToRahima.id);
+    await select('[data-test-expense-who-paid]', MARUF.id);
+    await fillIn('[data-test-expense-date]', '2026-12-11');
+    await fillIn('[data-test-expense-amount]', '2500');
+    await fillIn('[data-test-expense-note]', 'December salary');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      sent.map(({ id, ...fields }) => ({ ...fields, has_id: Boolean(id) })),
+      [
+        {
+          has_id: true,
+          member_id: MARUF.id,
+          occurred_on: '2026-12-11',
+          amount: '2500',
+          bill_category_id: cook.id,
+          note: 'December salary',
+          paid_to_contact_id: paidToRahima.id,
+          receipt_id: RECEIPT_ID,
+          paid_from: 'pocket',
+          with_pocket: false,
+        },
+      ],
+    );
+  });
+
+  test('Is it paid? is asked of the owner and managers only, and not of a bill already to pay', async function (assert) {
+    // GIVEN December owes the cook; Internet isn't owed
+    // WHEN  a manager chooses Internet, then the cook's bill to pay; then
+    //       a member chooses Internet
+    // THEN  only the manager's Internet asks whether it is paid
+    this.owner.lookup('service:session').me = me('manager');
+    const form = <template>
+      <BillForm
+        @members={{members}}
+        @categories={{categories}}
+        @contacts={{contacts}}
+        @toPay={{owing}}
+        @now={{now}}
+      />
+    </template>;
+
+    await render(form);
+    await select('[data-test-expense-bill]', internet.id);
+    assert.dom('[data-test-expense-paid]').exists({ count: 2 });
+    await select('[data-test-expense-bill]', COOK_BILL_ID);
+    assert.dom('[data-test-expense-paid]').doesNotExist();
+
+    this.owner.lookup('service:session').me = me('member');
+    await render(form);
+    await select('[data-test-expense-bill]', internet.id);
+    assert.dom('[data-test-expense-paid]').doesNotExist();
+  });
+});

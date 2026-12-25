@@ -7,7 +7,7 @@ import { ApiError } from '../../../utils/api-error';
 /**
  * A bill the home owes with its payments and history (B18), always read
  * from the API. One the API doesn't find (another home's) lands on
- * Expenses → Bills.
+ * Expenses.
  */
 export default class AuthenticatedExpensesBillRoute extends Route {
   @service declare bills: BillsService;
@@ -18,7 +18,7 @@ export default class AuthenticatedExpensesBillRoute extends Route {
       await this.bills.open(bill_id);
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 404) throw error;
-      this.router.replaceWith('authenticated.expenses.bills');
+      this.router.replaceWith('authenticated.expenses.index');
     }
   }
 
