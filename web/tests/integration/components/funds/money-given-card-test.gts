@@ -64,8 +64,8 @@ module('Integration | Component | funds/money-given-card', function (hooks) {
     //       the cook's bill, due 31 Dec; no grocery money
     // WHEN  my Home shows
     // THEN  "Money given to you" reads "Cook · ৳1,500" and "From the home
-    //       fund · due 31 Dec", with no groceries line; Pay › opens I paid a
-    //       bill on the cook's bill
+    //       fund · due 31 Dec", with no groceries line; Pay › opens Add
+    //       expense on the cook's bill
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
     this.owner.lookup('service:session').me = me('member', {
       id: MARUF.id,
@@ -86,7 +86,7 @@ module('Integration | Component | funds/money-given-card', function (hooks) {
     assert.dom('[data-test-given-for]').doesNotExist();
     assert
       .dom('[data-test-pay-given]')
-      .hasAttribute('href', `/i-paid/bill?bill=${COOK_BILL_ID}`);
+      .hasAttribute('href', `/expenses?add=bill&bill=${COOK_BILL_ID}`);
   });
 
   test('Hand back › on money given for a bill hands it back to a home fund holder', async function (assert) {

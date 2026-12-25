@@ -682,6 +682,9 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 - [x] T61.2 web integration — a bill offers the pocket, the home fund and money given for bills, never the grocery fund; another payer starts again at the pocket ✅
 - [x] T61.3 web integration — a fund shows "Up to ৳1,500. Leave empty to use all you can." and "Anything above it comes from your pocket."; the part is sent only when typed ✅
 - [ ] T61.4 unit — the split itself _(not selected: tested in B21 and B24)_
+- [x] T61.5 web integration — Pay › on money given for a bill opens Add expense on that bill (added while building) ✅
+- [x] T61.6 web acceptance — I paid asks only for what it shows (added while building) ✅
+- [x] T61.7 web acceptance — once Expenses is left, a bill confirmed on Home no longer has the bills to pay read (added while building) ✅
 
 ### Choices (approved at the sketch and Gate 2)
 
@@ -718,3 +721,4 @@ Web (`web/tests/`):
 - `quick-actions` (4): the 3 popup tests are deleted, T54.4 and T54.5 replace them; 1 links to To pay.
 - Acceptance `expenses`, `groceries`, `funds`, `home`, `pay-a-bill` and `bills-to-pay`, both end-to-end tests that add expenses, and `screens.mjs`: the same journeys through the popup.
 - `services/entries` unit tests: `spent` in place of `month_total`.
+- Changed while building, for the same rules: a 5th `add-groceries` test pinned a "+ pocket" choice; the `utils/entries` unit test of `paidFromValue` went with the function, which only the old bill form used.

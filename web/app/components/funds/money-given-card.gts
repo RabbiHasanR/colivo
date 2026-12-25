@@ -115,7 +115,7 @@ export default class MoneyGivenCard extends Component {
               <span class="flex flex-wrap items-center gap-3">
                 <LinkTo
                   @route="authenticated.expenses.index"
-                  @query={{hash add="groceries"}}
+                  @query={{hash add="groceries" month=null}}
                   class="text-[13px] font-semibold"
                   data-test-spend-given
                 >Spend ›</LinkTo>
@@ -148,8 +148,12 @@ export default class MoneyGivenCard extends Component {
             {{#if this.canPayBill}}
               <span class="flex shrink-0 flex-col items-end gap-1.5">
                 <LinkTo
-                  @route="authenticated.pay-bill"
-                  @query={{hash bill=this.forBill.bill.id}}
+                  @route="authenticated.expenses.index"
+                  @query={{hash
+                    add="bill"
+                    bill=this.forBill.bill.id
+                    month=null
+                  }}
                   class="text-[13px] font-semibold"
                   data-test-pay-given
                 >Pay ›</LinkTo>

@@ -412,13 +412,6 @@ export function paidParts(
   return hasPocketPart(entry) ? [shared, pocket] : [shared];
 }
 
-/** An entry's Paid from as the form's value: "grocery_fund+pocket" (B41). */
-export function paidFromValue(entry: Row): string {
-  const source = sourceOf(entry);
-  if (source === 'pocket') return source;
-  return hasPocketPart(entry) ? `${source}+pocket` : source;
-}
-
 /** A price as typed: taka, with up to two decimals. */
 const PRICE = /^(\d+)(?:\.(\d{1,2}))?$/;
 

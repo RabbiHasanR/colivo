@@ -28,6 +28,7 @@ import {
   entryApi,
   historyRow,
   spent,
+  waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
@@ -320,6 +321,28 @@ module('Acceptance | expenses', function (hooks) {
     await click('[data-test-add-expense]');
     await click('[data-test-expense-for="bill"]');
     assert.dom('[data-test-expense-bill]').includesText('Water bill');
+  });
+
+  test('once Expenses is left, a bill confirmed on Home no longer has the bills to pay read', async function (assert) {
+    // GIVEN Rabbi (owner) opened Expenses, then went Home, where Maruf's
+    //       payment of the cook's bill waits for him
+    // WHEN  he confirms it
+    // THEN  the bills to pay aren't read: they are no longer on screen
+    const log = requestLog();
+    const paid = entry({ kind: 'bill', can_confirm: true });
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      waitingEntriesApi([paid]),
+      decideEntryApi({ ...paid, status: 'confirmed' }),
+    );
+    await visit('/expenses');
+    await visit('/');
+    log.clear();
+
+    await click(`[data-test-confirm-entry="${paid.id}"]`);
+
+    assert.false((await log.sent()).includes('GET bills/to-pay'));
   });
 
   test('the members, bills and contacts are read only when the form opens', async function (assert) {

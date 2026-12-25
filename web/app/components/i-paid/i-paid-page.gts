@@ -5,7 +5,6 @@ import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
-import type { BillCategory } from '../../services/bill-categories';
 import type { EntriesMonth, Entry, PaidFor } from '../../services/entries';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
@@ -14,53 +13,38 @@ import { placeOf } from '../../utils/entries';
 import { fundOf } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import {
-  BILL_WORDS,
-  GROCERIES_WORDS,
   GROCERY_FUND_WORDS,
   paidForText,
   purposeText,
 } from '../../utils/payments';
 import { eq } from '../../utils/template';
-import AddGroceries from '../expenses/add-groceries';
 import EntryStatus from '../expenses/entry-status';
 import Card from '../ui/card';
 import { choiceClasses } from '../ui/choice-classes';
-import PayBillPage from './pay-bill-page';
 import PaymentForm from './payment-form';
 
 /** What a payment into the home fund can be for, in the design's order. */
 const PAID_FOR: PaidFor[] = ['rent', 'prepaid', 'postpaid', 'general'];
 
-/** I paid's purposes: the home fund's four, Phase 4's two, then bills (B4, B24). */
+/** I paid's purposes: the home fund's four, then the grocery fund (B4). */
 const PURPOSES = [
   ...PAID_FOR.map((value) => ({ value, label: paidForText(value) })),
   { value: 'grocery_fund', label: GROCERY_FUND_WORDS },
-  { value: 'groceries', label: GROCERIES_WORDS },
-  { value: 'bill', label: BILL_WORDS },
 ];
 
 interface IPaidPageSignature {
   Args: {
     /** The home's funds: their holders are who can get the money. */
     funds: Fund[];
-    /** Bought by's choices on Groceries I bought: the owner and managers. */
-    members?: Array<{ id: string; name: string }>;
-    /**
-     * This month's entries, for My recent, and what each member can spend,
-     * for Groceries I bought's Paid from.
-     */
+    /** This month's entries, for My recent. */
     month?: EntriesMonth;
-    /** A bill I paid's bills paid on the spot, and whom they were paid to. */
-    categories?: BillCategory[];
-    contacts?: Array<{ id: string; name: string }>;
   };
 }
 
 /**
- * I paid (colivo-design/web/WebIPaid.html): one page for everything I pay
- * (B4). A purpose for the home fund or the grocery fund opens the payment
- * form; Groceries I bought opens Phase 4's Add groceries; A bill I paid
- * opens I paid a bill (B24).
+ * I paid (colivo-design/web/WebIPaid.html): what I put into the home fund
+ * or the grocery fund (B4). What I bought and bills I paid are on Expenses
+ * (B54).
  */
 export default class IPaidPage extends Component<IPaidPageSignature> {
   @service declare session: SessionService;
@@ -88,14 +72,6 @@ export default class IPaidPage extends Component<IPaidPageSignature> {
         ['fund_in', 'grocery', 'bill'].includes(entry.kind) &&
         entry.member.id === myId,
     );
-  }
-
-  get isGroceries(): boolean {
-    return this.purpose === 'groceries';
-  }
-
-  get isBill(): boolean {
-    return this.purpose === 'bill';
   }
 
   /** The fund a payment goes into, and what it is for. */
@@ -145,19 +121,7 @@ export default class IPaidPage extends Component<IPaidPageSignature> {
                 {{/each}}
               </div>
             </fieldset>
-            {{#if this.isGroceries}}
-              <AddGroceries
-                @members={{@members}}
-                @spendableBy={{@month.spendable_by}}
-                @onSaved={{this.keep}}
-              />
-            {{else if this.isBill}}
-              <PayBillPage
-                @categories={{@categories}}
-                @contacts={{@contacts}}
-                @onSaved={{this.keep}}
-              />
-            {{else if this.payment.fund}}
+            {{#if this.payment.fund}}
               <PaymentForm
                 @fund={{this.payment.fund}}
                 @paidFor={{this.payment.paidFor}}

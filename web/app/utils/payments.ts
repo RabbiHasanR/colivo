@@ -24,14 +24,14 @@ export function paidForText(paidFor: string): string {
 
 /** I paid's words for money put into the grocery fund (B4). */
 export const GROCERY_FUND_WORDS = 'Put into grocery fund';
-/** I paid's words for groceries I bought (B4). */
-export const GROCERIES_WORDS = 'Groceries I bought';
+/** My recent's words for groceries I bought (B4). */
+const GROCERIES_WORDS = 'Groceries I bought';
 
-/** I paid's words for a bill I paid (Phase 5, B24). */
-export const BILL_WORDS = 'A bill I paid';
+/** Its words for a bill I paid (Phase 5, B24). */
+const BILL_WORDS = 'A bill I paid';
 
 /**
- * What I paid for, as I paid's purposes and My recent say it: "Rent",
+ * What I paid for, as My recent says it: "Rent",
  * "Put into grocery fund", "Groceries I bought" (B4, B5), or the name a
  * bill paid shows by, "Cook" (B24) or "Door lock repair" (B57).
  */

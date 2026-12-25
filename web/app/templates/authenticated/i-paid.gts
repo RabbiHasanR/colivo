@@ -4,13 +4,7 @@ import type { IPaidModel } from '../../routes/authenticated/i-paid';
 
 /** I paid (colivo-design/web/WebIPaid.html). */
 const IPaidTemplate: TOC<{ Args: { model: IPaidModel } }> = <template>
-  <IPaidPage
-    @funds={{@model.funds}}
-    @members={{@model.members}}
-    @month={{@model.month}}
-    @categories={{@model.categories}}
-    @contacts={{@model.contacts}}
-  />
+  <IPaidPage @funds={{@model.funds}} @month={{@model.month}} />
 </template>;
 
 export default IPaidTemplate;

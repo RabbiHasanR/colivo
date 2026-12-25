@@ -20,6 +20,7 @@ import { billCategoriesApi } from 'colivo-web/tests/helpers/bill-categories';
 import { billsToPayApi } from 'colivo-web/tests/helpers/bills';
 import { contactsApi } from 'colivo-web/tests/helpers/contacts';
 import { owner } from 'colivo-web/tests/helpers/members';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   HIJAM,
   HOME_FUND_ID,
@@ -137,5 +138,22 @@ module('Acceptance | I paid', function (hooks) {
 
     await click(`[data-test-confirm-entry="${waiting.id}"]`);
     assert.dom(`[data-test-waiting-entry="${waiting.id}"]`).doesNotExist();
+  });
+
+  test('I paid asks only for what it shows', async function (assert) {
+    // GIVEN Maruf (a member)
+    // WHEN  he opens I paid
+    // THEN  the funds and this month's entries are read, and nothing else:
+    //       what a bill or groceries need is read on Expenses
+    const log = requestLog();
+    worker.use(log.handler, loggedInAs('member'), ...fundsApi());
+
+    await visit('/i-paid');
+
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET entries',
+      'GET funds',
+      'GET me',
+    ]);
   });
 });

@@ -1,5 +1,11 @@
 import { module, test } from 'qunit';
-import { click, fillIn, triggerEvent, visit } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  select,
+  triggerEvent,
+  visit,
+} from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
@@ -23,6 +29,7 @@ import {
   entriesApi,
   entriesMonth,
   entry,
+  spends,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
@@ -37,15 +44,15 @@ module('Acceptance | pay a bill', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
 
-  test('acceptance: a member given money for the cook pays it on I paid a bill', async function (assert) {
+  test('acceptance: a member given money for the cook pays it in Add expense', async function (assert) {
     // GIVEN Rabbi gave Maruf (member) ৳1,500 of the home fund for the
     //       cook's ৳2,500 December salary, which Maruf confirmed
     // WHEN  on Home he presses Pay › on that money, keeps the cook's bill,
-    //       picks Given money + my pocket, types ৳1,600, adds a receipt and
-    //       sends it
+    //       picks the money given for bills, types ৳1,600, adds a receipt
+    //       and sends it
     // THEN  Home's Money given to you read "Cook · ৳1,500"; one bill paid
     //       is sent toward the cook's bill, ৳1,600 from the money given and
-    //       his pocket; I paid's My recent lists it, Waiting
+    //       his pocket; Expenses lists it, Waiting
     const sent: BillPaymentFields[] = [];
     const funds = [
       groceryFund(),
@@ -57,6 +64,11 @@ module('Acceptance | pay a bill', function (hooks) {
       loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
       ...uploadsApi(),
       ...fundsApi(funds),
+      entriesApi(
+        entriesMonth({
+          spendable_by: [spends(MARUF, { given_for_bills: '1500.00' })],
+        }),
+      ),
       billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
       ...billCategoriesApi([billCategory({ paid_to: paidToRahima })]),
       ...contactsApi([]),
@@ -84,13 +96,13 @@ module('Acceptance | pay a bill', function (hooks) {
     assert.dom('[data-test-given-for-bill]').hasText('Cook · ৳1,500');
 
     await click('[data-test-pay-given]');
-    assert.dom('[data-test-pay-bill-choice]').hasValue(COOK_BILL_ID);
-    await click('[data-test-pay-bill-from="given_pocket"]');
-    await fillIn('[data-test-pay-bill-amount]', '1600');
-    await triggerEvent('[data-test-pay-bill-receipt] input', 'change', {
+    assert.dom('[data-test-expense-bill]').hasValue(COOK_BILL_ID);
+    await select('[data-test-expense-paid-from]', 'given');
+    await fillIn('[data-test-expense-amount]', '1600');
+    await triggerEvent('[data-test-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
     });
-    await click('[data-test-save-pay-bill]');
+    await click('[data-test-save-expense]');
 
     assert.deepEqual(
       sent.map(({ bill_id, amount, paid_from, with_pocket }) => ({
@@ -108,8 +120,6 @@ module('Acceptance | pay a bill', function (hooks) {
         },
       ],
     );
-    assert
-      .dom(`[data-test-recent-entry="${sent[0]!.id}"]`)
-      .includesText('Waiting');
+    assert.dom(`[data-test-entry="${sent[0]!.id}"]`).includesText('Waiting');
   });
 });
