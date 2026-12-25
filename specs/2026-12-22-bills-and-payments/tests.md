@@ -728,3 +728,148 @@ Web (`web/tests/`):
 - `services/entries` unit tests: `spent` in place of `month_total`.
 - Changed while building, for the same rules: a 5th `add-groceries` test pinned a "+ pocket" choice; the `utils/entries` unit test of `paidFromValue` went with the function, which only the old bill form used.
 - Changed after review (25 Dec): `money-given-card` and `you-hold-card` pin the links with the money they start from, and the `pay-a-bill` and `funds` journeys no longer choose it; the source filter reads Money given; the contact page's documents test finds the file by its name, as either upload can finish first.
+
+## Group 11 — Funds in one place
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_money_given_for_a_one_off_bill_pays_its_real_price_with_the_pocket_for_the_rest` (Rabbi, the owner, gives Maruf ৳800 of the home fund for "Plumber"; Maruf confirms it and reports the plumber's ৳1,000 from the money given and his pocket; Rabbi confirms → ৳200 from Maruf's pocket, none of the money given left, and To pay never lists Plumber)
+Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives money for a plumber, and the member confirms it and reports the real price
+
+### B62 — Each fund's cash and everyone who has some of it
+
+- [x] T62.1 unit — `test_a_fund_says_what_it_refunded_in_the_month` (confirmed refunds only)
+- [x] T62.2 unit — `test_spent_from_a_fund_counts_money_given_and_less_returns` (the fund's part of groceries and bills, from cash held and money given, less confirmed returns)
+- [x] T62.3 unit — `test_money_with_members_says_what_it_was_last_given_for` (a bill, then words)
+- [ ] T62.4 unit — the queries don't grow with the members _(not selected: an existing test covers it)_
+- [x] T62.5 web integration — a card per fund: total, In, Spent, Refunded (home fund only), its holders, and members with what their money is for
+- [x] T62.6 web integration — a holder's handover that waits, and Running low
+- [x] T62.7 web acceptance — opening Funds reads only the funds and the month's entries
+
+### B63 — One list of the money that moved
+
+- [x] T63.1 unit — `test_a_fund_lists_payments_in_waiting_whatever_their_month` (corrections too; nobody's cash is locked by them)
+- [x] T63.2 web integration — each kind's What, Fund, From, To, Amount and Status; no expenses or returns
+- [x] T63.3 web integration — a waiting one of another month is listed; this month's are listed once
+- [x] T63.4 web integration — my turn is at the top with Confirm and Not received; my own has Withdraw
+- [x] T63.5 web integration — the fund tabs and the person filter work together
+- [x] T63.6 web integration — "added by Rabbi" when someone else recorded it
+- [x] T63.7 web integration — the entry page names money given, handed over, handed back and refunded, with ‹ Funds
+- [x] T63.8 web unit — service: a give or handover joins the month on screen with no read
+- [x] T63.9 web acceptance — from Expenses to Funds and back, each page shows its own list
+
+### B64 — One + Move money form
+
+- [x] T64.1 web integration — the choices for the owner, each kind of keeper, and a member with and without money given
+- [x] T64.2 web acceptance — Home's Move money opens it on this month; closing it clears the address
+- [x] T64.3 web acceptance — the members, and a home fund holder's bills, are read only when it opens
+- [x] T64.4 web acceptance — a choice in the address that I can't make opens Put money in
+- [x] T64.5 web acceptance — once saved, Funds says whose turn it is, or that it is in my cash
+- [x] T64.6 web integration — each form shows a refusal, keeps what was typed and sends the same id again
+
+### B65 — Put money in
+
+- [x] T65.1 web integration — the fund comes first; only the home fund asks what it is for; the right fields are sent
+- [x] T65.2 web integration — Whose money is it? is asked of the owner, managers and fund keepers only
+- [x] T65.3 web integration — who confirms, for each giver and receiver
+- [x] T65.4 web integration — cash asks for no transaction ID and sends none
+
+### B66 — A payment in the member's own words
+
+- [x] T66.1 unit — `test_a_general_payment_keeps_its_own_words` (the same id with other words → 409)
+- [x] T66.2 unit — `test_a_payments_words_change_by_edit_or_correction_and_history_keeps_both`
+- [x] T66.3 integration — words with rent, or for the grocery fund → 422 (extends `test_bad_money_put_in_answers_422_and_saves_nothing`)
+- [x] T66.4 web integration — Something else asks for the words and sends them
+- [x] T66.5 web unit — the words replace "General payment" everywhere
+- [x] T66.6 web integration — Edit and a correction start from the words
+
+### B67 — Money given for a bill, another bill or something else
+
+- [x] T67.1 unit — `test_money_given_from_the_home_fund_says_what_it_is_for` (no bill is added to To pay; naming nothing → 400)
+- [x] T67.2 unit — `test_grocery_money_names_nothing` (a bill, words or a new bill → 400)
+- [x] T67.3 unit — `test_the_same_give_id_with_other_words_is_refused` (409)
+- [x] T67.4 integration — two of a bill, words and a new bill → 422 (extends `test_a_bad_give_answers_422_and_saves_nothing`)
+- [ ] T67.5 integration — another home's bill → 404 _(not selected: already tested)_
+- [x] T67.6 web integration — groceries for grocery fund holders; a bill or something else for home fund holders
+- [x] T67.7 web integration — a bill starts at what is left of it; another bill and something else send their words
+- [x] T67.8 web integration — To pay's Give money to a member opens it on that bill
+
+### B68 — The real price, with the pocket for the rest
+
+- [ ] T68.1 unit — the split itself _(not selected: tested in B24; the acceptance test covers the one-off bill)_
+- [x] T68.2 web integration — Home's Pay › carries the words
+- [x] T68.3 web integration — Add expense chooses our bill of that name, or fills in + Another bill
+
+### B69 — Save it to our bills while giving
+
+- [x] T69.1 unit — `test_a_new_bill_is_saved_with_the_money_given_for_it` (sent twice, saved once)
+- [x] T69.2 unit — `test_a_refused_give_saves_no_new_bill` (more than is held; a name already in our bills → 409)
+- [x] T69.3 integration — a fund keeper → 403 (extends `test_a_member_or_fund_keeper_cant_save_a_new_bill`)
+- [x] T69.4 web integration — Save it to our bills is offered to the owner and managers; a 409 shows on the form
+- [x] T69.5 web unit — service: a bill saved with a give has our bills read again
+
+### B70 — Hand over cash and hand back
+
+- [x] T70.1 web integration — cash goes to another holder, with a photo if wanted
+- [x] T70.2 web integration — money given goes back to a holder of its fund; Which fund? is hidden with one choice
+- [x] T70.3 web integration — the owner moves cash into the other fund; a keeper isn't offered it
+
+### B71 — A refund isn't an expense
+
+- [x] T71.1 unit — `test_a_refund_is_not_in_what_was_spent` (the month's spent, the fund's spent, the cost per meal)
+- [x] T71.2 web integration — a refund offers everyone but me, says it isn't an expense, and is sent
+
+### B72 — The old pages are gone
+
+- [x] T72.1 web integration — the sidebar has Expenses and Funds; Bill types and Fund keepers are under Home settings, and are those pages' titles
+- [x] T72.2 web integration — Quick actions are the same three for every role
+- [x] T72.3 web integration — Home's fund cards open the right form on the right fund
+- [ ] T72.4 web integration — no link leads to an old page _(not selected: Ember fails to render a link to a missing page, so the tests above show it)_
+
+### B73 — The wrong form
+
+- [x] T73.1 web integration — each form links to the other, already open
+
+### Choices (approved at the sketch and Gate 2)
+
+- A fund's `spent_total` counts its part of groceries and bills paid from cash held and from money given, less confirmed returns; it left out money given and returns before. The `spent` list stays held cash only.
+- A fund's `waiting` also lists payments in that wait, of any month, corrections included. They lock nobody's cash.
+- `put_in` and `spent` stay in `GET /funds`: Home's "Grocery fund in and out" reads them.
+- Money given with `new_bill` keeps the bill's name as its words: only a bill the home owes can be linked to it, so no table changes. The bill is saved last, so a refused give saves none.
+- The entry page learns the kinds of money that moves (it said "Grocery entry" for them).
+- Pay › passes the words as `name`; Add expense looks for our bill of exactly that name.
+- `fund` is in Funds' address too, so Home's cards open the form on the right fund.
+- Hand over and hand back are one form.
+- Each form's link to the other opens it, not just its page.
+- People, bills, bill type and method are drop-downs; the first choice, the fund and the purpose are pills.
+- My turn to confirm uses Home's words and buttons, and money given to me uses Home's card.
+- No −/+ ৳50 buttons and no explanation boxes; the API refuses more than is held.
+
+### Tests that change (approved at Gate 2)
+
+Backend (`backend/tests/ledger/test_service.py`):
+
+- `test_spent_from_the_fund_lists_spends_of_held_cash_only`: the total becomes ৳720; the list stays.
+- `test_a_give_that_cannot_pay_a_bill_is_refused`: "no bill" reads "Say what this money is for."; its grocery fund case moves to T67.2.
+
+Web (`web/tests/`), the pages that go:
+
+- `funds-page` (13): T62.5, T62.6 and T63.2 to T63.6; "a spend of priced items" is already tested on Home.
+- `give-money-page` (13): T64.6, T67.6 and T67.7; money with members is T62.5.
+- `handover-page` (6): T64.6, T70.1 and T70.3; two deleted (below).
+- `hand-back-dialog` (2): T64.6 and T70.2.
+- `put-money-in` (3): T65.1 to T65.3.
+- `record-payment-page` (8): T63.2, T64.5, T64.6, T65.1 to T65.3 and T71.2.
+- `i-paid-page` (4): T63.2, T65.1 and T65.3.
+- `payment-form` (4): stay, under the form's new name.
+
+Web, new links, names or steps for the same behaviour:
+
+- Components `app-shell`, `quick-actions`, `expenses-tabs`, `to-pay-tab`, `add-expense-dialog`, `money-given-card`, `you-hold-card`, `home-fund-card`, and the titles on both settings pages.
+- Acceptance `funds`, `i-paid`, `record-payment`, `refund`, `one-request`, `choose-home`, and the Funds tab parts of `expenses` (three "lands on the Funds tab" tests become T64.4).
+- Unit tests of helpers that no page uses any more go with them.
+- Both money end-to-end journeys (`bills-and-payments.spec.ts`, `groceries-and-funds.spec.ts`) and `web/scripts/screens.mjs`.
+
+Deleted with nothing in their place:
+
+- The −/+ ৳50 buttons go.
+- "More than I can hand over cannot be sent": the API refuses it, and T64.6 shows the refusal.
+- "A member who holds no fund chooses whose money": a plain member now puts in only their own (B65). The API still accepts it, and its tests stay.
