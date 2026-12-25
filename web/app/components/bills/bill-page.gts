@@ -71,9 +71,7 @@ export default class BillPage extends Component<BillPageSignature> {
 
   get title(): string {
     const { bill } = this;
-    return bill
-      ? `${bill.bill_category.name} · ${formatMonth(bill.month)}`
-      : '';
+    return bill ? `${bill.name} · ${formatMonth(bill.month)}` : '';
   }
 
   get canChange(): boolean {

@@ -57,6 +57,9 @@ import ItemLines, { type ItemLine } from './item-lines';
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
 
+/** Which bill?'s last choice: one that isn't in our bills (B57). */
+const ANOTHER = 'another';
+
 /** Is it paid? */
 const PAID = [
   { paid: true, value: 'yes', label: 'Yes, paid' },
@@ -111,8 +114,10 @@ export default class BillForm extends Component<BillFormSignature> {
   @service declare session: SessionService;
 
   @tracked id = newId();
-  /** Which bill?: a bill to pay's id, or a bill category's. */
+  /** Which bill?: a bill to pay's id, a bill category's, or another. */
   @tracked choice = '';
+  /** What another bill is called. */
+  @tracked newName = '';
   @tracked saidPaid = true;
   @tracked note = '';
   @tracked amount = '';
@@ -232,6 +237,7 @@ export default class BillForm extends Component<BillFormSignature> {
         label: toPayChoiceText(line, month),
       })),
       ...this.others.map(({ id, name }) => ({ value: id, label: name })),
+      { value: ANOTHER, label: '+ Another bill' },
     ];
   }
 
@@ -240,18 +246,23 @@ export default class BillForm extends Component<BillFormSignature> {
     return this.owed.find((each) => each.bill_id === this.choice);
   }
 
-  /** The bill category paid on the spot. */
+  /** A bill that isn't in our bills. */
+  get isAnother(): boolean {
+    return this.choice === ANOTHER;
+  }
+
+  /** The bill category paid on the spot; another bill is Household's. */
   get category(): Category | undefined {
     if (this.args.entry) {
       return this.entryCategories.find(({ id }) => id === this.choice);
     }
-    return this.args.household
+    return this.args.household || this.isAnother
       ? this.args.categories?.find(({ starting }) => starting === 'household')
       : this.others.find(({ id }) => id === this.choice);
   }
 
   get isHousehold(): boolean {
-    return this.category?.starting === 'household';
+    return !this.isAnother && this.category?.starting === 'household';
   }
 
   /**
@@ -289,7 +300,12 @@ export default class BillForm extends Component<BillFormSignature> {
 
   /** One of our bills paid on the spot may say what it was. */
   get asksNote(): boolean {
-    return this.isPaid && !this.asksItems && this.category !== undefined;
+    return (
+      this.isPaid &&
+      !this.asksItems &&
+      !this.isAnother &&
+      this.category !== undefined
+    );
   }
 
   /** Whom a bill was paid to: household things don't say; an owed bill's
@@ -426,6 +442,10 @@ export default class BillForm extends Component<BillFormSignature> {
     this.typedPaidTo = null;
   }
 
+  @action setNewName(value: string): void {
+    this.newName = value;
+  }
+
   @action sayPaid(paid: boolean): void {
     this.saidPaid = paid;
   }
@@ -508,15 +528,23 @@ export default class BillForm extends Component<BillFormSignature> {
     }
   }
 
+  /** The bill category it goes under, and what it was. */
+  private get bill() {
+    const said = this.isAnother ? this.newName : this.note;
+    return {
+      bill_category_id: this.category?.id,
+      ...(said && !this.hasLines ? { note: said } : {}),
+    };
+  }
+
   /** Add a bill not paid yet: the home owes it from now. */
   private add(): Promise<Bill> {
     return this.bills.add({
       id: this.id,
-      bill_category_id: this.category?.id,
+      ...this.bill,
       month: this.month,
       amount: this.amount,
       ...(this.dueOn ? { due_on: this.dueOn } : {}),
-      ...(this.note ? { note: this.note } : {}),
     });
   }
 
@@ -558,11 +586,8 @@ export default class BillForm extends Component<BillFormSignature> {
       id: this.id,
       // None means mine.
       ...(this.payer !== this.myId ? { member_id: this.payer } : {}),
-      ...(this.line
-        ? { bill_id: this.choice }
-        : { bill_category_id: this.category?.id }),
+      ...(this.line ? { bill_id: this.choice } : this.bill),
       ...this.spent,
-      ...(this.note && !this.line && !this.hasLines ? { note: this.note } : {}),
       ...(this.asksPaidTo && this.paidTo
         ? { paid_to_contact_id: this.paidTo }
         : {}),
@@ -590,6 +615,23 @@ export default class BillForm extends Component<BillFormSignature> {
             @onChange={{this.choose}}
             disabled={{this.billKept}}
             data-test-expense-bill
+          />
+        </Field>
+      {{/if}}
+      {{#if this.isAnother}}
+        <Field
+          @label="What is the bill?"
+          @errors={{get this.fieldErrors "note"}}
+          data-test-field="bill_name"
+          as |id|
+        >
+          <TextInput
+            id={{id}}
+            placeholder="e.g. plumber, water bill"
+            maxlength="40"
+            @value={{this.newName}}
+            @onInput={{this.setNewName}}
+            data-test-expense-bill-name
           />
         </Field>
       {{/if}}
@@ -781,20 +823,22 @@ export default class BillForm extends Component<BillFormSignature> {
             data-test-expense-due
           />
         </Field>
-        <Field
-          @label="Note (optional)"
-          @errors={{get this.fieldErrors "note"}}
-          data-test-field="note"
-          as |id|
-        >
-          <TextInput
-            id={{id}}
-            placeholder="e.g. December salary"
-            @value={{this.note}}
-            @onInput={{this.setNote}}
-            data-test-expense-note
-          />
-        </Field>
+        {{#unless this.isAnother}}
+          <Field
+            @label="Note (optional)"
+            @errors={{get this.fieldErrors "note"}}
+            data-test-field="note"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              placeholder="e.g. December salary"
+              @value={{this.note}}
+              @onInput={{this.setNote}}
+              data-test-expense-note
+            />
+          </Field>
+        {{/unless}}
       {{/if}}
       {{#if this.refusal.message}}
         <FormError data-test-expense-error>{{this.refusal.message}}</FormError>

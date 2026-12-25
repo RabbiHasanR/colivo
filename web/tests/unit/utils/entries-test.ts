@@ -13,6 +13,8 @@ import {
   waitingText,
   type EntryFilters,
 } from 'colivo-web/utils/entries';
+import { purposeText } from 'colivo-web/utils/payments';
+import { household } from 'colivo-web/tests/helpers/bill-categories';
 import {
   HIJAM,
   ME_ID,
@@ -822,5 +824,46 @@ module('Unit | Utils | entries', function () {
       updateText(rejected, ME_ID),
       'Hijam rejected your refund ৳2,000 · Money not received',
     );
+  });
+
+  test("a bill that isn't in our bills reads by its own name", function (assert) {
+    // GIVEN Maruf's ৳800 under Household, "Door lock repair"
+    // WHEN  it waits on Needs you, is corrected, is rejected on Your
+    //       entries, or shows on its own page
+    // THEN  each says "Door lock repair", not Household
+    const repair: Partial<Entry> = {
+      kind: 'bill',
+      amount: '800.00',
+      note: 'Door lock repair',
+      bill_category: {
+        id: household.id,
+        name: household.name,
+        bill_class: 'other',
+        starting: 'household',
+      },
+      bill_name: 'Door lock repair',
+    };
+
+    assert.strictEqual(
+      waitingText(entry(repair)),
+      'Maruf paid ৳800 · Door lock repair',
+    );
+    assert.strictEqual(
+      waitingText(correctionEntry({ ...repair, previous_amount: '900.00' })),
+      'Maruf sent a correction "Door lock repair" ৳900 → ৳800',
+    );
+    assert.strictEqual(
+      updateText(
+        entry({
+          ...repair,
+          status: 'rejected',
+          decided_by: 'Rabbi Hasan',
+          reject_reason: 'amount_mismatch',
+        }),
+        MARUF_ID,
+      ),
+      "Rabbi rejected your bill paid ৳800 · Door lock repair · Amount doesn't match",
+    );
+    assert.strictEqual(purposeText(entry(repair)), 'Door lock repair');
   });
 });

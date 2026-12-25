@@ -82,7 +82,7 @@ module(
         findAll('[data-test-expense-bill] option').map((each) =>
           each.textContent?.trim(),
         ),
-        ['Choose the bill', 'Internet', 'Landlord rent'],
+        ['Choose the bill', 'Internet', 'Landlord rent', '+ Another bill'],
       );
       await select('[data-test-expense-bill]', internet.id);
       assert.deepEqual(fields(), [

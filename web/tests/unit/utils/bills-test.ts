@@ -1,5 +1,7 @@
 import { module, test } from 'qunit';
-import { billStatusText } from 'colivo-web/utils/bills';
+import { billChoiceText, billStatusText } from 'colivo-web/utils/bills';
+import { household } from 'colivo-web/tests/helpers/bill-categories';
+import { toPayLine } from 'colivo-web/tests/helpers/bills';
 
 module('Unit | Utils | bills', function () {
   test('billStatusText says how much of a bill is paid', function (assert) {
@@ -14,5 +16,21 @@ module('Unit | Utils | bills', function () {
     for (const [status, words] of cases) {
       assert.strictEqual(billStatusText(status), words, status);
     }
+  });
+
+  test("a bill to pay that isn't in our bills is chosen by its own name", function (assert) {
+    // GIVEN ৳800 is owed under Household for "Door lock repair"
+    // WHEN  Give money lists it
+    // THEN  it reads by its own name
+    const line = toPayLine({
+      name: 'Door lock repair',
+      bill_category: household,
+      amount: '800.00',
+    });
+
+    assert.strictEqual(
+      billChoiceText(line, '2026-12-01'),
+      'Door lock repair · ৳800 · Other',
+    );
   });
 });

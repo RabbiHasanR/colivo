@@ -125,7 +125,7 @@ export default class GiveForBill extends Component<GiveForBillSignature> {
   get hint(): string | undefined {
     const { line, member } = this;
     if (!line || !member || !this.amount) return undefined;
-    return `${member} gets ${formatTaka(this.amount)} for ${line.bill_category.name}. When they pay, the bill is marked paid.`;
+    return `${member} gets ${formatTaka(this.amount)} for ${line.name}. When they pay, the bill is marked paid.`;
   }
 
   get giveLabel(): string {

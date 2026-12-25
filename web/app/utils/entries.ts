@@ -180,7 +180,7 @@ export function waitingText(entry: {
   fund: string | null;
   to_fund: string | null;
   paid_for?: string | null;
-  bill_category?: { name: string } | null;
+  bill_name?: string | null;
   bill?: { name: string } | null;
   original_kind?: string | null;
   returned?: string | null;
@@ -213,7 +213,7 @@ export function waitingText(entry: {
       : `${payer} refunds ${name} ${amount}`;
   }
   if (entry.kind === 'bill') {
-    return `${name} paid ${amount} · ${entry.bill_category?.name ?? ''}`;
+    return `${name} paid ${amount} · ${purposeText(entry)}`;
   }
   if (entry.kind === 'fund_in' && entry.paid_for) {
     return `${name} paid you ${amount} · ${paidForText(entry.paid_for)}`;
@@ -643,6 +643,7 @@ export function updateText(
     decided_by: string | null;
     original_id?: string | null;
     previous_amount?: string | null;
+    bill_name?: string | null;
   },
   myId: string,
 ): string {
@@ -653,7 +654,10 @@ export function updateText(
     entry.decided_by !== null && entry.decided_by !== entry.created_by;
   let what: string;
   if (isCorrection(entry) && entry.status === 'confirmed') {
-    return `${firstName(entry.created_by)} corrected your ${updateWords(entry)} ${amountChange(entry)}`;
+    what = `corrected your ${updateWords(entry)} ${amountChange(entry)}`;
+    return [`${firstName(entry.created_by)} ${what}`, entry.bill_name]
+      .filter(Boolean)
+      .join(' · ');
   }
   if (isCorrection(entry) && entry.status === 'rejected') {
     what = `your correction ${amount}`;
@@ -670,7 +674,7 @@ export function updateText(
   } else {
     what = `your ${updateWords(entry)} ${amount}`;
   }
-  return [`${who} ${entry.status} ${what}`, reasonLabel(entry)]
+  return [`${who} ${entry.status} ${what}`, entry.bill_name, reasonLabel(entry)]
     .filter(Boolean)
     .join(' · ');
 }

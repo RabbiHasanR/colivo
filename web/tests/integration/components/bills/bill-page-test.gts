@@ -4,6 +4,7 @@ import { click, fillIn, findAll, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
+import { household } from 'colivo-web/tests/helpers/bill-categories';
 import {
   COOK_BILL_ID,
   type BillEditFields,
@@ -144,5 +145,19 @@ module('Integration | Component | bills/bill-page', function (hooks) {
 
     assert.deepEqual(sent, [{ reason: 'Entered twice' }]);
     assert.true(removed, 'goes back to Expenses → Bills');
+  });
+
+  test("a bill that isn't in our bills has its own name as its title", async function (assert) {
+    // GIVEN the home owes ৳800 under Household for "Door lock repair"
+    // WHEN  its page shows
+    // THEN  its title is "Door lock repair · December 2026"
+    this.owner.lookup('service:bills').opened = billPage({
+      name: 'Door lock repair',
+      bill_category: household,
+    });
+
+    await render(<template><BillPage /></template>);
+
+    assert.dom('h1').hasText('Door lock repair · December 2026');
   });
 });

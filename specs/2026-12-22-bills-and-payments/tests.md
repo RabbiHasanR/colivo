@@ -644,8 +644,8 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 - [x] T57.1 unit — `test_a_one_off_bill_shows_by_its_own_name` ✅ ("Door lock repair"; with items only, their names; with Household renamed; Internet with a note stays "Internet")
 - [x] T57.2 unit — `test_a_one_off_bill_not_paid_yet_shows_by_its_name` ✅ (on To pay, its own page and money given for it)
 - [x] T57.3 integration — `GET /bill-categories` ✅ says which are `household` and `landlord_rent` (extends the list test)
-- [x] T57.4 web integration — + Another bill asks for its name and sends it under Household; a member isn't offered Save it to our bills
-- [x] T57.5 web unit — Needs you, Your entries and the entry's title use its own name
+- [x] T57.4 web integration — + Another bill asks for its name and sends it under Household; a member isn't offered Save it to our bills ✅
+- [x] T57.5 web unit — Needs you, Your entries and the entry's title use its own name ✅
 
 ### B58 — Save it to our bills in the same save
 

@@ -79,7 +79,8 @@ export function billStatusTone(status: string): 'brown' | 'amber' | 'teal' {
 
 interface BillLine {
   bill_id: string | null;
-  bill_category: { name: string; bill_class: string };
+  name: string;
+  bill_category: { bill_class: string };
   month: string;
   amount: string;
 }
@@ -108,7 +109,7 @@ export function billChoiceText(line: BillLine, month: string): string {
     line.month === month
       ? classLabel(line.bill_category.bill_class)
       : `From ${monthName(line.month)}`;
-  return `${line.bill_category.name} · ${formatTaka(line.amount)} · ${when}`;
+  return `${line.name} · ${formatTaka(line.amount)} · ${when}`;
 }
 
 /**

@@ -64,7 +64,7 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     method: null,
     transaction_ref: null,
     bill_category: null,
-    bill_name: null,
+    bill_name: fields.bill_category?.name ?? null,
     bill: null,
     paid_to: null,
     original_id: null,

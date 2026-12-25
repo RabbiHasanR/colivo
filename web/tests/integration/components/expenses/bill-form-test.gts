@@ -575,4 +575,145 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       },
     );
   });
+
+  test('Which bill? lists the bills to pay, earlier ones from their month, then our others, then + Another bill', async function (assert) {
+    // GIVEN the cook's ৳2,500 is left this month and ৳300 from November;
+    //       Internet isn't owed
+    // WHEN  the form for a bill shows
+    // THEN  it lists the two with what is left, then Internet, then
+    //       + Another bill; not Cook twice, nor Household
+    this.owner.lookup('service:session').me = me('owner');
+    const owingTwo = billsToPay({
+      lines: [toPayLine()],
+      earlier: [
+        {
+          month: '2026-11-01',
+          lines: [
+            toPayLine({
+              bill_id: 'november-cook',
+              month: '2026-11-01',
+              amount: '300.00',
+            }),
+          ],
+        },
+      ],
+    });
+
+    await render(
+      <template>
+        <BillForm
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{owingTwo}}
+          @now={{now}}
+        />
+      </template>,
+    );
+
+    assert.deepEqual(optionsOf('[data-test-expense-bill]'), [
+      'Choose the bill',
+      'Cook · ৳2,500 to pay',
+      'Cook · ৳300 to pay · From November',
+      'Internet',
+      '+ Another bill',
+    ]);
+  });
+
+  test("a member pays a bill that isn't in our bills: it asks its name and is sent under Household", async function (assert) {
+    // GIVEN I am a member; a plumber isn't one of our bills
+    // WHEN  I choose + Another bill, type "Door lock repair", ৳800, add the
+    //       receipt and save
+    // THEN  I am not asked whether to save it to our bills; one bill paid
+    //       is sent under Household, saying what it was
+    const sent: BillPaymentFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(
+      <template>
+        <BillForm
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{owing}}
+          @now={{now}}
+        />
+      </template>,
+    );
+    await select('[data-test-expense-bill]', 'another');
+    assert.dom('[data-test-expense-save-bill]').doesNotExist();
+    assert.dom('[data-test-expense-note]').doesNotExist();
+    assert.dom('[data-test-add-line]').doesNotExist();
+
+    await fillIn('[data-test-expense-bill-name]', 'Door lock repair');
+    await fillIn('[data-test-expense-amount]', '800');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      sent.map(({ bill_category_id, note, amount }) => ({
+        bill_category_id,
+        note,
+        amount,
+      })),
+      [
+        {
+          bill_category_id: household.id,
+          note: 'Door lock repair',
+          amount: '800',
+        },
+      ],
+    );
+  });
+
+  test("a bill that isn't in our bills and isn't paid yet is added under Household by its name", async function (assert) {
+    // GIVEN I am the owner
+    // WHEN  I choose + Another bill, "Door lock repair", Not paid yet, ৳800,
+    //       and save
+    // THEN  it has no other note to give; one bill is added under Household
+    //       with its name
+    const sent: BillFields[] = [];
+    worker.use(addBillApi((fields) => bill({ id: fields.id }), sent));
+    this.owner.lookup('service:session').me = me('owner');
+    await render(
+      <template>
+        <BillForm
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{owing}}
+          @now={{now}}
+        />
+      </template>,
+    );
+    await select('[data-test-expense-bill]', 'another');
+    await fillIn('[data-test-expense-bill-name]', 'Door lock repair');
+    await click('[data-test-expense-paid="no"]');
+    assert.dom('[data-test-expense-note]').doesNotExist();
+    await fillIn('[data-test-expense-amount]', '800');
+
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      sent.map(({ bill_category_id, note, month, amount }) => ({
+        bill_category_id,
+        note,
+        month,
+        amount,
+      })),
+      [
+        {
+          bill_category_id: household.id,
+          note: 'Door lock repair',
+          month: '2026-12-01',
+          amount: '800',
+        },
+      ],
+    );
+  });
 });
