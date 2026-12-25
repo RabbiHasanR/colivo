@@ -13,7 +13,7 @@ import { formatTaka } from '../../utils/money';
 import { buttonClasses } from '../ui/button';
 import Tag from '../ui/tag';
 
-const CELL = 'px-3.5 py-3 text-left align-middle';
+const CELL = 'px-3.5 py-3 text-left align-middle whitespace-nowrap';
 
 interface ToPayRowSignature {
   Args: {
@@ -67,7 +67,7 @@ const ToPayRow: TOC<ToPayRowSignature> = <template>
         @line.amount
       }}</td>
     <td class={{CELL}}>
-      <span class="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+      <span class="flex items-center gap-3.5">
         {{#if @marksPaid}}
           <LinkTo
             @route="authenticated.expenses.index"

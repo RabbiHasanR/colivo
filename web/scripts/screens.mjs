@@ -1592,7 +1592,7 @@ function spendableBy([grocery, home]) {
     grocery_fund: of(grocery.holders, id),
     given: of(grocery.with_shoppers, id),
     home_fund: of(home.holders, id),
-    given_for_bills: '0.00',
+    given_for_bills: of(home.with_shoppers, id),
   }));
 }
 
@@ -1678,7 +1678,153 @@ const BILLS_TO_PAY = {
   can_pay: true,
 };
 
+/** Expenses reads what is still to pay (group 10); a member only looks. */
+API['bills/to-pay'] = BILLS_TO_PAY;
+MEMBER['bills/to-pay'] = { ...BILLS_TO_PAY, can_pay: false };
+
+/** A bill paid on Expenses: `category` as the API's bills list it. */
+const paidBill = (id, on, name, category, who, amount, changes = {}) =>
+  grocery(id, on, null, who, amount, 'confirmed', {
+    kind: 'bill',
+    bill: null,
+    bill_name: name,
+    bill_category: {
+      id: category.id,
+      name: category.name,
+      bill_class: category.bill_class,
+      starting: category.starting,
+    },
+    paid_to: null,
+    ...changes,
+  });
+
+/** December's groceries, bills and household things (group 10). */
+const [, ELECTRICITY, , HOUSEHOLD, INTERNET] = API['bill-categories'];
+const EXPENSES = {
+  ...API.entries,
+  entries: [
+    paidBill('x1', '2026-12-13', 'Electricity', ELECTRICITY, RABBI, '1840.00', {
+      pocket_part: '0.00',
+      shared_part: '1840.00',
+      shared_from: 'held',
+      fund: 'home',
+    }),
+    ...GROCERIES,
+    paidBill(
+      'x2',
+      '2026-12-04',
+      'LED bulbs, extension cord',
+      HOUSEHOLD,
+      MARUF,
+      '620.00',
+    ),
+    paidBill('x3', '2026-12-02', 'Internet', INTERNET, RABBI, '1050.00'),
+  ],
+  spent: { total: '7090.00', groceries: '3580.00', bills: '3510.00' },
+};
+
+/** To pay with a worked-out bill, and less cash than the bills (group 10). */
+const TO_PAY_SHORT = {
+  ...BILLS_TO_PAY,
+  lines: [
+    ...BILLS_TO_PAY.lines,
+    {
+      ...toPayLine(
+        null,
+        API['bill-categories'][5],
+        '2026-12-01',
+        null,
+        '15645.00',
+      ),
+      estimated: true,
+    },
+  ],
+  total: '18726.00',
+  free_to_spend: '5500.00',
+  short_by: '13226.00',
+};
+/** Rabbi adds an expense: he holds ৳5,000 of the home fund. */
+const ADDS = {
+  entries: EXPENSES,
+  funds: BILL_FUNDS,
+  'bills/to-pay': TO_PAY_SHORT,
+};
+
 const PAGES = [
+  // Phase 5, group 10: Expenses in one place, and its one form.
+  {
+    name: 'expenses-all',
+    path: '/expenses',
+    loggedIn: true,
+    api: { entries: EXPENSES },
+  },
+  {
+    name: 'expenses-to-pay',
+    path: '/expenses?tab=to-pay',
+    loggedIn: true,
+    api: ADDS,
+  },
+  asMember('expenses-to-pay', '/expenses?tab=to-pay'),
+  {
+    name: 'expense-groceries',
+    path: '/expenses?add=groceries',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+  },
+  {
+    name: 'expense-items',
+    path: '/expenses?add=groceries',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+    click: '[data-test-add-line]',
+    fill: ['[data-test-line-price]', '1240'],
+  },
+  {
+    name: 'expense-bill',
+    path: '/expenses?add=bill',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+  },
+  {
+    name: 'expense-new-bill',
+    path: '/expenses?add=bill',
+    loggedIn: true,
+    height: 1100,
+    api: ADDS,
+    select: ['[data-test-expense-bill]', 'another'],
+    then: '[data-test-expense-save-bill]',
+  },
+  {
+    name: 'expense-bill-unpaid',
+    path: '/expenses?add=bill',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+    select: ['[data-test-expense-bill]', 'b2'],
+    then: '[data-test-expense-paid="no"]',
+  },
+  {
+    name: 'expense-mark-paid',
+    path: '/expenses?tab=to-pay&add=bill&bill=bl1',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+    select: ['[data-test-expense-paid-from]', 'home_fund'],
+  },
+  {
+    name: 'expense-mark-estimated',
+    path: '/expenses?tab=to-pay&add=bill&bill=b6.2026-12-01',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+  },
+  {
+    ...asMember('expense-household', '/expenses?add=household'),
+    height: 1000,
+  },
   // Phase 4, group 2: Expenses' groceries, the reject dialog, and Meals'
   // cost per meal once groceries are confirmed.
   { name: 'expenses', path: '/expenses', loggedIn: true, height: 1000 },
@@ -1707,9 +1853,9 @@ const PAGES = [
     click: '[data-test-put-money-in]',
   },
   {
-    ...asMember('expenses-fund-pocket', '/expenses'),
+    ...asMember('expense-fund-part', '/expenses?add=groceries'),
     height: 1000,
-    select: ['[data-test-groceries-paid-from]', 'grocery_fund+pocket'],
+    select: ['[data-test-groceries-paid-from]', 'grocery_fund'],
   },
   // Phase 4, group 5: money given for groceries, on the Grocery fund tab,
   // Give money and Home, for the keeper who gave it and the shopper.
@@ -1739,7 +1885,7 @@ const PAGES = [
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
     click: '[data-test-hand-back]',
   },
-  // Phase 5, group 4: money given for a bill, on Give money, I paid a bill
+  // Phase 5, group 4: money given for a bill, on Give money, Add expense
   // and Maruf's Home.
   {
     name: 'give-bill',
@@ -1749,8 +1895,10 @@ const PAGES = [
     api: { funds: BILL_FUNDS, 'bills/to-pay': BILLS_TO_PAY },
   },
   {
-    ...asMember('pay-bill', '/i-paid/bill?bill=bl2'),
-    api: { ...MEMBER, funds: BILL_FUNDS, 'bills/to-pay': BILLS_TO_PAY },
+    ...asMember('expense-pay-given', '/expenses?add=bill&bill=bl2'),
+    height: 1000,
+    api: { ...MEMBER, funds: BILL_FUNDS },
+    select: ['[data-test-expense-paid-from]', 'given'],
   },
   {
     ...asMember('home-given-bill', '/'),
@@ -1763,10 +1911,10 @@ const PAGES = [
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
   },
   {
-    ...asMember('expenses-given-pocket', '/expenses'),
+    ...asMember('expense-given-part', '/expenses?add=groceries'),
     height: 1000,
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
-    select: ['[data-test-groceries-paid-from]', 'given+pocket'],
+    select: ['[data-test-groceries-paid-from]', 'given'],
   },
   // Phase 4, group 6: Hand over cash, for a keeper and for the owner
   // moving cash between the funds; Home's home fund card and stat cards; a
@@ -2048,13 +2196,13 @@ const PAGES = [
       },
     },
   },
-  // Phase 4, group 10: Home's Quick actions → Add groceries, and a
+  // Phase 4, group 10: Home's Quick actions → Add expense, and a
   // member's Your entries.
   {
     name: 'home-quick-add',
     path: '/',
     loggedIn: true,
-    click: '[data-test-quick-add-groceries]',
+    click: '[data-test-quick-add-expense]',
   },
   {
     name: 'member-home-updates',

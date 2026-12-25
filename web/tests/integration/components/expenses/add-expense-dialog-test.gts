@@ -97,5 +97,39 @@ module(
       await click('[data-test-expense-for="household"]');
       assert.deepEqual(fields(), bought);
     });
+
+    test('it points to Funds for money given to someone at home', async function (assert) {
+      // GIVEN Rabbi (owner) opens Add expense
+      // WHEN  the form shows
+      // THEN  it says rent or money given to someone at home is recorded on
+      //       Funds, with a link there
+      (this.owner as unknown as { setupRouter(): void }).setupRouter();
+      worker.use(
+        ...membersApi([owner]),
+        ...billCategoriesApi([internet]),
+        ...contactsApi([]),
+        billsToPayApi(),
+        entriesApi(),
+      );
+      this.owner.lookup('service:session').me = me('owner');
+
+      await render(
+        <template>
+          <AddExpenseDialog
+            @kind="groceries"
+            @onClose={{noop}}
+            @onSaved={{noop}}
+            @onAdded={{noop}}
+          />
+        </template>,
+      );
+
+      assert
+        .dom('[data-test-expense-use-funds]')
+        .hasText('Gave rent or money to someone at home? Use Funds ›');
+      assert
+        .dom('[data-test-expense-use-funds] a')
+        .hasAttribute('href', '/expenses/funds');
+    });
   },
 );

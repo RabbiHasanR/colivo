@@ -623,6 +623,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 - [x] T54.4 web acceptance — Home's Add expense opens it on Expenses; closing it clears the address ✅
 - [x] T54.5 web acceptance — the members, bills and contacts are read only when the form opens ✅
 - [x] T54.6 web acceptance — once an expense is saved, Expenses says so and shows them all _(added while building, from the agreed mockup)_ ✅
+- [x] T54.7 web integration — Add expense points to Funds for money given to someone at home (added while building) ✅
 
 ### B55 — Household things with priced items
 

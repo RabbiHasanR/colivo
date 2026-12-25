@@ -811,37 +811,58 @@ export default class BillForm extends Component<BillFormSignature> {
           />
         </Field>
       {{/if}}
-      <Field
-        @label="Amount (৳)"
-        @hint={{this.amountHint}}
-        @errors={{get this.fieldErrors "amount"}}
-        data-test-field="amount"
-        as |id|
+      <div
+        class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] items-start gap-3"
       >
-        <TextInput
-          id={{id}}
-          inputmode="decimal"
-          class="read-only:bg-page read-only:text-ink-soft"
-          readonly={{this.hasLines}}
-          @value={{this.amountShown}}
-          @onInput={{this.setAmount}}
-          data-test-expense-amount
-        />
-      </Field>
-      {{#if this.isPaid}}
         <Field
-          @label="Date"
-          @errors={{get this.fieldErrors "occurred_on"}}
-          data-test-field="occurred_on"
+          @label="Amount (৳)"
+          @hint={{this.amountHint}}
+          @errors={{get this.fieldErrors "amount"}}
+          data-test-field="amount"
           as |id|
         >
-          <DateInput
+          <TextInput
             id={{id}}
-            @value={{this.date}}
-            @onInput={{this.setDate}}
-            data-test-expense-date
+            inputmode="decimal"
+            class="read-only:bg-page read-only:text-ink-soft"
+            readonly={{this.hasLines}}
+            @value={{this.amountShown}}
+            @onInput={{this.setAmount}}
+            data-test-expense-amount
           />
         </Field>
+        {{#if this.isPaid}}
+          <Field
+            @label="Date"
+            @errors={{get this.fieldErrors "occurred_on"}}
+            data-test-field="occurred_on"
+            as |id|
+          >
+            <DateInput
+              id={{id}}
+              @value={{this.date}}
+              @onInput={{this.setDate}}
+              data-test-expense-date
+            />
+          </Field>
+        {{else}}
+          <Field
+            @label="Month"
+            @errors={{get this.fieldErrors "month"}}
+            data-test-field="month"
+            as |id|
+          >
+            <Select
+              id={{id}}
+              @options={{this.months}}
+              @value={{this.month}}
+              @onChange={{this.setMonth}}
+              data-test-expense-month
+            />
+          </Field>
+        {{/if}}
+      </div>
+      {{#if this.isPaid}}
         {{#if this.choosesPayer}}
           <Field
             @label="Who paid?"
@@ -915,20 +936,6 @@ export default class BillForm extends Component<BillFormSignature> {
           <FormError data-test-receipt-error>{{this.receiptError}}</FormError>
         {{/if}}
       {{else}}
-        <Field
-          @label="Month"
-          @errors={{get this.fieldErrors "month"}}
-          data-test-field="month"
-          as |id|
-        >
-          <Select
-            id={{id}}
-            @options={{this.months}}
-            @value={{this.month}}
-            @onChange={{this.setMonth}}
-            data-test-expense-month
-          />
-        </Field>
         <Field
           @label="Due date (optional)"
           @errors={{get this.fieldErrors "due_on"}}

@@ -15,9 +15,9 @@ const CELL = 'px-3.5 py-2.5 text-left align-top';
 
 /**
  * Expenses → To pay (colivo-design/web/WebBillsToPay.html; Phase 5, B60):
- * what the home still owes in a month, how much the home fund is short by
- * (B15), the unpaid bills of earlier months and the total, all as the
- * server works them out (B13).
+ * what the home still owes in a month, then from earlier months, their
+ * total, and how much the home fund is short by (B15), all as the server
+ * works them out (B13).
  */
 export default class ToPayTab extends Component {
   @service declare bills: BillsService;
@@ -83,6 +83,24 @@ export default class ToPayTab extends Component {
                 />
               {{/each}}
             </tbody>
+            {{#each this.toPay.earlier as |earlier|}}
+              <tbody data-test-earlier={{earlier.month}}>
+                <tr class="border-t border-divider bg-page">
+                  <th
+                    scope="rowgroup"
+                    colspan="5"
+                    class="px-3.5 py-2 text-left text-[13px] font-semibold text-ink-soft"
+                  >From {{monthName earlier.month}}</th>
+                </tr>
+                {{#each earlier.lines as |line|}}
+                  <ToPayRow
+                    @line={{line}}
+                    @marksPaid={{this.marksPaid line}}
+                    @givesMoney={{this.givesMoney line}}
+                  />
+                {{/each}}
+              </tbody>
+            {{/each}}
             <tfoot>
               <tr
                 class="border-t-2 border-line font-semibold"
@@ -98,28 +116,6 @@ export default class ToPayTab extends Component {
           </table>
         </ScrollBox>
       </Card>
-      {{#each this.toPay.earlier as |earlier|}}
-        <Card
-          class="flex min-w-0 flex-col overflow-hidden"
-          data-test-earlier={{earlier.month}}
-        >
-          <h2 class="px-4 pt-3.5 pb-1.5 font-sans text-base font-semibold">From
-            {{monthName earlier.month}}</h2>
-          <ScrollBox>
-            <table class="w-full border-collapse text-sm">
-              <tbody>
-                {{#each earlier.lines as |line|}}
-                  <ToPayRow
-                    @line={{line}}
-                    @marksPaid={{this.marksPaid line}}
-                    @givesMoney={{this.givesMoney line}}
-                  />
-                {{/each}}
-              </tbody>
-            </table>
-          </ScrollBox>
-        </Card>
-      {{/each}}
     {{/if}}
   </template>
 }

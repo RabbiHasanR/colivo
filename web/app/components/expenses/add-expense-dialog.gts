@@ -3,6 +3,7 @@ import { tracked } from '@glimmer/tracking';
 import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
+import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type BillCategoriesService from '../../services/bill-categories';
 import type { BillCategory } from '../../services/bill-categories';
@@ -147,6 +148,14 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
             />
           {{/if}}
         </LoadingCard>
+        <p
+          class="rounded-field bg-tag-rent px-3.5 py-3 text-sm/normal text-ink-soft"
+          data-test-expense-use-funds
+        >Gave rent or money to someone at home?
+          <LinkTo
+            @route="authenticated.expenses.funds"
+            class="font-semibold whitespace-nowrap text-primary hover:text-primary-hover"
+          >Use Funds ›</LinkTo></p>
       </div>
     </FormDialog>
   </template>

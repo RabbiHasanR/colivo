@@ -377,35 +377,39 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         </Field>
       {{/unless}}
       <ItemLines @lines={{this.lines}} @onChange={{this.setLines}} />
-      <Field
-        @label="Amount (৳)"
-        @errors={{get this.fieldErrors "amount"}}
-        data-test-field="amount"
-        as |id|
+      <div
+        class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] items-start gap-3"
       >
-        <TextInput
-          id={{id}}
-          inputmode="decimal"
-          class="read-only:bg-page read-only:text-ink-soft"
-          readonly={{this.hasLines}}
-          @value={{this.amountShown}}
-          @onInput={{this.setAmount}}
-          data-test-groceries-amount
-        />
-      </Field>
-      <Field
-        @label="Date"
-        @errors={{get this.fieldErrors "occurred_on"}}
-        data-test-field="occurred_on"
-        as |id|
-      >
-        <DateInput
-          id={{id}}
-          @value={{this.date}}
-          @onInput={{this.setDate}}
-          data-test-groceries-date
-        />
-      </Field>
+        <Field
+          @label="Amount (৳)"
+          @errors={{get this.fieldErrors "amount"}}
+          data-test-field="amount"
+          as |id|
+        >
+          <TextInput
+            id={{id}}
+            inputmode="decimal"
+            class="read-only:bg-page read-only:text-ink-soft"
+            readonly={{this.hasLines}}
+            @value={{this.amountShown}}
+            @onInput={{this.setAmount}}
+            data-test-groceries-amount
+          />
+        </Field>
+        <Field
+          @label="Date"
+          @errors={{get this.fieldErrors "occurred_on"}}
+          data-test-field="occurred_on"
+          as |id|
+        >
+          <DateInput
+            id={{id}}
+            @value={{this.date}}
+            @onInput={{this.setDate}}
+            data-test-groceries-date
+          />
+        </Field>
+      </div>
       {{#if this.choosesBuyer}}
         <Field
           @label="Who paid?"

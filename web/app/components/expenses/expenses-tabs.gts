@@ -30,7 +30,7 @@ interface ExpensesTabsSignature {
  * month chosen (B23).
  */
 const ExpensesTabs: TOC<ExpensesTabsSignature> = <template>
-  <nav aria-label="Expenses" class="inline-flex {{SEGMENT_TRACK}}">
+  <nav aria-label="Expenses" class="inline-flex flex-wrap {{SEGMENT_TRACK}}">
     {{#each LISTS as |list|}}
       <LinkTo
         @route="authenticated.expenses.index"
