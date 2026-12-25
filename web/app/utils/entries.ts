@@ -336,12 +336,12 @@ const SOURCE_WORDS: Record<string, string> = {
   home_fund: 'Home fund',
 };
 
-/** The Source filter's choices (B6). */
+/** The Source filter's choices (B6); money given is for groceries or bills. */
 export const SOURCE_FILTERS = [
   { value: '', label: 'Any source' },
   { value: 'pocket', label: 'Own pocket' },
   { value: 'grocery_fund', label: 'Grocery fund' },
-  { value: 'given', label: 'Grocery money given' },
+  { value: 'given', label: 'Money given' },
   { value: 'home_fund', label: 'Home fund' },
 ];
 

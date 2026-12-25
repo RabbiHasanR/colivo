@@ -175,8 +175,8 @@ module('Unit | Utils | entries', function () {
       // GIVEN Maruf's ৳450 of groceries paid from money given to him, with
       //       ৳${pocketPart} from his pocket; and my own from my pocket
       // WHEN  Paid from is shown, and the rows are filtered by given money
-      // THEN  it reads "${words}"; the filter offers Grocery money given
-      //       and keeps only Maruf's
+      // THEN  it reads "${words}"; the filter offers Money given, for
+      //       groceries or a bill, and keeps only Maruf's
       const marufsGiven = entry({
         id: 'marufs-given',
         pocket_part: pocketPart,
@@ -190,7 +190,7 @@ module('Unit | Utils | entries', function () {
           'Any source',
           'Own pocket',
           'Grocery fund',
-          'Grocery money given',
+          'Money given',
           'Home fund',
         ],
       );
