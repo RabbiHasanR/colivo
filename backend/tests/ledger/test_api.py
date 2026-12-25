@@ -460,7 +460,7 @@ def test_a_delete_answers_200_with_the_months_total_and_history(
         "wrong_date",
         "It was October",
     )
-    assert entry["spent"]["groceries"] == "0"
+    assert entry["spent"]["groceries"] == "0.00"
     assert [row["action"] for row in entry["history"]] == ["deleted", "created"]
 
 
@@ -5277,10 +5277,6 @@ def test_a_member_or_fund_keeper_cant_save_a_new_bill(
     assert session.exec(select(Entry)).all() == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: a bill not in our bills is paid and saved to them at once",
-)
 def test_a_bill_not_in_our_bills_is_paid_and_saved_to_them_in_one_request(
     client: TestClient,
     session: Session,

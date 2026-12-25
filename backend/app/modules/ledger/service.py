@@ -3161,7 +3161,7 @@ def confirmed_spend(
         )
     ).one()
     back = money_back_of(session, home_id, kind, month)
-    return (total or Decimal(0)) - back
+    return (total or Decimal("0.00")) - back
 
 
 def money_back_of(
