@@ -6,6 +6,7 @@ import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
+import type BillsService from '../../services/bills';
 import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
 import type SessionService from '../../services/session';
@@ -20,9 +21,9 @@ import {
   type EntryFilters,
 } from '../../utils/entries';
 import { formatTaka } from '../../utils/money';
-import { monthName } from '../../utils/months';
 import { byName, firstName } from '../../utils/names';
 import { onOwnControl } from '../../utils/rows';
+import StatCard from '../home/stat-card';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import Select, { type SelectOption } from '../ui/select';
@@ -64,6 +65,7 @@ interface ExpensesPageSignature {
  * that left the home in a month, groceries and bills paid, latest first.
  */
 export default class ExpensesPage extends Component<ExpensesPageSignature> {
+  @service declare bills: BillsService;
   @service declare entries: EntriesService;
   @service declare router: RouterService;
   @service declare session: SessionService;
@@ -77,9 +79,40 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     return this.session.me?.membership.id ?? '';
   }
 
-  get monthName(): string {
-    const month = this.entries.month?.month;
-    return month ? monthName(month) : '';
+  /** What was spent, and what is still to pay, as the server says (B53). */
+  get cards(): Array<{
+    is: string;
+    label: string;
+    value: string;
+    note: string;
+  }> {
+    const { spent } = this.entries.month ?? {};
+    return [
+      {
+        is: 'total',
+        label: 'Spent this month',
+        value: formatTaka(spent?.total ?? '0'),
+        note: 'Confirmed only',
+      },
+      {
+        is: 'groceries',
+        label: 'Groceries',
+        value: formatTaka(spent?.groceries ?? '0'),
+        note: 'Counts in the cost per meal',
+      },
+      {
+        is: 'bills',
+        label: 'Bills and household',
+        value: formatTaka(spent?.bills ?? '0'),
+        note: 'Rent, utilities, things for the home',
+      },
+      {
+        is: 'to-pay',
+        label: 'Still to pay',
+        value: formatTaka(this.bills.toPay?.total ?? '0'),
+        note: 'Not an expense until it is paid',
+      },
+    ];
   }
 
   /** The month's groceries and bills paid. */
@@ -122,6 +155,16 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   }
 
   <template>
+    <section aria-label="This month" class="flex flex-wrap gap-3">
+      {{#each this.cards as |card|}}
+        <StatCard
+          @label={{card.label}}
+          @value={{card.value}}
+          @note={{card.note}}
+          data-test-spent={{card.is}}
+        />
+      {{/each}}
+    </section>
     <div class="flex flex-wrap items-center gap-2">
       <ExpensesTabs @current={{@tab}} />
       <Select
@@ -205,21 +248,6 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
               </tr>
             {{/each}}
           </tbody>
-          {{#if this.entries.month}}
-            <tfoot>
-              <tr
-                class="border-t-2 border-line font-semibold"
-                data-test-entries-total
-              >
-                <td></td>
-                <td class={{CELL}} colspan="4">{{this.monthName}} total</td>
-                <td class="{{CELL}} text-right">{{formatTaka
-                    this.entries.month.spent.total
-                  }}</td>
-                <td></td>
-              </tr>
-            </tfoot>
-          {{/if}}
         </table>
       </ScrollBox>
     </Card>

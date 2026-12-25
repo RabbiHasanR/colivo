@@ -112,7 +112,7 @@ module('Acceptance | groceries', function (hooks) {
     //       with a receipt photo, and saves; the API answers it confirmed,
     //       with December's confirmed groceries now ৳800
     // THEN  the only request the save sends is its POST, with no read of the
-    //       month again; the new row reads Confirmed and the total ৳800
+    //       month again; the new row reads Confirmed and Groceries ৳800
     const log = requestLog();
     worker.use(
       log.handler,
@@ -158,7 +158,7 @@ module('Acceptance | groceries', function (hooks) {
 
     assert.deepEqual(await log.sent(), ['POST entries/groceries']);
     assert.dom('[data-test-entry-status]').exists({ count: 2 });
-    assert.dom('[data-test-entries-total]').includesText('৳800');
+    assert.dom('[data-test-spent="groceries"]').includesText('৳800');
   });
 
   test('acceptance: a member adds groceries as three priced items', async function (assert) {

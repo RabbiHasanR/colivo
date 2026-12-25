@@ -9,6 +9,7 @@ import {
   bill,
   billsApi,
   billsMonth,
+  payBillApi,
 } from 'colivo-web/tests/helpers/bills';
 import { mealMonth, mealMonthApi } from 'colivo-web/tests/helpers/meals';
 import { ApiError } from 'colivo-web/utils/api-error';
@@ -193,6 +194,50 @@ module('Unit | Service | entries', function (hooks) {
       'GET meals',
       'GET entries',
     ]);
+  });
+
+  test("a confirmed bill's save sets what the month spent from the answer, with no second read of the entries", async function (assert) {
+    // GIVEN December's entries were read: ৳800 spent on groceries
+    // WHEN  the owner pays the ৳1,050 internet bill, saved confirmed, the
+    //       answer saying December spent ৳800 on groceries, ৳1,050 on bills
+    // THEN  the month says so, with the bill in its list, and the entries
+    //       aren't read again
+    const log = requestLog();
+    const internet = entry({
+      kind: 'bill',
+      bill_name: 'Internet',
+      note: null,
+      status: 'confirmed',
+    });
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ spent: spent('800.00') })),
+      payBillApi(() => ({ ...internet, spent: spent('800.00', '1050.00') })),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    log.clear();
+
+    await entries.payBill({
+      id: ENTRY_ID,
+      bill_category_id: '01a1fd00-0000-7000-8000-0000000000d2',
+      occurred_on: '2026-12-12',
+      amount: '1050',
+      paid_from: 'pocket',
+      with_pocket: false,
+      receipt_id: RECEIPT_ID,
+    });
+
+    assert.deepEqual(entries.month?.spent, {
+      total: '1850.00',
+      groceries: '800.00',
+      bills: '1050.00',
+    });
+    assert.deepEqual(
+      entries.month?.entries.map((each) => each.id),
+      [ENTRY_ID],
+    );
+    assert.deepEqual(await log.sent(), ['POST entries/bills']);
   });
 
   test('confirming an entry of the month on screen sets its total from the answer, with no second read', async function (assert) {

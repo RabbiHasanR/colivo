@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
+import { billsToPay } from './bills';
 import { entriesMonth } from './entries';
 import { viewUrl } from './files';
 import { homeSummary } from './home-summary';
@@ -109,12 +110,13 @@ export function loggedInAs(
  * groceries (Home's stat cards) and none of my entries rejected or deleted
  * (Home's Your entries); since group 12, the members, only Rabbi
  * (Expenses' Whose money); since group 13, the summary with everything at
- * ৳0 (Home's stat cards); since group 14, no entries (Home's Add groceries).
+ * ৳0 (Home's stat cards); since group 14, no entries (Home's Add groceries);
+ * since Phase 5's group 10, nothing to pay (Expenses).
  * One handler, so every test that starts with it
  * keeps working.
  */
 export const newHomeSetup = http.get(
-  /\/api\/v1\/(home\/setup|home\/summary|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries|entries\/waiting|entries\/updates|funds|members)$/,
+  /\/api\/v1\/(home\/setup|home\/summary|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries|entries\/waiting|entries\/updates|bills\/to-pay|funds|members)$/,
   ({ request }) => {
     const path = new URL(request.url).pathname;
     if (path.endsWith('/home/summary')) {
@@ -143,6 +145,13 @@ export const newHomeSetup = http.get(
         success: true,
         message: 'Entries waiting',
         data: [],
+      });
+    }
+    if (path.endsWith('/bills/to-pay')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Bills to pay',
+        data: billsToPay(),
       });
     }
     if (path.endsWith('/funds')) {

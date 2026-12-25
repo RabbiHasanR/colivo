@@ -73,7 +73,7 @@ module('Acceptance | expenses', function (hooks) {
     //       November has Hijam's ৳620
     // WHEN  he opens Expenses from the menu and picks November 2026
     // THEN  Expenses shows December first, then November's groceries and
-    //       total; the address names November
+    //       what they cost; the address names November
     const november = entriesMonth({
       month: '2026-11-01',
       entries: [
@@ -101,13 +101,13 @@ module('Acceptance | expenses', function (hooks) {
     );
     await visit('/');
     await click('[data-test-nav-expenses]');
-    assert.dom('[data-test-entries-total]').hasText('December total ৳0');
+    assert.dom('[data-test-spent="groceries"]').includesText('৳0');
 
     await fillIn('[data-test-expenses-month]', '2026-11-01');
 
     assert.strictEqual(currentURL(), '/expenses?month=2026-11-01');
     assert.dom(`[data-test-entry="${HIJAMS_ID}"]`).exists();
-    assert.dom('[data-test-entries-total]').hasText('November total ৳620');
+    assert.dom('[data-test-spent="groceries"]').includesText('৳620');
   });
 
   test('the tab and month are in the address, and changing tab reads nothing', async function (assert) {
@@ -184,13 +184,14 @@ module('Acceptance | expenses', function (hooks) {
     assert.strictEqual(currentURL(), '/expenses?month=2026-11-01');
   });
 
-  test('Expenses reads the funds only once the Funds tab opens, and switching tabs reads nothing more', async function (assert) {
+  test('Expenses reads the funds only once the Funds tab opens, and going back reads only what is still to pay', async function (assert) {
     // GIVEN Maruf (a member) is logged in
     // WHEN  he opens Expenses, then Funds, then switches to All and
     //       back
-    // THEN  opening Expenses reads the entries and the members (anyone
-    //       chooses who bought: Phase 5 B31); opening Funds reads the funds;
-    //       switching tabs reads nothing
+    // THEN  opening Expenses reads the entries, what is still to pay and
+    //       the members (anyone chooses who bought: Phase 5 B31); opening
+    //       Funds reads the funds; going back reads only what is still to
+    //       pay again, as money moved on Funds changes it
     const log = requestLog();
     worker.use(
       log.handler,
@@ -209,13 +210,22 @@ module('Acceptance | expenses', function (hooks) {
     await click('[data-test-expenses-tab="all"]');
     await click('[data-test-expenses-tab="funds"]');
 
-    assert.deepEqual(opening.sort(), ['GET entries', 'GET me', 'GET members']);
+    assert.deepEqual(opening.sort(), [
+      'GET bills/to-pay',
+      'GET entries',
+      'GET me',
+      'GET members',
+    ]);
     assert.deepEqual(funds, ['GET funds']);
-    assert.deepEqual(await log.sent(), []);
+    assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
   });
 
   for (const [page, url, reads] of [
-    ['Groceries', '/expenses', ['GET entries', 'GET me', 'GET members']],
+    [
+      'Expenses',
+      '/expenses',
+      ['GET bills/to-pay', 'GET entries', 'GET me', 'GET members'],
+    ],
     ['Give money', '/expenses/give', ['GET funds', 'GET me', 'GET members']],
     ['Hand over cash', '/expenses/handover', ['GET funds', 'GET me']],
     [

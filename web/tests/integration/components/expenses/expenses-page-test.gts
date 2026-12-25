@@ -4,7 +4,11 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { household } from 'colivo-web/tests/helpers/bill-categories';
-import { COOK } from 'colivo-web/tests/helpers/bills';
+import {
+  COOK,
+  billsToPay,
+  billsToPayApi,
+} from 'colivo-web/tests/helpers/bills';
 import {
   ENTRY_ID,
   HIJAM,
@@ -14,6 +18,7 @@ import {
   entry,
   refundEntry,
   returnEntry,
+  spent,
 } from 'colivo-web/tests/helpers/entries';
 import ExpensesPage from 'colivo-web/components/expenses/expenses-page';
 
@@ -262,5 +267,34 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
     assert
       .dom(`[data-test-entry="${ENTRY_ID}"]`)
       .includesText('Rice, Oil, Chicken');
+  });
+
+  test('the cards show what was spent and what is still to pay, as the server says', async function (assert) {
+    // GIVEN the server says December spent ৳3,200, ৳800 of it on groceries
+    //       and ৳2,400 on bills, with ৳5,340 still to pay
+    // WHEN  Expenses shows December
+    // THEN  the four cards read those amounts
+    worker.use(
+      entriesApi(entriesMonth({ spent: spent('800.00', '2400.00') })),
+      billsToPayApi(billsToPay({ total: '5340.00' })),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await this.owner.lookup('service:entries').readMonth();
+    await this.owner.lookup('service:bills').readToPay();
+
+    await render(<template><ExpensesPage @tab="all" /></template>);
+
+    assert.deepEqual(
+      findAll('[data-test-spent]').map((card) => [
+        card.getAttribute('data-test-spent'),
+        card.querySelector('[data-test-stat-value]')?.textContent?.trim(),
+      ]),
+      [
+        ['total', '৳3,200'],
+        ['groceries', '৳800'],
+        ['bills', '৳2,400'],
+        ['to-pay', '৳5,340'],
+      ],
+    );
   });
 });
