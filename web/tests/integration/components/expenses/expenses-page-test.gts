@@ -6,6 +6,7 @@ import { me } from 'colivo-web/tests/helpers/accounts';
 import { household } from 'colivo-web/tests/helpers/bill-categories';
 import {
   COOK,
+  COOK_BILL_REF,
   billsToPay,
   billsToPayApi,
 } from 'colivo-web/tests/helpers/bills';
@@ -241,6 +242,39 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
       .hasText('Cook')
       .hasAttribute('href', '/expenses/entries/cook');
     assert.dom('[data-test-open-entry]').doesNotExist();
+  });
+
+  test("a bill's row shows its note, unless that is its name", async function (assert) {
+    // GIVEN December has a payment toward the cook's bill, noted "December
+    //       salary"; Internet paid on the spot, noted "New router"; and
+    //       bulbs, which are Household and so named by their note
+    // WHEN  All shows
+    // THEN  the first two rows show their note under the name; the bulbs'
+    //       doesn't say it twice
+    const router = entry({
+      ...bulbs,
+      id: 'internet',
+      occurred_on: '2026-12-21',
+      note: 'New router',
+      bill_category: { ...COOK, name: 'Internet' },
+      bill_name: 'Internet',
+    });
+    const salary = entry({ ...cook, bill: COOK_BILL_REF });
+    worker.use(entriesApi(entriesMonth({ entries: [salary, router, bulbs] })));
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+
+    await render(<template><ExpensesPage @tab="all" /></template>);
+
+    assert
+      .dom('[data-test-entry="cook"] [data-test-entry-note]')
+      .hasText('December salary');
+    assert
+      .dom('[data-test-entry="internet"] [data-test-entry-note]')
+      .hasText('New router');
+    assert
+      .dom('[data-test-entry="bulbs"] [data-test-entry-note]')
+      .doesNotExist();
   });
 
   test('a row with priced items names them', async function (assert) {

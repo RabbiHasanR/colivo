@@ -923,4 +923,22 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     await settled();
     assert.dom('[data-test-see-bill]').doesNotExist();
   });
+
+  test("a bill's page shows its note", async function (assert) {
+    // GIVEN Maruf's payment toward the cook's bill, noted "December salary"
+    // WHEN  I (a member) open it
+    // THEN  its page says so
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = entry({
+      kind: 'bill',
+      bill_category: COOK,
+      bill: COOK_BILL_REF,
+      note: null,
+      history: [],
+    });
+
+    await render(<template><EntryPage /></template>);
+
+    assert.dom('[data-test-entry-note]').hasText('December salary');
+  });
 });

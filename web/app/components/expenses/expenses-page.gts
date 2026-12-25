@@ -14,6 +14,7 @@ import type SessionService from '../../services/session';
 import { linesLeft } from '../../utils/bills';
 import { dayMonth } from '../../utils/dates';
 import {
+  billNote,
   expenseName,
   expenseType,
   filterEntries,
@@ -292,7 +293,15 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
                       @model={{entry.id}}
                       class="hover:underline"
                       data-test-entry-link
-                    >{{expenseName entry}}</LinkTo></td>
+                    >{{expenseName entry}}</LinkTo>
+                    {{#let (billNote entry) as |note|}}
+                      {{#if note}}
+                        <span
+                          class="block text-xs text-muted"
+                          data-test-entry-note
+                        >{{note}}</span>
+                      {{/if}}
+                    {{/let}}</td>
                   <td class={{CELL}}>
                     {{#let (expenseType entry) as |type|}}
                       <Tag @tone={{type.tone}}>{{type.label}}</Tag>

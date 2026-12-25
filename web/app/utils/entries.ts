@@ -488,6 +488,20 @@ export function expenseType(entry: {
 }
 
 /** A history row as these helpers read it (`HistoryOut`). */
+/**
+ * A bill's note, as typed when it was added or paid: "December salary".
+ * None when the bill is named by it, as household things are.
+ */
+export function billNote(entry: {
+  bill_name: string | null;
+  note: string | null;
+  bill: { note: string | null } | null;
+}): string | null {
+  if (!entry.bill_name) return null;
+  const note = entry.bill ? entry.bill.note : entry.note;
+  return note === entry.bill_name ? null : note;
+}
+
 interface HistoryRow {
   action: string;
   changes: ReadonlyArray<{

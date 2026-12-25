@@ -17,6 +17,7 @@ import type SessionService from '../../services/session';
 import type UploadsService from '../../services/uploads';
 import { dayMonth, dayTime, formatDate } from '../../utils/dates';
 import {
+  billNote,
   historyReason,
   historyText,
   itemsText,
@@ -170,6 +171,11 @@ export default class EntryPage extends Component {
     const to = entry.paid_to ? ` to ${firstName(entry.paid_to.name)}` : '';
     const what = this.isBill ? `paid by ${who}${to}` : `bought by ${who}`;
     return `${formatDate(entry.occurred_on)} · ${what} · paid from ${paidFrom}`;
+  }
+
+  /** What a bill paid was noted with: "December salary". */
+  get note(): string | null {
+    return this.entry && this.isBill ? billNote(this.entry) : null;
   }
 
   /** What each source paid of groceries (B57); a payment has no parts. */
@@ -333,6 +339,12 @@ export default class EntryPage extends Component {
                   <p class="text-sm/normal text-ink-soft" data-test-entry-facts>
                     {{this.facts}}
                   </p>
+                  {{#if this.note}}
+                    <p
+                      class="text-sm/normal text-ink-soft"
+                      data-test-entry-note
+                    >{{this.note}}</p>
+                  {{/if}}
                   <ul class="flex flex-col gap-0.5 text-sm tabular-nums">
                     {{#each this.paid as |part|}}
                       <li class="flex gap-2" data-test-entry-paid>
