@@ -1,3 +1,4 @@
+import type Owner from '@ember/owner';
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
 import { fn, get } from '@ember/helper';
@@ -18,16 +19,28 @@ import { billsToChoose, toPayChoiceText } from '../../utils/bills';
 import { todayIn } from '../../utils/dates';
 import {
   BILL_SOURCES,
+  corrects,
+  hasPocketPart,
+  KEEPS_SOURCE_HINT,
+  keepsSource,
   linesSum,
+  NEW_RECEIPT_LABEL,
   paidFromOptions,
+  paidFromText,
   PART_LABELS,
   partHint,
   payerOptions,
+  reasonCheck,
+  reasonLabelText,
+  saveChangeText,
+  sendsAgain,
+  sourceOf,
   type Spendable,
   whoConfirmsText,
 } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
+import { amountToType } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, formatMonth } from '../../utils/months';
 import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
@@ -56,20 +69,26 @@ interface Person {
   name: string;
 }
 
+/** A bill category to choose: one of our bills, or an entry's own. */
+type Category = Pick<BillCategory, 'id' | 'name' | 'starting'> &
+  Partial<Pick<BillCategory, 'paid_to'>>;
+
 interface BillFormSignature {
   Args: {
     /** Things bought for the home, not one of its bills. */
     household?: boolean;
+    /** A bill paid to edit, fix and send again, or correct; none is new. */
+    entry?: Entry;
     /** The home's current members, who may have paid it. */
-    members: Person[];
+    members?: Person[];
     /** What each member can spend now; those with nothing left out. */
     spendableBy?: EntriesMonth['spendable_by'];
     /** The home's bills (bill categories) that are not removed. */
-    categories: BillCategory[];
+    categories?: BillCategory[];
     /** The home's current contacts, whom it may have been paid to. */
-    contacts: Person[];
-    /** What the home still owes now. */
-    toPay: BillsToPay;
+    contacts?: Person[];
+    /** What the home still owes now, for a new one. */
+    toPay?: BillsToPay;
     /** The current time; tests fix it. */
     now?: Date;
     /** Called once it is saved, with it as saved. */
@@ -82,7 +101,9 @@ interface BillFormSignature {
 /**
  * Add expense's form for a bill or household things (Phase 5, B54): one of
  * the bills to pay, or one of our bills paid on the spot, with a receipt;
- * or, for the owner and managers, a bill not paid yet. Each keeps its id until it is saved, so a retry saves it once.
+ * or, for the owner and managers, a bill not paid yet. Each keeps its id
+ * until it is saved, so a retry saves it once. With an entry, it changes it
+ * instead (B28, B39).
  */
 export default class BillForm extends Component<BillFormSignature> {
   @service declare bills: BillsService;
@@ -106,10 +127,50 @@ export default class BillForm extends Component<BillFormSignature> {
   @tracked typedPaidTo: string | null = null;
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
+  /** Why it is corrected (B39). */
+  @tracked reason = '';
+
+  /** A change starts from the bill paid as it is (B28, B39). */
+  constructor(owner: Owner, args: BillFormSignature['Args']) {
+    super(owner, args);
+    const { entry } = args;
+    if (!entry) return;
+    this.choice = entry.bill?.id ?? entry.bill_category?.id ?? '';
+    this.typedDate = entry.occurred_on;
+    this.note = entry.note ?? '';
+    this.lines = entry.lines.map(({ name, price }) => ({
+      name,
+      price: amountToType(price),
+    }));
+    if (!this.hasLines) this.amount = amountToType(entry.amount);
+    this.typedPaidTo = entry.paid_to?.id ?? '';
+    this.setPaidFrom(sourceOf(entry));
+    if (this.fromFund && (this.sourceKept || hasPocketPart(entry))) {
+      this.sharedPart = amountToType(entry.shared_part);
+    }
+    if (entry.receipt_id && !sendsAgain(entry)) {
+      this.receipt = { id: entry.receipt_id, name: 'Current receipt' };
+    }
+  }
+
+  /** A confirmed one is corrected: its new version says why (B39). */
+  get correcting(): boolean {
+    return corrects(this.args.entry);
+  }
+
+  /** A member's correction keeps where it was paid from (B41). */
+  get sourceKept(): boolean {
+    return keepsSource(this.args.entry, this.session.isOwnerOrManager);
+  }
+
+  /** Sent again, it waits for its new receipt (B29). */
+  get waitsForReceipt(): boolean {
+    return sendsAgain(this.args.entry) && !this.receipt;
+  }
 
   /** The bills to pay of this month and earlier ones. */
   get owed(): ToPayLine[] {
-    return billsToChoose(this.args.toPay);
+    return this.args.toPay ? billsToChoose(this.args.toPay) : [];
   }
 
   /**
@@ -117,17 +178,53 @@ export default class BillForm extends Component<BillFormSignature> {
    * own, and one already to pay this month is offered as that.
    */
   get others(): BillCategory[] {
-    const { month } = this.args.toPay;
+    const month = this.args.toPay?.month;
     const owedNow = this.owed
       .filter((line) => line.month === month)
       .map((line) => line.bill_category.id);
-    return this.args.categories.filter(
+    return (this.args.categories ?? []).filter(
       ({ id, starting }) => starting !== 'household' && !owedNow.includes(id),
     );
   }
 
+  /**
+   * Which bill?: not asked of household things, until they are corrected
+   * to one of our bills (B42).
+   */
+  get asksBill(): boolean {
+    return this.args.entry
+      ? this.correcting || !this.isHousehold
+      : !this.args.household;
+  }
+
+  /** An edit keeps its bill; a correction on the spot may change it (B42). */
+  get billKept(): boolean {
+    const { entry } = this.args;
+    return Boolean(entry && (entry.bill || !this.correcting));
+  }
+
+  /** An entry's own bill category first, as it may be removed since. */
+  get entryCategories(): Category[] {
+    const own = this.args.entry?.bill_category;
+    if (!own) return [];
+    const others = (this.args.categories ?? []).filter(
+      ({ id }) => id !== own.id,
+    );
+    return [own, ...others];
+  }
+
   get billOptions(): SelectOption[] {
-    const { month } = this.args.toPay;
+    const { entry } = this.args;
+    if (entry?.bill) {
+      return [{ value: entry.bill.id, label: entry.bill.name }];
+    }
+    if (entry) {
+      return this.entryCategories.map(({ id, name }) => ({
+        value: id,
+        label: name,
+      }));
+    }
+    const month = this.args.toPay?.month ?? '';
     return [
       { value: '', label: 'Choose the bill' },
       ...this.owed.map((line) => ({
@@ -144,10 +241,17 @@ export default class BillForm extends Component<BillFormSignature> {
   }
 
   /** The bill category paid on the spot. */
-  get category(): BillCategory | undefined {
+  get category(): Category | undefined {
+    if (this.args.entry) {
+      return this.entryCategories.find(({ id }) => id === this.choice);
+    }
     return this.args.household
-      ? this.args.categories.find(({ starting }) => starting === 'household')
+      ? this.args.categories?.find(({ starting }) => starting === 'household')
       : this.others.find(({ id }) => id === this.choice);
+  }
+
+  get isHousehold(): boolean {
+    return this.category?.starting === 'household';
   }
 
   /**
@@ -155,7 +259,12 @@ export default class BillForm extends Component<BillFormSignature> {
    * already to pay is being paid, as are household things.
    */
   get asksIfPaid(): boolean {
-    return this.session.isOwnerOrManager && !this.args.household && !this.line;
+    return (
+      this.session.isOwnerOrManager &&
+      !this.args.entry &&
+      !this.isHousehold &&
+      !this.line
+    );
   }
 
   get isPaid(): boolean {
@@ -173,47 +282,60 @@ export default class BillForm extends Component<BillFormSignature> {
       : this.amount;
   }
 
-  /** One of our bills paid on the spot may say what it was. */
-  get asksNote(): boolean {
-    return this.isPaid && !this.args.household && this.category !== undefined;
+  /** Household things say what they were, or their items (B55). */
+  get asksItems(): boolean {
+    return this.isHousehold || this.hasLines;
   }
 
-  /** Whom a bill was paid to; household things don't say. */
+  /** One of our bills paid on the spot may say what it was. */
+  get asksNote(): boolean {
+    return this.isPaid && !this.asksItems && this.category !== undefined;
+  }
+
+  /** Whom a bill was paid to: household things don't say; an owed bill's
+   * payment keeps whom it says. */
   get asksPaidTo(): boolean {
-    return !this.args.household && this.choice !== '';
+    const { entry, household } = this.args;
+    return entry ? !entry.bill : !household && this.choice !== '';
   }
 
   /** The months a bill can be for: the home's first month to this one. */
   get months(): SelectOption[] {
-    return this.args.toPay.months.map((value) => ({
+    return (this.args.toPay?.months ?? []).map((value) => ({
       value,
       label: formatMonth(value),
     }));
   }
 
   get month(): string {
-    return this.typedMonth ?? this.args.toPay.month;
+    return this.typedMonth ?? this.args.toPay?.month ?? '';
   }
 
   get myId(): string {
     return this.session.me?.membership.id ?? '';
   }
 
-  /** A member's bill is theirs; the owner and managers record for anyone. */
+  /**
+   * A member's bill is theirs; the owner and managers record for anyone. A
+   * change keeps its payer.
+   */
   get choosesPayer(): boolean {
-    return this.session.isOwnerOrManager;
+    return this.session.isOwnerOrManager && !this.args.entry;
   }
 
   get payers(): SelectOption[] {
-    return payerOptions(this.args.members, this.myId);
+    return payerOptions(this.args.members ?? [], this.myId);
   }
 
   get payer(): string {
-    return this.typedPayer ?? this.myId;
+    return this.args.entry?.member.id ?? this.typedPayer ?? this.myId;
   }
 
   /** What the payer can spend on bills: home fund cash and money given. */
   get spendable(): Spendable {
+    // An entry says what its payer can spend, its own part included.
+    const own = this.args.entry?.spendable;
+    if (own) return own;
     const { home_fund, given_for_bills } =
       this.args.spendableBy?.find((each) => each.member_id === this.payer) ??
       {};
@@ -221,8 +343,16 @@ export default class BillForm extends Component<BillFormSignature> {
   }
 
   get paidFrom(): SelectOption[] {
+    const { entry } = this.args;
+    if (entry && this.sourceKept) {
+      return [{ value: this.source, label: paidFromText(entry, this.myId) }];
+    }
     const mine = this.payer === this.myId;
     return paidFromOptions(mine, this.spendable, BILL_SOURCES);
+  }
+
+  get paidFromHint(): string | undefined {
+    return this.sourceKept ? KEEPS_SOURCE_HINT : undefined;
   }
 
   /** From shared money: what it doesn't cover is the pocket's (B61). */
@@ -234,12 +364,15 @@ export default class BillForm extends Component<BillFormSignature> {
     return PART_LABELS[this.source] ?? '';
   }
 
-  get sharedPartHint(): string {
+  get sharedPartHint(): string | undefined {
+    if (this.sourceKept) return undefined;
     const mine = this.payer === this.myId;
     return partHint(mine, this.spendable[this.source]);
   }
 
   get saveLabel(): string {
+    const { entry } = this.args;
+    if (entry) return saveChangeText(entry, this.session.isOwnerOrManager);
     return this.isPaid ? 'Save expense' : 'Add to To pay';
   }
 
@@ -261,11 +394,17 @@ export default class BillForm extends Component<BillFormSignature> {
   }
 
   get paidToOptions(): SelectOption[] {
-    const people = this.args.contacts.map(({ id, name }) => ({
-      value: id,
-      label: name,
-    }));
-    return [{ value: '', label: 'No one named' }, ...people];
+    const contacts = this.args.contacts ?? [];
+    // Whom an entry was paid to may have left since.
+    const own = this.args.entry?.paid_to;
+    const left = own && !contacts.some(({ id }) => id === own.id);
+    return [
+      { value: '', label: 'No one named' },
+      ...(left ? [...contacts, own] : contacts).map(({ id, name }) => ({
+        value: id,
+        label: name,
+      })),
+    ];
   }
 
   get fieldErrors(): Record<string, string[]> {
@@ -277,7 +416,8 @@ export default class BillForm extends Component<BillFormSignature> {
   }
 
   get receiptLabel(): string {
-    return this.receipt?.name ?? RECEIPT_LABEL;
+    if (this.receipt) return this.receipt.name;
+    return sendsAgain(this.args.entry) ? NEW_RECEIPT_LABEL : RECEIPT_LABEL;
   }
 
   /** Another bill is paid to its own contact. */
@@ -338,18 +478,23 @@ export default class BillForm extends Component<BillFormSignature> {
     this.receipt = file;
   }
 
+  @action setReason(value: string): void {
+    this.reason = value;
+  }
+
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     // Every bill paid needs its receipt (FR-74).
-    this.refusal =
-      this.isPaid && !this.receipt
-        ? checksRefusal({ receipt_id: [NO_RECEIPT] })
-        : null;
+    this.refusal = checksRefusal({
+      ...(this.isPaid && !this.receipt ? { receipt_id: [NO_RECEIPT] } : {}),
+      ...reasonCheck(this.args.entry, this.reason),
+    });
     if (this.refusal) return;
+    const { entry } = this.args;
     try {
-      if (this.isPaid) {
-        const saved = await this.pay();
+      if (entry || this.isPaid) {
+        const saved = await (entry ? this.change(entry) : this.pay());
         this.args.onSaved?.(saved);
       } else {
         const added = await this.add();
@@ -375,6 +520,38 @@ export default class BillForm extends Component<BillFormSignature> {
     });
   }
 
+  /** What was paid, when, and from where. */
+  private get spent() {
+    return {
+      ...(this.hasLines ? { lines: this.lines } : { amount: this.amount }),
+      occurred_on: this.date,
+      paid_from: this.source,
+      with_pocket: this.fromFund,
+      // Left empty, the API takes all the payer has, up to the amount.
+      ...(this.fromFund && this.sharedPart
+        ? { shared_part: this.sharedPart }
+        : {}),
+      receipt_id: this.receipt!.id,
+    };
+  }
+
+  /** Change a bill paid, or correct it once it is confirmed (B28, B39). */
+  private change(entry: Entry): Promise<Entry> {
+    const fields = {
+      kind: 'bill' as const,
+      ...this.spent,
+      ...(this.hasLines ? {} : { note: this.note || null }),
+      paid_to_contact_id: this.paidTo || null,
+    };
+    if (!this.correcting) return this.entries.edit(entry.id, fields);
+    return this.entries.correct(entry.id, {
+      ...fields,
+      id: this.id,
+      ...(this.billKept ? {} : { bill_category_id: this.choice }),
+      reason: this.reason,
+    });
+  }
+
   /** Report it paid, with its receipt. */
   private pay(): Promise<Entry> {
     return this.entries.payBill({
@@ -384,23 +561,11 @@ export default class BillForm extends Component<BillFormSignature> {
       ...(this.line
         ? { bill_id: this.choice }
         : { bill_category_id: this.category?.id }),
-      ...(this.hasLines
-        ? { lines: this.lines }
-        : {
-            amount: this.amount,
-            ...(this.note && !this.line ? { note: this.note } : {}),
-          }),
-      occurred_on: this.date,
-      paid_from: this.source,
-      with_pocket: this.fromFund,
-      // Left empty, the API takes all the payer has, up to the amount.
-      ...(this.fromFund && this.sharedPart
-        ? { shared_part: this.sharedPart }
-        : {}),
+      ...this.spent,
+      ...(this.note && !this.line && !this.hasLines ? { note: this.note } : {}),
       ...(this.asksPaidTo && this.paidTo
         ? { paid_to_contact_id: this.paidTo }
         : {}),
-      receipt_id: this.receipt!.id,
     });
   }
 
@@ -410,10 +575,28 @@ export default class BillForm extends Component<BillFormSignature> {
       data-test-bill-form
       {{on "submit" this.submit}}
     >
-      {{#if @household}}
+      {{#if this.asksBill}}
+        <Field
+          @label="Which bill?"
+          @errors={{get this.fieldErrors "bill_id"}}
+          data-test-field="bill_id"
+          as |id|
+        >
+          <Select
+            id={{id}}
+            class="disabled:bg-page disabled:text-ink-soft"
+            @options={{this.billOptions}}
+            @value={{this.choice}}
+            @onChange={{this.choose}}
+            disabled={{this.billKept}}
+            data-test-expense-bill
+          />
+        </Field>
+      {{/if}}
+      {{#if this.asksItems}}
         {{#unless this.hasLines}}
           <Field
-            @label="What did you buy?"
+            @label={{if @entry "What was it?" "What did you buy?"}}
             @errors={{get this.fieldErrors "note"}}
             data-test-field="note"
             as |id|
@@ -428,21 +611,6 @@ export default class BillForm extends Component<BillFormSignature> {
           </Field>
         {{/unless}}
         <ItemLines @lines={{this.lines}} @onChange={{this.setLines}} />
-      {{else}}
-        <Field
-          @label="Which bill?"
-          @errors={{get this.fieldErrors "bill_id"}}
-          data-test-field="bill_id"
-          as |id|
-        >
-          <Select
-            id={{id}}
-            @options={{this.billOptions}}
-            @value={{this.choice}}
-            @onChange={{this.choose}}
-            data-test-expense-bill
-          />
-        </Field>
       {{/if}}
       {{#if this.asksIfPaid}}
         <fieldset class="flex min-w-0 flex-col">
@@ -529,12 +697,14 @@ export default class BillForm extends Component<BillFormSignature> {
             />
           </Field>
         {{/if}}
-        <Field @label="Paid from" as |id|>
+        <Field @label="Paid from" @hint={{this.paidFromHint}} as |id|>
           <Select
             id={{id}}
+            class="disabled:bg-page disabled:text-ink-soft"
             @options={{this.paidFrom}}
             @value={{this.source}}
             @onChange={{this.setPaidFrom}}
+            disabled={{this.sourceKept}}
             data-test-expense-paid-from
           />
         </Field>
@@ -549,6 +719,8 @@ export default class BillForm extends Component<BillFormSignature> {
             <TextInput
               id={{id}}
               inputmode="decimal"
+              class="read-only:bg-page read-only:text-ink-soft"
+              readonly={{this.sourceKept}}
               @value={{this.sharedPart}}
               @onInput={{this.setSharedPart}}
               data-test-expense-shared-part
@@ -627,10 +799,32 @@ export default class BillForm extends Component<BillFormSignature> {
       {{#if this.refusal.message}}
         <FormError data-test-expense-error>{{this.refusal.message}}</FormError>
       {{/if}}
-      <Button type="submit" data-test-save-expense>{{this.saveLabel}}</Button>
-      <p class="text-xs text-muted" data-test-expense-who-confirms>
-        {{this.whoConfirms}}
-      </p>
+      {{#if this.correcting}}
+        <Field
+          @label={{reasonLabelText @entry}}
+          @errors={{get this.fieldErrors "reason"}}
+          data-test-field="reason"
+          as |id|
+        >
+          <TextInput
+            id={{id}}
+            placeholder="e.g. typo"
+            @value={{this.reason}}
+            @onInput={{this.setReason}}
+            data-test-expense-reason
+          />
+        </Field>
+      {{/if}}
+      <Button
+        type="submit"
+        disabled={{this.waitsForReceipt}}
+        data-test-save-expense
+      >{{this.saveLabel}}</Button>
+      {{#unless @entry}}
+        <p class="text-xs text-muted" data-test-expense-who-confirms>
+          {{this.whoConfirms}}
+        </p>
+      {{/unless}}
     </form>
   </template>
 }

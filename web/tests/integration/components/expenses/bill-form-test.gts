@@ -16,7 +16,9 @@ import {
   paidToRahima,
 } from 'colivo-web/tests/helpers/bill-categories';
 import {
+  COOK,
   COOK_BILL_ID,
+  COOK_BILL_REF,
   type Bill,
   type BillFields,
   type BillPaymentFields,
@@ -32,7 +34,12 @@ import {
   MARUF,
   ME_ID,
   RECEIPT_ID,
+  type BillCorrection,
+  type CorrectionFields,
+  correctEntryApi,
+  correctionEntry,
   entry,
+  entryApi,
   spends,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
@@ -428,4 +435,144 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       );
     });
   }
+
+  test("a member's correction of a bill paid keeps its bill and where it was paid from", async function (assert) {
+    // GIVEN Maruf's confirmed ৳1,600 toward the cook's bill, ৳1,500 of it
+    //       from the money given
+    // WHEN  he corrects it to ৳1,700 with a new receipt, and presses Send
+    //       correction before and after giving a reason
+    // THEN  the bill, Paid from and the ৳1,500 can't be changed; with no
+    //       reason nothing is sent and it says so; then one correction is
+    //       sent with a new id, the same source and shared part
+    const sent: CorrectionFields[] = [];
+    const paid = entry({
+      kind: 'bill',
+      amount: '1600.00',
+      pocket_part: '100.00',
+      shared_part: '1500.00',
+      shared_from: 'given',
+      fund: 'home',
+      bill_category: COOK,
+      bill: COOK_BILL_REF,
+      note: null,
+      receipt_id: '01a1fd00-0000-7000-8000-0000000f00aa',
+      status: 'confirmed',
+      can_correct: true,
+      spendable: { grocery_fund: '0.00', given: '1500.00', home_fund: '0.00' },
+    });
+    worker.use(
+      ...uploadsApi(),
+      correctEntryApi(() => correctionEntry({ kind: 'bill' }), sent),
+      entryApi(paid),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(<template><BillForm @entry={{paid}} /></template>);
+
+    assert.dom('[data-test-expense-bill]').hasText('Cook').isDisabled();
+    assert
+      .dom('[data-test-expense-paid-from]')
+      .hasText('Home fund money given + pocket')
+      .isDisabled();
+    assert
+      .dom('[data-test-expense-shared-part]')
+      .hasValue('1500')
+      .hasAttribute('readonly');
+    assert.dom('[data-test-save-expense]').hasText('Send correction');
+    await fillIn('[data-test-expense-amount]', '1700');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-expense]');
+    assert
+      .dom('[data-test-field="reason"] [data-test-field-error]')
+      .hasText('Say why it is corrected.');
+    assert.deepEqual(sent, []);
+    await fillIn('[data-test-expense-reason]', 'Receipt says 1,700');
+    await click('[data-test-save-expense]');
+
+    assert.strictEqual(sent.length, 1);
+    const { id, ...fields } = sent[0]!;
+    assert.ok(id, 'a new id');
+    assert.deepEqual(fields, {
+      kind: 'bill',
+      occurred_on: '2026-12-12',
+      amount: '1700',
+      paid_from: 'given',
+      with_pocket: true,
+      shared_part: '1500',
+      note: null,
+      paid_to_contact_id: null,
+      receipt_id: RECEIPT_ID,
+      reason: 'Receipt says 1,700',
+    });
+  });
+
+  test("the owner's correction of a bill paid on the spot may change its category and source", async function (assert) {
+    // GIVEN Hijam's confirmed ৳300 of bulbs under Household, all from the
+    //       home fund cash he holds (৳900 to spend)
+    // WHEN  Rabbi (owner) corrects it to Cook, ৳200 of it from the home fund
+    //       and the rest from Hijam's pocket
+    // THEN  the form starts on Household and the home fund, and speaks of
+    //       their pocket; the correction names the new category, source and
+    //       shared part
+    const sent: CorrectionFields[] = [];
+    const bulbs = entry({
+      kind: 'bill',
+      amount: '300.00',
+      pocket_part: '0.00',
+      shared_part: '300.00',
+      shared_from: 'held',
+      fund: 'home',
+      member: { id: HIJAM.id, name: HIJAM.name },
+      bill_category: {
+        id: household.id,
+        name: household.name,
+        bill_class: 'other',
+        starting: 'household',
+      },
+      note: 'Bulbs',
+      status: 'confirmed',
+      can_correct: true,
+      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '900.00' },
+    });
+    worker.use(
+      correctEntryApi(
+        () => correctionEntry({ kind: 'bill', status: 'confirmed' }),
+        sent,
+      ),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await render(
+      <template>
+        <BillForm
+          @entry={{bulbs}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+        />
+      </template>,
+    );
+
+    assert.dom('[data-test-expense-bill]').hasValue(household.id);
+    assert.deepEqual(optionsOf('[data-test-expense-paid-from]'), [
+      'Their pocket',
+      'Home fund (৳900)',
+    ]);
+    assert.dom('[data-test-expense-paid-from]').hasValue('home_fund');
+    await select('[data-test-expense-bill]', cook.id);
+    await fillIn('[data-test-expense-shared-part]', '200');
+    await fillIn('[data-test-expense-reason]', 'Wrong bill');
+    await click('[data-test-save-expense]');
+
+    const [{ bill_category_id, paid_from, with_pocket, shared_part } = {}] =
+      sent as BillCorrection[];
+    assert.deepEqual(
+      { bill_category_id, paid_from, with_pocket, shared_part },
+      {
+        bill_category_id: cook.id,
+        paid_from: 'home_fund',
+        with_pocket: true,
+        shared_part: '200',
+      },
+    );
+  });
 });

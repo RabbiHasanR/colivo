@@ -32,13 +32,13 @@ import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, monthName, monthOf } from '../../utils/months';
 import { firstName } from '../../utils/names';
 import { paymentFactsText, purposeText } from '../../utils/payments';
-import PayBillPage from '../i-paid/pay-bill-page';
 import PaymentForm from '../i-paid/payment-form';
 import Button, { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
 import FormDialog from '../ui/form-dialog';
 import AddGroceries from './add-groceries';
+import BillForm from './bill-form';
 import DeleteDialog from './delete-dialog';
 import EntryActions from './entry-actions';
 import EntryStatus from './entry-status';
@@ -521,7 +521,7 @@ export default class EntryPage extends Component {
           {{/if}}
         {{else if this.isBill}}
           <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
-            <PayBillPage
+            <BillForm
               @entry={{this.entry}}
               @categories={{this.billChoices.categories}}
               @contacts={{this.billChoices.contacts}}

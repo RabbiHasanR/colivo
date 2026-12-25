@@ -631,7 +631,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › the owner pays a 
 - [x] T55.3 unit — `test_household_things_say_what_they_were` ✅ (no note and no items → 400 when saved, edited or corrected; Internet with neither is saved)
 - [x] T55.4 unit — `test_household_things_sent_twice_are_saved_once` ✅ (the same id with other items → 409)
 - [x] T55.5 web integration — sends the items in order, with no amount or note ✅
-- [x] T55.6 web integration — the entry page shows the items; Edit starts from them and sends the changes
+- [x] T55.6 web integration — the entry page shows the items; Edit starts from them and sends the changes ✅
 - [ ] T55.7 web integration — the running sum of the items _(not selected: the same shared piece as groceries, tested there)_
 
 ### B56 — No items on a bill the home owes, nor items and an amount

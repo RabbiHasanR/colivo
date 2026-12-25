@@ -458,13 +458,13 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     await render(<template><EntryPage /></template>);
 
     await click('[data-test-fix-entry]');
-    assert.dom('[data-test-pay-bill-choice]').hasText('Cook').isDisabled();
-    assert.dom('[data-test-pay-bill-amount]').hasValue('1000');
-    assert.dom('[data-test-save-pay-bill]').hasText('Send again').isDisabled();
-    await triggerEvent('[data-test-pay-bill-receipt] input', 'change', {
+    assert.dom('[data-test-expense-bill]').hasText('Cook').isDisabled();
+    assert.dom('[data-test-expense-amount]').hasValue('1000');
+    assert.dom('[data-test-save-expense]').hasText('Send again').isDisabled();
+    await triggerEvent('[data-test-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
     });
-    await click('[data-test-save-pay-bill]');
+    await click('[data-test-save-expense]');
 
     assert.deepEqual(sent, [
       {
@@ -479,6 +479,70 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       },
     ]);
     assert.dom('[data-test-entry-status]').hasText('Waiting');
+  });
+
+  test('household things show their items, and Edit starts from them and sends the changes', async function (assert) {
+    // GIVEN my LED bulbs ৳180 and bucket ৳250.50 wait, paid from my pocket
+    // WHEN  I press Edit, make the bucket ৳260 and press Save changes
+    // THEN  the page lists both items with their prices; the form starts
+    //       from them, with their sum and no "What was it?"; it sends both,
+    //       the bucket at ৳260, with no amount or note
+    const sent: EditFields[] = [];
+    const mine = entry({
+      kind: 'bill',
+      member: { id: ME_ID, name: 'Maruf' },
+      amount: '430.50',
+      pocket_part: '430.50',
+      note: null,
+      lines: [
+        { name: 'LED bulbs', price: '180.00' },
+        { name: 'Bucket', price: '250.50' },
+      ],
+      bill_category: {
+        id: household.id,
+        name: household.name,
+        bill_class: 'other',
+        starting: 'household',
+      },
+      bill_name: 'LED bulbs, Bucket',
+      can_edit: true,
+      history: [],
+      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+    });
+    worker.use(
+      ...billCategoriesApi([household]),
+      ...contactsApi([]),
+      editEntryApi(mine, sent),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = mine;
+    await render(<template><EntryPage /></template>);
+
+    assert.deepEqual(texts('[data-test-entry-line]'), [
+      'LED bulbs ৳180',
+      'Bucket ৳250.50',
+    ]);
+    await click('[data-test-edit-entry]');
+    assert.dom('[data-test-expense-note]').doesNotExist();
+    assert.dom('[data-test-expense-amount]').hasValue('430.50');
+    await fillIn('[data-test-line="1"] [data-test-line-price]', '260');
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(sent, [
+      {
+        kind: 'bill',
+        occurred_on: '2026-12-12',
+        lines: [
+          { name: 'LED bulbs', price: '180' },
+          { name: 'Bucket', price: '260' },
+        ],
+        paid_from: 'pocket',
+        with_pocket: false,
+        paid_to_contact_id: null,
+        receipt_id: RECEIPT_ID,
+      },
+    ]);
+    assert.dom('[data-test-bill-form]').doesNotExist();
   });
 
   test('a payment says what it was for, how it was paid and to whom', async function (assert) {
@@ -797,11 +861,11 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
 
     assert.dom('[data-test-correct-entry]').doesNotExist();
     await click('[data-test-edit-entry]');
-    assert.dom('[data-test-save-pay-bill]').hasText('Save correction');
-    assert.dom('[data-test-pay-bill-paid-to]').includesText(rahima.name);
-    await fillIn('[data-test-pay-bill-choice]', billCategory().id);
-    await fillIn('[data-test-pay-bill-reason]', 'Wrong bill');
-    await click('[data-test-save-pay-bill]');
+    assert.dom('[data-test-save-expense]').hasText('Save correction');
+    assert.dom('[data-test-expense-paid-to]').includesText(rahima.name);
+    await fillIn('[data-test-expense-bill]', billCategory().id);
+    await fillIn('[data-test-expense-reason]', 'Wrong bill');
+    await click('[data-test-save-expense]');
 
     assert.deepEqual(
       (sent as BillCorrection[]).map((each) => each.bill_category_id),
