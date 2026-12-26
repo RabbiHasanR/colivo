@@ -815,7 +815,7 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 ### B71 — A refund isn't an expense
 
 - [x] T71.1 unit — `test_a_refund_is_not_in_what_was_spent` ✅ (the month's spent, the fund's spent, the cost per meal) _(passed on its first run, as built in group 8: counting refunds in the month's or the fund's spent made it fail)_
-- [x] T71.2 web integration — a refund offers everyone but me, says it isn't an expense, and is sent
+- [x] T71.2 web integration — a refund offers everyone but me, says it isn't an expense, and is sent ✅
 
 ### B72 — The old pages are gone
 
