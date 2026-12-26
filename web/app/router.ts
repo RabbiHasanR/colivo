@@ -31,6 +31,9 @@ Router.map(function () {
       // Its return or exchange (Phase 5, group 6).
       this.route('return', { path: '/entries/:entry_id/return' });
     });
+    // Funds (Phase 5, group 11), a month at a time: the money still in
+    // someone's hands. It opens Move money at `?move=`.
+    this.route('funds');
     // The list, and a member's own page (group 17).
     this.route('members', function () {
       this.route('member', { path: '/:member_id' });

@@ -74,6 +74,20 @@ export function fundWords(kind: string | null): string {
   return kind === 'home' ? 'home fund' : 'grocery fund';
 }
 
+/** A fund's name: "Home fund", "Grocery fund". */
+export function fundName(kind: string): string {
+  return kind === 'home' ? 'Home fund' : 'Grocery fund';
+}
+
+/** The home's funds as Funds lists them: the home fund first. */
+export function homeFirst<T extends { kind: string }>(
+  funds: readonly T[] | null,
+): T[] {
+  return [...(funds ?? [])].sort(
+    (a, b) => Number(b.kind === 'home') - Number(a.kind === 'home'),
+  );
+}
+
 /** Why someone holds a fund, under Who holds the funds (B23). */
 export function holderRoleText(role: string): string {
   return ROLE_WORDS[role] ?? role;
@@ -94,6 +108,15 @@ export function holderText(holder: {
     holder.handing_to.map((each) => firstName(each.name)),
   );
   return `${role} · handing ${formatTaka(holder.locked)} to ${names}, waiting`;
+}
+
+/**
+ * Why a holder has a fund's cash, on its card (Phase 5, B62): "manager",
+ * or "fund keeper · handing ৳1,000 to Rabbi, waiting".
+ */
+export function holderNote(holder: Parameters<typeof holderText>[0]): string {
+  const [role = '', ...handing] = holderText(holder).split(' · ');
+  return [role.toLowerCase(), ...handing].join(' · ');
 }
 
 /** Money into a fund: "+৳2,000". */
@@ -215,6 +238,22 @@ export function shopperRoleText(
 ): string {
   const given = `Given for ${shopper.bill?.name ?? 'groceries'}`;
   return isNone(shopper.spent) ? `${given}, not spent` : given;
+}
+
+/** What money given is for: its bill, its words, or groceries (Phase 5, B62). */
+export function givenFor(member: {
+  bill?: { name: string } | null;
+  given_for?: string | null;
+}): string {
+  return member.bill?.name ?? member.given_for ?? 'groceries';
+}
+
+/** A member's row on a fund's card: "for Plumber", "for groceries, not spent". */
+export function givenForNote(
+  member: { spent: string } & Parameters<typeof givenFor>[0],
+): string {
+  const words = `for ${givenFor(member)}`;
+  return isNone(member.spent) ? `${words}, not spent` : words;
 }
 
 /** With shoppers' Given: "৳500 · 11 Dec", the month's latest give day. */

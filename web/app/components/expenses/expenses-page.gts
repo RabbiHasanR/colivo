@@ -29,13 +29,13 @@ import { onOwnControl } from '../../utils/rows';
 import StatCard from '../home/stat-card';
 import { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
+import MonthHeader from '../layout/month-header';
 import ScrollBox from '../ui/scroll-box';
 import Select, { type SelectOption } from '../ui/select';
 import Tag from '../ui/tag';
 import AddExpenseDialog from './add-expense-dialog';
 import EntryActions from './entry-actions';
 import EntryStatus from './entry-status';
-import ExpensesHeader from './expenses-header';
 import ExpensesTabs from './expenses-tabs';
 import ToPayTab from './to-pay-tab';
 
@@ -211,14 +211,19 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   }
 
   <template>
-    <ExpensesHeader @eyebrow="Money that has left the home" @month={{@month}}>
+    <MonthHeader
+      @title="Expenses"
+      @eyebrow="Money that has left the home"
+      @month={{@month}}
+      data-test-expenses-month
+    >
       <LinkTo
         @route="authenticated.expenses.index"
         @query={{hash add="groceries"}}
         class={{(buttonClasses)}}
         data-test-add-expense
       >+ Add expense</LinkTo>
-    </ExpensesHeader>
+    </MonthHeader>
     <p
       role="status"
       class="rounded-field bg-primary-tint px-3.5 py-2.5 text-sm font-medium text-primary empty:hidden"

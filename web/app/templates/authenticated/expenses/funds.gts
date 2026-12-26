@@ -1,13 +1,15 @@
 import type { TOC } from '@ember/component/template-only';
-import ExpensesHeader from '../../../components/expenses/expenses-header';
-import FundsPage from '../../../components/funds/funds-page';
+import FundsPage from '../../../components/funds/old-funds-page';
+import MonthHeader from '../../../components/layout/month-header';
 import type { ExpensesModel } from '../../../routes/authenticated/expenses';
 
 /** Expenses · Funds (colivo-design/web/WebGroceryFund.html). */
 const FundsTemplate: TOC<{ Args: { model: ExpensesModel } }> = <template>
-  <ExpensesHeader
+  <MonthHeader
+    @title="Expenses"
     @eyebrow="Money still in someone's hands"
     @month={{@model.month}}
+    data-test-expenses-month
   />
   <FundsPage />
 </template>;

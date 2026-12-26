@@ -875,6 +875,30 @@ module('Acceptance | funds', function (hooks) {
     );
   });
 
+  test("opening Funds reads only the funds and the month's entries", async function (assert) {
+    // GIVEN the owner is logged in; Maruf, a member, lives in the home
+    // WHEN  the owner opens /funds directly, as a reload does
+    // THEN  only who they are, the funds and the month's entries are asked
+    //       for; the home fund's card shows
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      entriesApi(),
+      ...membersApi([owner, MARUF]),
+      ...fundsApi(),
+    );
+
+    await visit('/funds');
+
+    assert.deepEqual([...(await log.sent())].sort(), [
+      'GET entries',
+      'GET funds',
+      'GET me',
+    ]);
+    assert.dom('[data-test-fund-card="home"]').exists();
+  });
+
   test('acceptance: reloading Funds asks only for the funds, and money put in says who added it', async function (assert) {
     // GIVEN the owner is logged in; Hijam, a manager, recorded ৳1,000 of
     //       Maruf's money put in the grocery fund on 21 Dec at 9:02 pm
