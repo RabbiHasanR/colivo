@@ -222,7 +222,8 @@ class FundInEditIn(FundInFields):
 class GiveIn(BaseModel):
     """Money a holder gives a member from the cash they hold (FR-69, FR-71).
 
-    From the grocery fund for groceries; from the home fund for a bill.
+    From the grocery fund for groceries; from the home fund for a bill the
+    home owes or anything else, in the giver's own words (Phase 5, B67).
     """
 
     # Made by the client, so a retried save never counts twice (NFR-08).
@@ -232,8 +233,17 @@ class GiveIn(BaseModel):
     member_id: uuid.UUID
     occurred_on: date
     amount: Amount
-    # The bill it is for: needed from the home fund, none from the grocery fund.
+    # What it is for: a bill the home owes, or its own words ("Plumber"). One
+    # of them from the home fund, none from the grocery fund.
     bill_id: uuid.UUID | None = None
+    note: Note | None = None
+
+    @model_validator(mode="after")
+    def for_one_thing(self) -> Self:
+        """Refuse money given for two things at once (Phase 5, B67)."""
+        if self.bill_id is not None and self.note is not None:
+            raise ValueError("Send the bill, or what the money is for.")
+        return self
 
 
 class RefundIn(BaseModel):

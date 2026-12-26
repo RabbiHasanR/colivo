@@ -6647,8 +6647,7 @@ def test_a_home_fund_holder_gives_money_for_a_bill_which_waits_for_the_member(
 @pytest.mark.parametrize(
     ("case", "message"),
     [
-        ("no bill", "Choose the bill this money is for."),
-        ("grocery fund", "Grocery money isn't given for a bill."),
+        ("no bill", "Say what this money is for."),
         ("removed", "This bill was removed."),
         ("paid", "Nothing is left to pay of this bill."),
         ("more than held", "You can't give more than the cash you hold."),
@@ -6665,9 +6664,9 @@ def test_a_give_that_cannot_pay_a_bill_is_refused(
     """
     GIVEN Rabbi (owner) holds ৳5,000 of the home fund and added the cook's
           ৳2,500 for November
-    WHEN  he gives Maruf ৳1,500 from the home fund naming no bill, or from
-          the grocery fund naming the cook's; or for the cook's once it is
-          removed, or paid in full; or ৳6,000 for it
+    WHEN  he gives Maruf ৳1,500 from the home fund without saying what for;
+          or for the cook's bill once it is removed, or paid in full; or
+          ৳6,000 for it
     THEN  it is refused with 400 and that message, and nothing is given
     """
     holds_home_fund(session, funds, flat.rabbi, "5000", clock)
@@ -6675,8 +6674,6 @@ def test_a_give_that_cannot_pay_a_bill_is_refused(
     data = for_bill(funds, flat.maruf, bill_id)
     if case == "no bill":
         data = data.model_copy(update={"bill_id": None})
-    elif case == "grocery fund":
-        data = data.model_copy(update={"fund_id": funds.grocery.id})
     elif case == "removed":
         service.remove_bill(session, flat.rabbi, bill_id, BillRemoveIn(), clock())
     elif case == "paid":
@@ -11007,3 +11004,83 @@ def test_a_payments_words_change_by_edit_or_correction_and_history_keeps_both(
     assert [(each.field, each.old, each.new) for each in page.history[0].changes] == [
         (EntryField.NOTE, "Eid cleaning", "Eid gift")
     ]
+
+
+def for_the_plumber(funds: Funds, shopper: Membership, **changes: Any) -> GiveIn:
+    """৳800 of the home fund given to ``shopper`` today for "Plumber", with changes."""
+    fields: dict[str, Any] = {
+        "fund_id": funds.home.id,
+        "amount": Decimal(800),
+        "note": "Plumber",
+    }
+    return give(funds, shopper, **(fields | changes))
+
+
+def test_money_given_from_the_home_fund_says_what_it_is_for(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the home fund, and a plumber isn't in
+          Our Flat's bills
+    WHEN  he gives Maruf ৳800 for "Plumber"
+    THEN  it waits for Maruf and says "Plumber", of no bill; To pay owes
+          nothing for it
+    """
+    holds_home_fund(session, funds, flat.rabbi, "2000", clock)
+    data = for_the_plumber(funds, flat.maruf)
+
+    entry, _ = service.record_give(session, flat.rabbi, data, clock())
+
+    assert (entry.status, entry.bill_name, entry.bill) == (
+        EntryStatus.WAITING,
+        "Plumber",
+        None,
+    )
+    assert service.bills_to_pay(session, flat.maruf, NOVEMBER, clock()).lines == []
+
+
+@pytest.mark.parametrize("named", ["a bill to pay", "his own words"])
+def test_grocery_money_names_nothing(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, named: str
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund and added the cook's
+          bill
+    WHEN  he gives Maruf ৳500 of it for the cook's bill, or for "Plumber"
+    THEN  it is refused, 400, and nothing is given
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    said: dict[str, Any] = {
+        "a bill to pay": {"bill_id": cooks_bill(session, flat, clock)},
+        "his own words": {"note": "Plumber"},
+    }[named]
+    data = give(funds, flat.maruf, **said)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(session, flat.rabbi, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Grocery money is given for groceries only.",
+    )
+    assert session.get(Entry, data.id) is None
+
+
+def test_the_same_give_id_with_other_words_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) gave Maruf ৳800 of the home fund for "Plumber"
+    WHEN  the same id is sent again for "Painter"
+    THEN  it is refused, 409, and the money given still says "Plumber"
+    """
+    holds_home_fund(session, funds, flat.rabbi, "2000", clock)
+    data = for_the_plumber(funds, flat.maruf)
+    service.record_give(session, flat.rabbi, data, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        other = data.model_copy(update={"note": "Painter"})
+        service.record_give(session, flat.rabbi, other, clock())
+
+    assert refused.value.status_code == 409
+    assert session.get_one(Entry, data.id).note == "Plumber"

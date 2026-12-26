@@ -355,7 +355,8 @@ class Entry(TableBase, table=True):
     # The other side: the holder who received money put in, who gave grocery
     # money, who receives a handover.
     holder_id: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
-    # Groceries' items, or what a general payment is for (Phase 5, B66).
+    # Groceries' items, or what a general payment or money given from the
+    # home fund is for, in the member's own words (Phase 5, B66, B67).
     note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     receipt_id: uuid.UUID | None = Field(default=None, foreign_key="attachment.id")
     status: EntryStatus = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
@@ -386,7 +387,7 @@ class Entry(TableBase, table=True):
     transaction_ref: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     # A bill paid: which bill category, the bill it pays (none on the spot),
     # and whom it was paid to (FR-111), which never changes after. Money
-    # given from the home fund names the bill it is for (B23).
+    # given from the home fund to pay a bill the home owes names it (B23).
     bill_category_id: uuid.UUID | None = Field(
         default=None, foreign_key="bill_category.id"
     )

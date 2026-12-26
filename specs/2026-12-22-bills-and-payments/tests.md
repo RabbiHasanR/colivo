@@ -783,10 +783,10 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 
 ### B67 — Money given for a bill, another bill or something else
 
-- [x] T67.1 unit — `test_money_given_from_the_home_fund_says_what_it_is_for` (no bill is added to To pay; naming nothing → 400)
-- [x] T67.2 unit — `test_grocery_money_names_nothing` (a bill, words or a new bill → 400)
-- [x] T67.3 unit — `test_the_same_give_id_with_other_words_is_refused` (409)
-- [x] T67.4 integration — two of a bill, words and a new bill → 422 (extends `test_a_bad_give_answers_422_and_saves_nothing`)
+- [x] T67.1 unit — `test_money_given_from_the_home_fund_says_what_it_is_for` ✅ (no bill is added to To pay; naming nothing → 400 is a case of `test_a_give_that_cannot_pay_a_bill_is_refused`)
+- [x] T67.2 unit — `test_grocery_money_names_nothing` ✅ (a bill, words or a new bill → 400)
+- [x] T67.3 unit — `test_the_same_give_id_with_other_words_is_refused` ✅ (409)
+- [x] T67.4 integration — two of a bill, words and a new bill → 422 (extends `test_a_bad_give_answers_422_and_saves_nothing`) ✅
 - [ ] T67.5 integration — another home's bill → 404 _(not selected: already tested)_
 - [x] T67.6 web integration — groceries for grocery fund holders; a bill or something else for home fund holders
 - [x] T67.7 web integration — a bill starts at what is left of it; another bill and something else send their words

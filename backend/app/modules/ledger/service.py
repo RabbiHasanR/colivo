@@ -56,12 +56,12 @@ from app.modules.ledger.constants import (
     ENTRY_NOT_FOUND,
     ENTRY_UPDATES_DAYS,
     FUND_NOT_FOUND,
-    GIVE_FOR_A_BILL,
+    GIVE_FOR_SOMETHING,
     GIVE_MORE_THAN_HELD,
     GIVE_TO_YOURSELF,
+    GROCERIES_MONEY_ONLY,
     GROCERIES_ONLY,
     GROCERY_FUND_LOW,
-    GROCERY_MONEY_NO_BILL,
     HAND_TO_YOURSELF,
     HAS_RETURNS,
     ID_USED,
@@ -1584,14 +1584,15 @@ def record_give(
     """Give a member money from the cash the giver holds (B25, B65; Phase 5 B23).
 
     Grocery money from the grocery fund, or money from the home fund to pay
-    a bill. Until the member confirms it, it stays in the giver's cash,
+    a bill or for something else, in the giver's own words (Phase 5, B67).
+    Until the member confirms it, it stays in the giver's cash,
     locked. Free to spend in the home fund is every holder's cash until
     Phase 7, so the giver's own cash is the lower cap.
 
     Args:
         session: The database session.
         giver: The holder giving it.
-        data: The money, the member and, from the home fund, the bill.
+        data: The money, the member and, from the home fund, what it is for.
         now: The current time.
 
     Returns:
@@ -1600,8 +1601,9 @@ def record_give(
     Raises:
         HTTPException: 409 for an id saved with other details; 404 for
             another home's fund, member or bill; 403 for someone who doesn't
-            hold the fund; 400 for the wrong bill for the fund, yourself, a
-            member who left, the date or more than the giver holds.
+            hold the fund; 400 for saying the wrong thing for the fund,
+            yourself, a member who left, the date or more than the giver
+            holds.
     """
     fund = get_fund(session, giver.home_id, data.fund_id)
     # Two gives at once, or two sends of one, wait for each other on the
@@ -1620,6 +1622,7 @@ def record_give(
             occurred_on=data.occurred_on,
             amount=data.amount,
             bill_id=data.bill_id,
+            note=data.note,
         ):
             raise HTTPException(409, ID_USED)
         out = entry_out(session, saved, giver)
@@ -1627,7 +1630,7 @@ def record_give(
     if not holds_fund(session, giver, fund):
         not_a_giver = NOT_A_BILL_GIVER if fund.kind == FundKind.HOME else NOT_A_GIVER
         raise HTTPException(403, not_a_giver)
-    check_bill_given_for(session, giver.home_id, fund, data.bill_id)
+    check_given_for(session, giver.home_id, fund, data)
     if shopper.id == giver.id:
         raise HTTPException(400, GIVE_TO_YOURSELF)
     if shopper.status != MembershipStatus.ACTIVE:
@@ -1650,6 +1653,7 @@ def record_give(
         status=EntryStatus.WAITING,
         created_by=giver.id,
         bill_id=data.bill_id,
+        note=data.note,
     )
     session.add(entry)
     session.commit()
@@ -1657,33 +1661,35 @@ def record_give(
     return saved_out(session, entry, out, giver), True
 
 
-def check_bill_given_for(
-    session: Session, home_id: uuid.UUID, fund: Fund, bill_id: uuid.UUID | None
+def check_given_for(
+    session: Session, home_id: uuid.UUID, fund: Fund, data: GiveIn
 ) -> None:
-    """Refuse money given that names the wrong bill for its fund (B23).
+    """Refuse money given that says the wrong thing for its fund (B23, B67).
 
     Money from the home fund is given for a bill with something left to
-    pay; grocery money names none. It isn't capped at what is left: the
-    member may pay another bill with it (Gate 0).
+    pay, or for something in the giver's own words; grocery money names
+    nothing. It isn't capped at what is left: the member may pay another
+    bill with it (Gate 0).
 
     Args:
         session: The database session.
         home_id: The home.
         fund: The fund it is given from.
-        bill_id: The bill it is for, if named.
+        data: The money, with what it is for.
 
     Raises:
-        HTTPException: 404 for another home's bill; 400 for no bill from the
-            home fund, a bill from the grocery fund, a removed bill or one
-            with nothing left.
+        HTTPException: 404 for another home's bill; 400 for nothing said from
+            the home fund, anything from the grocery fund, a removed bill
+            or one with nothing left.
     """
-    if fund.kind == FundKind.HOME and bill_id is None:
-        raise HTTPException(400, GIVE_FOR_A_BILL)
-    if fund.kind == FundKind.GROCERY and bill_id is not None:
-        raise HTTPException(400, GROCERY_MONEY_NO_BILL)
-    if bill_id is None:
+    says_what = data.bill_id is not None or data.note is not None
+    if fund.kind == FundKind.HOME and not says_what:
+        raise HTTPException(400, GIVE_FOR_SOMETHING)
+    if fund.kind == FundKind.GROCERY and says_what:
+        raise HTTPException(400, GROCERIES_MONEY_ONLY)
+    if data.bill_id is None:
         return
-    bill = get_bill(session, home_id, bill_id)
+    bill = get_bill(session, home_id, data.bill_id)
     if bill.removed_at is not None:
         raise HTTPException(400, BILL_REMOVED)
     paid, waiting = paid_on_bills(session, [bill.id])
@@ -2100,6 +2106,8 @@ def entries_out(
     def bill_name(entry: Entry) -> str | None:
         if entry.bill_id is not None:
             return bills[entry.bill_id].name
+        if entry.kind == EntryKind.GIVE:
+            return entry.note
         if entry.bill_category_id is None:
             return None
         category = categories[entry.bill_category_id]

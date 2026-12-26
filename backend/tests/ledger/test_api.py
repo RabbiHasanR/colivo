@@ -2445,7 +2445,14 @@ def test_a_give_sent_again_answers_200_and_is_saved_once(
 
 
 @pytest.mark.parametrize(
-    "amount", ["0", "-1", "1.234"], ids=["৳0", "below ৳0", "3 decimals"]
+    "changes",
+    [
+        {"amount": "0"},
+        {"amount": "-1"},
+        {"amount": "1.234"},
+        {"bill_id": str(uuid.uuid7()), "note": "Plumber"},
+    ],
+    ids=["৳0", "below ৳0", "3 decimals", "a bill and words"],
 )
 def test_a_bad_give_answers_422_and_saves_nothing(
     client: TestClient,
@@ -2454,18 +2461,19 @@ def test_a_bad_give_answers_422_and_saves_nothing(
     clock: MovableClock,
     flat: Flat,
     funds: Funds,
-    amount: str,
+    changes: dict[str, Any],
 ) -> None:
     """
     GIVEN Maruf holds ৳2,000 of the grocery fund
-    WHEN  he gives Hijam ৳0, below ৳0 or an amount with 3 decimals
+    WHEN  he gives Hijam ৳0, below ৳0 or an amount with 3 decimals, or says
+          it is both for a bill and for something else
     THEN  it answers 422, and nothing is given
     """
     maruf_holds_2000(session, clock, flat, funds)
     log_in_member(client, redis_client, clock, flat.maruf)
 
     response = client.post(
-        "/api/v1/entries/give", json=give_body(funds, flat.hijam, amount=amount)
+        "/api/v1/entries/give", json=give_body(funds, flat.hijam, **changes)
     )
 
     assert response.status_code == 422
@@ -5342,10 +5350,6 @@ def test_a_bill_not_in_our_bills_is_paid_and_saved_to_them_in_one_request(
 # Funds in one place (Phase 5, group 11).
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: money given for a bill that isn't in our bills",
-)
 def test_money_given_for_a_one_off_bill_pays_its_real_price_with_pocket_for_the_rest(
     client: TestClient,
     session: Session,
