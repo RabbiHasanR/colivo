@@ -93,6 +93,16 @@ export function holderRoleText(role: string): string {
   return ROLE_WORDS[role] ?? role;
 }
 
+/** A fund's holder to choose: "Me · owner", "Hijam Shusil · manager". */
+export function holderChoice(
+  holder: { id: string; name: string; role: string },
+  myId: string,
+): { value: string; label: string } {
+  const name = holder.id === myId ? 'Me' : holder.name;
+  const role = holderRoleText(holder.role).toLowerCase();
+  return { value: holder.id, label: `${name} · ${role}` };
+}
+
 /**
  * Who holds the funds: why someone holds a fund, and their handover
  * waiting, "Fund keeper · handing ৳1,000 to Rabbi, waiting" (B30).

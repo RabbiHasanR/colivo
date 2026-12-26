@@ -682,11 +682,12 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     // GIVEN my ৳3,887.50 of rent of 12 Dec to Hijam by bKash, transaction
     //       ID 8F3K2Q, with a receipt, waits; Rabbi and Hijam hold the
     //       home fund
-    // WHEN  I press Edit, choose Cash, clear the transaction ID, write
-    //       "wrong method" as why and press Save changes
+    // WHEN  I press Edit, choose Cash, write "wrong method" as why and
+    //       press Save changes
     // THEN  the form shows the date, amount, method, transaction ID and
     //       Hijam as who got it, says nothing of who confirms, and sends
-    //       the payment with its purpose and "wrong method"; the popup
+    //       the payment with its purpose, no transaction ID and "wrong
+    //       method"; the popup
     //       closes on the answer
     const sent: Array<GroceryEditFields | FundInEditFields> = [];
     const rent = entry({
@@ -723,11 +724,10 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     assert.dom('[data-test-payment-amount]').hasValue('3887.50');
     assert.dom('[data-test-payment-method]').hasValue('bkash');
     assert.dom('[data-test-payment-ref]').hasValue('8F3K2Q');
-    assert.dom(`[data-test-who-got-it="${HIJAM.id}"] input`).isChecked();
+    assert.dom('[data-test-who-got-it]').hasValue(HIJAM.id);
     assert.dom('[data-test-payment-who-confirms]').doesNotExist();
     assert.dom('[data-test-save-payment]').hasText('Save changes');
     await fillIn('[data-test-payment-method]', 'cash');
-    await fillIn('[data-test-payment-ref]', '');
     await fillIn('[data-test-payment-reason]', 'wrong method');
     await click('[data-test-save-payment]');
 

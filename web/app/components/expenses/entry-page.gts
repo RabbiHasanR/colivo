@@ -28,13 +28,12 @@ import {
   sendsAgain,
   statusText,
 } from '../../utils/entries';
-import { fundOf } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, monthName, monthOf } from '../../utils/months';
 import { firstName } from '../../utils/names';
 import { isMove, moveFactsText, moveText } from '../../utils/moves';
 import { paymentFactsText, purposeText } from '../../utils/payments';
-import PaymentForm from '../i-paid/payment-form';
+import PutInForm from '../funds/put-in-form';
 import Button, { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import ScrollBox from '../ui/scroll-box';
@@ -89,8 +88,8 @@ export default class EntryPage extends Component {
     categories: BillCategory[];
     contacts: Array<{ id: string; name: string }>;
   } = { categories: [], contacts: [] };
-  /** The fund a payment being edited went into: who can get it (B8). */
-  @tracked paidInto: Fund | undefined;
+  /** The funds, while a payment is edited: who can get it (B8). */
+  @tracked fundsNow: Fund[] = [];
   /** The delete dialog is open (B42). */
   @tracked deleting = false;
 
@@ -245,10 +244,7 @@ export default class EntryPage extends Component {
    * (B8), and for a bill paid on the spot the bills and contacts (B42).
    */
   @action async edit(open: boolean): Promise<void> {
-    const fund = this.entry?.fund;
-    if (open && this.isPayment && fund) {
-      this.paidInto = fundOf(await this.funds.list(), fund);
-    }
+    if (open && this.isPayment) this.fundsNow = await this.funds.list();
     if (open && this.isBill && !this.entry?.bill) {
       const [categories, contacts] = await Promise.all([
         this.billCategories.list(),
@@ -552,18 +548,13 @@ export default class EntryPage extends Component {
       </div>
       {{#if this.editing}}
         {{#if this.isPayment}}
-          {{#if this.paidInto}}
-            <FormDialog
-              @title={{this.formTitle}}
-              @onClose={{fn this.edit false}}
-            >
-              <PaymentForm
-                @fund={{this.paidInto}}
-                @entry={{this.entry}}
-                @onSaved={{this.saved}}
-              />
-            </FormDialog>
-          {{/if}}
+          <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
+            <PutInForm
+              @funds={{this.fundsNow}}
+              @entry={{this.entry}}
+              @onSaved={{this.saved}}
+            />
+          </FormDialog>
         {{else if this.isBill}}
           <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
             <BillForm

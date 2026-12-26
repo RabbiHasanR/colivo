@@ -1,6 +1,13 @@
 import { module, test } from 'qunit';
 import { http, HttpResponse } from 'msw';
-import { click, fillIn, render, triggerEvent } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  findAll,
+  render,
+  select,
+  triggerEvent,
+} from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
@@ -14,24 +21,30 @@ import {
   correctionEntry,
   entry,
   entryApi,
+  fundInEntry,
   saveFundInApi,
 } from 'colivo-web/tests/helpers/entries';
 import {
+  GROCERY_FUND_ID,
   HIJAM,
   HOME_FUND_ID,
   MARUF,
+  groceryFund,
   holder,
   homeFund,
+  keeper,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
-import PaymentForm from 'colivo-web/components/i-paid/payment-form';
+import PutInForm from 'colivo-web/components/funds/put-in-form';
 
-/** Rabbi (owner) and Hijam (manager) hold the home fund. */
-const fund = homeFund({
-  holders: [holder(owner, '0.00', 'owner'), holder(HIJAM, '0.00', 'manager')],
-});
+/** Rabbi (owner) and Hijam (manager) hold both funds. */
+const holders = [
+  holder(owner, '0.00', 'owner'),
+  holder(HIJAM, '0.00', 'manager'),
+];
+const funds = [homeFund({ holders }), groceryFund({ holders })];
 
-module('Integration | Component | i-paid/payment-form', function (hooks) {
+module('Integration | Component | funds/put-in-form', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
@@ -53,15 +66,13 @@ module('Integration | Component | i-paid/payment-form', function (hooks) {
       id: MARUF.id,
       name: MARUF.name,
     });
-    await render(
-      <template><PaymentForm @fund={{fund}} @paidFor="rent" /></template>,
-    );
+    await render(<template><PutInForm @funds={{funds}} /></template>);
 
     await fillIn('[data-test-payment-date]', '2026-12-12');
     await fillIn('[data-test-payment-amount]', '3887.50');
     await fillIn('[data-test-payment-method]', 'bkash');
     await fillIn('[data-test-payment-ref]', '8K2Q91');
-    await click(`[data-test-who-got-it="${HIJAM.id}"]`);
+    await select('[data-test-who-got-it]', HIJAM.id);
     await triggerEvent('[data-test-payment-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
     });
@@ -107,12 +118,10 @@ module('Integration | Component | i-paid/payment-form', function (hooks) {
       id: MARUF.id,
       name: MARUF.name,
     });
-    await render(
-      <template><PaymentForm @fund={{fund}} @paidFor="rent" /></template>,
-    );
+    await render(<template><PutInForm @funds={{funds}} /></template>);
 
     await fillIn('[data-test-payment-amount]', '3887.50');
-    await click(`[data-test-who-got-it="${HIJAM.id}"]`);
+    await select('[data-test-who-got-it]', HIJAM.id);
     await triggerEvent('[data-test-payment-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
     });
@@ -154,13 +163,13 @@ module('Integration | Component | i-paid/payment-form', function (hooks) {
       name: MARUF.name,
     });
     await render(
-      <template><PaymentForm @fund={{fund}} @entry={{rent}} /></template>,
+      <template><PutInForm @funds={{funds}} @entry={{rent}} /></template>,
     );
 
-    assert.dom('[data-test-who-got-it]').exists({ count: 1 });
-    assert.dom(`[data-test-who-got-it="${HIJAM.id}"] input`).isChecked();
+    assert.dom('[data-test-who-got-it] option').exists({ count: 1 });
+    assert.dom('[data-test-who-got-it]').hasValue(HIJAM.id);
     assert.dom('[data-test-save-payment]').hasText('Send correction');
-    await fillIn('[data-test-payment-purpose]', 'general');
+    await click('[data-test-payment-purpose="general"]');
     await fillIn('[data-test-payment-reason]', 'Wrong purpose');
     await click('[data-test-save-payment]');
 
@@ -199,12 +208,12 @@ module('Integration | Component | i-paid/payment-form', function (hooks) {
     );
     this.owner.lookup('service:session').me = me('owner');
     await render(
-      <template><PaymentForm @fund={{fund}} @entry={{putIn}} /></template>,
+      <template><PutInForm @funds={{funds}} @entry={{putIn}} /></template>,
     );
 
     assert.dom('[data-test-payment-purpose]').doesNotExist();
     assert.dom('[data-test-save-payment]').hasText('Save correction');
-    await click(`[data-test-who-got-it="${owner.id}"]`);
+    await select('[data-test-who-got-it]', owner.id);
     await fillIn('[data-test-payment-reason]', 'Rabbi got it');
     await click('[data-test-save-payment]');
 
@@ -214,4 +223,117 @@ module('Integration | Component | i-paid/payment-form', function (hooks) {
       { holder_id: owner.id, method: null },
     );
   });
+
+  const texts = (selector: string) =>
+    findAll(selector).map((each) => each.textContent?.trim());
+
+  test('the fund comes first, and only the home fund asks what the money is for', async function (assert) {
+    // GIVEN Maruf (a member) is logged in; Rabbi and Hijam hold both funds
+    // WHEN  he chooses the grocery fund, ৳2,000 on 12 Dec by Nagad, and
+    //       that Rabbi got it, with a receipt, and saves
+    // THEN  Which fund? starts on the home fund, which asked what it is
+    //       for, starting on rent; the grocery fund doesn't ask; what is
+    //       sent names no purpose
+    const sent: FundInFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveFundInApi((fields) => fundInEntry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    await render(<template><PutInForm @funds={{funds}} /></template>);
+    assert.deepEqual(texts('[data-test-put-in-fund]'), [
+      'Home fund',
+      'Grocery fund',
+    ]);
+    assert.dom('[data-test-put-in-fund="home"] input').isChecked();
+    assert.dom('[data-test-payment-purpose="rent"] input').isChecked();
+
+    await click('[data-test-put-in-fund="grocery"]');
+    assert.dom('[data-test-payment-purpose]').doesNotExist();
+    await select('[data-test-who-got-it]', owner.id);
+    await fillIn('[data-test-payment-amount]', '2000');
+    await fillIn('[data-test-payment-date]', '2026-12-12');
+    await select('[data-test-payment-method]', 'nagad');
+    await triggerEvent('[data-test-payment-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-payment]');
+
+    assert.deepEqual(sent, [
+      {
+        id: sent[0]!.id,
+        fund_id: GROCERY_FUND_ID,
+        holder_id: owner.id,
+        occurred_on: '2026-12-12',
+        amount: '2000',
+        method: 'nagad',
+        receipt_id: RECEIPT_ID,
+      },
+    ]);
+  });
+
+  test('money put in by cash asks for no transaction ID, and sends none', async function (assert) {
+    // GIVEN Maruf (a member) typed ৳1,000 of rent by bKash, transaction ID
+    //       8K2Q91, which Hijam got, with a receipt
+    // WHEN  he chooses Cash instead, and saves
+    // THEN  Transaction ID is gone, and the payment is sent without one
+    const sent: FundInFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveFundInApi((fields) => fundInEntry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    await render(<template><PutInForm @funds={{funds}} /></template>);
+    await fillIn('[data-test-payment-ref]', '8K2Q91');
+    await select('[data-test-who-got-it]', HIJAM.id);
+    await fillIn('[data-test-payment-amount]', '1000');
+    await triggerEvent('[data-test-payment-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+
+    await select('[data-test-payment-method]', 'cash');
+    assert.dom('[data-test-payment-ref]').doesNotExist();
+    await click('[data-test-save-payment]');
+
+    const [{ method, transaction_ref } = {}] = sent;
+    assert.deepEqual(
+      { method, transaction_ref },
+      { method: 'cash', transaction_ref: undefined },
+    );
+  });
+
+  const turns = [
+    // [whose money, who got it, who confirms]
+    [MARUF, null, 'The one who got it confirms it before it counts.'],
+    [owner, owner, 'Saved right away: you got it.'],
+    [MARUF, owner, 'Saved right away: you got it.'],
+    [owner, HIJAM, 'Hijam confirms it before it counts.'],
+    [HIJAM, HIJAM, 'Hijam confirms it before it counts.'],
+    [MARUF, HIJAM, 'Maruf confirms it first, then Hijam.'],
+  ] as const;
+  for (const [giver, getter, words] of turns) {
+    test(`says who confirms ${giver.name}'s money when ${getter?.name ?? 'no one yet'} got it`, async function (assert) {
+      // GIVEN Rabbi (owner) puts money in; Maruf and Hijam live here too
+      // WHEN  he chooses ${giver.name}'s money and ${getter?.name} got it
+      // THEN  under Save it reads "${words}"
+      const members = [keeper(owner), keeper(HIJAM), keeper(MARUF)];
+      this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+      await render(
+        <template>
+          <PutInForm @funds={{funds}} @members={{members}} />
+        </template>,
+      );
+
+      await select('[data-test-whose-money]', giver.id);
+      if (getter) await select('[data-test-who-got-it]', getter.id);
+
+      assert.dom('[data-test-payment-who-confirms]').hasText(words);
+    });
+  }
 });

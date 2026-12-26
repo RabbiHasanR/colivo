@@ -767,10 +767,10 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 
 ### B65 — Put money in
 
-- [x] T65.1 web integration — the fund comes first; only the home fund asks what it is for; the right fields are sent
-- [x] T65.2 web integration — Whose money is it? is asked of the owner, managers and fund keepers only
-- [x] T65.3 web integration — who confirms, for each giver and receiver
-- [x] T65.4 web integration — cash asks for no transaction ID and sends none
+- [x] T65.1 web integration — the fund comes first; only the home fund asks what it is for; the right fields are sent ✅
+- [x] T65.2 web integration — Whose money is it? is asked of the owner, managers and fund keepers only ✅
+- [x] T65.3 web integration — who confirms, for each giver and receiver ✅
+- [x] T65.4 web integration — cash asks for no transaction ID and sends none ✅
 
 ### B66 — A payment in the member's own words
 
