@@ -1681,10 +1681,10 @@ export interface paths {
         put?: never;
         /**
          * Record Give
-         * @description Give a shopper grocery money: 201, or 200 for a retry (B25).
+         * @description Give a member money of a fund: 201, or 200 for a retry (B25; Phase 5 B67).
          *
-         *     Who holds the grocery fund is checked in the service: it depends on its
-         *     keepers.
+         *     Who holds the fund is checked in the service: it depends on its keepers.
+         *     Only the owner or a manager saves a new bill with it (B69).
          */
         post: operations["record_give_api_v1_entries_give_post"];
         delete?: never;
@@ -3194,6 +3194,8 @@ export interface components {
              */
             receipt_id: string;
             paid_for?: components["schemas"]["PaidFor"] | null;
+            /** Note */
+            note?: string | null;
             method?: components["schemas"]["PaymentMethod"] | null;
             /** Transaction Ref */
             transaction_ref?: string | null;
@@ -3233,6 +3235,8 @@ export interface components {
              */
             receipt_id: string;
             paid_for?: components["schemas"]["PaidFor"] | null;
+            /** Note */
+            note?: string | null;
             method?: components["schemas"]["PaymentMethod"] | null;
             /** Transaction Ref */
             transaction_ref?: string | null;
@@ -3267,6 +3271,8 @@ export interface components {
              */
             receipt_id: string;
             paid_for?: components["schemas"]["PaidFor"] | null;
+            /** Note */
+            note?: string | null;
             method?: components["schemas"]["PaymentMethod"] | null;
             /** Transaction Ref */
             transaction_ref?: string | null;
@@ -3320,6 +3326,8 @@ export interface components {
             spent: components["schemas"]["EntryOut"][];
             /** Spent Total */
             spent_total: string;
+            /** Refunded Total */
+            refunded_total: string;
             /** Running Low */
             running_low: boolean;
             /** With Shoppers */
@@ -3331,7 +3339,8 @@ export interface components {
          * GiveIn
          * @description Money a holder gives a member from the cash they hold (FR-69, FR-71).
          *
-         *     From the grocery fund for groceries; from the home fund for a bill.
+         *     From the grocery fund for groceries; from the home fund for a bill the
+         *     home owes or anything else, in the giver's own words (Phase 5, B67).
          */
         GiveIn: {
             /**
@@ -3358,6 +3367,9 @@ export interface components {
             amount: number | string;
             /** Bill Id */
             bill_id?: string | null;
+            /** Note */
+            note?: string | null;
+            new_bill?: components["schemas"]["NewBillIn"] | null;
         };
         /**
          * GridAwayOut
@@ -5325,6 +5337,8 @@ export interface components {
             /** Name */
             name: string;
             bill: components["schemas"]["BillRef"] | null;
+            /** Given For */
+            given_for: string | null;
             /** Given */
             given: string;
             /** Given On */

@@ -5784,7 +5784,7 @@
           "Ledger"
         ],
         "summary": "Record Give",
-        "description": "Give a shopper grocery money: 201, or 200 for a retry (B25).\n\nWho holds the grocery fund is checked in the service: it depends on its\nkeepers.",
+        "description": "Give a member money of a fund: 201, or 200 for a retry (B25; Phase 5 B67).\n\nWho holds the fund is checked in the service: it depends on its keepers.\nOnly the owner or a manager saves a new bill with it (B69).",
         "operationId": "record_give_api_v1_entries_give_post",
         "parameters": [
           {
@@ -10250,6 +10250,19 @@
               }
             ]
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "method": {
             "anyOf": [
               {
@@ -10342,6 +10355,19 @@
               }
             ]
           },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
           "method": {
             "anyOf": [
               {
@@ -10433,6 +10459,19 @@
                 "type": "null"
               }
             ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           },
           "method": {
             "anyOf": [
@@ -10571,6 +10610,10 @@
             "type": "string",
             "title": "Spent Total"
           },
+          "refunded_total": {
+            "type": "string",
+            "title": "Refunded Total"
+          },
           "running_low": {
             "type": "boolean",
             "title": "Running Low"
@@ -10603,6 +10646,7 @@
           "put_in_total",
           "spent",
           "spent_total",
+          "refunded_total",
           "running_low",
           "with_shoppers",
           "waiting"
@@ -10655,6 +10699,29 @@
               }
             ],
             "title": "Bill Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "new_bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewBillIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -10666,7 +10733,7 @@
           "amount"
         ],
         "title": "GiveIn",
-        "description": "Money a holder gives a member from the cash they hold (FR-69, FR-71).\n\nFrom the grocery fund for groceries; from the home fund for a bill."
+        "description": "Money a holder gives a member from the cash they hold (FR-69, FR-71).\n\nFrom the grocery fund for groceries; from the home fund for a bill the\nhome owes or anything else, in the giver's own words (Phase 5, B67)."
       },
       "GridAwayOut": {
         "properties": {
@@ -15579,6 +15646,17 @@
               }
             ]
           },
+          "given_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Given For"
+          },
           "given": {
             "type": "string",
             "title": "Given"
@@ -15621,6 +15699,7 @@
           "id",
           "name",
           "bill",
+          "given_for",
           "given",
           "given_on",
           "spent",

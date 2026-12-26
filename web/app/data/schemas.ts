@@ -287,6 +287,7 @@ export const schemas = [
     put_in_total: true,
     spent: true,
     spent_total: true,
+    refunded_total: true,
     running_low: true,
     with_shoppers: true,
     waiting: true,
