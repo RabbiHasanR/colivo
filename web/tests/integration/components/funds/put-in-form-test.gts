@@ -275,6 +275,92 @@ module('Integration | Component | funds/put-in-form', function (hooks) {
     ]);
   });
 
+  test('Something else asks for the words, and sends them as a general payment', async function (assert) {
+    // GIVEN Maruf (a member) typed ৳1,000 for the home fund, which Hijam
+    //       got, with a receipt
+    // WHEN  he chooses Something else and saves, then says "New sofa" and
+    //       saves again
+    // THEN  first it asks what it is for, and nothing is sent; then one
+    //       general payment is sent with his words
+    const sent: FundInFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveFundInApi((fields) => fundInEntry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    await render(<template><PutInForm @funds={{funds}} /></template>);
+    await select('[data-test-who-got-it]', HIJAM.id);
+    await fillIn('[data-test-payment-amount]', '1000');
+    await triggerEvent('[data-test-payment-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+
+    await click('[data-test-payment-purpose="other"]');
+    await click('[data-test-save-payment]');
+    assert
+      .dom('[data-test-field="note"] [data-test-field-error]')
+      .hasText('Say what it is for.');
+    await fillIn('[data-test-payment-words]', 'New sofa');
+    await click('[data-test-save-payment]');
+
+    assert.deepEqual(
+      sent.map(({ paid_for, note }) => ({ paid_for, note })),
+      [{ paid_for: 'general', note: 'New sofa' }],
+    );
+  });
+
+  /** Maruf's ৳1,000 for a sofa, in his own words, which Hijam got. */
+  const sofa = fundInEntry({ fund: 'home', paid_for: 'general', note: 'Sofa' });
+  const changes = [
+    // [how it is changed, the payment, the request's address]
+    ['an edit', { ...sofa, can_edit: true }, 'entries/:id'],
+    [
+      'a correction',
+      { ...sofa, status: 'confirmed', can_correct: true },
+      'entries/:id/corrections',
+    ],
+  ] as const;
+  for (const [how, paid, address] of changes) {
+    test(`${how} of a payment in someone's own words starts from them`, async function (assert) {
+      // GIVEN Maruf's ৳1,000 for "Sofa", which Hijam got
+      // WHEN  he changes the words to "Sofa and rug" in ${how}
+      // THEN  the words started as "Sofa"; it is sent as a general payment
+      //       with the new ones
+      const sent: Array<{ paid_for: string; note: string }> = [];
+      worker.use(
+        http.all(`*/api/v1/${address}`, async ({ request }) => {
+          sent.push((await request.json()) as (typeof sent)[number]);
+          return HttpResponse.json({
+            success: true,
+            message: 'Entry saved',
+            data: { ...paid, funds: null, spendable_by: null, spent: null },
+          });
+        }),
+        entryApi(paid),
+      );
+      this.owner.lookup('service:session').me = me('member', {
+        id: MARUF.id,
+        name: MARUF.name,
+      });
+      await render(
+        <template><PutInForm @funds={{funds}} @entry={{paid}} /></template>,
+      );
+      assert.dom('[data-test-payment-words]').hasValue('Sofa');
+
+      await fillIn('[data-test-payment-words]', 'Sofa and rug');
+      await fillIn('[data-test-payment-reason]', 'Bought both');
+      await click('[data-test-save-payment]');
+
+      assert.deepEqual(
+        sent.map(({ paid_for, note }) => ({ paid_for, note })),
+        [{ paid_for: 'general', note: 'Sofa and rug' }],
+      );
+    });
+  }
+
   test('money put in by cash asks for no transaction ID, and sends none', async function (assert) {
     // GIVEN Maruf (a member) typed ৳1,000 of rent by bKash, transaction ID
     //       8K2Q91, which Hijam got, with a receipt

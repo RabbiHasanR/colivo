@@ -46,6 +46,10 @@ import TextInput from '../ui/text-input';
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
 const NO_HOLDER = 'Choose who got the money.';
+const NO_WORDS = 'Say what it is for.';
+
+/** What it is for, in the payer's own words: a general payment (B66). */
+const OTHER = 'other';
 
 interface PutInFormSignature {
   Args: {
@@ -82,7 +86,9 @@ export default class PutInForm extends Component<PutInFormSignature> {
   @tracked method: PaymentMethod | null = 'bkash';
   @tracked typedFund: string | null = null;
   /** What money for the home fund is for. */
-  @tracked purpose: PaidFor = 'rent';
+  @tracked purpose: PaidFor | typeof OTHER = 'rent';
+  /** What it is for in my own words, for Something else (B66). */
+  @tracked words = '';
   @tracked typedGiver: string | null = null;
   @tracked transactionRef = '';
   @tracked holderId = '';
@@ -91,7 +97,10 @@ export default class PutInForm extends Component<PutInFormSignature> {
   /** Why an edit was made, for its history row (B8). */
   @tracked reason = '';
 
-  readonly purposes = PURPOSES;
+  readonly purposes = [
+    ...PURPOSES,
+    { value: OTHER, label: 'Something else' } as const,
+  ];
 
   /** An edit starts from the payment as it is (B8). */
   constructor(owner: Owner, args: PutInFormSignature['Args']) {
@@ -102,6 +111,10 @@ export default class PutInForm extends Component<PutInFormSignature> {
     this.amount = amountToType(entry.amount);
     this.method = entry.method;
     if (entry.paid_for) this.purpose = entry.paid_for;
+    if (entry.paid_for === 'general' && entry.note) {
+      this.purpose = OTHER;
+      this.words = entry.note;
+    }
     this.transactionRef = entry.transaction_ref ?? '';
     this.holderId = entry.holder?.id ?? '';
     this.receipt =
@@ -140,7 +153,13 @@ export default class PutInForm extends Component<PutInFormSignature> {
 
   /** Only money for the home fund says what it is for. */
   get paidFor(): PaidFor | null {
-    return this.fund?.kind === 'home' ? this.purpose : null;
+    if (this.fund?.kind !== 'home') return null;
+    return this.purpose === OTHER ? 'general' : this.purpose;
+  }
+
+  /** Something else says what, in the payer's own words (B66). */
+  get asksWords(): boolean {
+    return this.paidFor !== null && this.purpose === OTHER;
   }
 
   /** An edit keeps what it was for (B8); a correction may change it (B42). */
@@ -220,8 +239,12 @@ export default class PutInForm extends Component<PutInFormSignature> {
     this.holderId = '';
   }
 
-  @action setPurpose(purpose: PaidFor): void {
+  @action setPurpose(purpose: PaidFor | typeof OTHER): void {
     this.purpose = purpose;
+  }
+
+  @action setWords(value: string): void {
+    this.words = value;
   }
 
   @action setGiver(value: string): void {
@@ -248,8 +271,10 @@ export default class PutInForm extends Component<PutInFormSignature> {
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const { fund, holderId, receipt, method, transactionRef } = this;
-    // Who got it and the receipt are needed before anything is sent.
+    // What it is for, who got it and the receipt are needed before
+    // anything is sent.
     this.refusal = checksRefusal({
+      ...(this.asksWords && !this.words.trim() ? { note: [NO_WORDS] } : {}),
       ...(holderId ? {} : { holder_id: [NO_HOLDER] }),
       ...(receipt ? {} : { receipt_id: [NO_RECEIPT] }),
       ...reasonCheck(this.args.entry, this.reason),
@@ -265,6 +290,7 @@ export default class PutInForm extends Component<PutInFormSignature> {
         : {}),
       holder_id: holderId,
       ...(this.paidFor ? { paid_for: this.paidFor } : {}),
+      ...(this.asksWords ? { note: this.words } : {}),
     };
     const { entry } = this.args;
     let saved: Entry;
@@ -351,6 +377,23 @@ export default class PutInForm extends Component<PutInFormSignature> {
               <FormError class="pt-1.5">{{error}}</FormError>
             {{/each}}
           </fieldset>
+        {{/if}}
+        {{#if this.asksWords}}
+          <Field
+            @label="Say what it is for"
+            @errors={{get this.fieldErrors "note"}}
+            data-test-field="note"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              placeholder="e.g. new sofa"
+              maxlength="200"
+              @value={{this.words}}
+              @onInput={{this.setWords}}
+              data-test-payment-words
+            />
+          </Field>
         {{/if}}
         {{#if this.givers.length}}
           <Field

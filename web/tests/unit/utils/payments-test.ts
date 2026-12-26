@@ -1,5 +1,12 @@
 import { module, test } from 'qunit';
-import { methodText, paidForText } from 'colivo-web/utils/payments';
+import { fundInEntry } from 'colivo-web/tests/helpers/entries';
+import { waitingText } from 'colivo-web/utils/entries';
+import { moveText } from 'colivo-web/utils/moves';
+import {
+  methodText,
+  paidForText,
+  purposeText,
+} from 'colivo-web/utils/payments';
 
 module('Unit | Utils | payments', function () {
   test("paidForText says what a payment was for, as I paid's purposes say it", function (assert) {
@@ -29,6 +36,24 @@ module('Unit | Utils | payments', function () {
     ];
     for (const [method, words] of cases) {
       assert.strictEqual(methodText(method), words, method);
+    }
+  });
+
+  test("a general payment's own words show in place of General payment", function (assert) {
+    // GIVEN Maruf's ৳1,000 for the home fund, a general payment: for "New
+    //       sofa", then without words
+    // WHEN  its name, its row on Funds and its line on Needs you are said
+    // THEN  each says "New sofa", then "General payment"
+    for (const [note, words] of [
+      ['New sofa', 'New sofa'],
+      [null, 'General payment'],
+    ] as const) {
+      const paid = fundInEntry({ fund: 'home', paid_for: 'general', note });
+
+      assert.deepEqual(
+        [purposeText(paid), moveText(paid), waitingText(paid)],
+        [words, words, `Maruf paid you ৳1,000 · ${words}`],
+      );
     }
   });
 });

@@ -228,7 +228,7 @@ export function waitingText(entry: {
     return `${name} paid ${amount} · ${purposeText(entry)}`;
   }
   if (entry.kind === 'fund_in' && entry.paid_for) {
-    return `${name} paid you ${amount} · ${paidForText(entry.paid_for)}`;
+    return `${name} paid you ${amount} · ${purposeText(entry)}`;
   }
   if (entry.kind === 'fund_in') {
     return `${name} put ${amount} in the grocery fund`;

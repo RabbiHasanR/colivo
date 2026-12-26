@@ -33,13 +33,16 @@ const BILL_WORDS = 'A bill I paid';
 /**
  * What I paid for, as My recent says it: "Rent",
  * "Put into grocery fund", "Groceries I bought" (B4, B5), or the name a
- * bill paid shows by, "Cook" (B24) or "Door lock repair" (B57).
+ * bill paid shows by, "Cook" (B24) or "Door lock repair" (B57). A general
+ * payment in the payer's own words shows those: "New sofa" (B66).
  */
 export function purposeText(entry: {
   kind: string;
   paid_for?: string | null;
+  note?: string | null;
   bill_name?: string | null;
 }): string {
+  if (entry.paid_for === 'general' && entry.note) return entry.note;
   if (entry.paid_for) return paidForText(entry.paid_for);
   if (entry.kind === 'bill') return entry.bill_name ?? BILL_WORDS;
   return entry.kind === 'fund_in' ? GROCERY_FUND_WORDS : GROCERIES_WORDS;
