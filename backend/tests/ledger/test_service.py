@@ -11297,3 +11297,28 @@ def test_a_fund_lists_payments_in_waiting_whatever_their_month(
     assert home_fund.waiting == []
     cash = {each.id: (each.cash, each.locked) for each in grocery.holders}
     assert (cash[flat.rabbi.id], cash[flat.maruf.id]) == ((1000, 0), (0, 0))
+
+
+def test_a_refund_is_not_in_what_was_spent(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN in November Maruf's ৳800 of groceries, and ৳1,000 of the cook's
+          bill Rabbi (owner) paid from the home fund
+    WHEN  Rabbi refunds Hijam ৳2,000 of the home fund, and Hijam confirms it
+    THEN  November still spent ৳800 on groceries, which the cost per meal
+          uses, and ৳1,000 on bills; the home fund still spent ৳1,000
+    """
+    marufs_confirmed(session, flat, clock)
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    bill = toward(session, flat.rabbi, cooks_bill(session, flat, clock), "1000")
+    service.record_bill_payment(session, flat.rabbi, bill, clock())
+
+    refund = a_refund(session, flat.rabbi, flat.hijam)
+    service.record_refund(session, flat.rabbi, refund, clock())
+    confirm(session, flat.hijam, refund.id, clock())
+
+    spent = service.month_entries(session, flat.maruf, NOVEMBER, clock()).spent
+    assert (spent.groceries, spent.bills, spent.total) == (800, 1000, 1800)
+    [_, home] = service.home_funds(session, flat.maruf, NOVEMBER, clock())
+    assert home.spent_total == 1000
