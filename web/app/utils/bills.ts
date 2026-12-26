@@ -77,6 +77,9 @@ export function billStatusTone(status: string): 'brown' | 'amber' | 'teal' {
   return STATUS_TONES[status] ?? 'brown';
 }
 
+/** Which bill?'s last choice: one that isn't in our bills (B57, B67). */
+export const ANOTHER_BILL = { value: 'another', label: '+ Another bill' };
+
 interface BillLine {
   bill_id: string | null;
   name: string;

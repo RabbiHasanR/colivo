@@ -788,8 +788,8 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 - [x] T67.3 unit — `test_the_same_give_id_with_other_words_is_refused` ✅ (409)
 - [x] T67.4 integration — two of a bill, words and a new bill → 422 (extends `test_a_bad_give_answers_422_and_saves_nothing`) ✅
 - [ ] T67.5 integration — another home's bill → 404 _(not selected: already tested)_
-- [x] T67.6 web integration — groceries for grocery fund holders; a bill or something else for home fund holders
-- [x] T67.7 web integration — a bill starts at what is left of it; another bill and something else send their words
+- [x] T67.6 web integration — groceries for grocery fund holders; a bill or something else for home fund holders ✅
+- [x] T67.7 web integration — a bill starts at what is left of it; another bill and something else send their words ✅
 - [x] T67.8 web integration — To pay's Give money to a member opens it on that bill
 
 ### B68 — The real price, with the pocket for the rest
@@ -803,8 +803,8 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 - [x] T69.1 unit — `test_a_new_bill_is_saved_with_the_money_given_for_it` ✅ (sent twice, saved once)
 - [x] T69.2 unit — `test_a_refused_give_saves_no_new_bill` ✅ (more than is held; a name already in our bills → 409)
 - [x] T69.3 integration — a fund keeper → 403 (extends `test_a_member_or_fund_keeper_cant_save_a_new_bill`) ✅
-- [x] T69.4 web integration — Save it to our bills is offered to the owner and managers; a 409 shows on the form
-- [x] T69.5 web unit — service: a bill saved with a give has our bills read again
+- [x] T69.4 web integration — Save it to our bills is offered to the owner and managers; a 409 shows on the form ✅
+- [x] T69.5 web unit — service: a bill saved with a give has our bills read again ✅
 
 ### B70 — Hand over cash and hand back
 

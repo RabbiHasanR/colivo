@@ -418,12 +418,14 @@ export default class EntriesService extends Service {
   /**
    * Give a member money to spend (B25): it is locked with the giver until
    * the member confirms it (B65), and joins the month on screen (Phase 5,
-   * B63).
+   * B63). A bill saved to our bills with it is on their list when next
+   * shown (B69).
    */
   async give(fields: GiveFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
       saveGive(fields),
     );
+    if (fields.new_bill) this.store.markStale('bill-category');
     await this.fundsChanged(content.data);
     this.showSaved(content.data);
     return content.data;

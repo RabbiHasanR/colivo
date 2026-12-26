@@ -143,6 +143,23 @@ export function heldBy<T extends { id: string }>(
   return fund?.holders.find((each) => each.id === myId);
 }
 
+/**
+ * What I can move of a fund: "You hold ৳3,120 of the home fund.", with what
+ * a handover locks left out (B30).
+ */
+export function holdText(
+  fund:
+    | {
+        kind: string;
+        holders: ReadonlyArray<{ id: string; can_spend: string }>;
+      }
+    | undefined,
+  myId: string,
+): string {
+  const mine = heldBy(fund, myId)?.can_spend ?? '0';
+  return `You hold ${formatTaka(mine)} of the ${fundWords(fund?.kind ?? null)}.`;
+}
+
 interface Moved {
   id: string;
   occurred_on: string;

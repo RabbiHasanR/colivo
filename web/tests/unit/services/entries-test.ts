@@ -4,6 +4,7 @@ import { setupTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import type EntriesService from 'colivo-web/services/entries';
+import { billCategoriesApi } from 'colivo-web/tests/helpers/bill-categories';
 import {
   COOK_BILL_REF,
   billsToPay,
@@ -51,6 +52,7 @@ import {
 } from 'colivo-web/tests/helpers/entries';
 import {
   GROCERY_FUND_ID,
+  HOME_FUND_ID,
   MARUF,
   SHUSIL,
   fundsApi,
@@ -552,6 +554,38 @@ module('Unit | Service | entries', function (hooks) {
 
     assert.deepEqual(await log.sent(), ['POST entries/give']);
     assert.deepEqual(entries.month?.spendable_by, now);
+  });
+
+  test('money given with a new bill has our bills read again when next listed', async function (assert) {
+    // GIVEN our bills were listed
+    // WHEN  the owner gives Maruf ৳800 for "Plumber", saving it to our
+    //       bills, and our bills are listed again
+    // THEN  they are read again
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      ...billCategoriesApi(),
+      saveGiveApi((fields) => giveEntry({ id: fields.id })),
+    );
+    const billCategories = this.owner.lookup('service:bill-categories');
+    await billCategories.list();
+    await log.sent();
+    log.clear();
+
+    await entriesService(this.owner).give({
+      id: ENTRY_ID,
+      fund_id: HOME_FUND_ID,
+      member_id: MARUF.id,
+      occurred_on: '2026-12-12',
+      amount: '800',
+      new_bill: { name: 'Plumber', bill_class: 'other' },
+    });
+    await billCategories.list();
+
+    assert.deepEqual(await log.sent(), [
+      'POST entries/give',
+      'GET bill-categories',
+    ]);
   });
 
   const joins = [

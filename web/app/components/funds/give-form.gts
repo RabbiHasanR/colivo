@@ -1,0 +1,363 @@
+import Component from '@glimmer/component';
+import { tracked } from '@glimmer/tracking';
+import { fn, get } from '@ember/helper';
+import { on } from '@ember/modifier';
+import { action } from '@ember/object';
+import { service } from '@ember/service';
+import type { BillsToPay, ToPayLine } from '../../services/bills';
+import type EntriesService from '../../services/entries';
+import type { Entry, GiveFields } from '../../services/entries';
+import type { Fund } from '../../services/funds';
+import type SessionService from '../../services/session';
+import {
+  ANOTHER_BILL,
+  billsToChoose,
+  toPayChoiceText,
+} from '../../utils/bills';
+import { todayIn } from '../../utils/dates';
+import { fundOf, heldBy, holdText } from '../../utils/funds';
+import { newId } from '../../utils/ids';
+import { amountToType } from '../../utils/money';
+import { DEFAULT_TIME_ZONE } from '../../utils/months';
+import { byName } from '../../utils/names';
+import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
+import { eq } from '../../utils/template';
+import AnotherBill, {
+  type AnotherBillTyped,
+  type NewBill,
+} from '../expenses/another-bill';
+import Button from '../ui/button';
+import { choiceClasses } from '../ui/choice-classes';
+import DateInput from '../ui/date-input';
+import Field from '../ui/field';
+import FormError from '../ui/form-error';
+import Select, { type SelectOption } from '../ui/select';
+import Stack from '../ui/stack';
+import TextInput from '../ui/text-input';
+
+/** What is it for? Each fund gives for its own (FR-71). */
+const PURPOSES = [
+  { value: 'groceries', label: 'Groceries', fund: 'grocery' },
+  { value: 'bill', label: 'A bill', fund: 'home' },
+  { value: 'other', label: 'Something else', fund: 'home' },
+];
+
+const NO_ONE = 'Choose who gets the money.';
+
+interface GiveFormSignature {
+  Args: {
+    /** The home's funds. */
+    funds: Fund[];
+    /** The home's current members, who can get it. */
+    members: Array<{ id: string; name: string }>;
+    /** What the home still owes, for money for a bill. */
+    toPay?: BillsToPay;
+    /** The bill to pay it opens on: To pay's Give money (B67). */
+    bill?: string | null;
+    /** The current time; tests fix it. */
+    now?: Date;
+    /** Called once given, with the name of a bill saved with it, if any. */
+    onSaved?: (saved: Entry, newBill?: string) => void;
+  };
+}
+
+/**
+ * Move money → Give money (Phase 5, B67): a holder gives a member some of
+ * the cash they hold: for groceries, for a bill, one that isn't in our
+ * bills too, or for something else in their own words. It keeps its id
+ * until it is saved, so a retry gives it once.
+ */
+export default class GiveForm extends Component<GiveFormSignature> {
+  @service declare entries: EntriesService;
+  @service declare session: SessionService;
+
+  readonly id = newId();
+  @tracked typedPurpose: string | null = this.args.bill ? 'bill' : null;
+  /** Which bill?: a bill to pay's id, or another. */
+  @tracked billId = this.args.bill ?? '';
+  /** A bill that isn't in our bills (B67, B69). */
+  @tracked another: AnotherBillTyped = {
+    name: '',
+    saves: false,
+    billClass: 'postpaid',
+  };
+  /** What it is for in my own words, for something else. */
+  @tracked words = '';
+  @tracked memberId = '';
+  @tracked typedAmount: string | null = null;
+  @tracked typedDate: string | null = null;
+  @tracked refusal: Refusal | null = null;
+
+  get myId(): string {
+    return this.session.me?.membership.id ?? '';
+  }
+
+  /** What I can give for: groceries or bills, by the funds I hold. */
+  get purposes(): typeof PURPOSES {
+    return PURPOSES.filter(({ fund }) =>
+      heldBy(fundOf(this.args.funds, fund), this.myId),
+    );
+  }
+
+  get purpose(): string {
+    return this.typedPurpose ?? this.purposes[0]?.value ?? '';
+  }
+
+  /** The fund it comes from. */
+  get fund(): Fund | undefined {
+    const kind = this.purpose === 'groceries' ? 'grocery' : 'home';
+    return fundOf(this.args.funds, kind);
+  }
+
+  /** "You hold ৳3,120 of the home fund.", what a handover locks left out. */
+  get holds(): string {
+    return holdText(this.fund, this.myId);
+  }
+
+  /** The bills to pay of this month and earlier ones. */
+  get lines(): ToPayLine[] {
+    return this.args.toPay ? billsToChoose(this.args.toPay) : [];
+  }
+
+  get line(): ToPayLine | undefined {
+    return this.isBill
+      ? this.lines.find((each) => each.bill_id === this.billId)
+      : undefined;
+  }
+
+  get billOptions(): SelectOption[] {
+    const month = this.args.toPay?.month ?? '';
+    return [
+      { value: '', label: 'Choose the bill' },
+      ...this.lines.map((line) => ({
+        value: line.bill_id ?? '',
+        label: toPayChoiceText(line, month),
+      })),
+      ANOTHER_BILL,
+    ];
+  }
+
+  get isBill(): boolean {
+    return this.purpose === 'bill';
+  }
+
+  /** A bill that isn't in our bills. */
+  get isAnother(): boolean {
+    return this.isBill && this.billId === ANOTHER_BILL.value;
+  }
+
+  /** Another bill, to be one of our bills from now on (B69). */
+  get newBill(): NewBill | undefined {
+    const { name, saves, billClass } = this.another;
+    return this.isAnother && saves
+      ? { name, bill_class: billClass }
+      : undefined;
+  }
+
+  /** Who can get it: everyone but me, A to Z. */
+  get people(): SelectOption[] {
+    const others = this.args.members.filter(({ id }) => id !== this.myId);
+    return [
+      { value: '', label: 'Choose who gets it' },
+      ...byName(others).map(({ id, name }) => ({ value: id, label: name })),
+    ];
+  }
+
+  /** The amount typed; a bill starts at what is left of it. */
+  get amount(): string {
+    return this.typedAmount ?? amountToType(this.line?.amount);
+  }
+
+  get date(): string {
+    return (
+      this.typedDate ?? todayIn(this.args.now ?? new Date(), DEFAULT_TIME_ZONE)
+    );
+  }
+
+  get fieldErrors(): Record<string, string[]> {
+    return this.refusal?.fieldErrors ?? {};
+  }
+
+  @action setPurpose(value: string): void {
+    this.typedPurpose = value;
+  }
+
+  /** Another bill starts at what is left of it. */
+  @action setBill(value: string): void {
+    this.billId = value;
+    if (this.line) this.typedAmount = null;
+  }
+
+  @action setAnother(bill: AnotherBillTyped): void {
+    this.another = bill;
+  }
+
+  @action setWords(value: string): void {
+    this.words = value;
+  }
+
+  @action setMember(value: string): void {
+    this.memberId = value;
+  }
+
+  @action setAmount(value: string): void {
+    this.typedAmount = value;
+  }
+
+  @action setDate(value: string): void {
+    this.typedDate = value;
+  }
+
+  /** What it is for: a bill to pay, a new bill, or words; none said, the
+   * API asks for it. */
+  private get paysFor(): Pick<GiveFields, 'bill_id' | 'new_bill' | 'note'> {
+    if (this.line) return { bill_id: this.line.bill_id };
+    if (this.newBill) return { new_bill: this.newBill };
+    const words = this.isAnother ? this.another.name : this.words;
+    return words && this.purpose !== 'groceries' ? { note: words } : {};
+  }
+
+  @action
+  async submit(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    this.refusal = checksRefusal(this.memberId ? {} : { member_id: [NO_ONE] });
+    const { fund } = this;
+    if (this.refusal || !fund) return;
+    try {
+      const saved = await this.entries.give({
+        id: this.id,
+        fund_id: fund.id,
+        member_id: this.memberId,
+        occurred_on: this.date,
+        amount: this.amount,
+        ...this.paysFor,
+      });
+      this.args.onSaved?.(saved, this.newBill?.name);
+    } catch (error) {
+      // Not given: the form keeps what was typed, and the same id goes
+      // with the next try (NFR-08).
+      this.refusal = refusalFrom(error);
+      if (!this.refusal) throw error;
+    }
+  }
+
+  <template>
+    <form {{on "submit" this.submit}} data-test-give-form>
+      <Stack>
+        <fieldset class="flex min-w-0 flex-col">
+          <legend class="pb-1.5 text-xs text-muted">What is it for?</legend>
+          <div class="flex flex-wrap gap-1.5">
+            {{#each this.purposes as |choice|}}
+              <label
+                class={{choiceClasses (eq choice.value this.purpose)}}
+                data-test-give-for={{choice.value}}
+              >
+                <input
+                  type="radio"
+                  class="sr-only"
+                  name="give-for"
+                  value={{choice.value}}
+                  checked={{eq choice.value this.purpose}}
+                  {{on "change" (fn this.setPurpose choice.value)}}
+                />
+                {{choice.label}}
+              </label>
+            {{/each}}
+          </div>
+        </fieldset>
+        {{#if this.isBill}}
+          <Field
+            @label="Which bill?"
+            @errors={{get this.fieldErrors "bill_id"}}
+            data-test-field="bill_id"
+            as |id|
+          >
+            <Select
+              id={{id}}
+              @options={{this.billOptions}}
+              @value={{this.billId}}
+              @onChange={{this.setBill}}
+              data-test-give-bill
+            />
+          </Field>
+        {{/if}}
+        {{#if this.isAnother}}
+          <AnotherBill
+            @bill={{this.another}}
+            @onChange={{this.setAnother}}
+            @errors={{this.fieldErrors}}
+          />
+        {{/if}}
+        {{#if (eq this.purpose "other")}}
+          <Field
+            @label="Say what it is for"
+            @errors={{get this.fieldErrors "note"}}
+            data-test-field="note"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              placeholder="e.g. new curtains"
+              maxlength="200"
+              @value={{this.words}}
+              @onInput={{this.setWords}}
+              data-test-give-words
+            />
+          </Field>
+        {{/if}}
+        <p class="text-[13px] text-muted" data-test-you-hold>{{this.holds}}</p>
+        <Field
+          @label="Who gets the money?"
+          @errors={{get this.fieldErrors "member_id"}}
+          data-test-field="member_id"
+          as |id|
+        >
+          <Select
+            id={{id}}
+            @options={{this.people}}
+            @value={{this.memberId}}
+            @onChange={{this.setMember}}
+            data-test-give-to
+          />
+        </Field>
+        <div
+          class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] items-start gap-3"
+        >
+          <Field
+            @label="Amount (৳)"
+            @errors={{get this.fieldErrors "amount"}}
+            data-test-field="amount"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              inputmode="decimal"
+              @value={{this.amount}}
+              @onInput={{this.setAmount}}
+              data-test-give-amount
+            />
+          </Field>
+          <Field
+            @label="Date"
+            @errors={{get this.fieldErrors "occurred_on"}}
+            data-test-field="occurred_on"
+            as |id|
+          >
+            <DateInput
+              id={{id}}
+              @value={{this.date}}
+              @onInput={{this.setDate}}
+              data-test-give-date
+            />
+          </Field>
+        </div>
+        {{#if this.refusal.message}}
+          <FormError data-test-give-error>{{this.refusal.message}}</FormError>
+        {{/if}}
+        <Button type="submit" data-test-save-give>Give money</Button>
+        <p class="text-xs text-muted" data-test-give-who-confirms>The money
+          stays in your cash, locked, until they confirm they got it.</p>
+      </Stack>
+    </form>
+  </template>
+}

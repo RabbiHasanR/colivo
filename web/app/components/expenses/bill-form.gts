@@ -16,7 +16,7 @@ import type {
 } from '../../services/entries';
 import type SessionService from '../../services/session';
 import {
-  classLabel,
+  ANOTHER_BILL,
   lineId,
   linesLeft,
   toPayChoiceText,
@@ -52,26 +52,20 @@ import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
-import Checkbox from '../ui/checkbox';
 import { choiceClasses } from '../ui/choice-classes';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import TextInput from '../ui/text-input';
+import AnotherBill, {
+  type AnotherBillTyped,
+  type NewBill,
+} from './another-bill';
 import ItemLines, { type ItemLine } from './item-lines';
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
-
-/** Which bill?'s last choice: one that isn't in our bills (B57). */
-const ANOTHER = 'another';
-
-/** What type of bill is it? The landlord's rent is always there. */
-const CLASS_OPTIONS = ['prepaid', 'postpaid', 'other'].map((value) => ({
-  value,
-  label: classLabel(value),
-}));
 
 /** Is it paid? */
 const PAID = [
@@ -84,9 +78,6 @@ interface Person {
   id: string;
   name: string;
 }
-
-/** A bill saved to our bills with its first payment, or its amount. */
-type NewBill = NonNullable<BillPaymentFields['new_bill']>;
 
 /** A bill category to choose: one of our bills, or an entry's own. */
 type Category = Pick<BillCategory, 'id' | 'name' | 'starting'> &
@@ -143,11 +134,12 @@ export default class BillForm extends Component<BillFormSignature> {
   private addedBillId: string | null = null;
   /** Which bill?: a bill to pay's id, a bill category's, or another. */
   @tracked choice = '';
-  /** What another bill is called. */
-  @tracked newName = '';
-  /** Save it to our bills for next time, as this type (B58). */
-  @tracked savesBill = false;
-  @tracked billClass: NewBill['bill_class'] = 'postpaid';
+  /** A bill that isn't in our bills (B57, B58). */
+  @tracked another: AnotherBillTyped = {
+    name: '',
+    saves: false,
+    billClass: 'postpaid',
+  };
   @tracked saidPaid = true;
   @tracked note = '';
   @tracked typedAmount: string | null = null;
@@ -280,7 +272,7 @@ export default class BillForm extends Component<BillFormSignature> {
         label: toPayChoiceText(line, month),
       })),
       ...this.others.map(({ id, name }) => ({ value: id, label: name })),
-      { value: ANOTHER, label: '+ Another bill' },
+      ANOTHER_BILL,
     ];
   }
 
@@ -291,18 +283,14 @@ export default class BillForm extends Component<BillFormSignature> {
 
   /** A bill that isn't in our bills. */
   get isAnother(): boolean {
-    return this.choice === ANOTHER;
-  }
-
-  /** The owner and managers can save another bill to our bills (B58). */
-  get asksToSaveBill(): boolean {
-    return this.isAnother && this.session.isOwnerOrManager;
+    return this.choice === ANOTHER_BILL.value;
   }
 
   /** Another bill, to be one of our bills from now on. */
   get newBill(): NewBill | undefined {
-    return this.asksToSaveBill && this.savesBill
-      ? { name: this.newName, bill_class: this.billClass }
+    const { name, saves, billClass } = this.another;
+    return this.isAnother && saves
+      ? { name, bill_class: billClass }
       : undefined;
   }
 
@@ -496,11 +484,6 @@ export default class BillForm extends Component<BillFormSignature> {
     return this.refusal?.fieldErrors ?? {};
   }
 
-  /** What another bill is called goes as its note, or as a new bill's name. */
-  get nameErrors(): string[] | undefined {
-    return this.fieldErrors['new_bill.name'] ?? this.fieldErrors['note'];
-  }
-
   get receiptError(): string | undefined {
     return this.refusal?.fieldErrors['receipt_id']?.[0];
   }
@@ -517,16 +500,8 @@ export default class BillForm extends Component<BillFormSignature> {
     if (this.line) this.typedAmount = null;
   }
 
-  @action setNewName(value: string): void {
-    this.newName = value;
-  }
-
-  @action setSavesBill(checked: boolean): void {
-    this.savesBill = checked;
-  }
-
-  @action setBillClass(value: string): void {
-    this.billClass = value as NewBill['bill_class'];
+  @action setAnother(bill: AnotherBillTyped): void {
+    this.another = bill;
   }
 
   @action sayPaid(paid: boolean): void {
@@ -615,7 +590,7 @@ export default class BillForm extends Component<BillFormSignature> {
    * it was. */
   private get bill() {
     if (this.newBill) return { new_bill: this.newBill };
-    const said = this.isAnother ? this.newName : this.note;
+    const said = this.isAnother ? this.another.name : this.note;
     return {
       bill_category_id: this.category?.id,
       ...(said && !this.hasLines ? { note: said } : {}),
@@ -720,44 +695,11 @@ export default class BillForm extends Component<BillFormSignature> {
         </Field>
       {{/if}}
       {{#if this.isAnother}}
-        <Field
-          @label="What is the bill?"
-          @errors={{this.nameErrors}}
-          data-test-field="bill_name"
-          as |id|
-        >
-          <TextInput
-            id={{id}}
-            placeholder="e.g. plumber, water bill"
-            maxlength="40"
-            @value={{this.newName}}
-            @onInput={{this.setNewName}}
-            data-test-expense-bill-name
-          />
-        </Field>
-      {{/if}}
-      {{#if this.asksToSaveBill}}
-        <Checkbox
-          @checked={{this.savesBill}}
-          @onChange={{this.setSavesBill}}
-          data-test-expense-save-bill
-        >Save it to our bills for next time</Checkbox>
-      {{/if}}
-      {{#if this.newBill}}
-        <Field
-          @label="What type of bill is it?"
-          @errors={{get this.fieldErrors "new_bill.bill_class"}}
-          data-test-field="bill_class"
-          as |id|
-        >
-          <Select
-            id={{id}}
-            @options={{CLASS_OPTIONS}}
-            @value={{this.billClass}}
-            @onChange={{this.setBillClass}}
-            data-test-expense-bill-class
-          />
-        </Field>
+        <AnotherBill
+          @bill={{this.another}}
+          @onChange={{this.setAnother}}
+          @errors={{this.fieldErrors}}
+        />
       {{/if}}
       {{#if this.asksItems}}
         {{#unless this.hasLines}}
