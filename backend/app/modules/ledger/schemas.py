@@ -688,8 +688,8 @@ class FundOut(BaseModel):
     running_low: bool
     # Money given to shoppers, A to Z: those with some this month or left now.
     with_shoppers: list[ShopperOut]
-    # Its cash given or handed over and not confirmed yet, whatever its month,
-    # oldest first (B65).
+    # Its money put in, given, refunded or handed over and not confirmed yet,
+    # whatever its month, oldest first (B65; Phase 5, B63).
     waiting: list[EntryOut]
 
 

@@ -11251,3 +11251,49 @@ def test_money_with_members_says_what_it_was_last_given_for(
         seen.append((maruf.bill and maruf.bill.name, maruf.given_for))
 
     assert seen == [("Cook", None), (None, "Plumber"), ("Cook", None)]
+
+
+def test_a_fund_lists_payments_in_waiting_whatever_their_month(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026; Maruf, who keeps the grocery
+          fund, put ৳2,000 in it on 31 October, waiting for Rabbi, and
+          corrects the ৳1,000 he put in in November, confirmed, to ৳1,200
+    WHEN  November's funds are read
+    THEN  both wait in the grocery fund, the oldest first; Rabbi holds the
+          ৳1,000, and nothing is locked in his cash or Maruf's
+    """
+    keeps(session, funds.grocery.id, flat.maruf)
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    october = money_in(
+        a_receipt(session, flat.maruf),
+        funds,
+        flat.rabbi,
+        occurred_on=date(2026, 10, 31),
+    )
+    november = money_in(
+        a_receipt(session, flat.maruf), funds, flat.rabbi, amount=Decimal(1000)
+    )
+    for data in (october, november):
+        service.record_fund_in(session, flat.maruf, data, clock())
+    confirm(session, flat.rabbi, november.id, clock())
+    correction = FundInCorrectionIn(
+        id=uuid.uuid7(),
+        kind="fund_in",
+        occurred_on=TODAY,
+        amount=Decimal(1200),
+        receipt_id=a_receipt(session, flat.maruf).id,
+        holder_id=flat.rabbi.id,
+        reason="Gave 1,200",
+    )
+    service.record_correction(session, flat.maruf, november.id, correction, clock())
+
+    [grocery, home_fund] = service.home_funds(session, flat.maruf, NOVEMBER, clock())
+
+    assert [each.id for each in grocery.waiting] == [october.id, correction.id]
+    assert home_fund.waiting == []
+    cash = {each.id: (each.cash, each.locked) for each in grocery.holders}
+    assert (cash[flat.rabbi.id], cash[flat.maruf.id]) == ((1000, 0), (0, 0))

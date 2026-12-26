@@ -671,23 +671,28 @@ def with_shoppers(
 
 
 def waiting_moves(session: Session, fund_ids: Sequence[uuid.UUID]) -> list[Entry]:
-    """Money given, refunded or handed over, not confirmed yet: locked cash.
+    """Money that moves in or out of funds, not confirmed yet, of any month.
 
-    B28, B30, B65; Phase 5 B47.
+    B28, B30, B65; Phase 5 B47, B63. What is given, refunded or handed over
+    is locked in its sender's cash (``sent_from``); money put in, corrections
+    of it too, comes from nobody's.
 
     Args:
         session: The database session.
-        fund_ids: The funds the cash comes from.
+        fund_ids: The funds it goes into or comes from.
 
     Returns:
-        The waiting gives, refunds, handovers and hand-backs, oldest first.
+        The waiting payments in, gives, refunds, handovers and hand-backs,
+        oldest first.
     """
     return list(
         session.exec(
             select(Entry)
             .where(
                 col(Entry.fund_id).in_(fund_ids),
-                col(Entry.kind).in_([*FROM_HOLDER, EntryKind.HANDOVER]),
+                col(Entry.kind).in_(
+                    [*FROM_HOLDER, EntryKind.HANDOVER, EntryKind.FUND_IN]
+                ),
                 Entry.status == EntryStatus.WAITING,
             )
             .order_by(col(Entry.created_at), col(Entry.id))

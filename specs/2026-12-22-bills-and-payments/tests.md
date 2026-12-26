@@ -746,7 +746,7 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 
 ### B63 — One list of the money that moved
 
-- [x] T63.1 unit — `test_a_fund_lists_payments_in_waiting_whatever_their_month` (corrections too; nobody's cash is locked by them)
+- [x] T63.1 unit — `test_a_fund_lists_payments_in_waiting_whatever_their_month` ✅ (corrections too; nobody's cash is locked by them)
 - [x] T63.2 web integration — each kind's What, Fund, From, To, Amount and Status; no expenses or returns
 - [x] T63.3 web integration — a waiting one of another month is listed; this month's are listed once
 - [x] T63.4 web integration — my turn is at the top with Confirm and Not received; my own has Withdraw
