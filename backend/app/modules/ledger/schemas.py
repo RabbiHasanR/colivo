@@ -25,6 +25,7 @@ from app.modules.ledger.constants import (
     OWED_BILL_NO_ITEMS,
     TRANSACTION_REF_MAX,
     TRANSACTION_WITHOUT_METHOD,
+    WORDS_NOT_GENERAL,
 )
 from app.modules.ledger.models import (
     DeleteReason,
@@ -175,6 +176,8 @@ class FundInFields(BaseModel):
     receipt_id: uuid.UUID
     # What money paid into the home fund is for; none for the grocery fund.
     paid_for: PaidFor | None = None
+    # What a general payment is for, in the member's own words (Phase 5, B66).
+    note: Note | None = None
     # How it was paid, and a bKash, Nagad or bank transaction ID (FR-16).
     method: PaymentMethod | None = None
     transaction_ref: TransactionRef | None = None
@@ -184,6 +187,13 @@ class FundInFields(BaseModel):
         """Refuse a transaction ID that names no method (B3)."""
         if self.transaction_ref is not None and self.method is None:
             raise ValueError(TRANSACTION_WITHOUT_METHOD)
+        return self
+
+    @model_validator(mode="after")
+    def check_own_words(self) -> Self:
+        """Refuse words with any purpose but a general one (Phase 5, B66)."""
+        if self.note is not None and self.paid_for != PaidFor.GENERAL:
+            raise ValueError(WORDS_NOT_GENERAL)
         return self
 
 
@@ -465,7 +475,7 @@ class EntryOut(BaseModel):
     member: MemberRef
     # Who received money put in.
     holder: MemberRef | None
-    # Groceries' items written out.
+    # Groceries' items written out, or what a payment is for in its own words.
     note: str | None
     # Or their priced items, in order (B38).
     lines: list[LineOut] = []

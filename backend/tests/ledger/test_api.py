@@ -2008,8 +2008,22 @@ def test_a_members_money_put_in_answers_201_waiting_and_his_to_withdraw(
 
 @pytest.mark.parametrize(
     "changes",
-    [{"amount": "0"}, {"amount": "-1"}, {"amount": "1.234"}, {"receipt_id": None}],
-    ids=["৳0", "below ৳0", "3 decimals", "no receipt"],
+    [
+        {"amount": "0"},
+        {"amount": "-1"},
+        {"amount": "1.234"},
+        {"receipt_id": None},
+        {"note": "Eid cleaning", "paid_for": "rent", "method": "cash"},
+        {"note": "Eid cleaning"},
+    ],
+    ids=[
+        "৳0",
+        "below ৳0",
+        "3 decimals",
+        "no receipt",
+        "words with rent",
+        "words for the grocery fund",
+    ],
 )
 def test_bad_money_put_in_answers_422_and_saves_nothing(
     client: TestClient,
@@ -2022,8 +2036,8 @@ def test_bad_money_put_in_answers_422_and_saves_nothing(
 ) -> None:
     """
     GIVEN Maruf is logged in
-    WHEN  he records money put in of ৳0, below ৳0 or with 3 decimals, or
-          with no receipt
+    WHEN  he records money put in of ৳0, below ৳0 or with 3 decimals, with
+          no receipt, or with his own words for rent or the grocery fund
     THEN  it answers 422, and nothing is saved
     """
     log_in_member(client, redis_client, clock, flat.maruf)

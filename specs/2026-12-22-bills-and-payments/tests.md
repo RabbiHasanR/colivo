@@ -774,9 +774,9 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 
 ### B66 — A payment in the member's own words
 
-- [x] T66.1 unit — `test_a_general_payment_keeps_its_own_words` (the same id with other words → 409)
-- [x] T66.2 unit — `test_a_payments_words_change_by_edit_or_correction_and_history_keeps_both`
-- [x] T66.3 integration — words with rent, or for the grocery fund → 422 (extends `test_bad_money_put_in_answers_422_and_saves_nothing`)
+- [x] T66.1 unit — `test_a_general_payment_keeps_its_own_words` ✅ (the same id with other words → 409)
+- [x] T66.2 unit — `test_a_payments_words_change_by_edit_or_correction_and_history_keeps_both` ✅
+- [x] T66.3 integration — words with rent, or for the grocery fund → 422 (extends `test_bad_money_put_in_answers_422_and_saves_nothing`) ✅
 - [x] T66.4 web integration — Something else asks for the words and sends them
 - [x] T66.5 web unit — the words replace "General payment" everywhere
 - [x] T66.6 web integration — Edit and a correction start from the words

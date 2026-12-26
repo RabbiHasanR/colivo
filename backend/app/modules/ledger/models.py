@@ -355,7 +355,7 @@ class Entry(TableBase, table=True):
     # The other side: the holder who received money put in, who gave grocery
     # money, who receives a handover.
     holder_id: uuid.UUID | None = Field(default=None, foreign_key="membership.id")
-    # Groceries' items.
+    # Groceries' items, or what a general payment is for (Phase 5, B66).
     note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
     receipt_id: uuid.UUID | None = Field(default=None, foreign_key="attachment.id")
     status: EntryStatus = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]

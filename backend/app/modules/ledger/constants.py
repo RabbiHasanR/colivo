@@ -76,6 +76,7 @@ TRANSACTION_REF_MAX = 40
 PURPOSE_NEEDED = "A payment into the home fund needs a purpose."
 METHOD_NEEDED = "A payment into the home fund needs a method."
 NO_PURPOSE = "Money put into the grocery fund has no purpose."
+WORDS_NOT_GENERAL = "Only a general payment has its own words."
 TRANSACTION_WITHOUT_METHOD = "Say how it was paid to give a transaction ID."
 # Paying a bill past what is left of it (B16, B20).
 MORE_THAN_BILL_LEFT = "Can't pay more than is left of this bill."

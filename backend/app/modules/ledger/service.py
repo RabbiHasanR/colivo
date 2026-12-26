@@ -1021,7 +1021,8 @@ def edit_fund_in(
         reopen(entry)
     entry.occurred_on, entry.amount = data.occurred_on, data.amount
     entry.pocket_part = data.amount
-    entry.paid_for, entry.method = data.paid_for, data.method
+    entry.paid_for, entry.note = data.paid_for, data.note
+    entry.method = data.method
     entry.transaction_ref = data.transaction_ref
     entry.holder_id, entry.receipt_id = holder.id, data.receipt_id
     new = payment_values(session, entry)
@@ -1065,6 +1066,7 @@ def payment_values(session: Session, entry: Entry) -> dict[str, Any]:
         EntryField.OCCURRED_ON: entry.occurred_on.isoformat(),
         EntryField.AMOUNT: f"{entry.amount:.2f}",
         EntryField.PAID_FOR: entry.paid_for,
+        EntryField.NOTE: entry.note,
         EntryField.METHOD: entry.method,
         EntryField.TRANSACTION_REF: entry.transaction_ref,
         EntryField.HOLDER: holder.name,
@@ -1351,6 +1353,7 @@ def record_fund_in(
             amount=data.amount,
             receipt_id=data.receipt_id,
             paid_for=data.paid_for,
+            note=data.note,
             method=data.method,
             transaction_ref=data.transaction_ref,
         ):
@@ -1379,6 +1382,7 @@ def record_fund_in(
         holder_id=holder.id,
         receipt_id=data.receipt_id,
         paid_for=data.paid_for,
+        note=data.note,
         method=data.method,
         transaction_ref=data.transaction_ref,
         # The holder who got it confirms it; recording it themselves is that.
@@ -4904,7 +4908,8 @@ def record_correction(
             data.paid_to_contact_id or entry.paid_to_contact_id
         )
     else:
-        correction.paid_for, correction.method = data.paid_for, data.method
+        correction.paid_for, correction.note = data.paid_for, data.note
+        correction.method = data.method
         correction.transaction_ref = data.transaction_ref
         correction.holder_id = data.holder_id
     if staff:

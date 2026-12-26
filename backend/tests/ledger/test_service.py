@@ -10929,3 +10929,81 @@ def test_a_new_bill_named_like_one_of_ours_is_refused(
     assert len(session.exec(select(BillCategory)).all()) == 1
     assert session.exec(select(Entry)).all() == []
     assert session.exec(select(Bill)).all() == []
+
+
+# Funds in one place (Phase 5, group 11).
+
+
+def for_eid(session: Session, flat: Flat, funds: Funds, **changes: Any) -> FundInIn:
+    """Maruf's ৳500 into the home fund today by bKash, received by Rabbi, a
+    general payment for "Eid cleaning", with changes."""
+    fields: dict[str, Any] = {
+        "amount": Decimal(500),
+        "paid_for": "general",
+        "note": "Eid cleaning",
+    }
+    receipt = a_receipt(session, flat.maruf)
+    return rent(receipt, funds, flat.rabbi, **(fields | changes))
+
+
+def test_a_general_payment_keeps_its_own_words(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf (member) paid Rabbi ৳500 for "Eid cleaning"
+    WHEN  he records it as a general payment with those words; then sends it
+          again as it was, and with the words "Eid gift"
+    THEN  it is a general payment that says "Eid cleaning"; the second answers
+          the saved one, and the third is refused, 409
+    """
+    data = for_eid(session, flat, funds)
+
+    saved, _ = service.record_fund_in(session, flat.maruf, data, clock())
+    again, saved_now = service.record_fund_in(session, flat.maruf, data, clock())
+    with pytest.raises(HTTPException) as refused:
+        other = data.model_copy(update={"note": "Eid gift"})
+        service.record_fund_in(session, flat.maruf, other, clock())
+
+    assert (saved.paid_for, saved.note) == (PaidFor.GENERAL, "Eid cleaning")
+    assert (again.id, saved_now) == (saved.id, False)
+    assert refused.value.status_code == 409
+
+
+@pytest.mark.parametrize("change", ["edited", "corrected"])
+def test_a_payments_words_change_by_edit_or_correction_and_history_keeps_both(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, change: str
+) -> None:
+    """
+    GIVEN Maruf's ৳500 to Rabbi for "Eid cleaning", waiting or confirmed
+    WHEN  Maruf edits it, or Rabbi corrects it, to say "Eid gift"
+    THEN  it says "Eid gift", and its history has the old and new words
+    """
+    data = for_eid(session, flat, funds)
+    service.record_fund_in(session, flat.maruf, data, clock())
+    fields: dict[str, Any] = {
+        "kind": "fund_in",
+        "occurred_on": TODAY,
+        "amount": Decimal(500),
+        "paid_for": "general",
+        "note": "Eid gift",
+        "method": "bkash",
+        "transaction_ref": "8K2Q91",
+        "holder_id": flat.rabbi.id,
+        "receipt_id": data.receipt_id,
+        "reason": "It was a gift",
+    }
+
+    if change == "edited":
+        edit = FundInEditIn(**fields)
+        page = service.edit_fund_in(session, flat.maruf, data.id, edit, clock())
+    else:
+        confirm(session, flat.rabbi, data.id, clock())
+        correction = FundInCorrectionIn(id=uuid.uuid7(), **fields)
+        service.record_correction(session, flat.rabbi, data.id, correction, clock())
+        page = service.read_entry(session, flat.rabbi, correction.id)
+
+    assert page.note == "Eid gift"
+    assert page.history is not None
+    assert [(each.field, each.old, each.new) for each in page.history[0].changes] == [
+        (EntryField.NOTE, "Eid cleaning", "Eid gift")
+    ]
