@@ -808,9 +808,9 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 
 ### B70 — Hand over cash and hand back
 
-- [x] T70.1 web integration — cash goes to another holder, with a photo if wanted
-- [x] T70.2 web integration — money given goes back to a holder of its fund; Which fund? is hidden with one choice
-- [x] T70.3 web integration — the owner moves cash into the other fund; a keeper isn't offered it
+- [x] T70.1 web integration — cash goes to another holder, with a photo if wanted ✅
+- [x] T70.2 web integration — money given goes back to a holder of its fund; Which fund? is hidden with one choice ✅
+- [x] T70.3 web integration — the owner moves cash into the other fund; a keeper isn't offered it ✅
 
 ### B71 — A refund isn't an expense
 

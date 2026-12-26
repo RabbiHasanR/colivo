@@ -160,6 +160,56 @@ export function holdText(
   return `You hold ${formatTaka(mine)} of the ${fundWords(fund?.kind ?? null)}.`;
 }
 
+/** Money I can hand over: cash I hold of a fund, or was given from it. */
+export interface HandSource {
+  /** "home" or "grocery"; "home-given" or "grocery-given" for money given. */
+  value: string;
+  label: string;
+  kind: string;
+  given: boolean;
+  /** What I can hand over of it, as the API sends it. */
+  amount: string;
+}
+
+/**
+ * What I can hand over or back (Phase 5, B70), the home fund first: the
+ * cash of each fund I hold, and money given to me that isn't spent.
+ */
+export function handSources(
+  funds: ReadonlyArray<{
+    kind: string;
+    holders: ReadonlyArray<{ id: string; can_spend: string }>;
+    with_shoppers: ReadonlyArray<{ id: string; can_spend: string }>;
+  }> | null,
+  myId: string,
+): HandSource[] {
+  const sources: HandSource[] = [];
+  for (const { kind, holders, with_shoppers } of homeFirst(funds)) {
+    const held = holders.find(({ id }) => id === myId);
+    if (held) {
+      const amount = held.can_spend;
+      const label = fundName(kind);
+      sources.push({ value: kind, label, kind, given: false, amount });
+    }
+    const given = with_shoppers.find(({ id }) => id === myId);
+    if (given && !isNone(given.can_spend)) {
+      const amount = given.can_spend;
+      const label =
+        kind === 'home'
+          ? 'Home fund money given to you'
+          : 'Grocery money given to you';
+      sources.push({
+        value: `${kind}-given`,
+        label,
+        kind,
+        given: true,
+        amount,
+      });
+    }
+  }
+  return sources;
+}
+
 interface Moved {
   id: string;
   occurred_on: string;
