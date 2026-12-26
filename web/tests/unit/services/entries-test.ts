@@ -38,7 +38,9 @@ import {
   entryApi,
   entryUpdatesApi,
   groceries,
+  giveEntry,
   groceryEdit,
+  handoverEntry,
   historyRow,
   saveFundInApi,
   saveGiveApi,
@@ -551,6 +553,63 @@ module('Unit | Service | entries', function (hooks) {
     assert.deepEqual(await log.sent(), ['POST entries/give']);
     assert.deepEqual(entries.month?.spendable_by, now);
   });
+
+  const joins = [
+    // [what is sent, the entry answered, its request]
+    [
+      'money given',
+      giveEntry(),
+      (service: EntriesService) =>
+        service.give({
+          id: ENTRY_ID,
+          fund_id: GROCERY_FUND_ID,
+          member_id: MARUF.id,
+          occurred_on: '2026-12-12',
+          amount: '500',
+        }),
+      'POST entries/give',
+    ],
+    [
+      'cash handed over',
+      handoverEntry(),
+      (service: EntriesService) =>
+        service.handOver({
+          id: ENTRY_ID,
+          fund_id: GROCERY_FUND_ID,
+          holder_id: HIJAM.id,
+          from: 'held',
+          occurred_on: '2026-12-12',
+          amount: '1000',
+        }),
+      'POST entries/handover',
+    ],
+  ] as const;
+  for (const [what, answered, send, request] of joins) {
+    test(`${what} joins the month on screen, with no read`, async function (assert) {
+      // GIVEN Funds shows December, with a refund of 10 Dec
+      // WHEN  ${what} on 12 Dec is saved
+      // THEN  only it is sent, and December lists it above the refund
+      const log = requestLog();
+      const refund = refundEntry({ occurred_on: '2026-12-10' });
+      worker.use(
+        log.handler,
+        entriesApi(entriesMonth({ entries: [refund] })),
+        saveGiveApi(() => ({ ...answered, funds: [], spendable_by: [] })),
+        saveHandoverApi(() => ({ ...answered, funds: [], spendable_by: [] })),
+      );
+      const entries = entriesService(this.owner);
+      await entries.openMonth();
+      log.clear();
+
+      await send(entries);
+
+      assert.deepEqual(await log.sent(), [request]);
+      assert.deepEqual(
+        entries.month?.entries.map(({ id }) => id),
+        [ENTRY_ID, refund.id],
+      );
+    });
+  }
 
   /** Maruf's ৳80 of grocery money handed back to Shusil. */
   const handBack = {

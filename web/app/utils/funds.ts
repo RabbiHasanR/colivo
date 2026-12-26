@@ -75,7 +75,7 @@ export function fundWords(kind: string | null): string {
 }
 
 /** A fund's name: "Home fund", "Grocery fund". */
-export function fundName(kind: string): string {
+export function fundName(kind: string | null): string {
   return kind === 'home' ? 'Home fund' : 'Grocery fund';
 }
 

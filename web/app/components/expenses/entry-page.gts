@@ -32,6 +32,7 @@ import { fundOf } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, monthName, monthOf } from '../../utils/months';
 import { firstName } from '../../utils/names';
+import { isMove, moveFactsText, moveText } from '../../utils/moves';
 import { paymentFactsText, purposeText } from '../../utils/payments';
 import PaymentForm from '../i-paid/payment-form';
 import Button, { buttonClasses } from '../ui/button';
@@ -47,6 +48,16 @@ import EntryStatus from './entry-status';
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
 const CELL = 'px-3.5 py-[11px] text-left whitespace-nowrap';
+const BACK =
+  '-my-3 inline-flex min-h-touch items-center text-primary hover:text-primary-hover';
+
+/** What each kind is called over its title; the others are money moved. */
+const EYEBROWS: Partial<Record<Entry['kind'], string>> = {
+  grocery: 'Grocery entry',
+  bill: 'Bill entry',
+  return: 'Return',
+  fund_in: 'Payment',
+};
 
 type HistoryRow = NonNullable<Entry['history']>[number];
 
@@ -87,9 +98,14 @@ export default class EntryPage extends Component {
     return this.entries.opened;
   }
 
-  /** The entry's month, where "‹ Expenses" goes back to (B48). */
+  /** The entry's month, where "‹ Expenses" or "‹ Funds" goes back to (B48). */
   get month(): string {
     return monthOf(this.entry?.occurred_on ?? '');
+  }
+
+  /** Money still in someone's hands: it is listed on Funds (Phase 5 B63). */
+  get isMoved(): boolean {
+    return this.entry !== null && isMove(this.entry);
   }
 
   /** Money paid into a fund, not groceries (Phase 5 B1). */
@@ -132,37 +148,37 @@ export default class EntryPage extends Component {
     return this.entry?.kind === 'return';
   }
 
-  /** "Grocery entry · October", "Payment · December", "Bill entry · …". */
+  /** "Grocery entry · October", "Payment · December", "Money moved · …". */
   get eyebrow(): string {
-    const date = this.entry?.occurred_on ?? '';
-    const what = this.isPayment
-      ? 'Payment'
-      : this.isBill
-        ? 'Bill entry'
-        : this.isReturn
-          ? 'Return'
-          : 'Grocery entry';
-    return date ? `${what} · ${monthName(monthOf(date))}` : '';
+    const { entry } = this;
+    if (!entry) return '';
+    const what = EYEBROWS[entry.kind] ?? 'Money moved';
+    return `${what} · ${monthName(monthOf(entry.occurred_on))}`;
   }
 
-  /** Groceries' items, what a payment was for ("Rent"), or a bill's name. */
+  /**
+   * Groceries' items, what a payment was for ("Rent"), a bill's name, or
+   * what else moved ("Given for Plumber").
+   */
   get title(): string {
     const entry = this.entry;
     if (!entry) return '';
     if (this.isPayment || this.isBill) return purposeText(entry);
     if (this.isReturn) return 'Return or exchange';
+    if (this.isMoved) return moveText(entry);
     return itemsText(entry);
   }
 
   /**
    * "12 Oct 2026 · bought by Maruf · paid from their pocket"; a bill's
    * "paid by Maruf to Rahima"; or a payment's: whom it was paid to, how,
-   * and its transaction ID.
+   * and its transaction ID; else who had the money and has it now.
    */
   get facts(): string {
     const entry = this.entry;
     if (!entry) return '';
     if (this.isPayment) return paymentFactsText(entry);
+    if (this.isMoved) return moveFactsText(entry);
     if (this.isReturn) {
       return `${formatDate(entry.occurred_on)} · returned by ${firstName(entry.member.name)}`;
     }
@@ -178,9 +194,9 @@ export default class EntryPage extends Component {
     return this.entry && this.isBill ? billNote(this.entry) : null;
   }
 
-  /** What each source paid of groceries (B57); a payment has no parts. */
+  /** What each source paid of an expense (B57). */
   get paid(): PaidPart[] {
-    if (!this.entry || this.isPayment || this.isReturn) return [];
+    if (!this.entry || this.isMoved || this.isReturn) return [];
     return paidParts(this.entry, this.myId);
   }
 
@@ -278,12 +294,21 @@ export default class EntryPage extends Component {
       <div class="flex flex-col gap-5" data-test-entry-page>
         <div class="flex flex-col gap-1">
           <p class="text-[13px] text-muted">
-            <LinkTo
-              @route="authenticated.expenses.index"
-              @query={{hash month=this.month}}
-              class="-my-3 inline-flex min-h-touch items-center text-primary hover:text-primary-hover"
-              data-test-back-to-expenses
-            >‹ Expenses</LinkTo>
+            {{#if this.isMoved}}
+              <LinkTo
+                @route="authenticated.funds"
+                @query={{hash month=this.month}}
+                class={{BACK}}
+                data-test-back-to-funds
+              >‹ Funds</LinkTo>
+            {{else}}
+              <LinkTo
+                @route="authenticated.expenses.index"
+                @query={{hash month=this.month}}
+                class={{BACK}}
+                data-test-back-to-expenses
+              >‹ Expenses</LinkTo>
+            {{/if}}
           </p>
           <p class="text-[13px] text-muted" data-test-entry-eyebrow>
             {{this.eyebrow}}

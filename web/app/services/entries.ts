@@ -82,7 +82,10 @@ export default class EntriesService extends Service {
   @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
 
-  /** The month on Expenses: its entries, latest first, and what it spent (B6). */
+  /**
+   * The month on Expenses or Funds: its entries, latest first, and what it
+   * spent (B6).
+   */
   @tracked month: EntriesMonth | null = null;
 
   /**
@@ -115,8 +118,10 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * A month's entries for the Groceries tab: those on screen while Expenses
-   * is open on that month, as saves keep them up to date; else they are read.
+   * A month's entries for Expenses or Funds: those on screen while one of
+   * them is open on that month, as saves keep them up to date; else they
+   * are read. A route puts them on screen again from `setupController`,
+   * after the page it leaves closed.
    */
   async openMonth(month?: string): Promise<void> {
     if (this.month && this.asked === month) return;
@@ -411,14 +416,16 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * Give a shopper grocery money (B25): it is locked with the giver until
-   * the shopper confirms it (B65).
+   * Give a member money to spend (B25): it is locked with the giver until
+   * the member confirms it (B65), and joins the month on screen (Phase 5,
+   * B63).
    */
   async give(fields: GiveFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
       saveGive(fields),
     );
     await this.fundsChanged(content.data);
+    this.showSaved(content.data);
     return content.data;
   }
 
@@ -437,13 +444,15 @@ export default class EntriesService extends Service {
 
   /**
    * Hand cash to a holder (B30, B31), or a shopper's leftover back (B28):
-   * it is locked with the sender at once.
+   * it is locked with the sender at once, and joins the month on screen
+   * (Phase 5, B63).
    */
   async handOver(fields: HandoverFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
       saveHandover(fields),
     );
     await this.fundsChanged(content.data);
+    this.showSaved(content.data);
     return content.data;
   }
 

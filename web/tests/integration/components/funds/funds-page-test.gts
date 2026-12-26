@@ -1,8 +1,21 @@
 import { module, test } from 'qunit';
-import { findAll, render } from '@ember/test-helpers';
+import { click, findAll, render, select } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { COOK_BILL_REF } from 'colivo-web/tests/helpers/bills';
+import {
+  CORRECTION_ID,
+  type Entry,
+  decideEntryApi,
+  entriesApi,
+  entriesMonth,
+  entry,
+  fundInEntry,
+  giveEntry,
+  handoverEntry,
+  refundEntry,
+  returnEntry,
+} from 'colivo-web/tests/helpers/entries';
 import {
   HIJAM,
   MARUF,
@@ -13,7 +26,7 @@ import {
   keeper,
   shopper,
 } from 'colivo-web/tests/helpers/funds';
-import { setupMsw } from 'colivo-web/tests/helpers/msw';
+import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { owner } from 'colivo-web/tests/helpers/members';
 import FundsPage from 'colivo-web/components/funds/funds-page';
 
@@ -26,6 +39,20 @@ const texts = (selector: string) =>
 /** A fund's card, and one of its parts. */
 const card = (kind: string, part = '') =>
   `[data-test-fund-card="${kind}"] ${part}`;
+
+/** The list's rows, each as its cells' text. */
+const rows = () =>
+  findAll('[data-test-entry]').map((row) =>
+    [...row.querySelectorAll('td')].map((cell) =>
+      cell.textContent?.trim().replace(/\s+/g, ' '),
+    ),
+  );
+
+/** The ids of the list's rows. */
+const listed = () =>
+  findAll('[data-test-entry]').map((row) =>
+    row.getAttribute('data-test-entry'),
+  );
 
 module('Integration | Component | funds/funds-page', function (hooks) {
   setupRenderingTest(hooks);
@@ -130,5 +157,284 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       .dom(card('grocery', '[data-test-running-low]'))
       .hasText('Running low');
     assert.dom(card('home', '[data-test-running-low]')).doesNotExist();
+  });
+
+  test('the list says what each money that moved was, between whom, and where it stands', async function (assert) {
+    // GIVEN this month has every kind of money that moves, and groceries, a
+    //       bill paid and a return
+    // WHEN  Funds shows
+    // THEN  each row says when, what, the fund, from whom, to whom, how much
+    //       and its status; the expenses and the return aren't listed
+    const confirmed = { status: 'confirmed', waiting_for: null } as const;
+    const rabbi = keeper(owner);
+    const shusil = keeper(SHUSIL);
+    this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
+    this.owner.lookup('service:entries').month = entriesMonth({
+      entries: [
+        fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' }),
+        entry({ id: 'groceries' }),
+        fundInEntry({
+          id: 'own',
+          member: shusil,
+          holder: shusil,
+          created_by: SHUSIL.name,
+          ...confirmed,
+        }),
+        giveEntry({ id: 'for-groceries', ...confirmed }),
+        giveEntry({
+          id: 'for-cook',
+          amount: '1500.00',
+          fund: 'home',
+          bill: COOK_BILL_REF,
+          bill_name: 'Cook',
+          ...confirmed,
+        }),
+        handoverEntry({
+          id: 'back',
+          amount: '80.00',
+          shared_from: 'given',
+          fund: 'grocery',
+          ...confirmed,
+        }),
+        handoverEntry({
+          id: 'over',
+          status: 'rejected',
+          reject_reason: 'not_received',
+          waiting_for: null,
+        }),
+        handoverEntry({
+          id: 'moved',
+          amount: '300.00',
+          fund: 'grocery',
+          to_fund: 'home',
+          member: rabbi,
+          holder: rabbi,
+          created_by: owner.name,
+          ...confirmed,
+        }),
+        entry({ id: 'bill', kind: 'bill' }),
+        refundEntry({ id: 'refund', status: 'withdrawn', waiting_for: null }),
+        returnEntry({ id: 'return' }),
+      ],
+    });
+
+    await render(<template><FundsPage /></template>);
+
+    assert.deepEqual(rows(), [
+      // [date, what, fund, from, to, amount, status]
+      [
+        '12 Dec',
+        'Rent',
+        'Home fund',
+        'Maruf',
+        'Hijam',
+        '৳1,000',
+        'Waiting for Hijam',
+      ],
+      [
+        '12 Dec',
+        'Put in',
+        'Grocery fund',
+        'Shusil',
+        'Shusil (keeps it)',
+        '৳1,000',
+        'Confirmed',
+      ],
+      [
+        '12 Dec',
+        'Given for groceries',
+        'Grocery fund',
+        'Hijam',
+        'Maruf',
+        '৳500',
+        'Confirmed',
+      ],
+      [
+        '12 Dec',
+        'Given for Cook',
+        'Home fund',
+        'Hijam',
+        'Maruf',
+        '৳1,500',
+        'Confirmed',
+      ],
+      [
+        '12 Dec',
+        'Handed back',
+        'Grocery fund',
+        'Maruf',
+        'Hijam',
+        '৳80',
+        'Confirmed',
+      ],
+      [
+        '12 Dec',
+        'Handed over',
+        'Home fund',
+        'Maruf',
+        'Hijam',
+        '৳1,000',
+        'Rejected · Money not received',
+      ],
+      [
+        '12 Dec',
+        'Moved to the home fund',
+        'Grocery fund',
+        'Rabbi',
+        'Rabbi (keeps it)',
+        '৳300',
+        'Confirmed',
+      ],
+      [
+        '12 Dec',
+        'Refund',
+        'Home fund',
+        'Rabbi',
+        'Hijam',
+        '৳2,000',
+        'Withdrawn',
+      ],
+    ]);
+  });
+
+  test("one of another month that waits is listed, and this month's are listed once", async function (assert) {
+    // GIVEN December's give of 12 Dec waits, as do a handover of 28 Nov and
+    //       a correction of a payment; December also has a refund of 5 Dec
+    // WHEN  Funds shows December
+    // THEN  it lists the give once, the refund, then November's handover,
+    //       latest first; the correction isn't a row
+    const give = giveEntry({ id: 'give' });
+    this.owner.lookup('service:entries').month = entriesMonth({
+      entries: [give, refundEntry({ id: 'refund', occurred_on: '2026-12-05' })],
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({ waiting: [give] }),
+      homeFund({
+        waiting: [
+          handoverEntry({ id: 'november', occurred_on: '2026-11-28' }),
+          fundInEntry({ id: CORRECTION_ID, original_id: 'payment' }),
+        ],
+      }),
+    ];
+
+    await render(<template><FundsPage /></template>);
+
+    assert.deepEqual(listed(), ['give', 'refund', 'november']);
+  });
+
+  test('what waits for me is at the top with its buttons, and what I sent has Withdraw', async function (assert) {
+    // GIVEN Hijam hands me (Rabbi) ৳1,000 of the home fund, and I gave Maruf
+    //       ৳500 of grocery money; both wait
+    // WHEN  Funds shows, and I press Confirm
+    // THEN  the handover was at the top with Confirm and Not received, its
+    //       row had none, and the give's row had Withdraw; now nothing is at
+    //       the top and the handover's row reads Confirmed
+    const handover = handoverEntry({
+      id: 'handover',
+      member: HIJAM,
+      holder: keeper(owner),
+      created_by: HIJAM.name,
+      waiting_for: keeper(owner),
+      can_confirm: true,
+    });
+    const give = giveEntry({
+      id: 'give',
+      holder: keeper(owner),
+      created_by: owner.name,
+      can_withdraw: true,
+    });
+    const grocery = groceryFund({ waiting: [give] });
+    worker.use(
+      entriesApi(entriesMonth({ entries: [handover, give] })),
+      decideEntryApi({
+        ...handover,
+        status: 'confirmed',
+        waiting_for: null,
+        can_confirm: false,
+        funds: [grocery, homeFund()],
+        spendable_by: [],
+      }),
+    );
+    await this.owner.lookup('service:entries').openMonth();
+    this.owner.lookup('service:funds').shown = [
+      grocery,
+      homeFund({ waiting: [handover] }),
+    ];
+    await render(<template><FundsPage /></template>);
+    assert.deepEqual(texts('[data-test-my-turn]'), [
+      'Hijam Shusil hands over ৳1,000 of the home fund Confirm Not received',
+    ]);
+    assert.dom('[data-test-entry="handover"] button').doesNotExist();
+    assert.deepEqual(texts('[data-test-entry="give"] button'), ['Withdraw']);
+
+    await click('[data-test-my-turn] [data-test-confirm-entry]');
+
+    assert.dom('[data-test-my-turn]').doesNotExist();
+    assert
+      .dom('[data-test-entry="handover"] [data-test-entry-status]')
+      .hasText('Confirmed');
+  });
+
+  test('the fund tabs and the person filter work together', async function (assert) {
+    // GIVEN this month Maruf paid rent into the home fund, Hijam gave him
+    //       grocery money, cash moved from the grocery fund to the home
+    //       fund, and I (Rabbi) refunded Hijam
+    // WHEN  I choose the Home fund tab, then Maruf
+    // THEN  the tab lists what touched the home fund; with Maruf, only what
+    //       he paid or got of it; Person offers everyone, me, then the
+    //       others A to Z
+    this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
+    this.owner.lookup('service:entries').month = entriesMonth({
+      entries: [
+        fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' }),
+        giveEntry({ id: 'give' }),
+        handoverEntry({
+          id: 'moved',
+          fund: 'grocery',
+          to_fund: 'home',
+          member: keeper(SHUSIL),
+        }),
+        refundEntry({ id: 'refund', holder: keeper(owner) }),
+      ],
+    });
+    await render(<template><FundsPage /></template>);
+    assert.deepEqual(texts('[data-test-fund-tab]'), [
+      'All',
+      'Home fund',
+      'Grocery fund',
+    ]);
+    assert.deepEqual(texts('[data-test-filter-person] option'), [
+      'Everyone',
+      'Me',
+      'Hijam Shusil',
+      'Maruf',
+      'Shusil',
+    ]);
+
+    await click('[data-test-fund-tab="home"]');
+    assert.deepEqual(listed(), ['rent', 'moved', 'refund']);
+
+    await select('[data-test-filter-person]', MARUF.id);
+    assert.deepEqual(listed(), ['rent']);
+  });
+
+  test('a row says who added it, when it was someone else', async function (assert) {
+    // GIVEN Rabbi recorded the ৳1,000 Maruf put in; Maruf recorded his own
+    // WHEN  Funds shows
+    // THEN  only the first says "added by Rabbi", under Maruf
+    const from = (id: string) => `[data-test-entry="${id}"] [data-test-from]`;
+    const months: Entry[] = [
+      fundInEntry({ id: 'recorded', created_by: owner.name }),
+      fundInEntry({ id: 'own' }),
+    ];
+    this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
+    this.owner.lookup('service:entries').month = entriesMonth({
+      entries: months,
+    });
+
+    await render(<template><FundsPage /></template>);
+
+    assert.dom(from('recorded')).hasText('Maruf added by Rabbi');
+    assert.dom(from('own')).hasText('Maruf');
   });
 });

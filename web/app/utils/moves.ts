@@ -1,0 +1,104 @@
+import { formatDate } from './dates';
+import { isCorrection } from './entries';
+import { fundWords } from './funds';
+import { firstName } from './names';
+import { methodText, purposeText } from './payments';
+
+interface Person {
+  id: string;
+  name: string;
+}
+
+/** Money that moved, as these helpers need it. */
+interface Move {
+  id: string;
+  kind: string;
+  occurred_on: string;
+  member: Person;
+  holder: Person | null;
+  shared_from: string | null;
+  fund: string | null;
+  to_fund: string | null;
+  paid_for: string | null;
+  bill_name: string | null;
+  original_id: string | null;
+}
+
+/** The kinds of money that stays with someone at home. */
+const MOVES = ['fund_in', 'give', 'handover', 'refund'];
+
+/**
+ * Whether an entry is money still in someone's hands, as Funds lists it:
+ * put in, given, handed over, handed back or refunded. Expenses and their
+ * returns aren't (Phase 5, B63).
+ */
+export function isMove(entry: { kind: string }): boolean {
+  return MOVES.includes(entry.kind);
+}
+
+/**
+ * The money that moved, latest first (B63): the month's, and what still
+ * waits from any other month. A correction that waits is said on the entry
+ * it corrects.
+ */
+export function movesOf<T extends Move>(
+  month: readonly T[],
+  waiting: readonly T[],
+): T[] {
+  const moves = month.filter(isMove);
+  const others = waiting.filter(
+    (entry) =>
+      !isCorrection(entry) && !moves.some((each) => each.id === entry.id),
+  );
+  return [...moves, ...others].sort((a, b) =>
+    b.occurred_on.localeCompare(a.occurred_on),
+  );
+}
+
+/** What a move was: "Rent", "Given for Plumber", "Handed back" (B63). */
+export function moveText(entry: Move): string {
+  if (entry.kind === 'give') {
+    return `Given for ${entry.bill_name ?? 'groceries'}`;
+  }
+  if (entry.kind === 'refund') return 'Refund';
+  if (entry.kind === 'fund_in') {
+    return entry.paid_for ? purposeText(entry) : 'Put in';
+  }
+  if (entry.to_fund) return `Moved to the ${fundWords(entry.to_fund)}`;
+  return entry.shared_from === 'given' ? 'Handed back' : 'Handed over';
+}
+
+/**
+ * Who had the money before and after. Whoever holds a fund's cash is the
+ * entry's holder: they get what is put in and handed over, and pay out what
+ * is given and refunded.
+ */
+export function moveBetween(entry: Pick<Move, 'kind' | 'member' | 'holder'>): {
+  from: Person;
+  to: Person;
+} {
+  const { member } = entry;
+  const holder = entry.holder ?? member;
+  return entry.kind === 'give' || entry.kind === 'refund'
+    ? { from: holder, to: member }
+    : { from: member, to: holder };
+}
+
+/**
+ * A move's facts on its page: "12 Dec 2026 · from Rabbi to Maruf · home
+ * fund · bKash · Transaction ID 8F3K2Q" (B63).
+ */
+export function moveFactsText(
+  entry: Move & { method: string | null; transaction_ref: string | null },
+): string {
+  const { from, to } = moveBetween(entry);
+  return [
+    formatDate(entry.occurred_on),
+    `from ${firstName(from.name)} to ${firstName(to.name)}`,
+    fundWords(entry.fund),
+    entry.method && methodText(entry.method),
+    entry.transaction_ref && `Transaction ID ${entry.transaction_ref}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}

@@ -3,14 +3,16 @@ import Route from '@ember/routing/route';
 import type Transition from '@ember/routing/transition';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
+import type { EntriesMonth } from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 
 export interface FundsModel {
   /** The month asked for: none for this month. */
   month: string | undefined;
-  /** The month's funds, put on screen. */
+  /** The month's funds and entries, put on screen. */
   funds: Fund[];
+  entries: EntriesMonth | null;
 }
 
 /**
@@ -29,7 +31,7 @@ export default class AuthenticatedFundsRoute extends Route {
       this.funds.list(asked),
       this.entries.openMonth(asked),
     ]);
-    return { month: asked, funds };
+    return { month: asked, funds, entries: this.entries.month };
   }
 
   override setupController(
@@ -39,6 +41,7 @@ export default class AuthenticatedFundsRoute extends Route {
   ): void {
     super.setupController(controller, model, transition);
     this.funds.show(model.funds, model.month);
+    this.entries.month = model.entries;
   }
 
   /** What the services show is on screen: none once Funds closes. */

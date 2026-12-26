@@ -24,6 +24,7 @@ import {
   entriesApi,
   entriesMonth,
   entry,
+  giveEntry,
   saveFundInApi,
   saveGiveApi,
   saveGroceriesApi,
@@ -897,6 +898,34 @@ module('Acceptance | funds', function (hooks) {
       'GET me',
     ]);
     assert.dom('[data-test-fund-card="home"]').exists();
+  });
+
+  test('from Expenses to Funds and back, each page shows its own list', async function (assert) {
+    // GIVEN the owner is logged in; this month Maruf bought groceries, and
+    //       Hijam gave him ৳500
+    // WHEN  the owner opens Expenses, then Funds, then Expenses again
+    // THEN  Expenses lists the groceries, Funds the money given, and
+    //       Expenses the groceries again
+    const groceries = entry({ id: 'groceries' });
+    const give = giveEntry({ id: 'give' });
+    worker.use(
+      loggedInAs('owner'),
+      entriesApi(entriesMonth({ entries: [groceries, give] })),
+      ...membersApi([owner, MARUF]),
+      ...fundsApi(),
+    );
+    const listed = () =>
+      findAll('[data-test-entry]').map((row) =>
+        row.getAttribute('data-test-entry'),
+      );
+    const lists: unknown[] = [];
+
+    for (const page of ['/expenses', '/funds', '/expenses']) {
+      await visit(page);
+      lists.push(listed());
+    }
+
+    assert.deepEqual(lists, [['groceries'], ['give'], ['groceries']]);
   });
 
   test('acceptance: reloading Funds asks only for the funds, and money put in says who added it', async function (assert) {

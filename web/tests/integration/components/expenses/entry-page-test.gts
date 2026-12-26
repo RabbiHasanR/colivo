@@ -28,7 +28,11 @@ import {
   editEntryApi,
   entry,
   entryApi,
+  fundInEntry,
+  giveEntry,
+  handoverEntry,
   historyRow,
+  refundEntry,
   returnEntry,
 } from 'colivo-web/tests/helpers/entries';
 import {
@@ -579,6 +583,69 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
         '12 Dec 2026 · paid by Maruf to Hijam · bKash · Transaction ID 8F3K2Q',
       );
     assert.dom('[data-test-entry-paid]').doesNotExist();
+  });
+
+  const moves = [
+    // [the money that moved, its title, its facts]
+    [
+      giveEntry({ fund: 'home', bill_name: 'Plumber' }),
+      'Given for Plumber',
+      '12 Dec 2026 · from Hijam to Maruf · home fund',
+    ],
+    [
+      handoverEntry(),
+      'Handed over',
+      '12 Dec 2026 · from Maruf to Hijam · home fund',
+    ],
+    [
+      handoverEntry({ fund: 'grocery', shared_from: 'given' }),
+      'Handed back',
+      '12 Dec 2026 · from Maruf to Hijam · grocery fund',
+    ],
+    [
+      refundEntry({ transaction_ref: '8F3K2Q' }),
+      'Refund',
+      '12 Dec 2026 · from Rabbi to Hijam · home fund · bKash · Transaction ID 8F3K2Q',
+    ],
+  ] as const;
+  for (const [moved, title, facts] of moves) {
+    test(`money that moved says what it was, between whom, and goes back to Funds (${title})`, async function (assert) {
+      // GIVEN an entry of 12 December: ${title}
+      // WHEN  I open it
+      // THEN  it reads "Money moved · December", "${title}" as its title and
+      //       "${facts}", with no pocket line; "‹ Funds" goes to December's
+      //       Funds
+      (this.owner as unknown as { setupRouter(): void }).setupRouter();
+      this.owner.lookup('service:session').me = me('member');
+      this.owner.lookup('service:entries').opened = { ...moved, history: [] };
+
+      await render(<template><EntryPage /></template>);
+
+      assert.dom('[data-test-entry-eyebrow]').hasText('Money moved · December');
+      assert.dom('[data-test-entry-title]').hasText(title);
+      assert.dom('[data-test-entry-facts]').hasText(facts);
+      assert.dom('[data-test-entry-paid]').doesNotExist();
+      assert
+        .dom('[data-test-back-to-funds]')
+        .hasText('‹ Funds')
+        .hasAttribute('href', '/funds?month=2026-12-01');
+    });
+  }
+
+  test('money put in goes back to Funds too', async function (assert) {
+    // GIVEN Maruf's ৳1,000 put in the grocery fund on 12 December
+    // WHEN  I open it
+    // THEN  "‹ Funds" goes to December's Funds
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = fundInEntry({ history: [] });
+
+    await render(<template><EntryPage /></template>);
+
+    assert
+      .dom('[data-test-back-to-funds]')
+      .hasText('‹ Funds')
+      .hasAttribute('href', '/funds?month=2026-12-01');
   });
 
   test('a bill paid names its bill, who paid it and whom it was paid to', async function (assert) {

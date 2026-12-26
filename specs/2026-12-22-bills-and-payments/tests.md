@@ -747,14 +747,14 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 ### B63 — One list of the money that moved
 
 - [x] T63.1 unit — `test_a_fund_lists_payments_in_waiting_whatever_their_month` ✅ (corrections too; nobody's cash is locked by them)
-- [x] T63.2 web integration — each kind's What, Fund, From, To, Amount and Status; no expenses or returns
-- [x] T63.3 web integration — a waiting one of another month is listed; this month's are listed once
-- [x] T63.4 web integration — my turn is at the top with Confirm and Not received; my own has Withdraw
-- [x] T63.5 web integration — the fund tabs and the person filter work together
-- [x] T63.6 web integration — "added by Rabbi" when someone else recorded it
-- [x] T63.7 web integration — the entry page names money given, handed over, handed back and refunded, with ‹ Funds
-- [x] T63.8 web unit — service: a give or handover joins the month on screen with no read
-- [x] T63.9 web acceptance — from Expenses to Funds and back, each page shows its own list
+- [x] T63.2 web integration — each kind's What, Fund, From, To, Amount and Status; no expenses or returns ✅
+- [x] T63.3 web integration — a waiting one of another month is listed; this month's are listed once ✅
+- [x] T63.4 web integration — my turn is at the top with Confirm and Not received; my own has Withdraw ✅
+- [x] T63.5 web integration — the fund tabs and the person filter work together ✅
+- [x] T63.6 web integration — "added by Rabbi" when someone else recorded it ✅
+- [x] T63.7 web integration — the entry page names money given, handed over, handed back and refunded, with ‹ Funds ✅
+- [x] T63.8 web unit — service: a give or handover joins the month on screen with no read ✅
+- [x] T63.9 web acceptance — from Expenses to Funds and back, each page shows its own list ✅
 
 ### B64 — One + Move money form
 

@@ -102,6 +102,59 @@ export function groceries(fields: Partial<GroceryFields> = {}): GroceryFields {
   };
 }
 
+/** Maruf's ৳1,000 put in the grocery fund on 12 Dec, waiting for Hijam. */
+export function fundInEntry(fields: Partial<Entry> = {}): Entry {
+  return entry({
+    kind: 'fund_in',
+    amount: '1000.00',
+    pocket_part: '1000.00',
+    fund: 'grocery',
+    holder: HIJAM,
+    note: null,
+    money_back: null,
+    waiting_for: HIJAM,
+    ...fields,
+  });
+}
+
+/** Hijam's ৳500 of grocery money given to Maruf on 12 Dec, waiting for him. */
+export function giveEntry(fields: Partial<Entry> = {}): Entry {
+  return entry({
+    kind: 'give',
+    amount: '500.00',
+    pocket_part: '0.00',
+    shared_part: '500.00',
+    shared_from: 'held',
+    fund: 'grocery',
+    holder: HIJAM,
+    note: null,
+    receipt_id: null,
+    created_by: HIJAM.name,
+    created_by_role: 'manager',
+    money_back: null,
+    waiting_for: MARUF,
+    ...fields,
+  });
+}
+
+/** Maruf hands Hijam ৳1,000 of the home fund on 12 Dec, waiting for Hijam. */
+export function handoverEntry(fields: Partial<Entry> = {}): Entry {
+  return entry({
+    kind: 'handover',
+    amount: '1000.00',
+    pocket_part: '0.00',
+    shared_part: '1000.00',
+    shared_from: 'held',
+    fund: 'home',
+    holder: HIJAM,
+    note: null,
+    receipt_id: null,
+    money_back: null,
+    waiting_for: HIJAM,
+    ...fields,
+  });
+}
+
 /** What a month spent: on groceries, and on bills if `bills` has some. */
 export function spent(groceries: string, bills = '0.00'): Schemas['SpentOut'] {
   const total = (Number(groceries) + Number(bills)).toFixed(2);
