@@ -800,9 +800,9 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 
 ### B69 — Save it to our bills while giving
 
-- [x] T69.1 unit — `test_a_new_bill_is_saved_with_the_money_given_for_it` (sent twice, saved once)
-- [x] T69.2 unit — `test_a_refused_give_saves_no_new_bill` (more than is held; a name already in our bills → 409)
-- [x] T69.3 integration — a fund keeper → 403 (extends `test_a_member_or_fund_keeper_cant_save_a_new_bill`)
+- [x] T69.1 unit — `test_a_new_bill_is_saved_with_the_money_given_for_it` ✅ (sent twice, saved once)
+- [x] T69.2 unit — `test_a_refused_give_saves_no_new_bill` ✅ (more than is held; a name already in our bills → 409)
+- [x] T69.3 integration — a fund keeper → 403 (extends `test_a_member_or_fund_keeper_cant_save_a_new_bill`) ✅
 - [x] T69.4 web integration — Save it to our bills is offered to the owner and managers; a 409 shows on the form
 - [x] T69.5 web unit — service: a bill saved with a give has our bills read again
 

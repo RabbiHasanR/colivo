@@ -2451,8 +2451,9 @@ def test_a_give_sent_again_answers_200_and_is_saved_once(
         {"amount": "-1"},
         {"amount": "1.234"},
         {"bill_id": str(uuid.uuid7()), "note": "Plumber"},
+        {"note": "Plumber", "new_bill": {"name": "Plumber", "bill_class": "other"}},
     ],
-    ids=["৳0", "below ৳0", "3 decimals", "a bill and words"],
+    ids=["৳0", "below ৳0", "3 decimals", "a bill and words", "words and a new bill"],
 )
 def test_a_bad_give_answers_422_and_saves_nothing(
     client: TestClient,
@@ -2466,7 +2467,7 @@ def test_a_bad_give_answers_422_and_saves_nothing(
     """
     GIVEN Maruf holds ৳2,000 of the grocery fund
     WHEN  he gives Hijam ৳0, below ৳0 or an amount with 3 decimals, or says
-          it is both for a bill and for something else
+          two things it is for: a bill, his own words or a new bill
     THEN  it answers 422, and nothing is given
     """
     maruf_holds_2000(session, clock, flat, funds)
@@ -5264,6 +5265,7 @@ def test_a_refund_naming_another_homes_member_or_receipt_answers_404(
     assert session.get(Entry, uuid.UUID(body["id"])) is None
 
 
+@pytest.mark.parametrize("money", ["paid", "given"])
 @pytest.mark.parametrize("keeper", [False, True], ids=["member", "fund keeper"])
 def test_a_member_or_fund_keeper_cant_save_a_new_bill(
     client: TestClient,
@@ -5273,12 +5275,14 @@ def test_a_member_or_fund_keeper_cant_save_a_new_bill(
     flat: Flat,
     funds: Funds,
     keeper: bool,
+    money: str,
 ) -> None:
     """
     GIVEN Maruf is a member, or keeps the home fund too
     WHEN  he sends POST /api/v1/entries/bills for a "Water filter" he paid,
-          saving it to our bills
-    THEN  it answers 403, and neither the bill nor the payment is saved
+          or POST /api/v1/entries/give for one Hijam will pay, saving it to
+          our bills
+    THEN  it answers 403, and neither the bill nor the entry is saved
     """
     if keeper:
         session.add(
@@ -5291,11 +5295,23 @@ def test_a_member_or_fund_keeper_cant_save_a_new_bill(
         )
     log_in_member(client, redis_client, clock, flat.maruf)
     new_bill = {"name": "Water filter", "bill_class": "postpaid"}
-    body = bill_paid_body(flat.maruf, session, paid_from="pocket", new_bill=new_bill)
+    if money == "paid":
+        path = "/api/v1/entries/bills"
+        body = bill_paid_body(
+            flat.maruf, session, paid_from="pocket", new_bill=new_bill
+        )
+    else:
+        path = "/api/v1/entries/give"
+        body = give_body(
+            funds, flat.hijam, fund_id=str(funds.home.id), new_bill=new_bill
+        )
 
-    response = client.post("/api/v1/entries/bills", json=body)
+    response = client.post(path, json=body)
 
     assert response.status_code == 403, response.text
+    assert response.json()["message"] == (
+        "Only the owner or a manager saves a new bill to our bills."
+    )
     assert session.exec(select(BillCategory)).all() == []
     assert session.exec(select(Entry)).all() == []
 

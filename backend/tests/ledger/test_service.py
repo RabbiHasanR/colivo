@@ -11039,20 +11039,22 @@ def test_money_given_from_the_home_fund_says_what_it_is_for(
     assert service.bills_to_pay(session, flat.maruf, NOVEMBER, clock()).lines == []
 
 
-@pytest.mark.parametrize("named", ["a bill to pay", "his own words"])
+@pytest.mark.parametrize("named", ["a bill to pay", "his own words", "a new bill"])
 def test_grocery_money_names_nothing(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock, named: str
 ) -> None:
     """
     GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund and added the cook's
           bill
-    WHEN  he gives Maruf ৳500 of it for the cook's bill, or for "Plumber"
+    WHEN  he gives Maruf ৳500 of it for the cook's bill, for "Plumber", or
+          for a new bill "Plumber"
     THEN  it is refused, 400, and nothing is given
     """
     holding(session, funds, flat.rabbi, "2000", clock)
     said: dict[str, Any] = {
         "a bill to pay": {"bill_id": cooks_bill(session, flat, clock)},
         "his own words": {"note": "Plumber"},
+        "a new bill": {"new_bill": {"name": "Plumber", "bill_class": "other"}},
     }[named]
     data = give(funds, flat.maruf, **said)
 
@@ -11084,3 +11086,67 @@ def test_the_same_give_id_with_other_words_is_refused(
 
     assert refused.value.status_code == 409
     assert session.get_one(Entry, data.id).note == "Plumber"
+
+
+def for_a_new_plumber(funds: Funds, shopper: Membership, **changes: Any) -> GiveIn:
+    """৳800 of the home fund given to ``shopper`` today for "Plumber", saved to
+    our bills as Other with it, with changes."""
+    new_bill = {"name": "Plumber", "bill_class": BillClass.OTHER}
+    fields: dict[str, Any] = {"note": None, "new_bill": new_bill}
+    return for_the_plumber(funds, shopper, **(fields | changes))
+
+
+def test_a_new_bill_is_saved_with_the_money_given_for_it(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the home fund, and Our Flat has no
+          "Plumber" in its bills
+    WHEN  he gives Maruf ৳800 for it, saving it to our bills as Other; and
+          the same give is sent again
+    THEN  the money says "Plumber", our bills have the one new bill, and
+          ৳800 was given once
+    """
+    holds_home_fund(session, funds, flat.rabbi, "2000", clock)
+    data = for_a_new_plumber(funds, flat.maruf)
+
+    saved, _ = service.record_give(session, flat.rabbi, data, clock())
+    again, saved_now = service.record_give(session, flat.rabbi, data, clock())
+
+    assert (saved.bill_name, again.id, saved_now) == ("Plumber", saved.id, False)
+    [bill] = session.exec(select(BillCategory)).all()
+    assert (bill.name, bill.bill_class) == ("Plumber", BillClass.OTHER)
+    assert service.held_cash(session, funds.home.id, flat.rabbi.id) == 1200
+
+
+@pytest.mark.parametrize(
+    ("refused_for", "status"), [("more than he holds", 400), ("a name of ours", 409)]
+)
+def test_a_refused_give_saves_no_new_bill(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    refused_for: str,
+    status: int,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳500 of the home fund, or ৳2,000 of it with
+          "PLUMBER" already in Our Flat's bills
+    WHEN  he gives Maruf ৳800 for a new bill "Plumber"
+    THEN  it is refused, 400 or 409, and neither the bill nor the give is
+          saved
+    """
+    ours: list[str] = []
+    if refused_for == "a name of ours":
+        ours = [a_category(session, flat.home_id, "PLUMBER").name]
+    held = "2000" if ours else "500"
+    holds_home_fund(session, funds, flat.rabbi, held, clock)
+    data = for_a_new_plumber(funds, flat.maruf)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(session, flat.rabbi, data, clock())
+
+    assert refused.value.status_code == status
+    assert [bill.name for bill in session.exec(select(BillCategory))] == ours
+    assert session.get(Entry, data.id) is None

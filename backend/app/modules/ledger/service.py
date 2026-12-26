@@ -20,7 +20,7 @@ from app.modules.accounts.members import get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Role
 from app.modules.bills import service as bills_service
 from app.modules.bills.models import Bill, BillCategory, StartingBill
-from app.modules.bills.schemas import BillCategoryIn, NewBillIn
+from app.modules.bills.schemas import NewBillIn
 from app.modules.contacts.models import Contact
 from app.modules.files.models import Attachment, AttachmentPurpose
 from app.modules.files.service import file_url, is_receipt, ready_attachment
@@ -1585,9 +1585,10 @@ def record_give(
 
     Grocery money from the grocery fund, or money from the home fund to pay
     a bill or for something else, in the giver's own words (Phase 5, B67).
-    Until the member confirms it, it stays in the giver's cash,
-    locked. Free to spend in the home fund is every holder's cash until
-    Phase 7, so the giver's own cash is the lower cap.
+    Until the member confirms it, it stays in the giver's cash, locked. Free
+    to spend in the home fund is every holder's cash until Phase 7, so the
+    giver's own cash is the lower cap. Who may save a new bill to our bills
+    with it (B69) is checked in the router.
 
     Args:
         session: The database session.
@@ -1599,11 +1600,11 @@ def record_give(
         The saved entry, and True when it was saved now, False for a retry.
 
     Raises:
-        HTTPException: 409 for an id saved with other details; 404 for
-            another home's fund, member or bill; 403 for someone who doesn't
-            hold the fund; 400 for saying the wrong thing for the fund,
-            yourself, a member who left, the date or more than the giver
-            holds.
+        HTTPException: 409 for an id saved with other details, or a new bill
+            named like one of ours; 404 for another home's fund, member or
+            bill; 403 for someone who doesn't hold the fund; 400 for saying
+            the wrong thing for the fund, yourself, a member who left, the
+            date or more than the giver holds.
     """
     fund = get_fund(session, giver.home_id, data.fund_id)
     # Two gives at once, or two sends of one, wait for each other on the
@@ -1622,7 +1623,7 @@ def record_give(
             occurred_on=data.occurred_on,
             amount=data.amount,
             bill_id=data.bill_id,
-            note=data.note,
+            note=data.words,
         ):
             raise HTTPException(409, ID_USED)
         out = entry_out(session, saved, giver)
@@ -1638,6 +1639,9 @@ def record_give(
     check_entry_date(session, giver.home_id, data.occurred_on, now, "Money given")
     if data.amount > held_cash(session, fund.id, giver.id):
         raise HTTPException(400, GIVE_MORE_THAN_HELD)
+    if data.new_bill is not None:
+        # Last of all, so a refused give saves no new bill (B69).
+        bills_service.save_new_bill(session, giver, data.new_bill)
     entry = Entry(
         id=data.id,
         home_id=giver.home_id,
@@ -1653,7 +1657,7 @@ def record_give(
         status=EntryStatus.WAITING,
         created_by=giver.id,
         bill_id=data.bill_id,
-        note=data.note,
+        note=data.words,
     )
     session.add(entry)
     session.commit()
@@ -1682,7 +1686,7 @@ def check_given_for(
             the home fund, anything from the grocery fund, a removed bill
             or one with nothing left.
     """
-    says_what = data.bill_id is not None or data.note is not None
+    says_what = data.bill_id is not None or data.words is not None
     if fund.kind == FundKind.HOME and not says_what:
         raise HTTPException(400, GIVE_FOR_SOMETHING)
     if fund.kind == FundKind.GROCERY and says_what:
@@ -3737,9 +3741,7 @@ def add_bill(
         return bill_out(session, saved, editor), False
     check_bill_month(session, editor.home_id, data.month, now)
     if data.new_bill is not None:
-        category = bills_service.create_bill(
-            session, editor, BillCategoryIn(**dict(data.new_bill))
-        )
+        category = bills_service.save_new_bill(session, editor, data.new_bill)
     else:
         assert data.bill_category_id is not None
         category = category_of(session, editor.home_id, data.bill_category_id)
@@ -4061,9 +4063,7 @@ def record_bill_payment(
     if category is None:
         # Last of all, so a refused payment saves no new bill (B58).
         assert data.new_bill is not None
-        category = bills_service.create_bill(
-            session, recorder, BillCategoryIn(**dict(data.new_bill))
-        )
+        category = bills_service.save_new_bill(session, recorder, data.new_bill)
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,

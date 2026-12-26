@@ -233,16 +233,23 @@ class GiveIn(BaseModel):
     member_id: uuid.UUID
     occurred_on: date
     amount: Amount
-    # What it is for: a bill the home owes, or its own words ("Plumber"). One
-    # of them from the home fund, none from the grocery fund.
+    # What it is for: a bill the home owes, its own words ("Plumber"), or a
+    # new bill saved to our bills with it (B69). One of them from the home
+    # fund, none from the grocery fund.
     bill_id: uuid.UUID | None = None
     note: Note | None = None
+    new_bill: NewBillIn | None = None
+
+    @property
+    def words(self) -> str | None:
+        """What it is for when that isn't a bill the home owes: a new bill's name."""
+        return self.new_bill.name if self.new_bill is not None else self.note
 
     @model_validator(mode="after")
     def for_one_thing(self) -> Self:
         """Refuse money given for two things at once (Phase 5, B67)."""
-        if self.bill_id is not None and self.note is not None:
-            raise ValueError("Send the bill, or what the money is for.")
+        if [self.bill_id, self.note, self.new_bill].count(None) < 2:
+            raise ValueError("Send the bill, what the money is for or a new bill.")
         return self
 
 

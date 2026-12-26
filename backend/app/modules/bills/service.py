@@ -20,6 +20,7 @@ from app.modules.bills.schemas import (
     BillCategoryOut,
     BillCategoryPatch,
     BillPaidToOut,
+    NewBillIn,
 )
 from app.modules.contacts import service as contacts_service
 from app.modules.contacts.models import Contact, HomeContactKind, MethodKind
@@ -142,6 +143,27 @@ def create_bill(
         new_values=data.model_dump(mode="json"),
     )
     return bill
+
+
+def save_new_bill(
+    session: Session, editor: Membership, new_bill: NewBillIn
+) -> BillCategory:
+    """Save a bill to our bills with what is paid, owed or given for it (B58, B69).
+
+    Not committed: it is saved with that, or not at all.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager saving it.
+        new_bill: Its name and group.
+
+    Returns:
+        The new bill.
+
+    Raises:
+        HTTPException: 409 for a name the home already uses.
+    """
+    return create_bill(session, editor, BillCategoryIn(**dict(new_bill)))
 
 
 def add_bill(

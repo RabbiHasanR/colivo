@@ -160,11 +160,13 @@ def record_give(
     session: SessionDep,
     clock: ClockDep,
 ) -> SavedEntryOut:
-    """Give a shopper grocery money: 201, or 200 for a retry (B25).
+    """Give a member money of a fund: 201, or 200 for a retry (B25; Phase 5 B67).
 
-    Who holds the grocery fund is checked in the service: it depends on its
-    keepers.
+    Who holds the fund is checked in the service: it depends on its keepers.
+    Only the owner or a manager saves a new bill with it (B69).
     """
+    if data.new_bill is not None and membership.role not in STAFF:
+        raise HTTPException(403, NEW_BILL_FOR_STAFF)
     entry, saved_now = service.record_give(session, membership, data, clock())
     set_response_message(request, "Money given")
     response.status_code = 201 if saved_now else 200
