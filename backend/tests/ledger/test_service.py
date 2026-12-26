@@ -2934,8 +2934,8 @@ def test_spent_from_the_fund_lists_spends_of_held_cash_only(
     GIVEN Rabbi holds ৳2,000 of the grocery fund: he spent ৳300 of it on
           groceries, and gave Maruf ৳500, who spent ৳420 of that
     WHEN  the funds are read
-    THEN  Spent from the fund lists Rabbi's ৳300 only, its total ৳300;
-          Maruf's spend shows under With shoppers
+    THEN  Spent from the fund lists Rabbi's ৳300 only, as Maruf's spend shows
+          under With shoppers; its total has both, ৳720
     """
     holding(session, funds, flat.rabbi, "2000", clock)
     service.record_groceries(
@@ -2965,7 +2965,7 @@ def test_spent_from_the_fund_lists_spends_of_held_cash_only(
     assert [(each.member.name, each.shared_part) for each in grocery.spent] == [
         ("Rabbi Hasan", 300)
     ]
-    assert grocery.spent_total == 300
+    assert grocery.spent_total == 720
 
 
 def handover(fund_id: uuid.UUID, holder: Membership, **changes: Any) -> HandoverIn:
@@ -11150,3 +11150,104 @@ def test_a_refused_give_saves_no_new_bill(
     assert refused.value.status_code == status
     assert [bill.name for bill in session.exec(select(BillCategory))] == ours
     assert session.get(Entry, data.id) is None
+
+
+def test_a_fund_says_what_it_refunded_in_the_month(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026; Rabbi (owner) refunded Hijam
+          ৳100 of the home fund on 31 October and ৳2,000 in November, both
+          confirmed, and Maruf ৳300 in November, waiting for him
+    WHEN  November's funds are read
+    THEN  the home fund refunded ৳2,000, and the grocery fund nothing
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    october = a_refund(
+        session,
+        flat.rabbi,
+        flat.hijam,
+        amount=Decimal(100),
+        occurred_on=date(2026, 10, 31),
+    )
+    november = a_refund(session, flat.rabbi, flat.hijam)
+    waiting = a_refund(session, flat.rabbi, flat.maruf, amount=Decimal(300))
+    for refund in (october, november, waiting):
+        service.record_refund(session, flat.rabbi, refund, clock())
+    for refund in (october, november):
+        confirm(session, flat.hijam, refund.id, clock())
+
+    [grocery, home_fund] = service.home_funds(session, flat.maruf, NOVEMBER, clock())
+
+    assert (grocery.refunded_total, home_fund.refunded_total) == (0, 2000)
+
+
+def test_spent_from_a_fund_counts_money_given_and_less_returns(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026; on 31 October Rabbi (owner)
+          bought ৳800 of groceries from the grocery fund he holds, and Maruf
+          ৳420 from the ৳500 of it given to him
+    WHEN  on 21 November ৳200 comes back for Rabbi's, and ৳100 for Maruf's,
+          waiting for Rabbi
+    THEN  the grocery fund spent ৳1,020 in October, the month of the
+          groceries, and nothing in November
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    holding(session, funds, flat.rabbi, "2000", clock)
+    give_confirmed(session, flat.rabbi, give(funds, flat.maruf), clock())
+    october = {"occurred_on": date(2026, 10, 31)}
+    held = groceries(
+        a_receipt(session, flat.rabbi),
+        amount=Decimal(800),
+        paid_from=PaidFrom.GROCERY_FUND,
+        **october,
+    )
+    service.record_groceries(session, flat.rabbi, held, clock())
+    given_id = marufs_confirmed(
+        session, flat, clock, amount=Decimal(420), paid_from=PaidFrom.GIVEN, **october
+    )
+
+    back = a_return(session, flat.rabbi)
+    service.record_return(session, flat.rabbi, held.id, back, clock())
+    waiting = a_return(session, flat.maruf, returned=Decimal(100))
+    service.record_return(session, flat.maruf, given_id, waiting, clock())
+
+    spent = [
+        service.home_funds(session, flat.maruf, month, clock())[0].spent_total
+        for month in (date(2026, 10, 1), NOVEMBER)
+    ]
+    assert spent == [1020, 0]
+
+
+def test_money_with_members_says_what_it_was_last_given_for(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) gave Maruf ৳500 of the home fund for the cook's bill
+          on 19 November, ৳800 for "Plumber" on the 20th, and ৳500 for the
+          cook's bill again on the 21st
+    WHEN  the funds are read after each one is confirmed
+    THEN  Maruf's money is for the cook's bill, then "Plumber" and no bill,
+          then the cook's bill again
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    cook: dict[str, Any] = {"note": None, "bill_id": bill_id, "amount": Decimal(500)}
+    seen = []
+
+    for day, said in ((19, cook), (20, {}), (21, cook)):
+        given_on = date(2026, 11, day)
+        data = for_the_plumber(funds, flat.maruf, occurred_on=given_on, **said)
+        give_confirmed(session, flat.rabbi, data, clock())
+        [_, home] = service.home_funds(session, flat.maruf, NOVEMBER, clock())
+        [maruf] = home.with_shoppers
+        seen.append((maruf.bill and maruf.bill.name, maruf.given_for))
+
+    assert seen == [("Cook", None), (None, "Plumber"), ("Cook", None)]

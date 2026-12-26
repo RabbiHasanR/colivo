@@ -643,9 +643,11 @@ class ShopperOut(BaseModel):
 
     id: uuid.UUID
     name: str
-    # The bill their latest money given from this fund was for; none for
-    # grocery money (B27).
+    # What their latest money given from this fund was for: a bill the home
+    # owes (B27), or its own words, "Plumber" (Phase 5, B62); neither for
+    # grocery money.
     bill: BillRef | None
+    given_for: str | None
     # Given in the month, and the day of the month's latest give.
     given: Decimal
     given_on: date | None
@@ -674,10 +676,14 @@ class FundOut(BaseModel):
     # The month's money put in, latest first; the total counts confirmed ones.
     put_in: list[EntryOut]
     put_in_total: Decimal
-    # The month's groceries and bills paid from it, latest first, and its
-    # share of them.
+    # The month's groceries and bills paid from its cash held, latest first.
+    # The total is its share of all of them, from cash held and money given,
+    # less what confirmed returns brought back (Phase 5, B62).
     spent: list[EntryOut]
     spent_total: Decimal
+    # Paid back to members from it in the month, confirmed (Phase 5, B62):
+    # never in what was spent (B71).
+    refunded_total: Decimal
     # The grocery fund's holders hold under ৳500 (FR-70).
     running_low: bool
     # Money given to shoppers, A to Z: those with some this month or left now.

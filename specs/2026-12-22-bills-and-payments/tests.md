@@ -736,9 +736,9 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 
 ### B62 — Each fund's cash and everyone who has some of it
 
-- [x] T62.1 unit — `test_a_fund_says_what_it_refunded_in_the_month` (confirmed refunds only)
-- [x] T62.2 unit — `test_spent_from_a_fund_counts_money_given_and_less_returns` (the fund's part of groceries and bills, from cash held and money given, less confirmed returns)
-- [x] T62.3 unit — `test_money_with_members_says_what_it_was_last_given_for` (a bill, then words)
+- [x] T62.1 unit — `test_a_fund_says_what_it_refunded_in_the_month` ✅ (confirmed refunds only)
+- [x] T62.2 unit — `test_spent_from_a_fund_counts_money_given_and_less_returns` ✅ (the fund's part of groceries and bills, from cash held and money given, less confirmed returns)
+- [x] T62.3 unit — `test_money_with_members_says_what_it_was_last_given_for` ✅ (a bill, then words)
 - [ ] T62.4 unit — the queries don't grow with the members _(not selected: an existing test covers it)_
 - [x] T62.5 web integration — a card per fund: total, In, Spent, Refunded (home fund only), its holders, and members with what their money is for
 - [x] T62.6 web integration — a holder's handover that waits, and Running low
