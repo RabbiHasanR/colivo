@@ -1775,6 +1775,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entries/moves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Month Moves
+         * @description A month's money put in, given, handed over and refunded: Funds (B76).
+         *
+         *     Latest first; this month's when none is asked for.
+         */
+        get: operations["month_moves_api_v1_entries_moves_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entries": {
         parameters: {
             query?: never;
@@ -1784,7 +1806,10 @@ export interface paths {
         };
         /**
          * Month Entries
-         * @description A month's entries, by its 1st, latest first; this month when none (B6).
+         * @description A month's groceries and bills paid, latest first: Expenses (B6, B76).
+         *
+         *     With what the month spent and still has to pay (B74). By its 1st; this
+         *     month's when none is asked for.
          */
         get: operations["month_entries_api_v1_entries_get"];
         put?: never;
@@ -3013,7 +3038,9 @@ export interface components {
         };
         /**
          * EntriesOut
-         * @description A month's entries, latest first, and what it spent (B6; Phase 5, B53).
+         * @description A month's groceries and bills paid, latest first, and what it spent.
+         *
+         *     (B6; Phase 5, B53, B76.)
          */
         EntriesOut: {
             /**
@@ -3021,11 +3048,10 @@ export interface components {
              * Format: date
              */
             month: string;
-            /** Months */
-            months: string[];
             /** Entries */
-            entries: components["schemas"]["EntryOut"][];
+            entries: components["schemas"]["EntryRowOut"][];
             spent: components["schemas"]["SpentOut"];
+            to_pay: components["schemas"]["ToPaySummaryOut"];
             /** Spendable By */
             spendable_by: components["schemas"]["MemberSpendableOut"][];
         };
@@ -3043,7 +3069,7 @@ export interface components {
         EntryKind: "grocery" | "fund_in" | "give" | "handover" | "bill" | "return" | "refund";
         /**
          * EntryOut
-         * @description One entry, as everyone in the home sees it.
+         * @description One entry in full, as everyone in the home sees it on its page.
          */
         EntryOut: {
             /**
@@ -3061,8 +3087,6 @@ export interface components {
             amount: string;
             /** Pocket Part */
             pocket_part: string;
-            /** Shared Part */
-            shared_part: string;
             shared_from: components["schemas"]["SharedFrom"] | null;
             fund: components["schemas"]["FundKind"] | null;
             to_fund: components["schemas"]["FundKind"] | null;
@@ -3075,43 +3099,53 @@ export interface components {
              * @default []
              */
             lines: components["schemas"]["LineOut"][];
-            /** Receipt Id */
-            receipt_id: string | null;
             status: components["schemas"]["EntryStatus"];
             /** Created By */
             created_by: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            reject_reason: components["schemas"]["RejectReason"] | null;
+            /** Reject Note */
+            reject_note: string | null;
+            paid_for: components["schemas"]["PaidFor"] | null;
+            bill_category: components["schemas"]["BillCategoryRef"] | null;
+            /** Bill Name */
+            bill_name: string | null;
+            bill: components["schemas"]["BillRef"] | null;
+            /** Original Id */
+            original_id: string | null;
+            /** Money Back */
+            money_back: string | null;
+            waiting_for: components["schemas"]["MemberRef"] | null;
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Can Withdraw */
+            can_withdraw: boolean;
+            pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            /** Shared Part */
+            shared_part: string;
+            /** Receipt Id */
+            receipt_id: string | null;
             created_by_role: components["schemas"]["Role"];
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
             /** Decided By */
             decided_by: string | null;
             /** Decided At */
             decided_at: string | null;
-            reject_reason: components["schemas"]["RejectReason"] | null;
-            /** Reject Note */
-            reject_note: string | null;
             delete_reason: components["schemas"]["DeleteReason"] | null;
             /** Delete Note */
             delete_note: string | null;
-            paid_for: components["schemas"]["PaidFor"] | null;
             method: components["schemas"]["PaymentMethod"] | null;
             /** Transaction Ref */
             transaction_ref: string | null;
-            bill_category: components["schemas"]["BillCategoryRef"] | null;
-            /** Bill Name */
-            bill_name: string | null;
-            bill: components["schemas"]["BillRef"] | null;
             paid_to: components["schemas"]["PaidToRef"] | null;
-            /** Original Id */
-            original_id: string | null;
             original_kind: components["schemas"]["EntryKind"] | null;
             /** Returned */
             returned: string | null;
@@ -3120,13 +3154,6 @@ export interface components {
             /** Taken Receipt Id */
             taken_receipt_id: string | null;
             return_reason: components["schemas"]["ReturnReason"] | null;
-            /** Money Back */
-            money_back: string | null;
-            waiting_for: components["schemas"]["MemberRef"] | null;
-            /** Can Confirm */
-            can_confirm: boolean;
-            /** Can Withdraw */
-            can_withdraw: boolean;
             /** Can Edit */
             can_edit: boolean;
             /** Can Delete */
@@ -3149,7 +3176,6 @@ export interface components {
              * @default false
              */
             can_return: boolean;
-            pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
             /**
              * Can Correct
              * @default false
@@ -3159,6 +3185,65 @@ export interface components {
             replaced_by?: string | null;
             /** Previous Amount */
             previous_amount?: string | null;
+        };
+        /**
+         * EntryRowOut
+         * @description An entry in a month's list: what its row shows and acts on (Phase 5, B75).
+         */
+        EntryRowOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["EntryKind"];
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: string;
+            /** Pocket Part */
+            pocket_part: string;
+            shared_from: components["schemas"]["SharedFrom"] | null;
+            fund: components["schemas"]["FundKind"] | null;
+            to_fund: components["schemas"]["FundKind"] | null;
+            member: components["schemas"]["MemberRef"];
+            holder: components["schemas"]["MemberRef"] | null;
+            /** Note */
+            note: string | null;
+            /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["LineOut"][];
+            status: components["schemas"]["EntryStatus"];
+            /** Created By */
+            created_by: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            reject_reason: components["schemas"]["RejectReason"] | null;
+            /** Reject Note */
+            reject_note: string | null;
+            paid_for: components["schemas"]["PaidFor"] | null;
+            bill_category: components["schemas"]["BillCategoryRef"] | null;
+            /** Bill Name */
+            bill_name: string | null;
+            bill: components["schemas"]["BillRef"] | null;
+            /** Original Id */
+            original_id: string | null;
+            /** Money Back */
+            money_back: string | null;
+            waiting_for: components["schemas"]["MemberRef"] | null;
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Can Withdraw */
+            can_withdraw: boolean;
+            pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
         };
         /**
          * EntryStatus
@@ -4577,6 +4662,19 @@ export interface components {
             total: string;
         };
         /**
+         * MovesOut
+         * @description A month's money put in, given, handed over and refunded (Phase 5, B76).
+         */
+        MovesOut: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Entries */
+            entries: components["schemas"]["EntryRowOut"][];
+        };
+        /**
          * MyDefaultsIn
          * @description A member's own defaults, all of them, and whether the home's count (B46).
          */
@@ -5145,8 +5243,6 @@ export interface components {
             amount: string;
             /** Pocket Part */
             pocket_part: string;
-            /** Shared Part */
-            shared_part: string;
             shared_from: components["schemas"]["SharedFrom"] | null;
             fund: components["schemas"]["FundKind"] | null;
             to_fund: components["schemas"]["FundKind"] | null;
@@ -5159,43 +5255,53 @@ export interface components {
              * @default []
              */
             lines: components["schemas"]["LineOut"][];
-            /** Receipt Id */
-            receipt_id: string | null;
             status: components["schemas"]["EntryStatus"];
             /** Created By */
             created_by: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            reject_reason: components["schemas"]["RejectReason"] | null;
+            /** Reject Note */
+            reject_note: string | null;
+            paid_for: components["schemas"]["PaidFor"] | null;
+            bill_category: components["schemas"]["BillCategoryRef"] | null;
+            /** Bill Name */
+            bill_name: string | null;
+            bill: components["schemas"]["BillRef"] | null;
+            /** Original Id */
+            original_id: string | null;
+            /** Money Back */
+            money_back: string | null;
+            waiting_for: components["schemas"]["MemberRef"] | null;
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Can Withdraw */
+            can_withdraw: boolean;
+            pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            /** Shared Part */
+            shared_part: string;
+            /** Receipt Id */
+            receipt_id: string | null;
             created_by_role: components["schemas"]["Role"];
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
             /** Decided By */
             decided_by: string | null;
             /** Decided At */
             decided_at: string | null;
-            reject_reason: components["schemas"]["RejectReason"] | null;
-            /** Reject Note */
-            reject_note: string | null;
             delete_reason: components["schemas"]["DeleteReason"] | null;
             /** Delete Note */
             delete_note: string | null;
-            paid_for: components["schemas"]["PaidFor"] | null;
             method: components["schemas"]["PaymentMethod"] | null;
             /** Transaction Ref */
             transaction_ref: string | null;
-            bill_category: components["schemas"]["BillCategoryRef"] | null;
-            /** Bill Name */
-            bill_name: string | null;
-            bill: components["schemas"]["BillRef"] | null;
             paid_to: components["schemas"]["PaidToRef"] | null;
-            /** Original Id */
-            original_id: string | null;
             original_kind: components["schemas"]["EntryKind"] | null;
             /** Returned */
             returned: string | null;
@@ -5204,13 +5310,6 @@ export interface components {
             /** Taken Receipt Id */
             taken_receipt_id: string | null;
             return_reason: components["schemas"]["ReturnReason"] | null;
-            /** Money Back */
-            money_back: string | null;
-            waiting_for: components["schemas"]["MemberRef"] | null;
-            /** Can Confirm */
-            can_confirm: boolean;
-            /** Can Withdraw */
-            can_withdraw: boolean;
             /** Can Edit */
             can_edit: boolean;
             /** Can Delete */
@@ -5233,7 +5332,6 @@ export interface components {
              * @default false
              */
             can_return: boolean;
-            pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
             /**
              * Can Correct
              * @default false
@@ -5711,6 +5809,16 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[MovesOut] */
+        StandardResponse_MovesOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["MovesOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[RequestDecidedOut] */
         StandardResponse_RequestDecidedOut_: {
             /** Success */
@@ -6084,6 +6192,16 @@ export interface components {
             amount: string;
             /** Estimated */
             estimated: boolean;
+        };
+        /**
+         * ToPaySummaryOut
+         * @description How much a month still has to pay, and how many bills (Phase 5, B74).
+         */
+        ToPaySummaryOut: {
+            /** Total */
+            total: string;
+            /** Count */
+            count: number;
         };
         /**
          * TodayAwayOut
@@ -9658,6 +9776,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_list_EntryOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    month_moves_api_v1_entries_moves_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_MovesOut_"];
                 };
             };
             /** @description Validation Error */

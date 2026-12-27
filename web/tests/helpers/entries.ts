@@ -161,13 +161,16 @@ export function spent(groceries: string, bills = '0.00'): Schemas['SpentOut'] {
   return { total, groceries, bills };
 }
 
-/** December 2026's groceries: none, unless `fields` gives some. */
+/**
+ * December 2026's groceries and bills paid: none, and nothing to pay,
+ * unless `fields` gives some.
+ */
 export function entriesMonth(fields: Partial<EntriesMonth> = {}): EntriesMonth {
   return {
     month: '2026-12-01',
-    months: ['2026-11-01', '2026-12-01'],
     entries: [],
     spent: spent('0.00'),
+    to_pay: { total: '0.00', count: 0 },
     spendable_by: [],
     ...fields,
   };

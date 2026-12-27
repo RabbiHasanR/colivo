@@ -9,7 +9,7 @@ import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
 import type { Bill } from '../../services/bills';
 import type EntriesService from '../../services/entries';
-import type { Entry } from '../../services/entries';
+import type { Entry, EntryRow } from '../../services/entries';
 import type SessionService from '../../services/session';
 import { linesLeft, nowOursText } from '../../utils/bills';
 import { dayMonth } from '../../utils/dates';
@@ -54,7 +54,7 @@ const STATUSES: SelectOption[] = [
 ];
 
 /** Groceries one member recorded for another, who paid (B31). */
-const addedByOther = (entry: Entry): boolean =>
+const addedByOther = (entry: EntryRow): boolean =>
   entry.created_by !== entry.member.name;
 
 /** The address without Add expense. */
@@ -141,12 +141,12 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   }
 
   /** The month's groceries and bills paid. */
-  get expenses(): Entry[] {
+  get expenses(): EntryRow[] {
     return (this.entries.month?.entries ?? []).filter(isExpense);
   }
 
   /** Those of the tab on screen that the filters keep. */
-  get rows(): Entry[] {
+  get rows(): EntryRow[] {
     const kind = { groceries: 'grocery', bills: 'bill' }[this.args.tab];
     const onTab = this.expenses.filter((each) => !kind || each.kind === kind);
     return filterEntries(onTab, this.filters);
@@ -171,10 +171,10 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     this.filters = { ...this.filters, [field]: value };
   }
 
-  paidFrom = (entry: Entry): string => paidFromText(entry, this.myId);
+  paidFrom = (entry: EntryRow): string => paidFromText(entry, this.myId);
 
   /** A click on a row opens its entry, unless on its own buttons (B46). */
-  @action openEntry(entry: Entry, event: Event): void {
+  @action openEntry(entry: EntryRow, event: Event): void {
     if (onOwnControl(event)) return;
     this.router.transitionTo('authenticated.expenses.entry', entry.id);
   }

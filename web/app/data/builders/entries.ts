@@ -4,13 +4,15 @@ import type { components } from '../types/api.generated';
 type Schemas = components['schemas'];
 /** Money recorded in the home (`EntryOut`): groceries in group 2. */
 export type Entry = Schemas['EntryOut'];
+/** An entry in a month's list: what its row shows (Phase 5, B75). */
+export type EntryRow = Schemas['EntryRowOut'];
 /**
  * What a save, an edit or a decision answers (B61): the entry, the funds it
  * changed as they are now, and what each member can spend; none of the last
  * two when no fund changed.
  */
 export type SavedEntry = Schemas['SavedEntryOut'];
-/** A month's entries, the months to choose and what it spent (B6). */
+/** A month's groceries and bills, what it spent and has to pay (B6, B74). */
 export type EntriesMonth = Schemas['EntriesOut'];
 /** Groceries bought, as the form sends them. */
 export type GroceryFields = Schemas['GroceryIn'];
@@ -129,7 +131,7 @@ export function getEntry(id: string) {
  * Confirm a waiting entry (B3) as it was seen (B77): the answer updates the
  * cached entry.
  */
-export function confirmEntry({ id, updated_at }: Entry) {
+export function confirmEntry({ id, updated_at }: EntryRow) {
   return saveRequest('POST', `entries/${id}/confirm`, { updated_at }, ENTRY);
 }
 

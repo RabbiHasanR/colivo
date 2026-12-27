@@ -6073,13 +6073,81 @@
         }
       }
     },
+    "/api/v1/entries/moves": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Month Moves",
+        "description": "A month's money put in, given, handed over and refunded: Funds (B76).\n\nLatest first; this month's when none is asked for.",
+        "operationId": "month_moves_api_v1_entries_moves_get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MovesOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries": {
       "get": {
         "tags": [
           "Ledger"
         ],
         "summary": "Month Entries",
-        "description": "A month's entries, by its 1st, latest first; this month when none (B6).",
+        "description": "A month's groceries and bills paid, latest first: Expenses (B6, B76).\n\nWith what the month spent and still has to pay (B74). By its 1st; this\nmonth's when none is asked for.",
         "operationId": "month_entries_api_v1_entries_get",
         "parameters": [
           {
@@ -9575,23 +9643,18 @@
             "format": "date",
             "title": "Month"
           },
-          "months": {
-            "items": {
-              "type": "string",
-              "format": "date"
-            },
-            "type": "array",
-            "title": "Months"
-          },
           "entries": {
             "items": {
-              "$ref": "#/components/schemas/EntryOut"
+              "$ref": "#/components/schemas/EntryRowOut"
             },
             "type": "array",
             "title": "Entries"
           },
           "spent": {
             "$ref": "#/components/schemas/SpentOut"
+          },
+          "to_pay": {
+            "$ref": "#/components/schemas/ToPaySummaryOut"
           },
           "spendable_by": {
             "items": {
@@ -9604,13 +9667,13 @@
         "type": "object",
         "required": [
           "month",
-          "months",
           "entries",
           "spent",
+          "to_pay",
           "spendable_by"
         ],
         "title": "EntriesOut",
-        "description": "A month's entries, latest first, and what it spent (B6; Phase 5, B53)."
+        "description": "A month's groceries and bills paid, latest first, and what it spent.\n\n(B6; Phase 5, B53, B76.)"
       },
       "EntryField": {
         "type": "string",
@@ -9670,10 +9733,6 @@
           "pocket_part": {
             "type": "string",
             "title": "Pocket Part"
-          },
-          "shared_part": {
-            "type": "string",
-            "title": "Shared Part"
           },
           "shared_from": {
             "anyOf": [
@@ -9737,18 +9796,6 @@
             "title": "Lines",
             "default": []
           },
-          "receipt_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Receipt Id"
-          },
           "status": {
             "$ref": "#/components/schemas/EntryStatus"
           },
@@ -9756,41 +9803,10 @@
             "type": "string",
             "title": "Created By"
           },
-          "created_by_role": {
-            "$ref": "#/components/schemas/Role"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
-          },
-          "decided_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Decided By"
-          },
-          "decided_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Decided At"
           },
           "reject_reason": {
             "anyOf": [
@@ -9813,27 +9829,6 @@
             ],
             "title": "Reject Note"
           },
-          "delete_reason": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeleteReason"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "delete_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Delete Note"
-          },
           "paid_for": {
             "anyOf": [
               {
@@ -9843,27 +9838,6 @@
                 "type": "null"
               }
             ]
-          },
-          "method": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PaymentMethod"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "transaction_ref": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Transaction Ref"
           },
           "bill_category": {
             "anyOf": [
@@ -9896,16 +9870,6 @@
               }
             ]
           },
-          "paid_to": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PaidToRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "original_id": {
             "anyOf": [
               {
@@ -9917,6 +9881,144 @@
               }
             ],
             "title": "Original Id"
+          },
+          "money_back": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Back"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_confirm": {
+            "type": "boolean",
+            "title": "Can Confirm"
+          },
+          "can_withdraw": {
+            "type": "boolean",
+            "title": "Can Withdraw"
+          },
+          "pending_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shared_part": {
+            "type": "string",
+            "title": "Shared Part"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
+          },
+          "created_by_role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "delete_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeleteReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delete_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delete Note"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidToRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "original_kind": {
             "anyOf": [
@@ -9971,35 +10073,6 @@
                 "type": "null"
               }
             ]
-          },
-          "money_back": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Money Back"
-          },
-          "waiting_for": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MemberRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "can_confirm": {
-            "type": "boolean",
-            "title": "Can Confirm"
-          },
-          "can_withdraw": {
-            "type": "boolean",
-            "title": "Can Withdraw"
           },
           "can_edit": {
             "type": "boolean",
@@ -10096,16 +10169,6 @@
             "title": "Can Return",
             "default": false
           },
-          "pending_correction": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PendingCorrectionOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "can_correct": {
             "type": "boolean",
             "title": "Can Correct",
@@ -10142,47 +10205,289 @@
           "occurred_on",
           "amount",
           "pocket_part",
-          "shared_part",
           "shared_from",
           "fund",
           "to_fund",
           "member",
           "holder",
           "note",
-          "receipt_id",
           "status",
           "created_by",
-          "created_by_role",
-          "created_at",
           "updated_at",
-          "decided_by",
-          "decided_at",
           "reject_reason",
           "reject_note",
-          "delete_reason",
-          "delete_note",
           "paid_for",
-          "method",
-          "transaction_ref",
           "bill_category",
           "bill_name",
           "bill",
-          "paid_to",
           "original_id",
+          "money_back",
+          "waiting_for",
+          "can_confirm",
+          "can_withdraw",
+          "shared_part",
+          "receipt_id",
+          "created_by_role",
+          "created_at",
+          "decided_by",
+          "decided_at",
+          "delete_reason",
+          "delete_note",
+          "method",
+          "transaction_ref",
+          "paid_to",
           "original_kind",
           "returned",
           "taken",
           "taken_receipt_id",
           "return_reason",
-          "money_back",
-          "waiting_for",
-          "can_confirm",
-          "can_withdraw",
           "can_edit",
           "can_delete"
         ],
         "title": "EntryOut",
-        "description": "One entry, as everyone in the home sees it."
+        "description": "One entry in full, as everyone in the home sees it on its page."
+      },
+      "EntryRowOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "pocket_part": {
+            "type": "string",
+            "title": "Pocket Part"
+          },
+          "shared_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharedFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineOut"
+            },
+            "type": "array",
+            "title": "Lines",
+            "default": []
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatus"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RejectReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reject_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Note"
+          },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bill_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillCategoryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bill_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Name"
+          },
+          "bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "original_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Id"
+          },
+          "money_back": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Back"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_confirm": {
+            "type": "boolean",
+            "title": "Can Confirm"
+          },
+          "can_withdraw": {
+            "type": "boolean",
+            "title": "Can Withdraw"
+          },
+          "pending_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "occurred_on",
+          "amount",
+          "pocket_part",
+          "shared_from",
+          "fund",
+          "to_fund",
+          "member",
+          "holder",
+          "note",
+          "status",
+          "created_by",
+          "updated_at",
+          "reject_reason",
+          "reject_note",
+          "paid_for",
+          "bill_category",
+          "bill_name",
+          "bill",
+          "original_id",
+          "money_back",
+          "waiting_for",
+          "can_confirm",
+          "can_withdraw"
+        ],
+        "title": "EntryRowOut",
+        "description": "An entry in a month's list: what its row shows and acts on (Phase 5, B75)."
       },
       "EntryStatus": {
         "type": "string",
@@ -13715,6 +14020,29 @@
         "title": "MonthChangeOut",
         "description": "What a plan or an undo changed in a month's grid (B82)."
       },
+      "MovesOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryRowOut"
+            },
+            "type": "array",
+            "title": "Entries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "entries"
+        ],
+        "title": "MovesOut",
+        "description": "A month's money put in, given, handed over and refunded (Phase 5, B76)."
+      },
       "MyDefaultsIn": {
         "properties": {
           "uses_home_default": {
@@ -14919,10 +15247,6 @@
             "type": "string",
             "title": "Pocket Part"
           },
-          "shared_part": {
-            "type": "string",
-            "title": "Shared Part"
-          },
           "shared_from": {
             "anyOf": [
               {
@@ -14985,18 +15309,6 @@
             "title": "Lines",
             "default": []
           },
-          "receipt_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Receipt Id"
-          },
           "status": {
             "$ref": "#/components/schemas/EntryStatus"
           },
@@ -15004,41 +15316,10 @@
             "type": "string",
             "title": "Created By"
           },
-          "created_by_role": {
-            "$ref": "#/components/schemas/Role"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
           "updated_at": {
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
-          },
-          "decided_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Decided By"
-          },
-          "decided_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Decided At"
           },
           "reject_reason": {
             "anyOf": [
@@ -15061,27 +15342,6 @@
             ],
             "title": "Reject Note"
           },
-          "delete_reason": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DeleteReason"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "delete_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Delete Note"
-          },
           "paid_for": {
             "anyOf": [
               {
@@ -15091,27 +15351,6 @@
                 "type": "null"
               }
             ]
-          },
-          "method": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PaymentMethod"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "transaction_ref": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Transaction Ref"
           },
           "bill_category": {
             "anyOf": [
@@ -15144,16 +15383,6 @@
               }
             ]
           },
-          "paid_to": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PaidToRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "original_id": {
             "anyOf": [
               {
@@ -15165,6 +15394,144 @@
               }
             ],
             "title": "Original Id"
+          },
+          "money_back": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Back"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_confirm": {
+            "type": "boolean",
+            "title": "Can Confirm"
+          },
+          "can_withdraw": {
+            "type": "boolean",
+            "title": "Can Withdraw"
+          },
+          "pending_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shared_part": {
+            "type": "string",
+            "title": "Shared Part"
+          },
+          "receipt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Receipt Id"
+          },
+          "created_by_role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "delete_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeleteReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "delete_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delete Note"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidToRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "original_kind": {
             "anyOf": [
@@ -15219,35 +15586,6 @@
                 "type": "null"
               }
             ]
-          },
-          "money_back": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Money Back"
-          },
-          "waiting_for": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MemberRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "can_confirm": {
-            "type": "boolean",
-            "title": "Can Confirm"
-          },
-          "can_withdraw": {
-            "type": "boolean",
-            "title": "Can Withdraw"
           },
           "can_edit": {
             "type": "boolean",
@@ -15344,16 +15682,6 @@
             "title": "Can Return",
             "default": false
           },
-          "pending_correction": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PendingCorrectionOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "can_correct": {
             "type": "boolean",
             "title": "Can Correct",
@@ -15428,42 +15756,42 @@
           "occurred_on",
           "amount",
           "pocket_part",
-          "shared_part",
           "shared_from",
           "fund",
           "to_fund",
           "member",
           "holder",
           "note",
-          "receipt_id",
           "status",
           "created_by",
-          "created_by_role",
-          "created_at",
           "updated_at",
-          "decided_by",
-          "decided_at",
           "reject_reason",
           "reject_note",
-          "delete_reason",
-          "delete_note",
           "paid_for",
-          "method",
-          "transaction_ref",
           "bill_category",
           "bill_name",
           "bill",
-          "paid_to",
           "original_id",
+          "money_back",
+          "waiting_for",
+          "can_confirm",
+          "can_withdraw",
+          "shared_part",
+          "receipt_id",
+          "created_by_role",
+          "created_at",
+          "decided_by",
+          "decided_at",
+          "delete_reason",
+          "delete_note",
+          "method",
+          "transaction_ref",
+          "paid_to",
           "original_kind",
           "returned",
           "taken",
           "taken_receipt_id",
           "return_reason",
-          "money_back",
-          "waiting_for",
-          "can_confirm",
-          "can_withdraw",
           "can_edit",
           "can_delete",
           "funds",
@@ -17035,6 +17363,48 @@
         ],
         "title": "StandardResponse[MemberOut]"
       },
+      "StandardResponse_MovesOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MovesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[MovesOut]"
+      },
       "StandardResponse_RequestDecidedOut_": {
         "properties": {
           "success": {
@@ -18350,6 +18720,25 @@
         ],
         "title": "ToPayLine",
         "description": "One line of Bills to pay: a bill with something left, or worked out (B13, B14).\n\nA worked-out line (Landlord rent from the home's rent, or a default\nestimate) has no bill until it is entered or paid."
+      },
+      "ToPaySummaryOut": {
+        "properties": {
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "count"
+        ],
+        "title": "ToPaySummaryOut",
+        "description": "How much a month still has to pay, and how many bills (Phase 5, B74)."
       },
       "TodayAwayOut": {
         "properties": {

@@ -6,7 +6,7 @@ import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
-import type { Entry } from '../../services/entries';
+import type { EntryRow } from '../../services/entries';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { dayMonth } from '../../utils/dates';
@@ -32,20 +32,20 @@ const CELL = 'px-3.5 py-2.5 text-left whitespace-nowrap';
 /** The tab of every fund. */
 const ALL = 'all';
 
-const waits = (entry: Entry): boolean => entry.status === 'waiting';
+const waits = (entry: EntryRow): boolean => entry.status === 'waiting';
 
 /** Who had it before; "added by" when someone else recorded it. */
-const addedByOther = (entry: Entry): boolean =>
+const addedByOther = (entry: EntryRow): boolean =>
   entry.created_by !== moveBetween(entry).from.name;
 
 /** Who has it now: "Hijam", or "Hijam (keeps it)" when they had it before. */
-function toText(entry: Entry): string {
+function toText(entry: EntryRow): string {
   const { from, to } = moveBetween(entry);
   const name = firstName(to.name);
   return from.id === to.id ? `${name} (keeps it)` : name;
 }
 
-const fromName = (entry: Entry): string =>
+const fromName = (entry: EntryRow): string =>
   firstName(moveBetween(entry).from.name);
 
 const fundTone = (kind: string | null): 'amber' | 'blue' =>
@@ -54,7 +54,7 @@ const fundTone = (kind: string | null): 'amber' | 'blue' =>
 interface MovesListSignature {
   Args: {
     /** The money that moved, latest first. */
-    moves: Entry[];
+    moves: EntryRow[];
     /** The home's funds: a tab each. */
     funds: Fund[];
     /** The tab chosen: a fund's kind, or 'all'. */
@@ -106,7 +106,7 @@ export default class MovesList extends Component<MovesListSignature> {
   }
 
   /** Those of the fund and the person chosen. */
-  get rows(): Entry[] {
+  get rows(): EntryRow[] {
     const { person } = this;
     const { fund } = this.args;
     return this.args.moves.filter((move) => {
@@ -123,7 +123,7 @@ export default class MovesList extends Component<MovesListSignature> {
   }
 
   /** A click on a row opens its entry, unless on its own buttons. */
-  @action openEntry(entry: Entry, event: Event): void {
+  @action openEntry(entry: EntryRow, event: Event): void {
     if (onOwnControl(event)) return;
     this.router.transitionTo('authenticated.expenses.entry', entry.id);
   }

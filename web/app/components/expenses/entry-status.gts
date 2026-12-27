@@ -1,6 +1,6 @@
 import type { TOC } from '@ember/component/template-only';
 import { LinkTo } from '@ember/routing';
-import type { Entry } from '../../services/entries';
+import type { Entry, EntryRow } from '../../services/entries';
 import { pendingText, returnedText, statusText } from '../../utils/entries';
 import Tag, { type TagTone } from '../ui/tag';
 
@@ -13,7 +13,7 @@ const TONES: Record<Entry['status'], TagTone> = {
   replaced: 'grey',
 };
 
-const toneOf = (entry: Entry): TagTone => TONES[entry.status];
+const toneOf = (entry: EntryRow): TagTone => TONES[entry.status];
 
 /**
  * An entry's status in its row (colivo-design/web/WebExpenses.html) and
@@ -21,7 +21,10 @@ const toneOf = (entry: Entry): TagTone => TONES[entry.status];
  * the money back of its returns (Phase 5, B36). While a correction waits
  * it says so instead, linked to the correction (B39).
  */
-const EntryStatus: TOC<{ Args: { entry: Entry } }> = <template>
+const EntryStatus: TOC<{
+  // Only a whole entry, on its page, can be deleted.
+  Args: { entry: EntryRow & Partial<Pick<Entry, 'delete_note'>> };
+}> = <template>
   <span class="flex flex-col items-start gap-1">
     {{#if @entry.pending_correction}}
       <LinkTo

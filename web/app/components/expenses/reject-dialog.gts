@@ -5,7 +5,7 @@ import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type { Entry, RejectReason } from '../../services/entries';
+import type { EntryRow, RejectReason } from '../../services/entries';
 import {
   REJECT_REASONS,
   firstRejectReason,
@@ -35,7 +35,7 @@ const reasonClasses = (chosen: boolean): string =>
 
 interface RejectDialogSignature {
   Args: {
-    entry: Entry;
+    entry: EntryRow;
     onClose: () => void;
   };
 }

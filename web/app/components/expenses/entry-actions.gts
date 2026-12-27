@@ -5,7 +5,7 @@ import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type { Entry } from '../../services/entries';
+import type { EntryRow } from '../../services/entries';
 import { refusalFrom } from '../../utils/refusal';
 import Button from '../ui/button';
 import FormError from '../ui/form-error';
@@ -16,7 +16,7 @@ import RejectDialog from './reject-dialog';
  * for them, Withdraw their own (B3, B4).
  */
 export default class EntryActions extends Component<{
-  Args: { entry: Entry };
+  Args: { entry: EntryRow };
 }> {
   @service declare entries: EntriesService;
 

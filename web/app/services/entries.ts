@@ -23,6 +23,7 @@ import {
   type EntriesMonth,
   type DeleteFields,
   type Entry,
+  type EntryRow,
   type BillPaymentEditFields,
   type FundInEditFields,
   type FundInFields,
@@ -52,6 +53,7 @@ export type {
   DeleteFields,
   EntriesMonth,
   Entry,
+  EntryRow,
   FundInEditFields,
   FundInFields,
   GiveFields,
@@ -165,7 +167,7 @@ export default class EntriesService extends Service {
    *
    * @param seen The entry as it is on screen.
    */
-  async confirm(seen: Entry): Promise<void> {
+  async confirm(seen: EntryRow): Promise<void> {
     let confirmed: SavedEntry;
     try {
       const { content } = await this.store.request<Doc<SavedEntry>>(

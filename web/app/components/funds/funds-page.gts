@@ -6,7 +6,7 @@ import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type { Entry } from '../../services/entries';
+import type { Entry, EntryRow } from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import { nowOursText } from '../../utils/bills';
@@ -65,7 +65,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
     return this.waiting.filter((entry) => entry.can_confirm);
   }
 
-  get moves(): Entry[] {
+  get moves(): EntryRow[] {
     return movesOf(this.entries.month?.entries ?? [], this.waiting);
   }
 
