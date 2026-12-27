@@ -3119,6 +3119,8 @@ export interface components {
             original_id: string | null;
             /** Money Back */
             money_back: string | null;
+            /** Counted */
+            counted: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
@@ -3238,6 +3240,8 @@ export interface components {
             original_id: string | null;
             /** Money Back */
             money_back: string | null;
+            /** Counted */
+            counted: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
@@ -5275,6 +5279,8 @@ export interface components {
             original_id: string | null;
             /** Money Back */
             money_back: string | null;
+            /** Counted */
+            counted: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;

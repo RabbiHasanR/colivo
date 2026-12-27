@@ -76,6 +76,7 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     taken_receipt_id: null,
     return_reason: null,
     money_back: '0.00',
+    counted: '0.00',
     waiting_for: null,
     can_confirm: false,
     can_withdraw: false,
@@ -114,6 +115,7 @@ export function fundInEntry(fields: Partial<Entry> = {}): Entry {
     holder: HIJAM,
     note: null,
     money_back: null,
+    counted: null,
     waiting_for: HIJAM,
     ...fields,
   });
@@ -134,6 +136,7 @@ export function giveEntry(fields: Partial<Entry> = {}): Entry {
     created_by: HIJAM.name,
     created_by_role: 'manager',
     money_back: null,
+    counted: null,
     waiting_for: MARUF,
     ...fields,
   });
@@ -152,6 +155,7 @@ export function handoverEntry(fields: Partial<Entry> = {}): Entry {
     note: null,
     receipt_id: null,
     money_back: null,
+    counted: null,
     waiting_for: HIJAM,
     ...fields,
   });
@@ -239,6 +243,7 @@ const ROW_FIELDS = Object.keys({
   bill: true,
   original_id: true,
   money_back: true,
+  counted: true,
   waiting_for: true,
   can_confirm: true,
   can_withdraw: true,
@@ -467,6 +472,7 @@ export function returnEntry(fields: Partial<Entry> = {}): Entry {
     taken_receipt_id: '01a1fd00-0000-7000-8000-0000000f0e02',
     return_reason: 'wrong_item',
     money_back: null,
+    counted: null,
     created_at: '2026-12-14T10:00:00Z',
     updated_at: '2026-12-14T10:00:00Z',
     ...fields,

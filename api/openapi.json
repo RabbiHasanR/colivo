@@ -9893,6 +9893,17 @@
             ],
             "title": "Money Back"
           },
+          "counted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted"
+          },
           "waiting_for": {
             "anyOf": [
               {
@@ -10222,6 +10233,7 @@
           "bill",
           "original_id",
           "money_back",
+          "counted",
           "waiting_for",
           "can_confirm",
           "can_withdraw",
@@ -10429,6 +10441,17 @@
             ],
             "title": "Money Back"
           },
+          "counted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted"
+          },
           "waiting_for": {
             "anyOf": [
               {
@@ -10482,6 +10505,7 @@
           "bill",
           "original_id",
           "money_back",
+          "counted",
           "waiting_for",
           "can_confirm",
           "can_withdraw"
@@ -15406,6 +15430,17 @@
             ],
             "title": "Money Back"
           },
+          "counted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted"
+          },
           "waiting_for": {
             "anyOf": [
               {
@@ -15773,6 +15808,7 @@
           "bill",
           "original_id",
           "money_back",
+          "counted",
           "waiting_for",
           "can_confirm",
           "can_withdraw",

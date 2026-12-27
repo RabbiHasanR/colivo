@@ -241,6 +241,7 @@ export const schemas = [
     taken_receipt_id: true,
     return_reason: true,
     money_back: true,
+    counted: true,
     waiting_for: true,
     can_confirm: true,
     can_withdraw: true,
