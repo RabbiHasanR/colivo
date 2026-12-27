@@ -4169,8 +4169,8 @@ def edit_bill_payment(
         HTTPException: 404 for another home's entry; 403 for a member
             editing another's; 409 for anything but a waiting bill paid; 400
             as when it was saved: the date, the grocery fund, priced items of
-            a bill the home owes, more than is left of the bill or than the
-            payer has, the receipt, whom it was paid to.
+            a bill the home owes, a removed bill, more than is left of the
+            bill or than the payer has, the receipt, whom it was paid to.
     """
     entry = get_entry(session, editor.home_id, entry_id, lock=True)
     if entry.kind != EntryKind.BILL:
@@ -4185,6 +4185,9 @@ def edit_bill_payment(
         if data.lines is not None:
             raise HTTPException(400, OWED_BILL_NO_ITEMS)
         bill = get_bill(session, editor.home_id, entry.bill_id, lock=True)
+        # Only a rejected one's bill can be: a waiting one keeps it (B18).
+        if bill.removed_at is not None:
+            raise HTTPException(400, BILL_REMOVED)
         paid, waiting = paid_on_bills(session, [bill.id])
         # A waiting one's own amount waits on the bill: left for this edit.
         own_part = 0 if again else entry.amount

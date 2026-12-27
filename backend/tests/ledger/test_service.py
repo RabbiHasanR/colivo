@@ -7410,6 +7410,33 @@ def test_sending_a_rejected_entry_again_with_its_old_receipt_is_refused(
     assert session.get_one(Entry, saved.id).status == EntryStatus.REJECTED
 
 
+def test_a_rejected_payment_of_a_bill_removed_since_isnt_sent_again(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's ৳1,000 toward the cook's bill, which Rabbi rejected before
+          he removed the bill
+    WHEN  Maruf sends it again with a new receipt
+    THEN  it is refused with 400 "This bill was removed.", and it stays
+          rejected
+    """
+    saved = maruf_sends(session, flat, funds, clock, "bill paid")
+    assert saved.bill is not None
+    reason = RejectIn(reason=RejectReason.RECEIPT_UNCLEAR)
+    service.reject_entry(session, flat.rabbi, saved.id, reason, clock())
+    service.remove_bill(session, flat.rabbi, saved.bill.id, BillRemoveIn(), clock())
+    receipt = a_receipt(session, flat.maruf)
+
+    with pytest.raises(HTTPException) as refused:
+        sent_again(session, flat.maruf, saved, receipt.id, clock)
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "This bill was removed.",
+    )
+    assert session.get_one(Entry, saved.id).status == EntryStatus.REJECTED
+
+
 @pytest.mark.parametrize("who", ["owner", "manager"])
 def test_only_its_sender_sends_a_rejected_entry_again(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock, who: str
