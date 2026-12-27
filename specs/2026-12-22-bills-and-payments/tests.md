@@ -946,12 +946,12 @@ No behaviour loses its test. Any other test found to need a change while buildin
 
 _Approved at Gate 2 on 28 Dec 2026._
 
-Backend acceptance: `backend/tests/ledger/test_api.py::test_each_expense_says_how_much_of_it_counts` (in November Rabbi, the owner, bought ৳800 of groceries, of which ৳300 came back in a confirmed return, and Maruf's ৳450 wait; `GET /entries` says ৳500 of the first counts and none of the second, and ৳500 was spent)
+Backend acceptance: `backend/tests/ledger/test_api.py::test_each_expense_says_how_much_of_it_counts` (in November Rabbi, the owner, bought ৳800 of groceries, of which ৳300 came back in a confirmed return, and Maruf's ৳450 wait; `GET /entries` says ৳500 of the first counts and none of the second, and ৳500 was spent) ✅
 Web acceptance: `web/tests/acceptance/expenses-test.ts` › the first three cards follow the filters (December has Maruf's ৳450 of groceries and ৳360 of bulbs, and Hijam's ৳620 of groceries, all confirmed; Rabbi chooses Maruf: Spent this month ৳810, Groceries ৳450, Bills and household ৳360, Still to pay as it was; the same on the Groceries tab; nothing is read; back on Everyone, the month's own totals)
 
 ### B79 — Each expense says how much of it counts
 
-- [x] T79.1 unit — `test_only_a_confirmed_expense_counts_less_its_confirmed_returns` (confirmed, confirmed with a confirmed and a waiting return, waiting, rejected, withdrawn: together they come to `spent`)
+- [x] T79.1 unit — `test_only_a_confirmed_expense_counts_less_its_confirmed_returns` (confirmed, confirmed with a confirmed and a waiting return, waiting, rejected, withdrawn: together they come to `spent`) ✅
 - [ ] T79.2 unit — money that moved has no `counted` _(not selected: Funds shows no such total)_
 
 ### B80 — The first three cards follow the filters

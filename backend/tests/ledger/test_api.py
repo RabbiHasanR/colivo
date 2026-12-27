@@ -5572,6 +5572,7 @@ ROW_FIELDS = {
     "bill",
     "original_id",
     "money_back",
+    "counted",
     "waiting_for",
     "can_confirm",
     "can_withdraw",
@@ -5608,3 +5609,43 @@ def test_a_months_lists_send_only_what_their_rows_need(
     assert (set(paid), set(put_in)) == (ROW_FIELDS, ROW_FIELDS)
     assert set(expenses) == {"month", "entries", "spent", "to_pay", "spendable_by"}
     assert set(moves) == {"month", "entries"}
+
+
+# The cards follow the filters (Phase 5, group 13).
+
+
+def test_each_expense_says_how_much_of_it_counts(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN in November Rabbi (owner) bought ৳800 of groceries and got ৳300 back
+          for some of them; Maruf's ৳450 of groceries wait
+    WHEN  Rabbi reads the month's entries
+    THEN  ৳500 of the first counts and none of the second, and ৳500 was spent
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    waiting = client.post(
+        "/api/v1/entries/groceries", json=groceries_body(flat.maruf, session)
+    )
+    assert waiting.status_code == 201, waiting.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    bought = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.rabbi, session, amount="800.00"),
+    )
+    assert bought.status_code == 201, bought.text
+    returned = client.post(
+        f"/api/v1/entries/{bought.json()['data']['id']}/returns",
+        json=return_body(flat.rabbi, session, returned="300.00"),
+    )
+    assert returned.status_code == 201, returned.text
+
+    month = client.get("/api/v1/entries").json()["data"]
+
+    counted = {each["amount"]: each["counted"] for each in month["entries"]}
+    assert counted == {"800.00": "500.00", "450.00": "0.00"}
+    assert month["spent"]["total"] == "500.00"

@@ -517,6 +517,9 @@ class EntryRowOut(BaseModel):
     # Groceries' or a bill paid's money back from their confirmed returns,
     # for "Returned ৳450" (Phase 5, B36); none for other kinds.
     money_back: Decimal | None
+    # How much of it is in what its month spent (Phase 5, B79): the amount
+    # less that money back, 0 until confirmed; none for other kinds.
+    counted: Decimal | None
     # Whose turn it is to confirm money given, put in or handed over (B67);
     # none for groceries and once decided.
     waiting_for: MemberRef | None

@@ -2167,6 +2167,19 @@ def entries_out(
         turn = waits_for(entry) if entry.status == EntryStatus.WAITING else None
         return turn and ref(turn)
 
+    def money_back(entry: Entry) -> Decimal | None:
+        if entry.kind not in EXPENSES:
+            return None
+        return returned.get(entry.id, Decimal("0.00"))
+
+    def counted(entry: Entry) -> Decimal | None:
+        back = money_back(entry)
+        if back is None:
+            return None
+        if entry.status != EntryStatus.CONFIRMED:
+            return Decimal("0.00")
+        return entry.amount - back
+
     def bill_name(entry: Entry) -> str | None:
         if entry.bill_id is not None:
             return bills[entry.bill_id].name
@@ -2217,11 +2230,8 @@ def entries_out(
             taken=entry.taken,
             taken_receipt_id=entry.taken_receipt_id,
             return_reason=entry.return_reason,
-            money_back=(
-                returned.get(entry.id, Decimal("0.00"))
-                if entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
-                else None
-            ),
+            money_back=money_back(entry),
+            counted=counted(entry),
             waiting_for=turn_of(entry),
             can_confirm=entry.status == EntryStatus.WAITING
             and is_confirmer(entry, viewer),

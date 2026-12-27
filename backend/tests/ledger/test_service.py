@@ -11458,3 +11458,41 @@ def test_a_months_moves_are_only_money_still_at_home(
         (EntryKind.HANDOVER, EntryStatus.WAITING, 300),
         (EntryKind.GIVE, EntryStatus.WAITING, 500),
     ]
+
+
+# The cards follow the filters (Phase 5, group 13).
+
+
+def test_only_a_confirmed_expense_counts_less_its_confirmed_returns(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's groceries in November: ৳800 confirmed, with ৳200 back
+          confirmed and ৳100 more waiting; ৳600 confirmed; and ৳450 each
+          waiting, rejected and withdrawn
+    WHEN  November's entries are read
+    THEN  ৳600 of the first counts, all of the second and none of the others,
+          which together is what November spent
+    """
+    wire_id = marufs_confirmed(session, flat, clock)
+    back = a_return(session, flat.maruf)
+    service.record_return(session, flat.maruf, wire_id, back, clock())
+    confirm(session, flat.rabbi, back.id, clock())
+    more = a_return(session, flat.maruf, returned=Decimal("100.00"))
+    service.record_return(session, flat.maruf, wire_id, more, clock())
+    marufs_confirmed(session, flat, clock, amount=Decimal("600.00"))
+    maruf_waiting(session, flat, clock)
+    reject(session, flat.rabbi, maruf_waiting(session, flat, clock), clock())
+    withdrawn(session, flat, clock)
+
+    november = service.month_entries(session, flat.maruf, NOVEMBER, clock())
+
+    counted = [(each.status, each.amount, each.counted) for each in november.entries]
+    assert sorted(counted) == [
+        (EntryStatus.CONFIRMED, 600, 600),
+        (EntryStatus.CONFIRMED, 800, 600),
+        (EntryStatus.REJECTED, 450, 0),
+        (EntryStatus.WAITING, 450, 0),
+        (EntryStatus.WITHDRAWN, 450, 0),
+    ]
+    assert november.spent.total == 1200
