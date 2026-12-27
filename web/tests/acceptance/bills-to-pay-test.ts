@@ -156,10 +156,10 @@ module('Acceptance | bills to pay', function (hooks) {
     assert.dom('[data-test-to-pay-line]').doesNotExist();
   });
 
-  test('Give money to a member opens Give money on that bill', async function (assert) {
+  test('Give money to a member opens Move money on that bill', async function (assert) {
     // GIVEN Rabbi (owner) holds home fund cash; December owes the cook
     // WHEN  on Expenses → To pay he presses Give money to a member on Cook
-    // THEN  Give money opens with the cook's bill chosen
+    // THEN  Move money opens on Give money, with the cook's bill chosen
     worker.use(
       loggedInAs('owner', { id: owner.id }),
       ...fundsApi([

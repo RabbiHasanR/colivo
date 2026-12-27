@@ -154,12 +154,12 @@ export default class AppShell extends Component<AppShellSignature> {
                   d="M9 8h6M9 12h6M9 16h3"
                 /></NavItem>
               <NavItem
-                @route="authenticated.i-paid"
-                @label="I paid"
-                data-test-nav-i-paid
+                @route="authenticated.funds"
+                @label="Funds"
+                data-test-nav-funds
                 {{on "click" this.closeMenu}}
-              ><circle cx="12" cy="12" r="9" /><path
-                  d="M12 8v8M8 12h8"
+              ><rect x="3" y="7" width="18" height="13" rx="2" /><path
+                  d="M3 11h18M16 15.5h2M6 7l9-3 2 3"
                 /></NavItem>
             </ul>
             <div class="flex flex-col gap-1">
@@ -210,7 +210,7 @@ export default class AppShell extends Component<AppShellSignature> {
                   /></NavItem>
                 <NavItem
                   @route="authenticated.settings.bills"
-                  @label="Bills"
+                  @label="Bill types"
                   data-test-nav-bills
                   {{on "click" this.closeMenu}}
                 ><rect x="3" y="6" width="18" height="12" rx="2" /><circle
@@ -220,8 +220,8 @@ export default class AppShell extends Component<AppShellSignature> {
                   /><path d="M6.5 12h.01M17.5 12h.01" /></NavItem>
                 <NavItem
                   @route="authenticated.settings.funds"
-                  @label="Funds"
-                  data-test-nav-funds
+                  @label="Fund keepers"
+                  data-test-nav-fund-keepers
                   {{on "click" this.closeMenu}}
                 ><rect x="3" y="7" width="18" height="13" rx="2" /><path
                     d="M3 11h18M16 15.5h2M6 7l9-3 2 3"

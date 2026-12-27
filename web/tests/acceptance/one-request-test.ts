@@ -235,8 +235,7 @@ module('Acceptance | one request per save', function (hooks) {
   });
 
   test('acceptance: putting money in shows the new cash with one request', async function (assert) {
-    // GIVEN the owner, holding nothing of the grocery fund, opened Expenses →
-    //       Funds
+    // GIVEN the owner, holding nothing of the grocery fund, opened Funds
     // WHEN  they put in ৳2,000 they got themselves and save it
     // THEN  one save is sent and nothing is read; the page says the owner
     //       holds ৳2,000
@@ -280,18 +279,19 @@ module('Acceptance | one request per save', function (hooks) {
         ],
       })),
     );
-    await visit('/expenses/funds');
-    await click('[data-test-put-money-in]');
-    await click(`[data-test-who-got-it="${owner.id}"]`);
-    await fillIn('[data-test-fund-in-amount]', '2000');
-    await triggerEvent('[data-test-fund-in-receipt] input', 'change', {
+    await visit('/funds');
+    await click('[data-test-move-money]');
+    await click('[data-test-put-in-fund="grocery"]');
+    await select('[data-test-who-got-it]', owner.id);
+    await fillIn('[data-test-payment-amount]', '2000');
+    await triggerEvent('[data-test-payment-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
     });
     log.clear();
 
-    await click('[data-test-save-fund-in]');
+    await click('[data-test-save-payment]');
 
-    assert.dom('[data-test-holders="grocery"]').includesText('৳2,000');
+    assert.dom('[data-test-fund-card="grocery"]').includesText('৳2,000');
     assert.deepEqual(await log.sent(), ['POST entries/fund-in']);
   });
 });

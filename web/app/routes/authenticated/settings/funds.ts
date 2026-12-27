@@ -14,7 +14,7 @@ export interface FundsModel {
   canChange: boolean;
 }
 
-/** Home settings → Funds: who keeps each fund. */
+/** Home settings → Fund keepers: who keeps each fund. */
 export default class AuthenticatedSettingsFundsRoute extends Route {
   @service declare funds: FundsService;
   @service declare members: MembersService;

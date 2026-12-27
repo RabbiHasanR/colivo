@@ -1,33 +1,22 @@
 import Component from '@glimmer/component';
-import { tracked } from '@glimmer/tracking';
 import { hash } from '@ember/helper';
-import { action } from '@ember/object';
-import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
-import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
 import { fundOf, heldBy, withShoppers } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
-import Button, { buttonClasses } from '../ui/button';
-import PutMoneyIn from './put-money-in';
+import { buttonClasses } from '../ui/button';
 
 /**
  * Home's "Grocery fund · you hold" card (colivo-design/web/WebKeeperHome.html),
  * for a holder only (B24): the cash they hold, whether it runs low, and
- * ways to spend it or record money put in.
+ * ways to give it, spend it or record money put in (Phase 5, B72).
  */
 export default class YouHoldCard extends Component {
   @service declare funds: FundsService;
-  @service declare members: MembersService;
   @service declare session: SessionService;
-
-  @tracked puttingIn = false;
-
-  /** Whose money's choices: read on opening (B54, B64). */
-  @tracked givers: Array<{ id: string; name: string }> = [];
 
   /** The grocery fund and the cash I hold of it, if I hold it. */
   get holding(): { fund: Fund; cash: string } | undefined {
@@ -42,15 +31,6 @@ export default class YouHoldCard extends Component {
     return out
       ? `Plus ${out.amount} given to ${out.names} for shopping`
       : undefined;
-  }
-
-  @action async putMoneyIn(): Promise<void> {
-    this.givers = await this.members.current();
-    this.puttingIn = true;
-  }
-
-  @action closePutMoneyIn(): void {
-    this.puttingIn = false;
   }
 
   <template>
@@ -76,7 +56,8 @@ export default class YouHoldCard extends Component {
             </div>
             <div class="flex flex-wrap gap-2">
               <LinkTo
-                @route="authenticated.expenses.give"
+                @route="authenticated.funds"
+                @query={{hash move="give" month=null}}
                 class={{(buttonClasses)}}
                 data-test-give-for-groceries
               >Give for groceries</LinkTo>
@@ -86,11 +67,12 @@ export default class YouHoldCard extends Component {
                 class={{buttonClasses "secondary"}}
                 data-test-spent-from-fund
               >I spent from the fund</LinkTo>
-              <Button
-                @variant="secondary"
+              <LinkTo
+                @route="authenticated.funds"
+                @query={{hash fund="grocery" move="put" month=null}}
+                class={{buttonClasses "secondary"}}
                 data-test-money-put-in
-                {{on "click" this.putMoneyIn}}
-              >+ Money put in</Button>
+              >+ Money put in</LinkTo>
             </div>
           </div>
           {{#if holding.fund.running_low}}
@@ -98,13 +80,6 @@ export default class YouHoldCard extends Component {
               only the cash you hold.</span>
           {{/if}}
         </section>
-        {{#if this.puttingIn}}
-          <PutMoneyIn
-            @fund={{holding.fund}}
-            @members={{this.givers}}
-            @onClose={{this.closePutMoneyIn}}
-          />
-        {{/if}}
       {{/if}}
     {{/let}}
   </template>

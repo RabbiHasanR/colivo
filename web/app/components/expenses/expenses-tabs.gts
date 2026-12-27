@@ -17,7 +17,7 @@ const toPayLabel = (left: number | undefined): string =>
 
 interface ExpensesTabsSignature {
   Args: {
-    /** The tab on screen: 'all', 'groceries', 'bills', 'to-pay' or 'funds'. */
+    /** The tab on screen: 'all', 'groceries', 'bills' or 'to-pay'. */
     current: string;
     /** How many bills are left to pay, where that is known. */
     toPay?: number;
@@ -25,9 +25,8 @@ interface ExpensesTabsSignature {
 }
 
 /**
- * Expenses' tabs (colivo-design/web/WebExpenses.html; Phase 5, B52), and
- * beside them Funds until it has its own page (group 11). Each keeps the
- * month chosen (B23).
+ * Expenses' tabs (colivo-design/web/WebExpenses.html; Phase 5, B52). Each
+ * keeps the month chosen (B23).
  */
 const ExpensesTabs: TOC<ExpensesTabsSignature> = <template>
   <nav aria-label="Expenses" class="inline-flex flex-wrap {{SEGMENT_TRACK}}">
@@ -47,12 +46,6 @@ const ExpensesTabs: TOC<ExpensesTabsSignature> = <template>
       aria-current={{if (eq @current "to-pay") "page"}}
       data-test-expenses-tab="to-pay"
     >{{toPayLabel @toPay}}</LinkTo>
-    <LinkTo
-      @route="authenticated.expenses.funds"
-      class={{segmentClasses (eq @current "funds")}}
-      aria-current={{if (eq @current "funds") "page"}}
-      data-test-expenses-tab="funds"
-    >Funds</LinkTo>
   </nav>
 </template>;
 

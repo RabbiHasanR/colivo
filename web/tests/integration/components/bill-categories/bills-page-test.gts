@@ -18,7 +18,7 @@ module('Integration | Component | bills/bills-page', function (hooks) {
 
   test("lists each bill's group, split, estimate and Paid to", async function (assert) {
     // GIVEN Cook (postpaid, ৳2,500, paid to Rahima), Household and Landlord rent
-    // WHEN  Bills & categories is rendered
+    // WHEN  Bill types is rendered
     // THEN  each row shows its group, split and estimate ("Actual only" for
     //       none), and Cook's Paid to with her phone
     const bills = [
@@ -47,7 +47,7 @@ module('Integration | Component | bills/bills-page', function (hooks) {
 
   test('read-only: shows the bills with no Edit and no Add a bill', async function (assert) {
     // GIVEN Cook (৳2,500, paid to Rahima), for someone who can't change bills
-    // WHEN  Bills & categories is rendered read-only
+    // WHEN  Bill types is rendered read-only
     // THEN  Cook shows its estimate and Paid to, and there is no button
     const bills = [billCategory({ paid_to: paidToRahima })];
 
@@ -105,7 +105,7 @@ module('Integration | Component | bills/bills-page', function (hooks) {
 
   test('a Paid to contact who left shows "(left)"', async function (assert) {
     // GIVEN Cook, paid to Rahima Begum, who has left
-    // WHEN  Bills & categories is rendered
+    // WHEN  Bill types is rendered
     // THEN  Cook's Paid to says "Rahima Begum (left)"
     const bills = [billCategory({ paid_to: { ...paidToRahima, left: true } })];
 
@@ -118,7 +118,7 @@ module('Integration | Component | bills/bills-page', function (hooks) {
 
   test('starts with "+ Add a bill"; it opens the form, and Cancel closes it', async function (assert) {
     // GIVEN Household and Landlord rent
-    // WHEN  the owner opens Bills & categories, presses "+ Add a bill", then Cancel
+    // WHEN  the owner opens Bill types, presses "+ Add a bill", then Cancel
     // THEN  no form shows at first; the button opens "Add a bill" in a popup;
     //       Cancel closes it
     const bills = [household, landlordRent];

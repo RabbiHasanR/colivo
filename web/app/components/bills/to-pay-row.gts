@@ -78,8 +78,8 @@ const ToPayRow: TOC<ToPayRowSignature> = <template>
         {{/if}}
         {{#if @givesMoney}}
           <LinkTo
-            @route="authenticated.expenses.give"
-            @query={{hash bill=@line.bill_id}}
+            @route="authenticated.funds"
+            @query={{hash bill=@line.bill_id move="give" month=null}}
             class="text-sm font-semibold text-primary hover:text-primary-hover"
             data-test-give-to-member={{@line.name}}
           >Give money to a member</LinkTo>

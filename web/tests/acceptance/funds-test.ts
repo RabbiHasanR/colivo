@@ -35,7 +35,7 @@ import {
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import { DEFAULT_TIME_ZONE, thisMonthLabel } from 'colivo-web/utils/months';
-import { billsToPay, billsToPayApi } from 'colivo-web/tests/helpers/bills';
+import { billsToPayApi } from 'colivo-web/tests/helpers/bills';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   membersApi,
@@ -61,9 +61,9 @@ module('Acceptance | funds', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
 
-  test('acceptance: the owner adds a fund keeper on Settings → Funds', async function (assert) {
+  test('acceptance: the owner adds a fund keeper on Settings → Fund keepers', async function (assert) {
     // GIVEN the owner is logged in; nobody keeps either fund
-    // WHEN  on Home settings → Funds he presses "+ Maruf" under the
+    // WHEN  on Home settings → Fund keepers he presses "+ Maruf" under the
     //       grocery fund's keepers and saves
     // THEN  one save is sent, for the grocery fund, with Maruf; his chip
     //       reads "✓ Maruf"; the funds are not read again
@@ -90,9 +90,9 @@ module('Acceptance | funds', function (hooks) {
     ]);
   });
 
-  test('a manager opening Settings → Funds can choose keepers', async function (assert) {
+  test('a manager opening Settings → Fund keepers can choose keepers', async function (assert) {
     // GIVEN Hijam (a manager) is logged in; nobody keeps either fund
-    // WHEN  he opens Home settings → Funds
+    // WHEN  he opens Home settings → Fund keepers
     // THEN  the grocery fund offers "+ Maruf" and "+ Shusil", and there is
     //       a Save
     worker.use(
@@ -112,36 +112,10 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-save-keepers]').exists();
   });
 
-  test("a member who holds no fund chooses whose money from the home's members", async function (assert) {
-    // GIVEN Maruf (a member, holding no fund) is logged in; Rabbi, Maruf and
-    //       Shusil live in the home
-    // WHEN  he opens Put money in on Expenses → Funds
-    // THEN  Whose money lists Maruf first, then Rabbi Hasan and Shusil
-    worker.use(
-      loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
-      entriesApi(),
-      publicMembersApi([owner, MARUF, SHUSIL]),
-      ...fundsApi([
-        groceryFund({ holders: [holder(owner, '0.00', 'owner')] }),
-        homeFund(),
-      ]),
-    );
-
-    await visit('/expenses/funds');
-    await click('[data-test-put-money-in]');
-
-    assert.deepEqual(
-      findAll('[data-test-whose-money] option').map((each) =>
-        each.textContent?.trim(),
-      ),
-      ['Maruf', 'Rabbi Hasan', 'Shusil'],
-    );
-  });
-
   test('acceptance: a member puts money in, the keeper confirms it and spends from the fund', async function (assert) {
     // GIVEN Shusil keeps the grocery fund and holds nothing; Maruf (a
     //       member) is logged in
-    // WHEN  on Expenses → Funds Maruf puts in ৳2,000, naming Shusil
+    // WHEN  on Funds Maruf puts ৳2,000 in the grocery fund, naming Shusil
     //       as the one who got it, with a receipt; he logs out, Shusil logs
     //       in, confirms it from Home's Needs you, and from "I spent from the
     //       fund" adds ৳450 of groceries paid from the grocery fund
@@ -193,14 +167,15 @@ module('Acceptance | funds', function (hooks) {
         return HttpResponse.json({ success: true, message: 'Logged out' });
       }),
     );
-    await visit('/expenses/funds');
-    await click('[data-test-put-money-in]');
-    await click(`[data-test-who-got-it="${SHUSIL.id}"]`);
-    await fillIn('[data-test-fund-in-amount]', '2000');
-    await triggerEvent('[data-test-fund-in-receipt] input', 'change', {
+    await visit('/funds');
+    await click('[data-test-move-money]');
+    await click('[data-test-put-in-fund="grocery"]');
+    await select('[data-test-who-got-it]', SHUSIL.id);
+    await fillIn('[data-test-payment-amount]', '2000');
+    await triggerEvent('[data-test-payment-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
     });
-    await click('[data-test-save-fund-in]');
+    await click('[data-test-save-payment]');
 
     assert.deepEqual(
       putIn.map(({ fund_id, holder_id, amount }) => [
@@ -336,7 +311,7 @@ module('Acceptance | funds', function (hooks) {
     );
     await visit('/');
     await click('[data-test-give-for-groceries]');
-    await fillIn('[data-test-give-shopper]', MARUF.id);
+    await select('[data-test-give-to]', MARUF.id);
     await fillIn('[data-test-give-amount]', '500');
     await click('[data-test-save-give]');
 
@@ -383,9 +358,9 @@ module('Acceptance | funds', function (hooks) {
     worker.use(loggedInAs('member', { id: MARUF.id, name: 'Maruf' }));
     await visit('/');
     await click('[data-test-hand-back]');
-    await click(`[data-test-hand-back-to="${SHUSIL.id}"]`);
-    await fillIn('[data-test-hand-back-amount]', '80');
-    await click('[data-test-save-hand-back]');
+    await select('[data-test-hand-to]', SHUSIL.id);
+    await fillIn('[data-test-hand-amount]', '80');
+    await click('[data-test-save-hand]');
 
     assert.deepEqual(
       handed.map(({ fund_id, holder_id, from, amount }) => [
@@ -536,9 +511,9 @@ module('Acceptance | funds', function (hooks) {
 
   test('acceptance: a keeper hands cash to the owner, who confirms, then removes the keeper', async function (assert) {
     // GIVEN Shusil keeps the grocery fund, holds ৳1,000 and is logged in
-    // WHEN  on Expenses → Funds Shusil presses Hand over cash and
-    //       sends ৳1,000 to Rabbi, then logs out; the owner logs in,
-    //       confirms it from Needs you, and on Settings → Funds takes
+    // WHEN  on Funds Shusil opens Move money, chooses Hand over cash and
+    //       hands ৳1,000 to Rabbi, then logs out; the owner logs in,
+    //       confirms it from Needs you, and on Settings → Fund keepers takes
     //       Shusil's keeping away and saves
     // THEN  the handover sent names the grocery fund, Rabbi, the cash held
     //       and ৳1,000; Needs you lists "Shusil hands over ৳1,000 of the
@@ -598,11 +573,12 @@ module('Acceptance | funds', function (hooks) {
       }, handed),
       logOut,
     );
-    await visit('/expenses/funds');
-    await click('[data-test-hand-over-cash]');
-    await click(`[data-test-handover-to="${owner.id}"]`);
-    await fillIn('[data-test-handover-amount]', '1000');
-    await click('[data-test-save-handover]');
+    await visit('/funds');
+    await click('[data-test-move-money]');
+    await click('[data-test-move="hand"]');
+    await select('[data-test-hand-to]', owner.id);
+    await fillIn('[data-test-hand-amount]', '1000');
+    await click('[data-test-save-hand]');
 
     assert.deepEqual(
       handed.map(({ fund_id, to_fund_id, holder_id, from, amount }) => [
@@ -663,77 +639,6 @@ module('Acceptance | funds', function (hooks) {
     assert.deepEqual(kept, { [GROCERY_FUND_ID]: [] });
   });
 
-  test('a member who holds no fund opening Give money lands on the Funds tab', async function (assert) {
-    // GIVEN Shusil keeps the grocery fund; Maruf, a member, keeps none
-    // WHEN  Maruf opens /expenses/give
-    // THEN  he is on Expenses → Funds, with no Give for groceries
-    worker.use(
-      loggedInAs('member', { id: MARUF.id, name: 'Maruf' }),
-      entriesApi(),
-      ...fundsApi([
-        groceryFund({
-          keepers: [keeper(SHUSIL)],
-          holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL)],
-        }),
-        homeFund(),
-      ]),
-    );
-
-    await visit('/expenses/give');
-
-    assert.strictEqual(currentURL(), '/expenses/funds');
-    assert.dom('[data-test-give-for-groceries]').doesNotExist();
-  });
-
-  test('a home fund keeper opens Give money and sees only To pay a bill', async function (assert) {
-    // GIVEN Maruf, a member, keeps the home fund and holds ৳1,000 of it; he
-    //       doesn't keep the grocery fund
-    // WHEN  he opens /expenses/give
-    // THEN  he stays on Give money, with To pay a bill and no For groceries
-    worker.use(
-      loggedInAs('member', { id: MARUF.id, name: 'Maruf' }),
-      entriesApi(),
-      billsToPayApi(billsToPay({ can_pay: true })),
-      ...fundsApi([
-        groceryFund({ holders: [holder(owner, '0.00', 'owner')] }),
-        homeFund({
-          keepers: [keeper(MARUF)],
-          holders: [holder(owner, '0.00', 'owner'), holder(MARUF, '1000.00')],
-        }),
-      ]),
-    );
-
-    await visit('/expenses/give');
-
-    assert.strictEqual(currentURL(), '/expenses/give');
-    assert.dom('[data-test-give-for-bill]').exists();
-    assert
-      .dom('[aria-label="For groceries · from the grocery fund"]')
-      .doesNotExist();
-  });
-
-  test('a member who holds no fund opening Hand over cash lands on the Funds tab', async function (assert) {
-    // GIVEN Shusil keeps the grocery fund; Maruf, a member, holds no fund
-    // WHEN  Maruf opens /expenses/handover
-    // THEN  they are on Expenses → Funds, with no Hand over cash
-    worker.use(
-      loggedInAs('member', { id: MARUF.id, name: 'Maruf' }),
-      entriesApi(),
-      ...fundsApi([
-        groceryFund({
-          keepers: [keeper(SHUSIL)],
-          holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL)],
-        }),
-        homeFund(),
-      ]),
-    );
-
-    await visit('/expenses/handover');
-
-    assert.strictEqual(currentURL(), '/expenses/funds');
-    assert.dom('[data-test-hand-over-cash]').doesNotExist();
-  });
-
   test('a home fund keeper sees a handover waiting for them on Needs you', async function (assert) {
     // GIVEN Maruf, a member, keeps the home fund; Rabbi hands them ৳1,000
     //       of it, waiting
@@ -778,8 +683,9 @@ module('Acceptance | funds', function (hooks) {
   test("a member holding the grocery fund chooses whose money is put in from Home's card", async function (assert) {
     // GIVEN Shusil, a member, holds the grocery fund; Rabbi, Maruf and
     //       Shusil are the current members; she is logged in
-    // WHEN  on Home she presses + Money put in and says she got it
-    // THEN  Whose money lists her first, then the others A to Z
+    // WHEN  on Home she presses + Money put in
+    // THEN  Move money opens on the grocery fund; Whose money is it? lists
+    //       hers first, then the others A to Z
     worker.use(
       loggedInAs('member', { id: SHUSIL.id, name: SHUSIL.name }),
       waitingEntriesApi([]),
@@ -794,20 +700,20 @@ module('Acceptance | funds', function (hooks) {
     );
     await visit('/');
     await click('[data-test-money-put-in]');
-    await click(`[data-test-who-got-it="${SHUSIL.id}"]`);
 
+    assert.dom('[data-test-put-in-fund="grocery"] input').isChecked();
     assert.deepEqual(
       findAll('[data-test-whose-money] option').map((each) =>
         each.textContent?.trim(),
       ),
-      ['Shusil', 'Maruf', 'Rabbi Hasan'],
+      ['Mine', 'Maruf', 'Rabbi Hasan'],
     );
   });
 
   test("acceptance: a manager makes Maruf a keeper, then puts Shusil's money in to him", async function (assert) {
     // GIVEN Hijam (a manager) is logged in; nobody keeps the grocery fund
-    // WHEN  on Home settings → Funds he makes Maruf the grocery fund's
-    //       keeper and saves; then on Expenses → Funds he puts in ৳500 of
+    // WHEN  on Home settings → Fund keepers he makes Maruf the grocery fund's
+    //       keeper and saves; then on Funds he puts in ৳500 of
     //       Shusil's money, which Maruf got, with a receipt
     // THEN  the keepers sent are Maruf; the money put in is sent as
     //       Shusil's, received by Maruf
@@ -857,15 +763,16 @@ module('Acceptance | funds', function (hooks) {
     await visit('/settings/funds');
     await click(`[data-test-fund="grocery"] [data-test-keeper="${MARUF.id}"]`);
     await click('[data-test-save-keepers]');
-    await visit('/expenses/funds');
-    await click('[data-test-put-money-in]');
-    await fillIn('[data-test-whose-money]', SHUSIL.id);
-    await click(`[data-test-who-got-it="${MARUF.id}"]`);
-    await fillIn('[data-test-fund-in-amount]', '500');
-    await triggerEvent('[data-test-fund-in-receipt] input', 'change', {
+    await visit('/funds');
+    await click('[data-test-move-money]');
+    await click('[data-test-put-in-fund="grocery"]');
+    await select('[data-test-whose-money]', SHUSIL.id);
+    await select('[data-test-who-got-it]', MARUF.id);
+    await fillIn('[data-test-payment-amount]', '500');
+    await triggerEvent('[data-test-payment-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
     });
-    await click('[data-test-save-fund-in]');
+    await click('[data-test-save-payment]');
 
     assert.deepEqual(keepers, { [GROCERY_FUND_ID]: [MARUF.id] });
     assert.deepEqual(
@@ -1072,71 +979,15 @@ module('Acceptance | funds', function (hooks) {
     });
   }
 
-  test('acceptance: reloading Funds asks only for the funds, and money put in says who added it', async function (assert) {
-    // GIVEN the owner is logged in; Hijam, a manager, recorded ৳1,000 of
-    //       Maruf's money put in the grocery fund on 21 Dec at 9:02 pm
-    // WHEN  the owner opens /expenses/funds directly, as a reload does
-    // THEN  only who they are and the funds are asked for, and the money
-    //       put in was added by "Hijam · Manager", "21 Dec, 9:02 pm"
-    const log = requestLog();
-    const putIn = entry({
-      kind: 'fund_in',
-      amount: '1000.00',
-      pocket_part: '1000.00',
-      fund: 'grocery',
-      holder: keeper(SHUSIL),
-      note: null,
-      created_by: 'Hijam Shusil',
-      created_by_role: 'manager',
-      created_at: '2026-12-21T15:02:00Z',
-    });
-    worker.use(
-      log.handler,
-      loggedInAs('owner'),
-      entriesApi(),
-      ...membersApi([owner]),
-      ...fundsApi([groceryFund({ put_in: [putIn] }), homeFund()]),
-    );
-
-    await visit('/expenses/funds');
-
-    assert.deepEqual([...(await log.sent())].sort(), ['GET funds', 'GET me']);
-    assert
-      .dom(`[data-test-put-in="${putIn.id}"] [data-test-added-by]`)
-      .hasText('Hijam · Manager 21 Dec, 9:02 pm');
-  });
-
-  test('Put money in reads the members when it opens', async function (assert) {
-    // GIVEN Maruf (a member) opened Expenses → Funds; Rabbi, Maruf and
-    //       Shusil live in the home
-    // WHEN  he presses Put money in
-    // THEN  the members are asked for then, and Whose money lists them
-    const log = requestLog();
-    worker.use(
-      log.handler,
-      loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
-      publicMembersApi([owner, MARUF, SHUSIL]),
-      ...fundsApi(),
-    );
-    await visit('/expenses/funds');
-    await log.sent();
-    log.clear();
-
-    await click('[data-test-put-money-in]');
-
-    assert.deepEqual(await log.sent(), ['GET members']);
-    assert.dom('[data-test-whose-money] option').exists({ count: 3 });
-  });
-
   test('Funds opened on a month offers every month of the home, that one chosen', async function (assert) {
     // GIVEN the home's first month is November 2026
     // WHEN  the owner opens Funds directly at November
     // THEN  the month picker offers November to this month, November chosen
     worker.use(loggedInAs('owner'), ...fundsApi());
 
-    await visit('/expenses/funds?month=2026-11-01');
+    await visit('/funds?month=2026-11-01');
 
-    const months = findAll('[data-test-expenses-month] option').map((each) =>
+    const months = findAll('[data-test-funds-month] option').map((each) =>
       each.textContent?.trim(),
     );
     assert.strictEqual(months[0], 'November 2026');
@@ -1144,26 +995,19 @@ module('Acceptance | funds', function (hooks) {
       months.at(-1),
       thisMonthLabel(new Date(), DEFAULT_TIME_ZONE),
     );
-    assert.dom('[data-test-expenses-month]').hasValue('2026-11-01');
+    assert.dom('[data-test-funds-month]').hasValue('2026-11-01');
   });
 
-  test('Give money goes back to Funds at the month chosen', async function (assert) {
-    // GIVEN the owner holds the grocery fund and opened Give money from
-    //       November's Funds
-    // WHEN  they press "‹ Funds"
+  test('closing Move money stays on the month chosen', async function (assert) {
+    // GIVEN the owner opened November's Funds
+    // WHEN  they open Move money, then Cancel
     // THEN  they are on November's Funds
-    worker.use(
-      loggedInAs('owner', { id: owner.id }),
-      ...fundsApi([
-        groceryFund({ holders: [holder(owner, '500.00', 'owner')] }),
-        homeFund(),
-      ]),
-    );
-    await visit('/expenses/funds?month=2026-11-01');
-    await click('[data-test-give-for-groceries]');
+    worker.use(loggedInAs('owner'), ...membersApi([owner]), ...fundsApi());
+    await visit('/funds?month=2026-11-01');
+    await click('[data-test-move-money]');
 
-    await click('[data-test-back-to-funds]');
+    await click('[data-test-form-cancel]');
 
-    assert.strictEqual(currentURL(), '/expenses/funds?month=2026-11-01');
+    assert.strictEqual(currentURL(), '/funds?month=2026-11-01');
   });
 });

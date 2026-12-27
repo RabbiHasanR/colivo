@@ -10,7 +10,7 @@ export interface BillsModel {
   readOnly: boolean;
 }
 
-/** Bills & categories, for every member. */
+/** Bill types, for every member. */
 export default class AuthenticatedSettingsBillsRoute extends Route {
   @service('bill-categories') declare billCategories: BillCategoriesService;
   @service declare session: SessionService;

@@ -14,16 +14,9 @@ Router.map(function () {
   this.route('authenticated', { path: '' }, function () {
     // The meal grid (Phase 3), a month at a time: `?month=2026-11-01`.
     this.route('meals');
-    this.route('i-paid');
     // Expenses (Phase 4), a month at a time: `?month=2026-12-01`. Its index
-    // lists them, by `?tab=`, and opens Add expense at `?add=` (Phase 5);
-    // Funds (group 4) and Give money (group 5) read the same month.
+    // lists them, by `?tab=`, and opens Add expense at `?add=` (Phase 5).
     this.route('expenses', function () {
-      this.route('funds');
-      this.route('give');
-      this.route('handover');
-      // Record a payment (Phase 5): the owner and managers only.
-      this.route('payments', { path: '/payments/new' });
       // A bill the home owes, on its page (Phase 5).
       this.route('bill', { path: '/bills/:bill_id' });
       // One entry, with its history (group 9).

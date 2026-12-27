@@ -9,10 +9,10 @@ import {
 } from 'colivo-web/utils/payments';
 
 module('Unit | Utils | payments', function () {
-  test("paidForText says what a payment was for, as I paid's purposes say it", function (assert) {
+  test('paidForText says what a payment was for, as Put money in says it', function (assert) {
     // GIVEN each purpose as the API sends it
     // WHEN  it is put in words
-    // THEN  it reads as I paid's purpose chips do
+    // THEN  it reads as Put money in's purposes do
     const cases: Array<[string, string]> = [
       ['rent', 'Rent'],
       ['prepaid', 'Prepaid utilities'],

@@ -1,4 +1,3 @@
-import { dayMonth } from './dates';
 import { itemsText } from './entries';
 import { formatTaka } from './money';
 import { byName, firstName } from './names';
@@ -306,17 +305,6 @@ interface Given {
   handing_back: string;
 }
 
-/**
- * Who holds the funds: a shopper's row, "Given for groceries, not spent",
- * or for home fund money its bill, "Given for Cook" (Phase 5, B27).
- */
-export function shopperRoleText(
-  shopper: Given & { bill?: { name: string } | null },
-): string {
-  const given = `Given for ${shopper.bill?.name ?? 'groceries'}`;
-  return isNone(shopper.spent) ? `${given}, not spent` : given;
-}
-
 /** What money given is for: its bill, its words, or groceries (Phase 5, B62). */
 export function givenFor(member: {
   bill?: { name: string } | null;
@@ -333,33 +321,13 @@ export function givenForNote(
   return isNone(member.spent) ? `${words}, not spent` : words;
 }
 
-/** With shoppers' Given: "৳500 · 11 Dec", the month's latest give day. */
-export function givenText(shopper: Given): string {
-  const amount = formatTaka(shopper.given);
-  return shopper.given_on
-    ? `${amount} · ${dayMonth(shopper.given_on)}`
-    : amount;
-}
-
-/** With shoppers' Spent: "৳450 (waiting)" while a spend waits. */
-export function shopperSpentText(shopper: Given): string {
-  const amount = formatTaka(shopper.spent);
-  return shopper.spent_waiting ? `${amount} (waiting)` : amount;
-}
-
-/** With shoppers' Left: the money left, or Settled with none. */
-export function leftText(shopper: Given): string {
-  return isNone(shopper.left) ? 'Settled' : formatTaka(shopper.left);
-}
-
 /** A hand-back waiting for its holder: "৳80 handing back · waiting" (B28). */
 export function handingBackText(amount: string): string {
   return `${formatTaka(amount)} handing back · waiting`;
 }
 
 /**
- * Who holds the home fund, for its stat card on Home and the Funds tab
- * (B36, B56): "Rabbi ৳200 · Maruf ৳100", or "No payments yet" while nobody
+ * Who holds the home fund, for its stat card on Home (B36, B56): "Rabbi ৳200 · Maruf ৳100", or "No payments yet" while nobody
  * holds any.
  */
 export function homeFundNote(

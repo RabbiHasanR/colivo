@@ -37,7 +37,7 @@ interface BillsPageSignature {
   };
 }
 
-/** Settings · Bills & categories (colivo-design/web/WebSetBills.html). */
+/** Home settings → Bill types (colivo-design/web/WebSetBills.html). */
 export default class BillsPage extends Component<BillsPageSignature> {
   @service declare contacts: ContactsService;
 
@@ -108,7 +108,7 @@ export default class BillsPage extends Component<BillsPageSignature> {
     <header class="flex flex-col gap-1">
       <p class="text-[13px] text-muted">Home settings · every bill is split
         equally unless it is rent</p>
-      <h1 class="text-3xl font-semibold">Bills &amp; categories</h1>
+      <h1 class="text-3xl font-semibold">Bill types</h1>
     </header>
     <div class="flex min-w-0 flex-col gap-4">
       <Card

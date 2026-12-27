@@ -2,7 +2,6 @@ import Route from '@ember/routing/route';
 import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
 import type EntriesService from '../../services/entries';
-import type FundsService from '../../services/funds';
 
 export interface ExpensesModel {
   /** The month asked for: none for this month. */
@@ -16,7 +15,6 @@ export interface ExpensesModel {
 export default class AuthenticatedExpensesRoute extends Route {
   @service declare bills: BillsService;
   @service declare entries: EntriesService;
-  @service declare funds: FundsService;
 
   queryParams = { month: { refreshModel: true } };
 
@@ -28,6 +26,5 @@ export default class AuthenticatedExpensesRoute extends Route {
   override deactivate(): void {
     this.bills.toPay = null;
     this.entries.month = null;
-    this.funds.shown = null;
   }
 }

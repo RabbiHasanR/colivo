@@ -133,20 +133,8 @@ export default class EntriesService extends Service {
    * this month's entries, which stay off screen.
    */
   async spendableBy(): Promise<EntriesMonth['spendable_by']> {
-    return (await this.thisMonth()).spendable_by;
-  }
-
-  /**
-   * This month's entries, off screen: for I paid's My recent and what each
-   * member can spend (Phase 5 B4, B5). Plain copies, like `waiting`.
-   */
-  async thisMonth(): Promise<EntriesMonth> {
     const { content } = await this.store.request<Doc<Entry[]>>(getEntries());
-    const meta = content.meta as Omit<EntriesMonth, 'entries'>;
-    return {
-      ...meta,
-      entries: this.store.plainList<Entry>('entry', content.data),
-    };
+    return (content.meta as Omit<EntriesMonth, 'entries'>).spendable_by;
   }
 
   /** Open an entry on its page, with its history (B40). */
@@ -329,8 +317,8 @@ export default class EntriesService extends Service {
 
   /**
    * Record money put in a fund (B16, B17; Phase 5 B1): the funds list it,
-   * Home's I paid counts it (B58), and it joins the month on screen, as
-   * Record a payment's Recent payments shows (Phase 5 B7).
+   * Home's I paid counts it (B58), and it joins the month on screen (Phase
+   * 5 B63).
    */
   async putMoneyIn(fields: FundInFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(

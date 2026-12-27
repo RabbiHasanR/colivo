@@ -164,8 +164,8 @@ function correctedText(entry: Parameters<typeof waitingText>[0]): string {
 }
 
 /**
- * A waiting entry on Needs you and the Funds tab: "Maruf · ৳450 · Potatoes, onions, eggs"
- * (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18), or a
+ * A waiting entry on Needs you and Funds: "Maruf · ৳450 · Potatoes, onions,
+ * eggs" (B3); money put in, "Maruf put ৳2,000 in the grocery fund" (B18), or a
  * payment, "Maruf paid you ৳3,887.50 · Rent" (Phase 5 B2), or "Hijam Shusil
  * recorded ৳1,000 you put in the grocery fund" while it asks me about my
  * own (B68); money given, "Hijam Shusil gave you ৳500 for

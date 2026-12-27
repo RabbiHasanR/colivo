@@ -128,19 +128,7 @@ export function lineId(line: {
 }
 
 /**
- * A bill to choose: "Cook · ৳1,500 · Postpaid", or "Cook · ৳300 · From
- * November" for an earlier month's (B23).
- */
-export function billChoiceText(line: BillLine, month: string): string {
-  const when =
-    line.month === month
-      ? classLabel(line.bill_category.bill_class)
-      : `From ${monthName(line.month)}`;
-  return `${line.name} · ${formatTaka(line.amount)} · ${when}`;
-}
-
-/**
- * A bill to pay among Add expense's bills: "Electricity · ৳1,840 to pay",
+ * A bill to pay to choose, in Add expense or Give money: "Electricity · ৳1,840 to pay",
  * "Gas · Estimated ৳1,080", or "Cook · ৳300 to pay · From November" for an
  * earlier month's (Phase 5, B54).
  */

@@ -70,10 +70,13 @@ test('a member pays rent, and pays the cook with money given and their pocket', 
   await firstLogIn(maruf, marufPhone);
 
   // Maruf pays ৳3,000 of rent to Rabbi, who confirms it.
-  await maruf.locator('[data-test-nav-i-paid]').click();
-  await maruf.locator('[data-test-purpose="rent"]').click();
+  await maruf.locator('[data-test-nav-funds]').click();
+  await maruf.locator('[data-test-move-money]').click();
+  await maruf.locator('[data-test-payment-purpose="rent"]').click();
   await maruf.locator('[data-test-payment-amount]').fill('3000');
-  await maruf.locator('[data-test-who-got-it]', { hasText: 'Rabbi' }).click();
+  await maruf
+    .locator('[data-test-who-got-it]')
+    .selectOption({ label: 'Rabbi Hasan · owner' });
   await addReceipt(maruf, '[data-test-payment-receipt]');
   await save(maruf, '[data-test-save-payment]', 'entries/fund-in');
   await confirmOnHome(rabbi, 'Maruf paid you ৳3,000 · Rent');
@@ -98,16 +101,11 @@ test('a member pays rent, and pays the cook with money given and their pocket', 
     '৳2,500',
   );
 
-  // Rabbi gives Maruf ৳1,500 for it, who confirms it.
-  await rabbi.goto('/expenses/give');
-  const give = rabbi.locator('[data-test-give-for-bill]');
-  // The first is "Choose the bill"; the cook's is the only one owed.
-  await give.locator('[data-test-give-bill]').selectOption({ index: 1 });
-  await give
-    .locator('[data-test-give-bill-member]')
-    .selectOption({ label: 'Maruf' });
-  await give.locator('[data-test-give-bill-amount]').fill('1500');
-  await save(rabbi, '[data-test-save-give-bill]', 'entries/give');
+  // From there Rabbi gives Maruf ৳1,500 for it, who confirms it.
+  await rabbi.locator('[data-test-give-to-member="Cook"]').click();
+  await rabbi.locator('[data-test-give-to]').selectOption({ label: 'Maruf' });
+  await rabbi.locator('[data-test-give-amount]').fill('1500');
+  await save(rabbi, '[data-test-save-give]', 'entries/give');
   await confirmOnHome(maruf, 'Rabbi Hasan gave you ৳1,500 · Cook');
 
   // Maruf pays the cook with it and ৳1,000 of his own; Rabbi confirms it.

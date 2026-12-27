@@ -1,4 +1,5 @@
 import Component from '@glimmer/component';
+import { hash } from '@ember/helper';
 import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
@@ -15,7 +16,7 @@ const CELL = 'px-3.5 py-2.5 text-left whitespace-nowrap';
 /**
  * Home's "Grocery fund in and out" (colivo-design/web/WebKeeperHome.html),
  * for a holder only (B24): the month's spends and money put in, latest
- * first, with Details › to the Funds tab.
+ * first, with Details › to Funds.
  */
 export default class FundInOut extends Component {
   @service declare funds: FundsService;
@@ -41,7 +42,8 @@ export default class FundInOut extends Component {
             <h2 class="font-sans text-base font-semibold">Grocery fund in and
               out</h2>
             <LinkTo
-              @route="authenticated.expenses.funds"
+              @route="authenticated.funds"
+              @query={{hash month=null}}
               class="text-[13px] font-semibold text-primary"
               data-test-fund-details
             >Details ›</LinkTo>

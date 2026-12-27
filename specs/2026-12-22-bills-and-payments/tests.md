@@ -790,7 +790,7 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 - [ ] T67.5 integration — another home's bill → 404 _(not selected: already tested)_
 - [x] T67.6 web integration — groceries for grocery fund holders; a bill or something else for home fund holders ✅
 - [x] T67.7 web integration — a bill starts at what is left of it; another bill and something else send their words ✅
-- [x] T67.8 web integration — To pay's Give money to a member opens it on that bill
+- [x] T67.8 web integration — To pay's Give money to a member opens it on that bill ✅
 
 ### B68 — The real price, with the pocket for the rest
 
@@ -819,9 +819,9 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 
 ### B72 — The old pages are gone
 
-- [x] T72.1 web integration — the sidebar has Expenses and Funds; Bill types and Fund keepers are under Home settings, and are those pages' titles
-- [x] T72.2 web integration — Quick actions are the same three for every role
-- [x] T72.3 web integration — Home's fund cards open the right form on the right fund
+- [x] T72.1 web integration — the sidebar has Expenses and Funds; Bill types and Fund keepers are under Home settings, and are those pages' titles ✅
+- [x] T72.2 web integration — Quick actions are the same three for every role ✅
+- [x] T72.3 web integration — Home's fund cards open the right form on the right fund ✅
 - [ ] T72.4 web integration — no link leads to an old page _(not selected: Ember fails to render a link to a missing page, so the tests above show it)_
 
 ### B73 — The wrong form

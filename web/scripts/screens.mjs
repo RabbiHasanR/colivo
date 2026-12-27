@@ -1838,38 +1838,35 @@ const PAGES = [
   },
   { ...asMember('expenses', '/expenses'), height: 1000 },
   // Phase 4, group 3: who keeps each fund.
-  { name: 'funds', path: '/settings/funds', loggedIn: true },
-  asMember('funds', '/settings/funds'),
-  // Phase 4, group 4: the Grocery fund tab, and Add groceries paid from the
-  // fund and the pocket (a member's Home shows the "you hold" card).
+  { name: 'keepers', path: '/settings/funds', loggedIn: true },
+  asMember('keepers', '/settings/funds'),
+  // Phase 5, group 11: Funds, and Move money's Put money in; the grocery
+  // fund says what it is for, and Something else asks for the words.
+  { name: 'funds', path: '/funds', loggedIn: true, height: 1300 },
+  { ...asMember('funds', '/funds'), height: 1300 },
+  { name: 'funds-put', path: '/funds?move=put', loggedIn: true },
+  asMember('funds-put', '/funds?move=put&fund=grocery'),
   {
-    name: 'expenses-funds',
-    path: '/expenses/funds',
-    loggedIn: true,
-    height: 1300,
+    ...asMember('funds-put-other', '/funds?move=put&fund=home'),
+    click: '[data-test-payment-purpose="other"]',
   },
-  { ...asMember('expenses-funds', '/expenses/funds'), height: 1300 },
-  // Group 12: Put money in asks whose money it is, me first.
-  {
-    ...asMember('expenses-put-money-in', '/expenses/funds'),
-    click: '[data-test-put-money-in]',
-  },
+  // Phase 4, group 4: Add groceries paid from the fund and the pocket.
   {
     ...asMember('expense-fund-part', '/expenses?add=groceries'),
     height: 1000,
     select: ['[data-test-groceries-paid-from]', 'grocery_fund'],
   },
-  // Phase 4, group 5: money given for groceries, on the Grocery fund tab,
-  // Give money and Home, for the keeper who gave it and the shopper.
+  // Phase 4, group 5: money given for groceries, on Funds, Give money and
+  // Home, for the keeper who gave it and the shopper.
   {
-    name: 'expenses-funds-given',
-    path: '/expenses/funds',
+    name: 'funds-given',
+    path: '/funds',
     loggedIn: true,
     height: 1400,
     api: { funds: GIVEN_FUNDS },
   },
   {
-    ...asMember('give', '/expenses/give'),
+    ...asMember('funds-give', '/funds?move=give'),
     api: { ...MEMBER, funds: GIVEN_FUNDS },
   },
   {
@@ -1883,18 +1880,26 @@ const PAGES = [
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
   },
   {
-    ...asMember('hand-back', '/'),
+    ...asMember('funds-hand-back', '/funds?move=hand&fund=grocery-given'),
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
-    click: '[data-test-hand-back]',
   },
   // Phase 5, group 4: money given for a bill, on Give money, Add expense
   // and Maruf's Home.
   {
-    name: 'give-bill',
-    path: '/expenses/give?bill=bl1',
+    name: 'funds-give-bill',
+    path: '/funds?move=give&bill=bl1',
     loggedIn: true,
     height: 1100,
     api: { funds: BILL_FUNDS, 'bills/to-pay': BILLS_TO_PAY },
+  },
+  {
+    name: 'funds-give-new-bill',
+    path: '/funds?move=give&bill=bl1',
+    loggedIn: true,
+    height: 1100,
+    api: { funds: BILL_FUNDS, 'bills/to-pay': BILLS_TO_PAY },
+    select: ['[data-test-give-bill]', 'another'],
+    then: '[data-test-expense-save-bill]',
   },
   {
     ...asMember('expense-pay-given', '/expenses?add=bill&bill=bl2&from=given'),
@@ -1907,7 +1912,7 @@ const PAGES = [
     api: { ...MEMBER, 'entries/waiting': [], funds: BILL_FUNDS },
   },
   {
-    ...asMember('expenses-funds-shopper', '/expenses/funds'),
+    ...asMember('funds-shopper', '/funds'),
     height: 1300,
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
   },
@@ -1919,19 +1924,19 @@ const PAGES = [
   },
   // Phase 4, group 6: Hand over cash, for a keeper and for the owner
   // moving cash between the funds; Home's home fund card and stat cards; a
-  // handover on the Grocery fund tab; and removing someone who still holds.
+  // handover on Funds; and removing someone who still holds.
   {
-    ...asMember('handover', '/expenses/handover?fund=home'),
+    ...asMember('funds-hand', '/funds?move=hand&fund=home'),
     api: { ...MEMBER, funds: HANDOVER_FUNDS },
-    click: '[data-test-handover-to="m1"]',
-    fill: ['[data-test-handover-amount]', '1000'],
+    fill: ['[data-test-hand-amount]', '1000'],
+    select: ['[data-test-hand-to]', 'm1'],
   },
   {
-    name: 'handover-move',
-    path: '/expenses/handover',
+    name: 'funds-hand-move',
+    path: '/funds?move=hand',
     loggedIn: true,
     api: { funds: HANDOVER_FUNDS },
-    click: '[data-test-handover-where="other"]',
+    click: '[data-test-hand-where="other"]',
   },
   {
     ...asMember('home-handing', '/'),
@@ -1939,16 +1944,16 @@ const PAGES = [
     api: { ...MEMBER, funds: HANDING_FUNDS },
   },
   {
-    name: 'expenses-funds-handing',
-    path: '/expenses/funds',
+    name: 'funds-handing',
+    path: '/funds',
     loggedIn: true,
     height: 1400,
     api: { funds: HANDING_FUNDS },
   },
-  // Phase 4, group 15: whose turn it is on the Funds tab, and what a member
+  // Phase 4, group 15: whose turn it is on Funds, and what a member
   // is asked to confirm on Home.
   {
-    ...asMember('expenses-funds-waiting', '/expenses/funds'),
+    ...asMember('funds-waiting', '/funds'),
     height: 1400,
     api: { ...MEMBER, funds: WAITING_FUNDS },
   },
@@ -1970,7 +1975,7 @@ const PAGES = [
     click: '[data-test-deactivate="Maruf"]',
   },
   {
-    name: 'funds-holds',
+    name: 'keepers-holds',
     path: '/settings/funds',
     loggedIn: true,
     api: { funds: HANDOVER_FUNDS, members: MARUF_HOLDS },
@@ -2111,13 +2116,12 @@ const PAGES = [
     click: '[data-test-edit-entry]',
     api: { 'entries/b1': CORRECTABLE_BILL },
   },
-  // Phase 5, group 8: a refund on Record a payment, in Recent payments
-  // (waiting, and not received) and on the member's Home.
+  // Phase 5, group 8: Refund a member, over Funds' list with a refund
+  // waiting and one not received, and on the member's Home.
   {
-    name: 'record-refund',
-    path: '/expenses/payments/new',
+    name: 'funds-refund',
+    path: '/funds?move=refund',
     loggedIn: true,
-    click: '[data-test-category="refund"]',
     api: {
       funds: HANDOVER_FUNDS,
       entries: {

@@ -1,9 +1,9 @@
 import { module, test } from 'qunit';
-import { click, findAll, render } from '@ember/test-helpers';
+import { findAll, render } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
-import { owner, publicMembersApi } from 'colivo-web/tests/helpers/members';
+import { owner } from 'colivo-web/tests/helpers/members';
 import { HIJAM, MARUF, entry } from 'colivo-web/tests/helpers/entries';
 import {
   SHUSIL,
@@ -25,11 +25,12 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
     // GIVEN Shusil (a member) keeps the grocery fund and holds ৳140 of it,
     //       running low; this month Maruf put ৳2,000 in, Hijam spent ৳620
     //       and Rabbi ৳740 from it
-    // WHEN  Shusil's Home shows, and he presses + Money put in
+    // WHEN  Shusil's Home shows
     // THEN  the card reads "Grocery fund · you hold ৳140" and that it runs
-    //       low; I spent from the fund opens Expenses; the in and out lists
-    //       the spends and the money put in, latest first; Details › opens
-    //       the Funds tab; + Money put in opens its form
+    //       low; Give for groceries and + Money put in open Move money on
+    //       theirs, I spent from the fund opens Add expense; the in and out
+    //       lists the spends and the money put in, latest first; Details ›
+    //       opens Funds
     const putIn = entry({
       id: 'put-in',
       kind: 'fund_in',
@@ -76,7 +77,6 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
         }),
         homeFund(),
       ]),
-      publicMembersApi([owner, SHUSIL]),
     );
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
     this.owner.lookup('service:session').me = me('member', {
@@ -115,12 +115,13 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
         ['9 Dec', 'Money put in', 'Maruf', '+৳2,000'],
       ],
     );
+    assert.dom('[data-test-fund-details]').hasAttribute('href', '/funds');
     assert
-      .dom('[data-test-fund-details]')
-      .hasAttribute('href', '/expenses/funds');
-    await click('[data-test-money-put-in]');
-    assert.dom('[data-test-fund-in-amount]').exists();
-    assert.dom('[data-test-whose-money]').includesText('Rabbi Hasan');
+      .dom('[data-test-give-for-groceries]')
+      .hasAttribute('href', '/funds?move=give');
+    assert
+      .dom('[data-test-money-put-in]')
+      .hasAttribute('href', '/funds?fund=grocery&move=put');
   });
 
   const people = [

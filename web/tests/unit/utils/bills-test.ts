@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { billChoiceText, billStatusText } from 'colivo-web/utils/bills';
+import { billStatusText, toPayChoiceText } from 'colivo-web/utils/bills';
 import { household } from 'colivo-web/tests/helpers/bill-categories';
 import { toPayLine } from 'colivo-web/tests/helpers/bills';
 
@@ -29,8 +29,8 @@ module('Unit | Utils | bills', function () {
     });
 
     assert.strictEqual(
-      billChoiceText(line, '2026-12-01'),
-      'Door lock repair · ৳800 · Other',
+      toPayChoiceText(line, '2026-12-01'),
+      'Door lock repair · ৳800 to pay',
     );
   });
 });

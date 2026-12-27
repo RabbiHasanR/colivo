@@ -1,6 +1,12 @@
 import { module, test } from 'qunit';
 import { http, HttpResponse } from 'msw';
-import { click, fillIn, triggerEvent, visit } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  select,
+  triggerEvent,
+  visit,
+} from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import {
@@ -16,11 +22,7 @@ import {
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
-import { billCategoriesApi } from 'colivo-web/tests/helpers/bill-categories';
-import { billsToPayApi } from 'colivo-web/tests/helpers/bills';
-import { contactsApi } from 'colivo-web/tests/helpers/contacts';
 import { owner } from 'colivo-web/tests/helpers/members';
-import { requestLog } from 'colivo-web/tests/helpers/requests';
 import {
   HIJAM,
   HOME_FUND_ID,
@@ -32,14 +34,14 @@ import {
   keeper,
 } from 'colivo-web/tests/helpers/funds';
 
-module('Acceptance | I paid', function (hooks) {
+module('Acceptance | put money in', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
 
-  test('acceptance: a member reports rent on I paid and the holder confirms it on Home', async function (assert) {
+  test('acceptance: a member reports rent on Funds and the holder confirms it on Home', async function (assert) {
     // GIVEN Rabbi (owner) and Hijam (manager) hold the home fund; Maruf (a
     //       member) is logged in
-    // WHEN  on I paid he picks Rent, types ৳3,887.50, picks bKash and
+    // WHEN  on Funds he opens Move money, picks Rent, types ৳3,887.50, picks bKash and
     //       TrxID 8K2Q91, names Hijam as who got the money, adds a receipt
     //       and sends it; he logs out, Hijam logs in and confirms it from
     //       Home's Needs you
@@ -74,9 +76,6 @@ module('Acceptance | I paid', function (hooks) {
       ...uploadsApi(),
       entriesApi(),
       ...fundsApi(funds),
-      ...billCategoriesApi(),
-      ...contactsApi(),
-      billsToPayApi(),
       saveFundInApi(
         (fields) => ({ ...rent(fields.id), can_withdraw: true }),
         sent,
@@ -88,12 +87,13 @@ module('Acceptance | I paid', function (hooks) {
     );
 
     await visit('/');
-    await click('[data-test-nav-i-paid]');
-    await click('[data-test-purpose="rent"]');
+    await click('[data-test-nav-funds]');
+    await click('[data-test-move-money]');
+    await click('[data-test-payment-purpose="rent"]');
     await fillIn('[data-test-payment-amount]', '3887.50');
-    await fillIn('[data-test-payment-method]', 'bkash');
+    await select('[data-test-payment-method]', 'bkash');
     await fillIn('[data-test-payment-ref]', '8K2Q91');
-    await click(`[data-test-who-got-it="${HIJAM.id}"]`);
+    await select('[data-test-who-got-it]', HIJAM.id);
     await triggerEvent('[data-test-payment-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
     });
@@ -138,22 +138,5 @@ module('Acceptance | I paid', function (hooks) {
 
     await click(`[data-test-confirm-entry="${waiting.id}"]`);
     assert.dom(`[data-test-waiting-entry="${waiting.id}"]`).doesNotExist();
-  });
-
-  test('I paid asks only for what it shows', async function (assert) {
-    // GIVEN Maruf (a member)
-    // WHEN  he opens I paid
-    // THEN  the funds and this month's entries are read, and nothing else:
-    //       what a bill or groceries need is read on Expenses
-    const log = requestLog();
-    worker.use(log.handler, loggedInAs('member'), ...fundsApi());
-
-    await visit('/i-paid');
-
-    assert.deepEqual((await log.sent()).sort(), [
-      'GET entries',
-      'GET funds',
-      'GET me',
-    ]);
   });
 });

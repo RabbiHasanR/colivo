@@ -86,19 +86,22 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
   // Maruf puts ৳2,000 in to Shusil, who confirms it.
   const maruf = await (await browser.newContext()).newPage();
   await firstLogIn(maruf, marufPhone);
-  await maruf.goto('/expenses/funds');
-  await maruf.locator('[data-test-put-money-in]').click();
-  await maruf.locator('[data-test-who-got-it]', { hasText: 'Shusil' }).click();
-  await maruf.locator('[data-test-fund-in-amount]').fill('2000');
+  await maruf.locator('[data-test-nav-funds]').click();
+  await maruf.locator('[data-test-move-money]').click();
+  await maruf.locator('[data-test-put-in-fund="grocery"]').click();
   await maruf
-    .locator('[data-test-fund-in-receipt] input')
+    .locator('[data-test-who-got-it]')
+    .selectOption({ label: 'Shusil · fund keeper' });
+  await maruf.locator('[data-test-payment-amount]').fill('2000');
+  await maruf
+    .locator('[data-test-payment-receipt] input')
     .setInputFiles(receipt);
   // Saved only once the upload is done and the picker names the file.
-  await expect(maruf.locator('[data-test-fund-in-receipt]')).toContainText(
+  await expect(maruf.locator('[data-test-payment-receipt]')).toContainText(
     'receipt.png',
   );
   const putIn = answered(maruf, 'POST', 'entries/fund-in');
-  await maruf.locator('[data-test-save-fund-in]').click();
+  await maruf.locator('[data-test-save-payment]').click();
   await putIn;
 
   const shusil = await (await browser.newContext()).newPage();
@@ -108,9 +111,7 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
 
   // Shusil gives Maruf ৳500 for groceries.
   await shusil.locator('[data-test-give-for-groceries]').click();
-  await shusil
-    .locator('[data-test-give-shopper]')
-    .selectOption({ label: 'Maruf' });
+  await shusil.locator('[data-test-give-to]').selectOption({ label: 'Maruf' });
   await shusil.locator('[data-test-give-amount]').fill('500');
   const given = answered(shusil, 'POST', 'entries/give');
   await shusil.locator('[data-test-save-give]').click();
@@ -134,11 +135,11 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
   await maruf.goto('/');
   await maruf.locator('[data-test-hand-back]').click();
   await maruf
-    .locator('[data-test-hand-back-to]', { hasText: 'Shusil' })
-    .click();
-  await maruf.locator('[data-test-hand-back-amount]').fill('80');
+    .locator('[data-test-hand-to]')
+    .selectOption({ label: 'Shusil · fund keeper' });
+  await maruf.locator('[data-test-hand-amount]').fill('80');
   const handedBack = answered(maruf, 'POST', 'entries/handover');
-  await maruf.locator('[data-test-save-hand-back]').click();
+  await maruf.locator('[data-test-save-hand]').click();
   await handedBack;
   await confirmOnHome(shusil, 'Maruf hands back ৳80 of grocery money');
 
@@ -156,14 +157,15 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
   await expect(rabbi.locator('[data-test-cost-per-meal]')).toHaveText('৳140');
 
   // Shusil hands the ৳1,580 left to Rabbi.
-  await shusil.goto('/expenses/funds');
-  await shusil.locator('[data-test-hand-over-cash]').click();
+  await shusil.goto('/funds');
+  await shusil.locator('[data-test-move-money]').click();
+  await shusil.locator('[data-test-move="hand"]').click();
   await shusil
-    .locator('[data-test-handover-to]', { hasText: 'Rabbi Hasan' })
-    .click();
-  await shusil.locator('[data-test-handover-amount]').fill('1580');
+    .locator('[data-test-hand-to]')
+    .selectOption({ label: 'Rabbi Hasan · owner' });
+  await shusil.locator('[data-test-hand-amount]').fill('1580');
   const handedOver = answered(shusil, 'POST', 'entries/handover');
-  await shusil.locator('[data-test-save-handover]').click();
+  await shusil.locator('[data-test-save-hand]').click();
   await handedOver;
 
   // While it waits Shusil still holds it, so the keeping stays.

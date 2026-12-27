@@ -254,8 +254,8 @@ module('Acceptance | choose a home', function (hooks) {
   test("choosing a home where he holds the grocery fund lists that home's members in Whose money", async function (assert) {
     // GIVEN Rabbi is a member of Green House, where he holds ৳140 of the
     //       grocery fund and Maruf lives too, and owns Our Flat
-    // WHEN  he chooses Green House, presses + Money put in and says he got it
-    // THEN  Whose money lists him first, then Maruf
+    // WHEN  he chooses Green House and presses + Money put in
+    // THEN  Whose money is it? lists his first, then Maruf's
     worker.use(
       ...homesApi(undefined, { loggedIn: true }),
       publicMembersApi([owner, MARUF]),
@@ -271,13 +271,12 @@ module('Acceptance | choose a home', function (hooks) {
     await click('[data-test-home-choice="Green House"]');
 
     await click('[data-test-money-put-in]');
-    await click(`[data-test-who-got-it="${owner.id}"]`);
 
     assert.deepEqual(
       findAll('[data-test-whose-money] option').map((each) =>
         each.textContent?.trim(),
       ),
-      ['Rabbi Hasan', 'Maruf'],
+      ['Mine', 'Maruf'],
     );
   });
 });

@@ -1,8 +1,5 @@
 import Component from '@glimmer/component';
-import { tracked } from '@glimmer/tracking';
-import { action } from '@ember/object';
-import { fn, hash } from '@ember/helper';
-import { on } from '@ember/modifier';
+import { hash } from '@ember/helper';
 import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
@@ -11,7 +8,6 @@ import type SessionService from '../../services/session';
 import { fundOf, givenFor, handingBackText, isNone } from '../../utils/funds';
 import { dayMonth } from '../../utils/dates';
 import { formatTaka } from '../../utils/money';
-import HandBackDialog from './hand-back-dialog';
 
 type Shopper = Fund['with_shoppers'][number];
 
@@ -31,9 +27,6 @@ function leftWith(fund: Fund | undefined, myId: string | undefined) {
 export default class MoneyGivenCard extends Component {
   @service declare funds: FundsService;
   @service declare session: SessionService;
-
-  /** The fund the money is being handed back to, while the dialog is open. */
-  @tracked handingBack: Fund | null = null;
 
   get fund(): Fund | undefined {
     return fundOf(this.funds.shown, 'grocery');
@@ -88,14 +81,6 @@ export default class MoneyGivenCard extends Component {
     return Boolean(this.mine && !isNone(this.mine.handing_back));
   }
 
-  @action handBack(fund: Fund | undefined): void {
-    this.handingBack = fund ?? null;
-  }
-
-  @action closeHandBack(): void {
-    this.handingBack = null;
-  }
-
   <template>
     {{#if this.shows}}
       <section
@@ -129,12 +114,12 @@ export default class MoneyGivenCard extends Component {
                   class="text-[13px] font-semibold"
                   data-test-spend-given
                 >Spend ›</LinkTo>
-                <button
-                  type="button"
-                  class="cursor-pointer text-[13px] font-semibold"
+                <LinkTo
+                  @route="authenticated.funds"
+                  @query={{hash fund="grocery-given" move="hand" month=null}}
+                  class="text-[13px] font-semibold"
                   data-test-hand-back
-                  {{on "click" (fn this.handBack this.fund)}}
-                >Hand back ›</button>
+                >Hand back ›</LinkTo>
               </span>
             {{/if}}
           </div>
@@ -169,23 +154,17 @@ export default class MoneyGivenCard extends Component {
                   class="text-[13px] font-semibold"
                   data-test-pay-given
                 >Pay ›</LinkTo>
-                <button
-                  type="button"
-                  class="cursor-pointer text-[13px] font-semibold"
+                <LinkTo
+                  @route="authenticated.funds"
+                  @query={{hash fund="home-given" move="hand" month=null}}
+                  class="text-[13px] font-semibold"
                   data-test-hand-back-bill
-                  {{on "click" (fn this.handBack this.homeFund)}}
-                >Hand back ›</button>
+                >Hand back ›</LinkTo>
               </span>
             {{/if}}
           </div>
         {{/if}}
       </section>
-      {{#if this.handingBack}}
-        <HandBackDialog
-          @fund={{this.handingBack}}
-          @onClose={{this.closeHandBack}}
-        />
-      {{/if}}
     {{/if}}
   </template>
 }

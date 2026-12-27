@@ -17,7 +17,7 @@ module('Acceptance | bills', function (hooks) {
 
   test('acceptance: manager adds a bill with an estimate paid to the cook', async function (assert) {
     // GIVEN a manager of "Our Flat", with Rahima Begum, the cook
-    // WHEN  she opens Bills & categories and adds Cook: postpaid, ৳2,500
+    // WHEN  she opens Bill types and adds Cook: postpaid, ৳2,500
     //       every month, paid to Rahima
     // THEN  Cook is listed with "৳2,500" and "Rahima Begum · 01911-223344"
     worker.use(

@@ -164,69 +164,6 @@ module('Acceptance | expenses', function (hooks) {
     assert.deepEqual(await log.sent(), []);
   });
 
-  test('the All and Funds tabs keep the chosen month', async function (assert) {
-    // GIVEN Maruf (a member) is logged in
-    // WHEN  on Expenses he picks November 2026, opens the Funds tab,
-    //       then All again
-    // THEN  the Funds tab shows November and read November's funds;
-    //       All still shows November
-    const log = requestLog();
-    worker.use(
-      log.handler,
-      loggedInAs('member'),
-      http.get('*/api/v1/entries', ({ request }) => {
-        const asked = new URL(request.url).searchParams.get('month');
-        return HttpResponse.json({
-          success: true,
-          message: 'Entries',
-          data: entriesMonth({ month: asked ?? '2026-12-01' }),
-        });
-      }),
-      ...fundsApi(),
-    );
-    await visit('/expenses');
-    await fillIn('[data-test-expenses-month]', '2026-11-01');
-
-    await click('[data-test-expenses-tab="funds"]');
-
-    assert.strictEqual(currentURL(), '/expenses/funds?month=2026-11-01');
-    assert.dom('[data-test-expenses-month]').hasValue('2026-11-01');
-    assert.true(
-      (await log.sent()).includes('GET funds?month=2026-11-01'),
-      "November's funds were read",
-    );
-    await click('[data-test-expenses-tab="all"]');
-    assert.strictEqual(currentURL(), '/expenses?month=2026-11-01');
-  });
-
-  test('Expenses reads the funds only once the Funds tab opens, and going back reads only what is still to pay', async function (assert) {
-    // GIVEN Maruf (a member) is logged in
-    // WHEN  he opens Expenses, then Funds, then switches to All and
-    //       back
-    // THEN  opening Expenses reads the entries and what is still to pay;
-    //       opening Funds reads the funds; going back reads only what is
-    //       still to pay again, as money moved on Funds changes it
-    const log = requestLog();
-    worker.use(log.handler, loggedInAs('member'), entriesApi(), ...fundsApi());
-
-    await visit('/expenses');
-    const opening = await log.sent();
-    log.clear();
-    await click('[data-test-expenses-tab="funds"]');
-    const funds = await log.sent();
-    log.clear();
-    await click('[data-test-expenses-tab="all"]');
-    await click('[data-test-expenses-tab="funds"]');
-
-    assert.deepEqual(opening.sort(), [
-      'GET bills/to-pay',
-      'GET entries',
-      'GET me',
-    ]);
-    assert.deepEqual(funds, ['GET funds']);
-    assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
-  });
-
   test("Home's Add expense opens the form on Expenses, and closing it clears the address", async function (assert) {
     // GIVEN Maruf (a member) is on Home
     // WHEN  he presses Quick actions → Add expense, then Cancel
@@ -375,8 +312,6 @@ module('Acceptance | expenses', function (hooks) {
 
   for (const [page, url, reads] of [
     ['Expenses', '/expenses', ['GET bills/to-pay', 'GET entries', 'GET me']],
-    ['Give money', '/expenses/give', ['GET funds', 'GET me', 'GET members']],
-    ['Hand over cash', '/expenses/handover', ['GET funds', 'GET me']],
     [
       'an entry',
       `/expenses/entries/${ENTRY_ID}`,

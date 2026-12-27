@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw';
 import {
   click,
   fillIn,
-  findAll,
+  select,
   triggerEvent,
   visit,
 } from '@ember/test-helpers';
@@ -42,13 +42,13 @@ module('Acceptance | refund', function (hooks) {
 
   test('the owner refunds a member who confirms it on Home', async function (assert) {
     // GIVEN Rabbi (owner) holds ৳5,000 of the home fund
-    // WHEN  on Record a payment he chooses Refund, Hijam and ৳2,000, adds
-    //       a receipt and saves; he logs out, Hijam (a manager) logs in
-    //       and confirms it from Home's Needs you
-    // THEN  one refund is sent; Recent payments shows it as "Refund
-    //       Waiting for Hijam", −৳2,000, and he has ৳3,000 left to
-    //       refund; Needs you reads "Did you get ৳2,000 back? · Refund
-    //       from Rabbi", and it leaves the list
+    // WHEN  on Funds he opens Move money, chooses Refund a member, Hijam
+    //       and ৳2,000, adds a receipt and saves; he logs out, Hijam (a
+    //       manager) logs in and confirms it from Home's Needs you
+    // THEN  one refund is sent; Funds lists it as "Refund", ৳2,000,
+    //       "Waiting for Hijam", and he has ৳3,000 left to refund; Needs
+    //       you reads "Did you get ৳2,000 back? · Refund from Rabbi", and
+    //       it leaves the list
     const rabbi = holder({ id: ME_ID, name: owner.name }, '5000.00', 'owner');
     const sent: RefundFields[] = [];
     worker.use(
@@ -76,24 +76,28 @@ module('Acceptance | refund', function (hooks) {
       }),
     );
 
-    await visit('/expenses/payments/new');
-    await click('[data-test-category="refund"]');
-    await fillIn('[data-test-payment-member]', HIJAM.id);
-    await fillIn('[data-test-payment-date]', '2026-12-12');
-    await fillIn('[data-test-payment-amount]', '2000');
-    await triggerEvent('[data-test-payment-receipt] input', 'change', {
+    await visit('/funds');
+    await click('[data-test-move-money]');
+    await click('[data-test-move="refund"]');
+    await select('[data-test-refund-to]', HIJAM.id);
+    await fillIn('[data-test-refund-date]', '2026-12-12');
+    await fillIn('[data-test-refund-amount]', '2000');
+    await triggerEvent('[data-test-refund-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
     });
-    await click('[data-test-save-payment]');
+    await click('[data-test-save-refund]');
 
     assert.strictEqual(sent.length, 1);
-    const [row] = findAll('[data-test-recent-payment]');
-    assert.dom(row).includesText('Refund');
-    assert.dom(row).includesText('Waiting for Hijam');
-    assert.dom(row).includesText('−৳2,000');
     assert
-      .dom('[data-test-refund-from]')
-      .hasText('Home fund cash you hold (৳3,000)');
+      .dom(`[data-test-entry="${REFUND_ID}"]`)
+      .includesText('Refund')
+      .includesText('৳2,000')
+      .includesText('Waiting for Hijam');
+    await click('[data-test-move-money]');
+    await click('[data-test-move="refund"]');
+    assert
+      .dom('[data-test-you-hold]')
+      .hasText('You hold ৳3,000 of the home fund.');
 
     worker.use(
       waitingEntriesApi([refundEntry({ can_confirm: true })]),

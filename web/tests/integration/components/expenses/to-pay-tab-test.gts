@@ -150,13 +150,13 @@ module('Integration | Component | expenses/to-pay-tab', function (hooks) {
     assert.dom('[data-test-short-by]').doesNotExist();
   });
 
-  test('Give to a member opens Give money with the bill chosen, for a holder and a bill entered', async function (assert) {
+  test('Give money to a member opens Move money on that bill, for a holder and a bill entered', async function (assert) {
     // GIVEN December's To pay has the cook's ৳2,500 entered and
     //       Landlord rent worked out
     // WHEN  it shows to a home fund holder, then to a member
-    // THEN  for the holder, Cook's Give to a member links to
-    //       /expenses/give?bill=<the cook's bill>, and Landlord rent has
-    //       none; for the member, there is none
+    // THEN  for the holder, Cook's Give money to a member opens Give money
+    //       on Funds, on the cook's bill, and Landlord rent has none; for
+    //       the member, there is none
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
     const lines = [
       toPayLine(),
@@ -178,7 +178,7 @@ module('Integration | Component | expenses/to-pay-tab', function (hooks) {
 
     assert
       .dom('[data-test-give-to-member="Cook"]')
-      .hasAttribute('href', `/expenses/give?bill=${COOK_BILL_ID}`);
+      .hasAttribute('href', `/funds?bill=${COOK_BILL_ID}&move=give`);
     assert.dom('[data-test-give-to-member="Landlord rent"]').doesNotExist();
 
     worker.use(billsToPayApi(billsToPay({ lines, can_pay: false })));
