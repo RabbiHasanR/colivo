@@ -19,8 +19,7 @@ import {
   ME_ID,
   REFUND_ID,
   decideEntryApi,
-  entriesApi,
-  entriesMonth,
+  movesApi,
   refundEntry,
   saveRefundApi,
   waitingEntriesApi,
@@ -54,7 +53,7 @@ module('Acceptance | refund', function (hooks) {
     worker.use(
       loggedInAs('owner'),
       ...membersApi([owner, HIJAM, MARUF]),
-      entriesApi(entriesMonth()),
+      movesApi(),
       ...fundsApi([groceryFund(), homeFund({ holders: [rabbi] })]),
       ...uploadsApi(),
       saveRefundApi(

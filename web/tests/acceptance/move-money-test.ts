@@ -28,6 +28,7 @@ import {
   ME_ID,
   decideEntryApi,
   entriesApi,
+  movesApi,
   entriesMonth,
   entry,
   saveGiveApi,
@@ -93,7 +94,7 @@ module('Acceptance | move money', function (hooks) {
       ...membersApi([owner, MARUF]),
       ...billCategoriesApi(startingBills),
       ...fundsApi([groceryFund(), homeFund({ holders: [rabbi] })]),
-      entriesApi(),
+      movesApi(),
       ...uploadsApi(),
       saveGiveApi((fields) => {
         const give = giveOf(fields);

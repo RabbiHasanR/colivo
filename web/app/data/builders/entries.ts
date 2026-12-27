@@ -14,6 +14,8 @@ export type EntryRow = Schemas['EntryRowOut'];
 export type SavedEntry = Schemas['SavedEntryOut'];
 /** A month's groceries and bills, what it spent and has to pay (B6, B74). */
 export type EntriesMonth = Schemas['EntriesOut'];
+/** A month's money that moved but stayed at home (Phase 5, B76). */
+export type MovesMonth = Schemas['MovesOut'];
 /** Groceries bought, as the form sends them. */
 export type GroceryFields = Schemas['GroceryIn'];
 /** Waiting groceries edited, as the form sends them (B41). */
@@ -50,11 +52,20 @@ export type ReturnReason = Schemas['ReturnReason'];
 const ENTRY: Records = { resource: 'entry' };
 
 /**
- * A month's entries (its 1st), or this month's with none given: a record
- * per entry, and the month, months and what it spent as the answer's meta (B6).
+ * A month's groceries and bills paid (its 1st), or this month's with none
+ * given: a record per entry, and the month, what it spent and what is still
+ * to pay as the answer's meta (B6; Phase 5, B74).
  */
 export function getEntries(month?: string) {
   return readRequest(month ? `entries?month=${month}` : 'entries', {
+    ...ENTRY,
+    list: 'entries',
+  });
+}
+
+/** A month's money that moved, for Funds, read as `getEntries` is (B76). */
+export function getMoves(month?: string) {
+  return readRequest(month ? `entries/moves?month=${month}` : 'entries/moves', {
     ...ENTRY,
     list: 'entries',
   });

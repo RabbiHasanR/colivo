@@ -27,6 +27,8 @@ import {
   entriesMonth,
   entry,
   giveEntry,
+  movesApi,
+  movesMonth,
   saveFundInApi,
   saveGiveApi,
   saveGroceriesApi,
@@ -136,7 +138,7 @@ module('Acceptance | funds', function (hooks) {
     worker.use(
       loggedInAs('member'),
       ...uploadsApi(),
-      entriesApi(),
+      movesApi(),
       publicMembersApi([owner, MARUF, SHUSIL]),
       http.get('*/api/v1/funds', () =>
         HttpResponse.json({
@@ -277,7 +279,7 @@ module('Acceptance | funds', function (hooks) {
     });
     worker.use(
       loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }),
-      entriesApi(),
+      movesApi(),
       publicMembersApi(PEOPLE),
       http.get('*/api/v1/funds', () =>
         HttpResponse.json({
@@ -535,7 +537,7 @@ module('Acceptance | funds', function (hooks) {
     });
     worker.use(
       loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }),
-      entriesApi(),
+      movesApi(),
       publicMembersApi(PEOPLE),
       http.get('*/api/v1/funds', () =>
         HttpResponse.json({
@@ -735,7 +737,7 @@ module('Acceptance | funds', function (hooks) {
     worker.use(
       loggedInAs('manager', { id: HIJAM.id, name: HIJAM.name }),
       ...uploadsApi(),
-      entriesApi(),
+      movesApi(),
       ...membersApi(PEOPLE),
       http.get('*/api/v1/funds', () =>
         HttpResponse.json({
@@ -785,16 +787,16 @@ module('Acceptance | funds', function (hooks) {
     );
   });
 
-  test("opening Funds reads only the funds and the month's entries", async function (assert) {
+  test('opening Funds reads only the funds and the money that moved', async function (assert) {
     // GIVEN the owner is logged in; Maruf, a member, lives in the home
     // WHEN  the owner opens /funds directly, as a reload does
-    // THEN  only who they are, the funds and the month's entries are asked
-    //       for; the home fund's card shows
+    // THEN  only who they are, the funds and the month's moves are asked for;
+    //       the home fund's card shows
     const log = requestLog();
     worker.use(
       log.handler,
       loggedInAs('owner'),
-      entriesApi(),
+      movesApi(),
       ...membersApi([owner, MARUF]),
       ...fundsApi(),
     );
@@ -802,7 +804,7 @@ module('Acceptance | funds', function (hooks) {
     await visit('/funds');
 
     assert.deepEqual([...(await log.sent())].sort(), [
-      'GET entries',
+      'GET entries/moves',
       'GET funds',
       'GET me',
     ]);
@@ -819,7 +821,8 @@ module('Acceptance | funds', function (hooks) {
     const give = giveEntry({ id: 'give' });
     worker.use(
       loggedInAs('owner'),
-      entriesApi(entriesMonth({ entries: [groceries, give] })),
+      entriesApi(entriesMonth({ entries: [groceries] })),
+      movesApi(movesMonth({ entries: [give] })),
       ...membersApi([owner, MARUF]),
       ...fundsApi(),
     );
@@ -844,7 +847,7 @@ module('Acceptance | funds', function (hooks) {
     //       address no longer says it is open
     worker.use(
       loggedInAs('owner'),
-      entriesApi(),
+      movesApi(),
       ...membersApi([owner]),
       ...fundsApi(),
     );
@@ -878,7 +881,7 @@ module('Acceptance | funds', function (hooks) {
       worker.use(
         log.handler,
         loggedInAs(role),
-        entriesApi(),
+        movesApi(),
         ...membersApi([owner]),
         ...fundsApi([
           groceryFund({ holders: mine }),
@@ -904,7 +907,7 @@ module('Acceptance | funds', function (hooks) {
       // THEN  Move money is open on Put money in, the one thing he can do
       worker.use(
         loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
-        entriesApi(),
+        movesApi(),
         ...fundsApi(),
       );
 
@@ -935,7 +938,7 @@ module('Acceptance | funds', function (hooks) {
       //       fund's money again
       worker.use(
         loggedInAs('owner'),
-        entriesApi(),
+        movesApi(),
         ...membersApi([owner, HIJAM]),
         ...uploadsApi(),
         billsToPayApi(),

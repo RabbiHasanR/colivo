@@ -7,12 +7,12 @@ import {
   CORRECTION_ID,
   type Entry,
   decideEntryApi,
-  entriesApi,
-  entriesMonth,
   entry,
   fundInEntry,
   giveEntry,
   handoverEntry,
+  movesApi,
+  movesMonth,
   refundEntry,
   returnEntry,
 } from 'colivo-web/tests/helpers/entries';
@@ -190,7 +190,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     const rabbi = keeper(owner);
     const shusil = keeper(SHUSIL);
     this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
-    this.owner.lookup('service:entries').month = entriesMonth({
+    this.owner.lookup('service:entries').moves = movesMonth({
       entries: [
         fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' }),
         entry({ id: 'groceries' }),
@@ -325,7 +325,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     // THEN  it lists the give once, the refund, then November's handover,
     //       latest first; the correction isn't a row
     const give = giveEntry({ id: 'give' });
-    this.owner.lookup('service:entries').month = entriesMonth({
+    this.owner.lookup('service:entries').moves = movesMonth({
       entries: [give, refundEntry({ id: 'refund', occurred_on: '2026-12-05' })],
     });
     this.owner.lookup('service:funds').shown = [
@@ -366,7 +366,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     });
     const grocery = groceryFund({ waiting: [give] });
     worker.use(
-      entriesApi(entriesMonth({ entries: [handover, give] })),
+      movesApi(movesMonth({ entries: [handover, give] })),
       decideEntryApi({
         ...handover,
         status: 'confirmed',
@@ -376,7 +376,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
         spendable_by: [],
       }),
     );
-    await this.owner.lookup('service:entries').openMonth();
+    await this.owner.lookup('service:entries').openMoves();
     this.owner.lookup('service:funds').shown = [
       grocery,
       homeFund({ waiting: [handover] }),
@@ -405,7 +405,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     //       he paid or got of it; Person offers everyone, me, then the
     //       others A to Z
     this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
-    this.owner.lookup('service:entries').month = entriesMonth({
+    this.owner.lookup('service:entries').moves = movesMonth({
       entries: [
         fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' }),
         giveEntry({ id: 'give' }),
@@ -449,7 +449,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       fundInEntry({ id: 'own' }),
     ];
     this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
-    this.owner.lookup('service:entries').month = entriesMonth({
+    this.owner.lookup('service:entries').moves = movesMonth({
       entries: months,
     });
 

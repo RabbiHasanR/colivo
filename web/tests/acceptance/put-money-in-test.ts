@@ -16,7 +16,7 @@ import {
 } from 'colivo-web/tests/helpers/accounts';
 import {
   type FundInFields,
-  entriesApi,
+  movesApi,
   entry,
   saveFundInApi,
   waitingEntriesApi,
@@ -74,7 +74,7 @@ module('Acceptance | put money in', function (hooks) {
     worker.use(
       loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
       ...uploadsApi(),
-      entriesApi(),
+      movesApi(),
       ...fundsApi(funds),
       saveFundInApi(
         (fields) => ({ ...rent(fields.id), can_withdraw: true }),

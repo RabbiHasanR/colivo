@@ -43,6 +43,8 @@ import {
   groceryEdit,
   handoverEntry,
   historyRow,
+  movesApi,
+  movesMonth,
   saveFundInApi,
   saveGiveApi,
   saveGroceriesApi,
@@ -619,7 +621,7 @@ module('Unit | Service | entries', function (hooks) {
     ],
   ] as const;
   for (const [what, answered, send, request] of joins) {
-    test(`${what} joins the month on screen, with no read`, async function (assert) {
+    test(`${what} joins the moves on screen, with no read`, async function (assert) {
       // GIVEN Funds shows December, with a refund of 10 Dec
       // WHEN  ${what} on 12 Dec is saved
       // THEN  only it is sent, and December lists it above the refund
@@ -627,19 +629,19 @@ module('Unit | Service | entries', function (hooks) {
       const refund = refundEntry({ occurred_on: '2026-12-10' });
       worker.use(
         log.handler,
-        entriesApi(entriesMonth({ entries: [refund] })),
+        movesApi(movesMonth({ entries: [refund] })),
         saveGiveApi(() => ({ ...answered, funds: [], spendable_by: [] })),
         saveHandoverApi(() => ({ ...answered, funds: [], spendable_by: [] })),
       );
       const entries = entriesService(this.owner);
-      await entries.openMonth();
+      await entries.openMoves();
       log.clear();
 
       await send(entries);
 
       assert.deepEqual(await log.sent(), [request]);
       assert.deepEqual(
-        entries.month?.entries.map(({ id }) => id),
+        entries.moves?.entries.map(({ id }) => id),
         [ENTRY_ID, refund.id],
       );
     });
@@ -1197,8 +1199,8 @@ module('Unit | Service | entries', function (hooks) {
     });
   }
 
-  test('a refund sends only its save; it joins the month on screen and the funds take the answer', async function (assert) {
-    // GIVEN December's entries and the funds are on screen
+  test('a refund sends only its save; it joins the moves on screen and the funds take the answer', async function (assert) {
+    // GIVEN December's moves and the funds are on screen
     // WHEN  Rabbi refunds Hijam ৳2,000 of the ৳5,000 he holds
     // THEN  only the refund is sent; the month lists it, and the home fund
     //       on screen has ৳3,000 for him to spend
@@ -1206,7 +1208,7 @@ module('Unit | Service | entries', function (hooks) {
     const held = holder({ id: ME_ID, name: 'Rabbi Hasan' }, '5000.00', 'owner');
     worker.use(
       log.handler,
-      entriesApi(entriesMonth()),
+      movesApi(),
       ...fundsApi([groceryFund(), homeFund({ holders: [held] })]),
       saveRefundApi((fields) => ({
         ...refundEntry({ id: fields.id }),
@@ -1220,7 +1222,7 @@ module('Unit | Service | entries', function (hooks) {
     );
     const entries = entriesService(this.owner);
     const funds = this.owner.lookup('service:funds');
-    await entries.readMonth('2026-12-01');
+    await entries.readMoves('2026-12-01');
     funds.show(await funds.list('2026-12-01'), '2026-12-01');
     log.clear();
 
@@ -1235,7 +1237,7 @@ module('Unit | Service | entries', function (hooks) {
 
     assert.deepEqual(await log.sent(), ['POST entries/refund']);
     assert.deepEqual(
-      entries.month?.entries.map((each) => each.id),
+      entries.moves?.entries.map((each) => each.id),
       [ENTRY_ID],
     );
     assert.strictEqual(funds.shown?.[1]?.holders[0]?.can_spend, '3000.00');

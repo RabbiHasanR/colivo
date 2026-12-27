@@ -9,6 +9,8 @@ export type SavedEntry = Schemas['SavedEntryOut'];
 /** The entry as a test gives it: the changed funds only when it says so. */
 type Saved = Entry & Partial<SavedEntry>;
 export type EntriesMonth = Schemas['EntriesOut'];
+export type MovesMonth = Schemas['MovesOut'];
+type EntryRow = Schemas['EntryRowOut'];
 export type GroceryFields = Schemas['GroceryIn'];
 export type FundInFields = Schemas['FundInIn'];
 export type RejectFields = Schemas['RejectIn'];
@@ -176,6 +178,11 @@ export function entriesMonth(fields: Partial<EntriesMonth> = {}): EntriesMonth {
   };
 }
 
+/** December 2026's money that moved: none, unless `fields` gives some. */
+export function movesMonth(fields: Partial<MovesMonth> = {}): MovesMonth {
+  return { month: '2026-12-01', entries: [], ...fields };
+}
+
 export type MemberSpendable = Schemas['MemberSpendableOut'];
 
 /** What someone can spend now (B60): nothing, unless `fields` has some. */
@@ -207,9 +214,54 @@ const savedAnswer = (saved: Saved, status = 200) => {
   return answer(data, status);
 };
 
+/** What a list sends of an entry: only what its row needs (Phase 5, B75). */
+const ROW_FIELDS = Object.keys({
+  id: true,
+  kind: true,
+  occurred_on: true,
+  amount: true,
+  pocket_part: true,
+  shared_from: true,
+  fund: true,
+  to_fund: true,
+  member: true,
+  holder: true,
+  note: true,
+  lines: true,
+  status: true,
+  created_by: true,
+  updated_at: true,
+  reject_reason: true,
+  reject_note: true,
+  paid_for: true,
+  bill_category: true,
+  bill_name: true,
+  bill: true,
+  original_id: true,
+  money_back: true,
+  waiting_for: true,
+  can_confirm: true,
+  can_withdraw: true,
+  pending_correction: true,
+} satisfies Record<keyof EntryRow, true>);
+
+/** A month's list as the API sends it: rows, not whole entries. */
+export function asRows<M extends { entries: EntryRow[] }>(month: M): M {
+  const row = (each: EntryRow) =>
+    Object.fromEntries(
+      Object.entries(each).filter(([field]) => ROW_FIELDS.includes(field)),
+    ) as EntryRow;
+  return { ...month, entries: month.entries.map(row) };
+}
+
 /** `GET /entries` answering `month`, whichever month is asked for. */
 export function entriesApi(month: EntriesMonth = entriesMonth()) {
-  return http.get('*/api/v1/entries', () => answer(month));
+  return http.get('*/api/v1/entries', () => answer(asRows(month)));
+}
+
+/** `GET /entries/moves` answering `month`, whichever month is asked for. */
+export function movesApi(month: MovesMonth = movesMonth()) {
+  return http.get('*/api/v1/entries/moves', () => answer(asRows(month)));
 }
 
 /** `GET /entries/waiting` answering `entries`. */

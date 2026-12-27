@@ -13,7 +13,7 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import {
-  entriesApi,
+  movesApi,
   entry,
   saveFundInApi,
 } from 'colivo-web/tests/helpers/entries';
@@ -245,7 +245,7 @@ module('Acceptance | one request per save', function (hooks) {
       loggedInAs('owner', { id: owner.id }),
       ...uploadsApi(),
       ...membersApi([owner]),
-      entriesApi(),
+      movesApi(),
       ...fundsApi([
         groceryFund({ holders: [holder(owner, '0.00', 'owner')] }),
         homeFund(),

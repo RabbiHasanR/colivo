@@ -66,7 +66,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
   }
 
   get moves(): EntryRow[] {
-    return movesOf(this.entries.month?.entries ?? [], this.waiting);
+    return movesOf(this.entries.moves?.entries ?? [], this.waiting);
   }
 
   /** Move money closed: the address no longer says it is open. */

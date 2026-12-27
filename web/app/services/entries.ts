@@ -8,6 +8,7 @@ import {
   getEntries,
   getEntry,
   getEntryUpdates,
+  getMoves,
   getWaitingEntries,
   rejectEntry,
   saveBillPayment,
@@ -31,6 +32,7 @@ import {
   type GroceryEditFields,
   type GroceryFields,
   type HandoverFields,
+  type MovesMonth,
   type RefundFields,
   type RejectFields,
   type ReturnFields,
@@ -40,6 +42,7 @@ import type { Doc } from '../data/builders/request';
 import { ApiError } from '../utils/api-error';
 import { isCorrection, placeOf } from '../utils/entries';
 import { monthOf } from '../utils/months';
+import { isMove } from '../utils/moves';
 import type BillsService from './bills';
 import type FundsService from './funds';
 import type HomeSummaryService from './home-summary';
@@ -85,10 +88,13 @@ export default class EntriesService extends Service {
   @service declare store: Store;
 
   /**
-   * The month on Expenses or Funds: its entries, latest first, and what it
-   * spent (B6).
+   * The month on Expenses: its groceries and bills paid, latest first, and
+   * what it spent (B6).
    */
   @tracked month: EntriesMonth | null = null;
+
+  /** The month on Funds: the money that moved, latest first (Phase 5, B76). */
+  @tracked moves: MovesMonth | null = null;
 
   /**
    * The entries waiting for me to confirm, oldest first: Needs you (B3).
@@ -109,6 +115,9 @@ export default class EntriesService extends Service {
   /** The month asked for when `month` was read: none for this month. */
   private asked: string | undefined;
 
+  /** The month asked for when `moves` was read. */
+  private movesAsked: string | undefined;
+
   /** Read a month's entries (its 1st), or this month's (B6). */
   async readMonth(month?: string): Promise<void> {
     const { content } = await this.store.request<Doc<Entry[]>>(
@@ -120,14 +129,26 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * A month's entries for Expenses or Funds: those on screen while one of
-   * them is open on that month, as saves keep them up to date; else they
-   * are read. A route puts them on screen again from `setupController`,
-   * after the page it leaves closed.
+   * A month's entries for Expenses: those on screen while it is open on that
+   * month, as saves keep them up to date; else they are read.
    */
   async openMonth(month?: string): Promise<void> {
     if (this.month && this.asked === month) return;
     await this.readMonth(month);
+  }
+
+  /** Read a month's money that moved, or this month's (Phase 5, B76). */
+  async readMoves(month?: string): Promise<void> {
+    const { content } = await this.store.request<Doc<Entry[]>>(getMoves(month));
+    const meta = content.meta as Omit<MovesMonth, 'entries'>;
+    this.movesAsked = month;
+    this.moves = { ...meta, entries: [...content.data] };
+  }
+
+  /** A month's moves for Funds, as `openMonth` has Expenses' entries. */
+  async openMoves(month?: string): Promise<void> {
+    if (this.moves && this.movesAsked === month) return;
+    await this.readMoves(month);
   }
 
   /**
@@ -240,15 +261,18 @@ export default class EntriesService extends Service {
     }
   }
 
-  /** An entry leaves the month on screen, here and in the cache. */
+  /** An entry leaves the list on screen, here and in the cache. */
   private leaveMonth(id: string): void {
-    const { month } = this;
-    if (!month?.entries.some((each) => each.id === id)) return;
-    this.store.removeFromList(getEntries(this.asked), 'entry', id);
-    this.month = {
-      ...month,
-      entries: month.entries.filter((each) => each.id !== id),
-    };
+    const { month, moves } = this;
+    const others = (each: { id: string }) => each.id !== id;
+    if (month && !month.entries.every(others)) {
+      this.store.removeFromList(getEntries(this.asked), 'entry', id);
+      this.month = { ...month, entries: month.entries.filter(others) };
+    }
+    if (moves && !moves.entries.every(others)) {
+      this.store.removeFromList(getMoves(this.movesAsked), 'entry', id);
+      this.moves = { ...moves, entries: moves.entries.filter(others) };
+    }
   }
 
   /** A decided entry no longer waits for me. */
@@ -319,7 +343,7 @@ export default class EntriesService extends Service {
 
   /**
    * Record money put in a fund (B16, B17; Phase 5 B1): the funds list it,
-   * Home's I paid counts it (B58), and it joins the month on screen (Phase
+   * Home's I paid counts it (B58), and it joins the moves on screen (Phase
    * 5 B63).
    */
   async putMoneyIn(fields: FundInFields): Promise<Entry> {
@@ -401,13 +425,14 @@ export default class EntriesService extends Service {
     if (isCorrection(entry)) {
       this.store.markStale('entry');
       if (this.month) await this.readMonth(this.asked);
+      if (this.moves) await this.readMoves(this.movesAsked);
     }
     if (changesBills(entry)) await this.bills.changed();
   }
 
   /**
    * Give a member money to spend (B25): it is locked with the giver until
-   * the member confirms it (B65), and joins the month on screen (Phase 5,
+   * the member confirms it (B65), and joins the moves on screen (Phase 5,
    * B63). A bill saved to our bills with it is on their list when next
    * shown (B69).
    */
@@ -423,7 +448,7 @@ export default class EntriesService extends Service {
 
   /**
    * Refund a member (Phase 5, B47): it is locked in my cash until they
-   * confirm it, and joins the month on screen for Recent payments.
+   * confirm it, and joins the moves on screen.
    */
   async refund(fields: RefundFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
@@ -436,7 +461,7 @@ export default class EntriesService extends Service {
 
   /**
    * Hand cash to a holder (B30, B31), or a shopper's leftover back (B28):
-   * it is locked with the sender at once, and joins the month on screen
+   * it is locked with the sender at once, and joins the moves on screen
    * (Phase 5, B63).
    */
   async handOver(fields: HandoverFields): Promise<Entry> {
@@ -477,6 +502,10 @@ export default class EntriesService extends Service {
    * when next opened.
    */
   private showSaved(entry: SavedEntry): void {
+    if (isMove(entry)) {
+      this.showMoved(entry);
+      return;
+    }
     const { month } = this;
     if (!month || month.month !== monthOf(entry.occurred_on)) {
       this.store.markStale('entry');
@@ -488,6 +517,21 @@ export default class EntriesService extends Service {
       ...month,
       entries: month.entries.toSpliced(index, 0, entry),
       spent: entry.spent ?? month.spent,
+    };
+  }
+
+  /** Money that moved joins the moves on screen, as `showSaved` has it. */
+  private showMoved(entry: SavedEntry): void {
+    const { moves } = this;
+    if (!moves || moves.month !== monthOf(entry.occurred_on)) {
+      this.store.markStale('entry');
+      return;
+    }
+    const index = placeOf(entry, moves.entries);
+    this.store.addToList(getMoves(this.movesAsked), 'entry', entry.id, index);
+    this.moves = {
+      ...moves,
+      entries: moves.entries.toSpliced(index, 0, entry),
     };
   }
 }

@@ -743,7 +743,7 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 - [ ] T62.4 unit — the queries don't grow with the members _(not selected: an existing test covers it)_
 - [x] T62.5 web integration — a card per fund: total, In, Spent, Refunded (home fund only), its holders, and members with what their money is for ✅
 - [x] T62.6 web integration — a holder's handover that waits, and Running low ✅
-- [x] T62.7 web acceptance — opening Funds reads only the funds and the month's entries ✅
+- [x] T62.7 web acceptance — opening Funds reads only the funds and the money that moved ✅
 - [x] T62.8 web integration — money given to me shows on Funds with Home's card, for every role _(added while building: agreed in the sketch, but no case covered it)_ ✅
 
 ### B63 — One list of the money that moved
@@ -755,7 +755,7 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 - [x] T63.5 web integration — the fund tabs and the person filter work together ✅
 - [x] T63.6 web integration — "added by Rabbi" when someone else recorded it ✅
 - [x] T63.7 web integration — the entry page names money given, handed over, handed back and refunded, with ‹ Funds ✅
-- [x] T63.8 web unit — service: a give or handover joins the month on screen with no read ✅
+- [x] T63.8 web unit — service: a give or handover joins the moves on screen with no read ✅
 - [x] T63.9 web acceptance — from Expenses to Funds and back, each page shows its own list ✅
 
 ### B64 — One + Move money form

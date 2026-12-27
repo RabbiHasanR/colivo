@@ -3,16 +3,14 @@ import type Transition from '@ember/routing/transition';
 import { service } from '@ember/service';
 import type AuthenticatedFundsController from '../../controllers/authenticated/funds';
 import type EntriesService from '../../services/entries';
-import type { EntriesMonth } from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 
 export interface FundsModel {
   /** The month asked for: none for this month. */
   month: string | undefined;
-  /** The month's funds and entries, put on screen. */
+  /** The month's funds, put on screen. */
   funds: Fund[];
-  entries: EntriesMonth | null;
 }
 
 /**
@@ -29,9 +27,9 @@ export default class AuthenticatedFundsRoute extends Route {
     const asked = month ?? undefined;
     const [funds] = await Promise.all([
       this.funds.list(asked),
-      this.entries.openMonth(asked),
+      this.entries.openMoves(asked),
     ]);
-    return { month: asked, funds, entries: this.entries.month };
+    return { month: asked, funds };
   }
 
   override setupController(
@@ -41,7 +39,6 @@ export default class AuthenticatedFundsRoute extends Route {
   ): void {
     super.setupController(controller, model, transition);
     this.funds.show(model.funds, model.month);
-    this.entries.month = model.entries;
   }
 
   /** Funds next opens without the form, whatever was open on it. */
@@ -57,7 +54,7 @@ export default class AuthenticatedFundsRoute extends Route {
 
   /** What the services show is on screen: none once Funds closes. */
   override deactivate(): void {
-    this.entries.month = null;
+    this.entries.moves = null;
     this.funds.shown = null;
   }
 }
