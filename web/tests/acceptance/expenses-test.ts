@@ -4,6 +4,7 @@ import {
   click,
   currentURL,
   fillIn,
+  findAll,
   select,
   triggerEvent,
   visit,
@@ -28,6 +29,7 @@ import {
 import {
   ENTRY_ID,
   HIJAM,
+  MARUF,
   decideEntryApi,
   entriesApi,
   entriesMonth,
@@ -130,6 +132,61 @@ module('Acceptance | expenses', function (hooks) {
     assert.strictEqual(currentURL(), '/expenses?month=2026-11-01');
     assert.dom(`[data-test-entry="${HIJAMS_ID}"]`).exists();
     assert.dom('[data-test-spent="groceries"]').includesText('৳620');
+  });
+
+  test('the first three cards follow the filters', async function (assert) {
+    // GIVEN December has Maruf's ৳450 of groceries and ৳360 of bulbs, and
+    //       Hijam's ৳620 of groceries, all confirmed; ৳2,500 is to pay
+    // WHEN  Rabbi (owner) chooses Maruf, opens Groceries, then chooses
+    //       Everyone again
+    // THEN  with Maruf the cards read what he paid, on either tab, and Still
+    //       to pay doesn't change; then the month's own totals are back;
+    //       nothing is read
+    const log = requestLog();
+    const counts = { status: 'confirmed', counted: '450.00' } as const;
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      entriesApi(
+        entriesMonth({
+          entries: [
+            entry(counts),
+            entry({
+              ...counts,
+              id: 'bulbs',
+              kind: 'bill',
+              amount: '360.00',
+              counted: '360.00',
+              bill_name: 'LED bulbs',
+            }),
+            entry({
+              ...counts,
+              id: HIJAMS_ID,
+              amount: '620.00',
+              counted: '620.00',
+              member: HIJAM,
+            }),
+          ],
+          spent: spent('1070.00', '360.00'),
+          to_pay: { total: '2500.00', count: 1 },
+        }),
+      ),
+    );
+    const cards = () =>
+      findAll('[data-test-spent] [data-test-stat-value]').map((each) =>
+        each.textContent?.trim(),
+      );
+    await visit('/expenses');
+    log.clear();
+
+    await select('[data-test-filter-member]', MARUF.id);
+    assert.deepEqual(cards(), ['৳810', '৳450', '৳360', '৳2,500']);
+    await click('[data-test-expenses-tab="groceries"]');
+    assert.deepEqual(cards(), ['৳810', '৳450', '৳360', '৳2,500']);
+    await select('[data-test-filter-member]', '');
+
+    assert.deepEqual(cards(), ['৳1,430', '৳1,070', '৳360', '৳2,500']);
+    assert.deepEqual(await log.sent(), []);
   });
 
   test('the bills to pay are read only when To pay opens', async function (assert) {

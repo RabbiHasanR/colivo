@@ -332,6 +332,7 @@ function grocery(id, on, items, who, amount, status, changes = {}) {
     reject_reason: null,
     reject_note: null,
     waiting_for: null,
+    counted: status === 'confirmed' ? amount : '0.00',
     can_confirm: false,
     can_withdraw: false,
     ...changes,
@@ -1838,6 +1839,21 @@ const PAGES = [
     path: '/expenses',
     loggedIn: true,
     api: { entries: EXPENSES },
+  },
+  // Group 13: the cards follow the filters.
+  {
+    name: 'expenses-of-maruf',
+    path: '/expenses',
+    loggedIn: true,
+    api: { entries: EXPENSES },
+    select: ['[data-test-filter-member]', 'm3'],
+  },
+  {
+    name: 'expenses-rejected',
+    path: '/expenses',
+    loggedIn: true,
+    api: { entries: EXPENSES },
+    select: ['[data-test-filter-status]', 'rejected'],
   },
   {
     name: 'expenses-to-pay',

@@ -377,6 +377,41 @@ export function filterEntries<T extends Row>(
   );
 }
 
+/** Why the expenses of a status count in no total (Phase 5, B81). */
+const NOT_COUNTED: Record<string, string> = {
+  waiting: 'Waiting, not counted yet',
+  rejected: 'Rejected, not counted',
+  withdrawn: 'Withdrawn, not counted',
+};
+
+/** What to say of a total of one status only; nothing when it counts. */
+export function notCountedText(status: string): string | undefined {
+  return NOT_COUNTED[status];
+}
+
+/**
+ * What the expenses the filters keep come to (Phase 5, B80): how much of
+ * each counts, as the server says, or its whole amount when the status
+ * chosen doesn't count.
+ */
+export function spentOn(
+  entries: ReadonlyArray<Row & { kind: string; counted: string | null }>,
+  filters: EntryFilters,
+): { total: string; groceries: string; bills: string } {
+  const kept = filterEntries(entries, filters);
+  const sumOf = (each: typeof kept) =>
+    linesSum(
+      each.map(({ amount, counted }) =>
+        notCountedText(filters.status) ? amount : (counted ?? ''),
+      ),
+    );
+  return {
+    total: sumOf(kept),
+    groceries: sumOf(kept.filter(({ kind }) => kind === 'grocery')),
+    bills: sumOf(kept.filter(({ kind }) => kind === 'bill')),
+  };
+}
+
 /** A shared source's words; money given for a bill is the home fund's. */
 function sourceWords(source: string, fund: string | null): string {
   if (source === 'given' && fund === 'home') {
@@ -428,9 +463,10 @@ export function paidParts(
 const PRICE = /^(\d+)(?:\.(\d{1,2}))?$/;
 
 /**
- * The running sum of the prices typed so far, for the form only (B39):
- * the API works out the saved amount. Added in whole paisa, never floats;
- * a blank or unreadable price adds nothing.
+ * The sum of the prices typed so far, for the form only (B39), as the API
+ * works out the saved amount; or of the amounts the Expenses filters keep
+ * (Phase 5, B80). Added in whole paisa, never floats; a blank or unreadable
+ * one adds nothing.
  */
 export function linesSum(prices: readonly string[]): string {
   let paisa = 0;

@@ -18,8 +18,10 @@ import {
   expenseName,
   expenseType,
   filterEntries,
+  notCountedText,
   paidFromText,
   SOURCE_FILTERS,
+  spentOn,
   type EntryFilters,
 } from '../../utils/entries';
 import { formatTaka } from '../../utils/money';
@@ -120,32 +122,52 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     return month?.to_pay ?? { total: '0', count: 0 };
   }
 
-  /** What was spent, and what is still to pay, as the server says (B53). */
+  /** Whether a filter is on; To pay hides them, so there none is. */
+  get isFiltered(): boolean {
+    return !this.showsToPay && Object.values(this.filters).some(Boolean);
+  }
+
+  /**
+   * What the month spent, as the server says (B53); with a filter on, what
+   * the expenses it keeps come to (B80).
+   */
+  get spent(): EntriesMonth['spent'] {
+    const { month } = this.entries;
+    if (month && !this.isFiltered) return month.spent;
+    return spentOn(this.expenses, this.filters);
+  }
+
+  /** Why what the filters keep isn't counted, if it isn't (B81). */
+  get notCounted(): string | undefined {
+    return this.isFiltered ? notCountedText(this.filters.status) : undefined;
+  }
+
+  /** What was spent, and what is still to pay (B53). */
   get cards(): Array<{
     is: string;
     label: string;
     value: string;
     note: string;
   }> {
-    const { spent } = this.entries.month ?? {};
+    const { spent, notCounted } = this;
     return [
       {
         is: 'total',
         label: 'Spent this month',
-        value: formatTaka(spent?.total ?? '0'),
-        note: 'Confirmed only',
+        value: formatTaka(spent.total),
+        note: notCounted ?? 'Confirmed only',
       },
       {
         is: 'groceries',
         label: 'Groceries',
-        value: formatTaka(spent?.groceries ?? '0'),
-        note: 'Counts in the cost per meal',
+        value: formatTaka(spent.groceries),
+        note: notCounted ?? 'Counts in the cost per meal',
       },
       {
         is: 'bills',
         label: 'Bills and household',
-        value: formatTaka(spent?.bills ?? '0'),
-        note: 'Rent, utilities, things for the home',
+        value: formatTaka(spent.bills),
+        note: notCounted ?? 'Rent, utilities, things for the home',
       },
       {
         is: 'to-pay',

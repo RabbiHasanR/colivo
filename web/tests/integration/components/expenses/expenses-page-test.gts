@@ -1,13 +1,19 @@
 import { module, test } from 'qunit';
-import { fillIn, findAll, render } from '@ember/test-helpers';
+import { fillIn, findAll, render, settled } from '@ember/test-helpers';
+import { tracked } from '@glimmer/tracking';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { household } from 'colivo-web/tests/helpers/bill-categories';
-import { COOK, COOK_BILL_REF } from 'colivo-web/tests/helpers/bills';
+import {
+  COOK,
+  COOK_BILL_REF,
+  billsToPayApi,
+} from 'colivo-web/tests/helpers/bills';
 import {
   ENTRY_ID,
   HIJAM,
+  MARUF,
   ME_ID,
   entriesApi,
   entriesMonth,
@@ -31,6 +37,7 @@ const vegetables = entry({
   created_by: RABBI.name,
   note: 'Vegetables, eggs',
   status: 'confirmed',
+  counted: '620.00',
 });
 
 /** Hijam's ৳1,000 toward the cook's bill, from the home fund, waiting. */
@@ -66,6 +73,7 @@ const bulbs = entry({
   },
   bill_name: 'LED bulbs',
   status: 'confirmed',
+  counted: '360.00',
 });
 
 /** The rows on screen, by their entry's id. */
@@ -76,6 +84,10 @@ const rows = () =>
 
 const texts = (selector: string) =>
   findAll(selector).map((each) => each.textContent?.trim());
+
+/** What the four cards read, and their notes. */
+const cards = () => texts('[data-test-spent] [data-test-stat-value]');
+const notes = () => texts('[data-test-spent] [data-test-stat-note]');
 
 module('Integration | Component | expenses/expenses-page', function (hooks) {
   setupRenderingTest(hooks);
@@ -336,5 +348,87 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
         ['to-pay', '৳5,340'],
       ],
     );
+  });
+
+  test('with a filter on, a returned expense adds only what still counts of it', async function (assert) {
+    // GIVEN Maruf's ৳800 of wire is confirmed, with ৳450 back, so ৳350 counts
+    // WHEN  Rabbi (owner) chooses Maruf in Who paid
+    // THEN  Spent this month and Groceries read ৳350
+    const wire = entry({
+      amount: '800.00',
+      pocket_part: '800.00',
+      status: 'confirmed',
+      money_back: '450.00',
+      counted: '350.00',
+    });
+    worker.use(entriesApi(entriesMonth({ entries: [wire] })));
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+    await render(<template><ExpensesPage @tab="all" /></template>);
+
+    await fillIn('[data-test-filter-member]', MARUF.id);
+
+    assert.deepEqual(cards(), ['৳350', '৳350', '৳0', '৳0']);
+  });
+
+  test("with Waiting, Rejected or Withdrawn chosen, the cards add up those amounts and say they aren't counted", async function (assert) {
+    // GIVEN December has ৳620 of confirmed vegetables; and, waiting,
+    //       rejected and withdrawn, ৳450 of groceries and a ৳360 bill each
+    // WHEN  Rabbi (owner) chooses each status in turn, then Confirmed
+    // THEN  the first three cards read ৳810, ৳450 and ৳360, and say why they
+    //       aren't counted; with Confirmed they read ৳620, which counts
+    const statuses = [
+      ['waiting', 'Waiting, not counted yet'],
+      ['rejected', 'Rejected, not counted'],
+      ['withdrawn', 'Withdrawn, not counted'],
+    ] as const;
+    const entries = statuses.flatMap(([status]) => [
+      entry({ id: `groceries-${status}`, status }),
+      entry({ ...bulbs, id: `bulbs-${status}`, status, counted: '0.00' }),
+    ]);
+    worker.use(entriesApi(entriesMonth({ entries: [vegetables, ...entries] })));
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+    await render(<template><ExpensesPage @tab="all" /></template>);
+
+    for (const [status, note] of statuses) {
+      await fillIn('[data-test-filter-status]', status);
+      assert.deepEqual(cards(), ['৳810', '৳450', '৳360', '৳0'], status);
+      assert.deepEqual(notes().slice(0, 3), [note, note, note], status);
+    }
+    await fillIn('[data-test-filter-status]', 'confirmed');
+
+    assert.deepEqual(cards(), ['৳620', '৳620', '৳0', '৳0']);
+    assert.strictEqual(notes()[0], 'Confirmed only');
+  });
+
+  test('on To pay, which hides the filters, the cards show the whole month', async function (assert) {
+    // GIVEN December spent ৳980, ৳360 of it Maruf's bulbs, and Rabbi (owner)
+    //       chose Maruf on All
+    // WHEN  he opens To pay
+    // THEN  the first three cards read the whole month again
+    class Page {
+      @tracked tab = 'all';
+    }
+    const page = new Page();
+    worker.use(
+      entriesApi(
+        entriesMonth({
+          entries: [vegetables, bulbs],
+          spent: spent('620.00', '360.00'),
+        }),
+      ),
+      billsToPayApi(),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+    await render(<template><ExpensesPage @tab={{page.tab}} /></template>);
+    await fillIn('[data-test-filter-member]', MARUF.id);
+    assert.deepEqual(cards(), ['৳360', '৳0', '৳360', '৳0']);
+
+    page.tab = 'to-pay';
+    await settled();
+
+    assert.deepEqual(cards(), ['৳980', '৳620', '৳360', '৳0']);
   });
 });

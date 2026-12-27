@@ -947,7 +947,7 @@ No behaviour loses its test. Any other test found to need a change while buildin
 _Approved at Gate 2 on 28 Dec 2026._
 
 Backend acceptance: `backend/tests/ledger/test_api.py::test_each_expense_says_how_much_of_it_counts` (in November Rabbi, the owner, bought ৳800 of groceries, of which ৳300 came back in a confirmed return, and Maruf's ৳450 wait; `GET /entries` says ৳500 of the first counts and none of the second, and ৳500 was spent) ✅
-Web acceptance: `web/tests/acceptance/expenses-test.ts` › the first three cards follow the filters (December has Maruf's ৳450 of groceries and ৳360 of bulbs, and Hijam's ৳620 of groceries, all confirmed; Rabbi chooses Maruf: Spent this month ৳810, Groceries ৳450, Bills and household ৳360, Still to pay as it was; the same on the Groceries tab; nothing is read; back on Everyone, the month's own totals)
+Web acceptance: `web/tests/acceptance/expenses-test.ts` › the first three cards follow the filters (December has Maruf's ৳450 of groceries and ৳360 of bulbs, and Hijam's ৳620 of groceries, all confirmed; Rabbi chooses Maruf: Spent this month ৳810, Groceries ৳450, Bills and household ৳360, Still to pay as it was; the same on the Groceries tab; nothing is read; back on Everyone, the month's own totals) ✅
 
 ### B79 — Each expense says how much of it counts
 
@@ -957,13 +957,13 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › the first three card
 ### B80 — The first three cards follow the filters
 
 - [ ] T80.1 web unit — amounts are added exactly, paisa included _(not selected: `linesSum` does it, and has its test)_
-- [x] T80.2 web integration — an expense with a confirmed return adds only what still counts of it
-- [x] T80.3 web integration — on To pay, whose filters are hidden, the cards show the whole month though a filter was on
+- [x] T80.2 web integration — an expense with a confirmed return adds only what still counts of it ✅
+- [x] T80.3 web integration — on To pay, whose filters are hidden, the cards show the whole month though a filter was on ✅
 - [ ] T80.4 web integration — each filter on its own _(not selected: the cards add up the rows the filters keep, and which rows those are is tested in group 10)_
 
 ### B81 — Amounts that aren't counted say so
 
-- [x] T81.1 web integration — with Waiting, Rejected or Withdrawn chosen, the cards add up those amounts and their notes say they aren't counted (one test, looped)
+- [x] T81.1 web integration — with Waiting, Rejected or Withdrawn chosen, the cards add up those amounts and their notes say they aren't counted (one test, looped) ✅
 
 ### Choices (approved at Gate 2)
 
