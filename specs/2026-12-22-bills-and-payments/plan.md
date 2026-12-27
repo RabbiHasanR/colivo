@@ -514,7 +514,7 @@ Added on 27 Dec 2026, from the manual checks, before the merge
 - `ledger/router.py`: `GET /entries/moves`, before `/entries/{entry_id}`;
   `GET /entries` changed.
 - Tests in `backend/tests/ledger/{test_service,test_api}.py`. **Tests that
-  change:** four, listed in `tests.md`.
+  change:** five, listed in `tests.md`.
 
 ### Contract
 

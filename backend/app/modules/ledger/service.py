@@ -3778,21 +3778,18 @@ def month_entries(
         now: The current time.
 
     Returns:
-        The entries, what the month spent and still has to pay, what each
-        member can spend now, and the months offered.
+        The entries, what the month spent and still has to pay, and what each
+        member can spend now.
 
     Raises:
         HTTPException: 400 for a month the page doesn't offer.
     """
-    home = session.get_one(Home, viewer.home_id)
-    months = check_month(home.first_month, home_today(session, home.id, now), month)
     return EntriesOut(
         month=month,
-        months=months,
-        entries=entries_in(session, viewer, month, EXPENSES, now),
-        spent=spent_in(session, home.id, month),
+        entries=[*entries_in(session, viewer, month, EXPENSES, now)],
+        spent=spent_in(session, viewer.home_id, month),
         to_pay=to_pay_summary(*still_owed(session, viewer, month)),
-        spendable_by=spendable_by(session, home.id),
+        spendable_by=spendable_by(session, viewer.home_id),
     )
 
 
@@ -3815,7 +3812,9 @@ def month_moves(
     Raises:
         HTTPException: 400 for a month the page doesn't offer.
     """
-    return MovesOut(month=month, entries=entries_in(session, viewer, month, MOVES, now))
+    return MovesOut(
+        month=month, entries=[*entries_in(session, viewer, month, MOVES, now)]
+    )
 
 
 def add_bill(

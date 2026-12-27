@@ -473,8 +473,8 @@ class PendingCorrectionOut(BaseModel):
     amount: Decimal
 
 
-class EntryOut(BaseModel):
-    """One entry, as everyone in the home sees it."""
+class EntryRowOut(BaseModel):
+    """An entry in a month's list: what its row shows and acts on (Phase 5, B75)."""
 
     id: uuid.UUID
     kind: EntryKind
@@ -482,8 +482,7 @@ class EntryOut(BaseModel):
     amount: Decimal
     # The buyer's own money, credited to them (BR-6).
     pocket_part: Decimal
-    # The rest of the amount, and which cash paid it; 0 and none when all pocket.
-    shared_part: Decimal
+    # Which cash paid the rest; none when all pocket.
     shared_from: SharedFrom | None
     # Which fund's cash moved; none for groceries all from the pocket.
     fund: FundKind | None
@@ -496,43 +495,25 @@ class EntryOut(BaseModel):
     note: str | None
     # Or their priced items, in order (B38).
     lines: list[LineOut] = []
-    receipt_id: uuid.UUID | None
     status: EntryStatus
-    # Who entered it, the role they have now, and when.
+    # Who entered it.
     created_by: str
-    created_by_role: Role
-    created_at: datetime
     # The version on screen, which confirming names (B77).
     updated_at: datetime
-    # Who confirmed, rejected or withdrew it, and when.
-    decided_by: str | None
-    decided_at: datetime | None
     reject_reason: RejectReason | None
     reject_note: str | None
-    # Why it was deleted, and a note (B42).
-    delete_reason: DeleteReason | None
-    delete_note: str | None
-    # A payment into a fund: what for, how, and its transaction ID (B1).
+    # What a payment into a fund is for (B1).
     paid_for: PaidFor | None
-    method: PaymentMethod | None
-    transaction_ref: str | None
-    # A bill paid: its bill category, the bill it pays (none on the spot),
-    # and whom it was paid to.
+    # A bill paid: its bill category.
     bill_category: BillCategoryRef | None
     # What the bill paid, or that money was given for, shows by: a one-off
     # bill's own name (Phase 5, B57).
     bill_name: str | None
+    # The bill it pays; none on the spot.
     bill: BillRef | None
-    paid_to: PaidToRef | None
-    # A return: the entry it gives back part of, the value given back, the
-    # value taken instead with its receipt, and why (FR-102).
+    # A return: the entry it gives back part of (FR-102). A correction: the
+    # first version (B39).
     original_id: uuid.UUID | None
-    # The kind of that entry, for "returned ৳800 of a bill".
-    original_kind: EntryKind | None
-    returned: Decimal | None
-    taken: Decimal | None
-    taken_receipt_id: uuid.UUID | None
-    return_reason: ReturnReason | None
     # Groceries' or a bill paid's money back from their confirmed returns,
     # for "Returned ৳450" (Phase 5, B36); none for other kinds.
     money_back: Decimal | None
@@ -542,7 +523,41 @@ class EntryOut(BaseModel):
     # What the one asking may do with it.
     can_confirm: bool
     can_withdraw: bool
-    # Edit it while it waits, delete it (B41, B42).
+    # The correction of it that waits, on the version that counts now
+    # (Phase 5, B39); none when none waits.
+    pending_correction: PendingCorrectionOut | None = None
+
+
+class EntryOut(EntryRowOut):
+    """One entry in full, as everyone in the home sees it on its page."""
+
+    # The amount's part that isn't the pocket's; 0 when all pocket.
+    shared_part: Decimal
+    receipt_id: uuid.UUID | None
+    # The role who entered it has now, and when they did.
+    created_by_role: Role
+    created_at: datetime
+    # Who confirmed, rejected or withdrew it, and when.
+    decided_by: str | None
+    decided_at: datetime | None
+    # Why it was deleted, and a note (B42).
+    delete_reason: DeleteReason | None
+    delete_note: str | None
+    # How a payment into a fund was made, and its transaction ID (B1).
+    method: PaymentMethod | None
+    transaction_ref: str | None
+    # Whom a bill was paid to.
+    paid_to: PaidToRef | None
+    # A return: the kind of its entry, for "returned ৳800 of a bill", the
+    # value given back, the value taken instead with its receipt, and why
+    # (FR-102).
+    original_kind: EntryKind | None
+    returned: Decimal | None
+    taken: Decimal | None
+    taken_receipt_id: uuid.UUID | None
+    return_reason: ReturnReason | None
+    # Whether the one asking may edit it while it waits, or delete it (B41,
+    # B42).
     can_edit: bool
     can_delete: bool
     # Its history, latest first, in an answer about this one entry (B40);
@@ -564,9 +579,6 @@ class EntryOut(BaseModel):
     pocket_left: Decimal | None = None
     # Whether the one asking may record a return of it (B38).
     can_return: bool = False
-    # The correction of it that waits, on the version that counts now
-    # (Phase 5, B39); none when none waits.
-    pending_correction: PendingCorrectionOut | None = None
     # Whether the one asking may correct it (Phase 5, B39, B42, B45).
     can_correct: bool = False
     # A replaced version: the one that took its place (B46).
@@ -594,12 +606,13 @@ class ToPaySummaryOut(BaseModel):
 
 
 class EntriesOut(BaseModel):
-    """A month's entries, latest first, and what it spent (B6; Phase 5, B53)."""
+    """A month's groceries and bills paid, latest first, and what it spent.
+
+    (B6; Phase 5, B53, B76.)
+    """
 
     month: date
-    # The months the page offers: the home's first month to this month.
-    months: list[date]
-    entries: list[EntryOut]
+    entries: list[EntryRowOut]
     # What the month spent, whatever the page filters.
     spent: SpentOut
     # What it still has to pay: To pay's total and number of lines (B74).
@@ -613,7 +626,7 @@ class MovesOut(BaseModel):
 
     month: date
     # Latest first.
-    entries: list[EntryOut]
+    entries: list[EntryRowOut]
 
 
 class HolderRole(StrEnum):

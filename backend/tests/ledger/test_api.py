@@ -4394,7 +4394,7 @@ def test_bills_to_pay_of_a_month_not_offered_is_400(
     assert october.status_code == 400, october.text
 
 
-def test_a_bill_paid_is_listed_with_its_category_bill_and_paid_to(
+def test_a_bill_paid_is_listed_with_its_category_and_bill_and_its_page_says_paid_to(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -4405,9 +4405,10 @@ def test_a_bill_paid_is_listed_with_its_category_bill_and_paid_to(
     """
     GIVEN Rabbi paid ৳1,000 of the cook's November bill, paid to Rahima
           Begum, from the home fund cash he holds
-    WHEN  Maruf (member) sends GET /api/v1/entries for November
-    THEN  the bill paid is listed with its category (Cook, Postpaid), its
-          bill (November, "November salary") and Rahima Begum
+    WHEN  Maruf (member) sends GET /api/v1/entries for November, then for
+          the bill paid
+    THEN  it is listed with its category (Cook, Postpaid) and its bill
+          (November, "November salary"); its own answer names Rahima Begum
     """
     holds_home_fund(session, funds, flat.rabbi, "3000", clock)
     bill_id = cooks_bill(session, flat, clock)
@@ -4432,7 +4433,8 @@ def test_a_bill_paid_is_listed_with_its_category_bill_and_paid_to(
         "due_on": "2026-11-30",
         "note": "November salary",
     }
-    assert paid["paid_to"]["name"] == "Rahima Begum"
+    page = client.get(f"/api/v1/entries/{paid['id']}").json()["data"]
+    assert page["paid_to"]["name"] == "Rahima Begum"
 
 
 def test_bills_to_pay_answers_200_with_its_parts_and_never_another_homes_bills(
@@ -5544,3 +5546,65 @@ def test_moves_never_list_another_homes_money(
     assert [each["member"]["name"] for each in response.json()["data"]["entries"]] == [
         "Rabbi Hasan"
     ]
+
+
+ROW_FIELDS = {
+    "id",
+    "kind",
+    "occurred_on",
+    "amount",
+    "pocket_part",
+    "shared_from",
+    "fund",
+    "to_fund",
+    "member",
+    "holder",
+    "note",
+    "lines",
+    "status",
+    "created_by",
+    "updated_at",
+    "reject_reason",
+    "reject_note",
+    "paid_for",
+    "bill_category",
+    "bill_name",
+    "bill",
+    "original_id",
+    "money_back",
+    "waiting_for",
+    "can_confirm",
+    "can_withdraw",
+    "pending_correction",
+}
+
+
+def test_a_months_lists_send_only_what_their_rows_need(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN in November Rabbi (owner) put ৳3,000 in the home fund, and paid
+          ৳1,000 of the cook's bill from it
+    WHEN  he reads the month's entries, then its moves
+    THEN  each entry has only a row's fields: no history, receipt, returns or
+          decision; and neither answer lists the months to choose from
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    ledger.record_bill_payment(
+        session, flat.rabbi, toward(session, flat.rabbi, bill_id, "1000"), clock()
+    )
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    expenses = client.get("/api/v1/entries").json()["data"]
+    moves = client.get("/api/v1/entries/moves").json()["data"]
+
+    [paid], [put_in] = expenses["entries"], moves["entries"]
+    assert (set(paid), set(put_in)) == (ROW_FIELDS, ROW_FIELDS)
+    assert set(expenses) == {"month", "entries", "spent", "to_pay", "spendable_by"}
+    assert set(moves) == {"month", "entries"}

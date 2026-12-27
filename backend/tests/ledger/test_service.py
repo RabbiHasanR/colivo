@@ -520,7 +520,7 @@ def test_a_months_entries_are_listed_latest_first_with_the_confirmed_total(
           (21 Nov), waiting
     WHEN  Maruf reads November's entries
     THEN  he gets the three November ones, latest first, with ৳250 of
-          confirmed groceries, and October and November to choose from
+          confirmed groceries
     """
     home = session.get_one(Home, flat.home_id)
     home.first_month = date(2026, 10, 1)
@@ -547,7 +547,6 @@ def test_a_months_entries_are_listed_latest_first_with_the_confirmed_total(
         (1, Decimal(200)),
     ]
     assert listed.spent.groceries == Decimal(250)
-    assert listed.months == [date(2026, 10, 1), date(2026, 11, 1)]
 
 
 def test_a_receipt_already_on_an_entry_is_refused(
@@ -3653,29 +3652,21 @@ def test_an_entrys_own_answer_carries_its_receipts_link_and_type(
     assert entry.receipt_type == "image/jpeg"
 
 
-def test_entry_lists_carry_no_receipt_link(
+def test_the_entries_waiting_for_me_carry_no_receipt_link(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
     GIVEN Maruf recorded groceries with a receipt; they wait for Rabbi
-    WHEN  Rabbi reads the month's entries and the entries waiting for him
-    THEN  neither list carries a receipt link or type (the page reads them)
+    WHEN  Rabbi reads the entries waiting for him
+    THEN  they carry no receipt link or type (the page reads them)
     """
     service.record_groceries(
         session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
     )
 
-    listed = [
-        *service.month_entries(
-            session, flat.rabbi, TODAY.replace(day=1), clock()
-        ).entries,
-        *service.waiting_for(session, flat.rabbi),
-    ]
+    [entry] = service.waiting_for(session, flat.rabbi)
 
-    assert [(entry.receipt_url, entry.receipt_type) for entry in listed] == [
-        (None, None),
-        (None, None),
-    ]
+    assert (entry.receipt_url, entry.receipt_type) == (None, None)
 
 
 @pytest.mark.parametrize(
@@ -3696,8 +3687,7 @@ def test_decisions_answer_the_entry_with_its_history(
     """
     GIVEN Maruf's ৳450 of groceries today wait
     WHEN  Rabbi (owner) confirms or rejects them, or Maruf withdraws them
-    THEN  the answer's history starts with that decision, then Created;
-          November's list answers no history
+    THEN  the answer's history starts with that decision, then Created
     """
     entry_id = maruf_waiting(session, flat, clock)
     reason = RejectIn(reason=RejectReason.OTHER)
@@ -3717,8 +3707,6 @@ def test_decisions_answer_the_entry_with_its_history(
         action,
         HistoryAction.CREATED,
     ]
-    month = service.month_entries(session, flat.rabbi, date(2026, 11, 1), clock())
-    assert [listed.history for listed in month.entries] == [None]
 
 
 def edited(receipt_id: uuid.UUID, **changes: Any) -> GroceryEditIn:

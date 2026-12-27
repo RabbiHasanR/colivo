@@ -891,7 +891,7 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › the bills to pay are
 
 ### B75 — A list sends only what its rows need
 
-- [x] T75.1 integration — each entry of `GET /entries` and of `GET /entries/moves` has exactly the fields of `EntryRowOut`: no history, receipt, returns or decision
+- [x] T75.1 integration — `test_a_months_lists_send_only_what_their_rows_need`: each entry of `GET /entries` and of `GET /entries/moves` has exactly the fields of `EntryRowOut`: no history, receipt, returns or decision ✅
 - [ ] T75.2 web integration — an entry opened from its row shows its whole page _(not selected: the page always reads its own entry, which `entry-test` covers)_
 
 ### B76 — Funds reads its own list
@@ -922,11 +922,12 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › the bills to pay are
 
 ### Tests that change (approved at Gate 2)
 
-Backend (`backend/tests/ledger/test_service.py`):
+Backend (`backend/tests/ledger/test_service.py`, but for the last):
 
 - `test_a_months_entries_are_listed_latest_first_with_the_confirmed_total`: loses its `months` line, as the field goes. `test_entries_of_a_month_the_page_doesnt_offer_answer_400` still covers which months are offered.
 - `test_a_one_off_bill_not_paid_yet_shows_by_its_name`: reads the money given from `month_moves`.
-- `test_entry_lists_carry_no_receipt_link` and `test_decisions_answer_the_entry_with_its_history`: check only the entries waiting for me and the answer; a row has no such fields (T75.1).
+- `test_entry_lists_carry_no_receipt_link` (now `test_the_entries_waiting_for_me_carry_no_receipt_link`) and `test_decisions_answer_the_entry_with_its_history`: check only the entries waiting for me and the answer; a row has no such fields (T75.1).
+- In `test_api.py`, `test_a_bill_paid_is_listed_with_its_category_bill_and_paid_to` (now `…_with_its_category_and_bill_and_its_page_says_paid_to`): reads Paid to from the entry's own answer, as no row shows it. _(Found while building; the user agreed, 27 Dec 2026.)_
 
 Web (`web/tests/`):
 
