@@ -172,6 +172,7 @@ from app.modules.ledger.schemas import (
     SpendFields,
     SpentOut,
     ToPayLine,
+    ToPaySummaryOut,
 )
 
 # Entries any owner or manager confirms, never their sender (FR-75).
@@ -3757,6 +3758,7 @@ def month_entries(
         months=months,
         entries=entries_out(session, entries, viewer),
         spent=spent_in(session, home.id, month),
+        to_pay=to_pay_summary(*still_owed(session, viewer, month)),
         spendable_by=spendable_by(session, home.id),
     )
 
@@ -4564,6 +4566,63 @@ def bills_of(session: Session, home_id: uuid.UUID, month: date) -> Sequence[Bill
     ).all()
 
 
+def still_owed(
+    session: Session, viewer: Membership, month: date
+) -> tuple[list[ToPayLine], list[EarlierMonthOut]]:
+    """The bills with something left in a month, and from earlier ones (B13, B14).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        month: The 1st of the month.
+
+    Returns:
+        The month's lines, worked-out ones last, and the earlier months',
+        oldest month first.
+    """
+    bills = bills_of(session, viewer.home_id, month)
+    lines = [
+        *left_to_pay(session, viewer, bills),
+        *worked_out(session, viewer, month, bills),
+    ]
+    earlier_bills = session.exec(
+        select(Bill)
+        .where(
+            Bill.home_id == viewer.home_id,
+            Bill.month < month,
+            col(Bill.removed_at).is_(None),
+        )
+        .order_by(col(Bill.month), col(Bill.created_at), col(Bill.id))
+    ).all()
+    by_month: dict[date, list[ToPayLine]] = defaultdict(list)
+    for line in left_to_pay(session, viewer, earlier_bills):
+        by_month[line.month].append(line)
+    earlier = [
+        EarlierMonthOut(month=each, lines=month_lines)
+        for each, month_lines in by_month.items()
+    ]
+    return lines, earlier
+
+
+def to_pay_summary(
+    lines: list[ToPayLine], earlier: list[EarlierMonthOut]
+) -> ToPaySummaryOut:
+    """What is left of all the bills ``still_owed`` answers, and how many.
+
+    Args:
+        lines: The month's lines.
+        earlier: The earlier months' lines.
+
+    Returns:
+        Their total and number (Phase 5, B74).
+    """
+    every_line = [*lines, *(line for each in earlier for line in each.lines)]
+    return ToPaySummaryOut(
+        total=sum((line.amount for line in every_line), Decimal("0.00")),
+        count=len(every_line),
+    )
+
+
 def bills_to_pay(
     session: Session, viewer: Membership, month: date, now: datetime
 ) -> BillsToPayOut:
@@ -4583,29 +4642,8 @@ def bills_to_pay(
     """
     home = session.get_one(Home, viewer.home_id)
     months = check_month(home.first_month, home_today(session, home.id, now), month)
-    bills = bills_of(session, home.id, month)
-    lines = [
-        *left_to_pay(session, viewer, bills),
-        *worked_out(session, viewer, month, bills),
-    ]
-    earlier_bills = session.exec(
-        select(Bill)
-        .where(
-            Bill.home_id == home.id,
-            Bill.month < month,
-            col(Bill.removed_at).is_(None),
-        )
-        .order_by(col(Bill.month), col(Bill.created_at), col(Bill.id))
-    ).all()
-    by_month: dict[date, list[ToPayLine]] = defaultdict(list)
-    for line in left_to_pay(session, viewer, earlier_bills):
-        by_month[line.month].append(line)
-    earlier = [
-        EarlierMonthOut(month=each, lines=month_lines)
-        for each, month_lines in by_month.items()
-    ]
-    every_line = [*lines, *(line for each in earlier for line in each.lines)]
-    total = sum((line.amount for line in every_line), Decimal("0.00"))
+    lines, earlier = still_owed(session, viewer, month)
+    total = to_pay_summary(lines, earlier).total
     # Every holder's home fund cash, until Phase 7 sets some aside (B15).
     home_fund = fund_by_kind(session, home.id, FundKind.HOME)
     free = sum(held_by_member(session, [home_fund.id]).values(), Decimal("0.00"))

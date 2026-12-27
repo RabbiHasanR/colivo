@@ -585,6 +585,14 @@ class SpentOut(BaseModel):
     bills: Decimal
 
 
+class ToPaySummaryOut(BaseModel):
+    """How much a month still has to pay, and how many bills (Phase 5, B74)."""
+
+    total: Decimal
+    # The lines To pay lists, earlier months' and Estimated ones included.
+    count: int
+
+
 class EntriesOut(BaseModel):
     """A month's entries, latest first, and what it spent (B6; Phase 5, B53)."""
 
@@ -594,6 +602,8 @@ class EntriesOut(BaseModel):
     entries: list[EntryOut]
     # What the month spent, whatever the page filters.
     spent: SpentOut
+    # What it still has to pay: To pay's total and number of lines (B74).
+    to_pay: ToPaySummaryOut
     # What each member can spend now, for Add groceries; those with some (B60).
     spendable_by: list[MemberSpendableOut]
 

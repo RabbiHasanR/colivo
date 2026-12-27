@@ -11349,3 +11349,42 @@ def test_a_refund_is_not_in_what_was_spent(
     assert (spent.groceries, spent.bills, spent.total) == (800, 1000, 1800)
     [_, home] = service.home_funds(session, flat.maruf, NOVEMBER, clock())
     assert home.spent_total == 1000
+
+
+# Each page reads only what it shows (Phase 5, group 12).
+
+
+def test_a_months_entries_say_what_is_still_to_pay(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026 and still owes October's gas,
+          ৳600; Rabbi paid ৳1,000 of the cook's ৳2,500 for November; and
+          Internet has a default estimate of ৳1,050
+    WHEN  November's entries are read
+    THEN  they say 3 bills and ৳3,150 are still to pay, as To pay does
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    gas = a_category(session, flat.home_id, "Gas")
+    october = bill_in(
+        gas, month=date(2026, 10, 1), amount=Decimal(600), due_on=None, note=None
+    )
+    service.add_bill(session, flat.rabbi, october, clock())
+    a_category(
+        session,
+        flat.home_id,
+        "Internet",
+        BillClass.PREPAID,
+        default_estimate=Decimal(1050),
+    )
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    part = toward(session, flat.rabbi, cooks_bill(session, flat, clock), "1000")
+    service.record_bill_payment(session, flat.rabbi, part, clock())
+
+    entries = service.month_entries(session, flat.maruf, NOVEMBER, clock())
+
+    assert (entries.to_pay.total, entries.to_pay.count) == (Decimal(3150), 3)
+    listed = service.bills_to_pay(session, flat.maruf, NOVEMBER, clock())
+    assert listed.total == entries.to_pay.total

@@ -885,7 +885,7 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › the bills to pay are
 
 ### B74 — Expenses reads the bills to pay only when To pay opens
 
-- [x] T74.1 unit — `test_a_months_entries_say_what_is_still_to_pay` (a bill part paid, an Estimated line and an earlier month's bill: `total` and `count` match what `bills_to_pay` answers)
+- [x] T74.1 unit — `test_a_months_entries_say_what_is_still_to_pay` ✅ (a bill part paid, an Estimated line and an earlier month's bill: `total` and `count` match what `bills_to_pay` answers)
 - [x] T74.2 web acceptance — To pay opened directly (`/expenses?tab=to-pay`) reads the entries and the bills to pay, once each
 - [ ] T74.3 web integration — the card and the tab's number before To pay is opened _(not selected: the changed T53.4 and the acceptance test cover it)_
 
