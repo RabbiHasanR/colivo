@@ -6147,7 +6147,7 @@
           "Ledger"
         ],
         "summary": "Month Entries",
-        "description": "A month's groceries and bills paid, latest first: Expenses (B6, B76).\n\nWith what the month spent and still has to pay (B74). By its 1st; this\nmonth's when none is asked for.",
+        "description": "A page of a month's groceries and bills paid: Expenses (B6, B76, B82).\n\nThe latest the filters keep, or the ones after `cursor`. By its 1st; this\nmonth's when none is asked for.",
         "operationId": "month_entries_api_v1_entries_get",
         "parameters": [
           {
@@ -6165,6 +6165,97 @@
                 }
               ],
               "title": "Month"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "grocery",
+                    "bill"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PaidFrom"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "waiting",
+                    "confirmed",
+                    "rejected",
+                    "withdrawn"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
             }
           },
           {
@@ -6192,6 +6283,185 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StandardResponse_EntriesOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/spendable": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Spendable By",
+        "description": "What each member can spend now, for Add expense; those with some (B60, B85).",
+        "operationId": "spendable_by_api_v1_entries_spendable_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MemberSpendableOut"
+                  },
+                  "title": "Response Spendable By Api V1 Entries Spendable Get",
+                  "$ref": "#/components/schemas/StandardResponse_list_MemberSpendableOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/summary": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Month Summary",
+        "description": "Expenses' cards: what the filters keep comes to, and what is to pay (B84).\n\nBy its 1st; this month's when none is asked for.",
+        "operationId": "month_summary_api_v1_entries_summary_get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PaidFrom"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "waiting",
+                    "confirmed",
+                    "rejected",
+                    "withdrawn"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_SummaryOut_"
                 }
               }
             }
@@ -9650,30 +9920,26 @@
             "type": "array",
             "title": "Entries"
           },
-          "spent": {
-            "$ref": "#/components/schemas/SpentOut"
-          },
-          "to_pay": {
-            "$ref": "#/components/schemas/ToPaySummaryOut"
-          },
-          "spendable_by": {
-            "items": {
-              "$ref": "#/components/schemas/MemberSpendableOut"
-            },
-            "type": "array",
-            "title": "Spendable By"
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
           }
         },
         "type": "object",
         "required": [
           "month",
           "entries",
-          "spent",
-          "to_pay",
-          "spendable_by"
+          "next_cursor"
         ],
         "title": "EntriesOut",
-        "description": "A month's groceries and bills paid, latest first, and what it spent.\n\n(B6; Phase 5, B53, B76.)"
+        "description": "A page of a month's groceries and bills paid, latest first (B6, B82)."
       },
       "EntryField": {
         "type": "string",
@@ -9892,17 +10158,6 @@
               }
             ],
             "title": "Money Back"
-          },
-          "counted": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Counted"
           },
           "waiting_for": {
             "anyOf": [
@@ -10233,7 +10488,6 @@
           "bill",
           "original_id",
           "money_back",
-          "counted",
           "waiting_for",
           "can_confirm",
           "can_withdraw",
@@ -10441,17 +10695,6 @@
             ],
             "title": "Money Back"
           },
-          "counted": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Counted"
-          },
           "waiting_for": {
             "anyOf": [
               {
@@ -10505,7 +10748,6 @@
           "bill",
           "original_id",
           "money_back",
-          "counted",
           "waiting_for",
           "can_confirm",
           "can_withdraw"
@@ -15430,17 +15672,6 @@
             ],
             "title": "Money Back"
           },
-          "counted": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Counted"
-          },
           "waiting_for": {
             "anyOf": [
               {
@@ -15759,20 +15990,6 @@
             ],
             "title": "Funds"
           },
-          "spendable_by": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/MemberSpendableOut"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Spendable By"
-          },
           "spent": {
             "anyOf": [
               {
@@ -15808,7 +16025,6 @@
           "bill",
           "original_id",
           "money_back",
-          "counted",
           "waiting_for",
           "can_confirm",
           "can_withdraw",
@@ -15831,7 +16047,6 @@
           "can_edit",
           "can_delete",
           "funds",
-          "spendable_by",
           "spent"
         ],
         "title": "SavedEntryOut",
@@ -17735,6 +17950,48 @@
         ],
         "title": "StandardResponse[StaysOut]"
       },
+      "StandardResponse_SummaryOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[SummaryOut]"
+      },
       "StandardResponse_TodaysMealsOut_": {
         "properties": {
           "success": {
@@ -18421,6 +18678,52 @@
         ],
         "title": "StandardResponse[list[MealSessionOut]]"
       },
+      "StandardResponse_list_MemberSpendableOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MemberSpendableOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[list[MemberSpendableOut]]"
+      },
       "StandardResponse_list_PlannedOut__": {
         "properties": {
           "success": {
@@ -18673,6 +18976,37 @@
         ],
         "title": "StaysOut",
         "description": "A member's stays, latest first, and whether the viewer may change them."
+      },
+      "SummaryOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "spent": {
+            "$ref": "#/components/schemas/SpentOut"
+          },
+          "to_pay": {
+            "$ref": "#/components/schemas/ToPaySummaryOut"
+          },
+          "payers": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "type": "array",
+            "title": "Payers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "spent",
+          "to_pay",
+          "payers"
+        ],
+        "title": "SummaryOut",
+        "description": "Expenses' cards, and who its Who paid filter lists (Phase 5, B84)."
       },
       "ToPayLine": {
         "properties": {

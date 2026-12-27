@@ -1806,12 +1806,54 @@ export interface paths {
         };
         /**
          * Month Entries
-         * @description A month's groceries and bills paid, latest first: Expenses (B6, B76).
+         * @description A page of a month's groceries and bills paid: Expenses (B6, B76, B82).
          *
-         *     With what the month spent and still has to pay (B74). By its 1st; this
+         *     The latest the filters keep, or the ones after `cursor`. By its 1st; this
          *     month's when none is asked for.
          */
         get: operations["month_entries_api_v1_entries_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/spendable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Spendable By
+         * @description What each member can spend now, for Add expense; those with some (B60, B85).
+         */
+        get: operations["spendable_by_api_v1_entries_spendable_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entries/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Month Summary
+         * @description Expenses' cards: what the filters keep comes to, and what is to pay (B84).
+         *
+         *     By its 1st; this month's when none is asked for.
+         */
+        get: operations["month_summary_api_v1_entries_summary_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3038,9 +3080,7 @@ export interface components {
         };
         /**
          * EntriesOut
-         * @description A month's groceries and bills paid, latest first, and what it spent.
-         *
-         *     (B6; Phase 5, B53, B76.)
+         * @description A page of a month's groceries and bills paid, latest first (B6, B82).
          */
         EntriesOut: {
             /**
@@ -3050,10 +3090,8 @@ export interface components {
             month: string;
             /** Entries */
             entries: components["schemas"]["EntryRowOut"][];
-            spent: components["schemas"]["SpentOut"];
-            to_pay: components["schemas"]["ToPaySummaryOut"];
-            /** Spendable By */
-            spendable_by: components["schemas"]["MemberSpendableOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /**
          * EntryField
@@ -3119,8 +3157,6 @@ export interface components {
             original_id: string | null;
             /** Money Back */
             money_back: string | null;
-            /** Counted */
-            counted: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
@@ -3240,8 +3276,6 @@ export interface components {
             original_id: string | null;
             /** Money Back */
             money_back: string | null;
-            /** Counted */
-            counted: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
@@ -5279,8 +5313,6 @@ export interface components {
             original_id: string | null;
             /** Money Back */
             money_back: string | null;
-            /** Counted */
-            counted: string | null;
             waiting_for: components["schemas"]["MemberRef"] | null;
             /** Can Confirm */
             can_confirm: boolean;
@@ -5349,8 +5381,6 @@ export interface components {
             previous_amount?: string | null;
             /** Funds */
             funds: components["schemas"]["FundOut"][] | null;
-            /** Spendable By */
-            spendable_by: components["schemas"]["MemberSpendableOut"][] | null;
             spent: components["schemas"]["SpentOut"] | null;
         };
         /**
@@ -5895,6 +5925,16 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[SummaryOut] */
+        StandardResponse_SummaryOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["SummaryOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[TodaysMealsOut] */
         StandardResponse_TodaysMealsOut_: {
             /** Success */
@@ -6056,6 +6096,17 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[list[MemberSpendableOut]] */
+        StandardResponse_list_MemberSpendableOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["MemberSpendableOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[list[PlannedOut]] */
         StandardResponse_list_PlannedOut__: {
             /** Success */
@@ -6170,6 +6221,21 @@ export interface components {
             editable: boolean;
             /** Stays */
             stays: components["schemas"]["StayOut"][];
+        };
+        /**
+         * SummaryOut
+         * @description Expenses' cards, and who its Who paid filter lists (Phase 5, B84).
+         */
+        SummaryOut: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            spent: components["schemas"]["SpentOut"];
+            to_pay: components["schemas"]["ToPaySummaryOut"];
+            /** Payers */
+            payers: components["schemas"]["MemberRef"][];
         };
         /**
          * ToPayLine
@@ -9832,6 +9898,11 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string | null;
+                kind?: ("grocery" | "bill") | null;
+                cursor?: string | null;
+                member_id?: string | null;
+                source?: components["schemas"]["PaidFrom"] | null;
+                status?: ("waiting" | "confirmed" | "rejected" | "withdrawn") | null;
             };
             header?: {
                 "X-Colivo-Home"?: string | null;
@@ -9848,6 +9919,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_EntriesOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    spendable_by_api_v1_entries_spendable_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_MemberSpendableOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    month_summary_api_v1_entries_summary_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+                member_id?: string | null;
+                source?: components["schemas"]["PaidFrom"] | null;
+                status?: ("waiting" | "confirmed" | "rejected" | "withdrawn") | null;
+            };
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_SummaryOut_"];
                 };
             };
             /** @description Validation Error */
