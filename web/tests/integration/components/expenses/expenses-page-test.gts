@@ -284,6 +284,28 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
       .includesText('Rice, Oil, Chicken');
   });
 
+  test("only a rejected or withdrawn expense's amount is struck through", async function (assert) {
+    // GIVEN December has a waiting expense, and one confirmed, one rejected
+    //       and one withdrawn
+    // WHEN  Expenses shows December
+    // THEN  only the last two amounts are struck through: they don't count
+    const entries = (
+      ['waiting', 'confirmed', 'rejected', 'withdrawn'] as const
+    ).map((status) => entry({ id: status, status }));
+    worker.use(entriesApi(entriesMonth({ entries })));
+    this.owner.lookup('service:session').me = me('member');
+    await this.owner.lookup('service:entries').readMonth();
+
+    await render(<template><ExpensesPage @tab="all" /></template>);
+
+    const struck = (id: string) =>
+      texts(`[data-test-entry="${id}"] [data-test-not-counted]`);
+    assert.deepEqual(
+      entries.map(({ id }) => [id, ...struck(id)]),
+      [['waiting'], ['confirmed'], ['rejected', '৳450'], ['withdrawn', '৳450']],
+    );
+  });
+
   test('the cards show what was spent and what is still to pay, as the server says', async function (assert) {
     // GIVEN the server says December spent ৳3,200, ৳800 of it on groceries
     //       and ৳2,400 on bills, with ৳5,340 still to pay

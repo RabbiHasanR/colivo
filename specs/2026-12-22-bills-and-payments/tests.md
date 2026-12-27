@@ -911,7 +911,7 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › the bills to pay are
 
 ### B78 — Amounts that don't count are struck through
 
-- [x] T78.1 web integration — of a waiting, a confirmed, a rejected and a withdrawn expense, only the last two amounts are struck through
+- [x] T78.1 web integration — of a waiting, a confirmed, a rejected and a withdrawn expense, only the last two amounts are struck through ✅
 
 ### Choices (approved at Gate 2)
 

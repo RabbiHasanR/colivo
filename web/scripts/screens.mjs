@@ -707,10 +707,11 @@ const API = {
   // Phase 4: December's groceries, and Maruf's waiting for the owner.
   entries: {
     month: '2026-12-01',
-    months: ['2026-11-01', '2026-12-01'],
     entries: GROCERIES,
     spent: { total: '3580.00', groceries: '3580.00', bills: '0.00' },
   },
+  // Phase 5, group 12: Funds' own list, empty unless a page gives some.
+  'entries/moves': { month: '2026-12-01', entries: [] },
   'entries/waiting': GROCERIES.filter((each) => each.can_confirm),
   'entries/e1': ENTRY_PAGE,
   // Group 10: none of my entries rejected or deleted, unless a page says.
@@ -1588,10 +1589,8 @@ const FUNDS_PAGE = {
       waiting: [HANDED_TO_ME],
     }),
   ],
-  entries: {
+  'entries/moves': {
     month: '2026-12-01',
-    months: ['2026-11-01', '2026-12-01'],
-    spent: { total: '3580.00', groceries: '3580.00', bills: '0.00' },
     entries: [
       HANDED_TO_ME,
       moving('v1', 'give', MARUF, HIJAM, '500.00', {
@@ -1795,6 +1794,12 @@ const EXPENSES = {
     paidBill('x3', '2026-12-02', 'Internet', INTERNET, RABBI, '1050.00', {
       note: 'New router',
     }),
+    // Group 12: these two count nowhere, so their amounts are struck through.
+    grocery('x4', '2026-12-02', 'Rice', MARUF, '760.00', 'rejected', {
+      reject_reason: 'amount_mismatch',
+      reject_note: 'The receipt says 670.',
+    }),
+    grocery('x5', '2026-12-01', 'Soap', MARUF, '90.00', 'withdrawn'),
   ],
   spent: { total: '7090.00', groceries: '3580.00', bills: '3510.00' },
 };
@@ -2882,6 +2887,10 @@ function json(status, body) {
  */
 async function answerApi(page, loggedIn, overrides = {}) {
   const answers = { ...API, ...overrides };
+  const toPay = answers['bills/to-pay'];
+  const lines = [toPay, ...toPay.earlier].flatMap((each) => each.lines);
+  const to_pay = { total: toPay.total, count: lines.length };
+  answers.entries = { ...answers.entries, to_pay };
   if (Array.isArray(answers.funds)) {
     const spendable_by = spendableBy(answers.funds);
     answers.entries = { ...answers.entries, spendable_by };

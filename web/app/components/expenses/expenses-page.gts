@@ -56,6 +56,10 @@ const STATUSES: SelectOption[] = [
 const addedByOther = (entry: EntryRow): boolean =>
   entry.created_by !== entry.member.name;
 
+/** Whether it counts in no total, now or later: its amount is struck through. */
+const neverCounts = ({ status }: EntryRow): boolean =>
+  status === 'rejected' || status === 'withdrawn';
+
 /** The address without Add expense. */
 const CLOSED = { add: null, bill: null, name: null, from: null };
 
@@ -335,9 +339,15 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
                     {{/if}}
                   </td>
                   <td class={{CELL}}>{{this.paidFrom entry}}</td>
-                  <td class="{{CELL}} text-right">{{formatTaka
-                      entry.amount
-                    }}</td>
+                  <td class="{{CELL}} text-right">
+                    {{#if (neverCounts entry)}}
+                      <s class="text-muted" data-test-not-counted>{{formatTaka
+                          entry.amount
+                        }}</s>
+                    {{else}}
+                      {{formatTaka entry.amount}}
+                    {{/if}}
+                  </td>
                   <td class={{CELL}}>
                     <span class="flex flex-col items-start gap-1.5">
                       <EntryStatus @entry={{entry}} />
