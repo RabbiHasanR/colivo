@@ -47,6 +47,7 @@ export default class AuthenticatedExpensesIndexRoute extends Route {
     if (!isExiting) return;
     controller.add = null;
     controller.bill = null;
+    controller.name = null;
     controller.from = null;
   }
 }

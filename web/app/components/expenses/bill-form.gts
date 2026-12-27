@@ -59,6 +59,7 @@ import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import TextInput from '../ui/text-input';
 import AnotherBill, {
+  BLANK_BILL,
   type AnotherBillTyped,
   type NewBill,
 } from './another-bill';
@@ -89,6 +90,8 @@ interface BillFormSignature {
     household?: boolean;
     /** The bill to pay it opens on, by its `lineId` (B60). */
     bill?: string | null;
+    /** The words it opens on: what money was given for (B68). */
+    name?: string | null;
     /** The money it opens from, by its Paid from value: Pay ›'s "given". */
     from?: string | null;
     /** A bill paid to edit, fix and send again, or correct; none is new. */
@@ -135,11 +138,7 @@ export default class BillForm extends Component<BillFormSignature> {
   /** Which bill?: a bill to pay's id, a bill category's, or another. */
   @tracked choice = '';
   /** A bill that isn't in our bills (B57, B58). */
-  @tracked another: AnotherBillTyped = {
-    name: '',
-    saves: false,
-    billClass: 'postpaid',
-  };
+  @tracked another: AnotherBillTyped = BLANK_BILL;
   @tracked saidPaid = true;
   @tracked note = '';
   @tracked typedAmount: string | null = null;
@@ -166,6 +165,7 @@ export default class BillForm extends Component<BillFormSignature> {
     }
     if (!entry) {
       this.setPaidFrom(startingSource(args.from, this.paidFrom));
+      if (args.name) this.openOn(args.name);
       return;
     }
     this.choice = entry.bill?.id ?? entry.bill_category?.id ?? '';
@@ -184,6 +184,17 @@ export default class BillForm extends Component<BillFormSignature> {
     if (entry.receipt_id && !sendsAgain(entry)) {
       this.receipt = { id: entry.receipt_id, name: 'Current receipt' };
     }
+  }
+
+  /**
+   * Money given in someone's words pays our bill of that name, one to pay
+   * first, or another bill called that (B68).
+   */
+  private openOn(name: string): void {
+    const owed = this.owed.find((line) => line.name === name);
+    const ours = this.others.find((bill) => bill.name === name);
+    this.choice = owed ? lineId(owed) : (ours?.id ?? ANOTHER_BILL.value);
+    if (this.isAnother) this.another = { ...BLANK_BILL, name };
   }
 
   /** A confirmed one is corrected: its new version says why (B39). */

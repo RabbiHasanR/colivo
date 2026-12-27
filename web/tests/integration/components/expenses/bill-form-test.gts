@@ -1048,4 +1048,42 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
         .exists({ count: source === 'given' ? 1 : 0 });
     });
   }
+
+  const internetId = internet.id;
+  const asked = [
+    // [what the money was given for, the bill chosen, the name filled in]
+    ['a bill to pay', 'Cook', COOK_BILL_ID, null],
+    ['one of our bills', 'Internet', internetId, null],
+    ["a bill that isn't in our bills", 'Plumber', 'another', 'Plumber'],
+  ] as const;
+  for (const [what, name, choice, typed] of asked) {
+    test(`opened on money given for ${name}, it pays ${what}`, async function (assert) {
+      // GIVEN December owes the cook ৳2,500; Internet is one of our bills;
+      //       Plumber is not
+      // WHEN  the form opens on money given for "${name}"
+      // THEN  Which bill? is on ${what}, with its name filled in only when
+      //       it is another bill
+      this.owner.lookup('service:session').me = me('member');
+
+      await render(
+        <template>
+          <BillForm
+            @name={{name}}
+            @from="given"
+            @members={{members}}
+            @categories={{categories}}
+            @contacts={{contacts}}
+            @toPay={{owing}}
+            @now={{now}}
+          />
+        </template>,
+      );
+
+      assert.dom('[data-test-expense-bill]').hasValue(choice);
+      const names = findAll('[data-test-expense-bill-name]').map(
+        (each) => (each as HTMLInputElement).value,
+      );
+      assert.deepEqual(names, typed ? [typed] : []);
+    });
+  }
 });

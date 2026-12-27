@@ -15,6 +15,7 @@ const ExpensesTemplate: TOC<{
     @tab={{@controller.tab}}
     @add={{@controller.add}}
     @bill={{@controller.bill}}
+    @name={{@controller.name}}
     @from={{@controller.from}}
   />
 </template>;

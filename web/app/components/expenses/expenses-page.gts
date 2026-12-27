@@ -58,7 +58,7 @@ const addedByOther = (entry: Entry): boolean =>
   entry.created_by !== entry.member.name;
 
 /** The address without Add expense. */
-const CLOSED = { add: null, bill: null, from: null };
+const CLOSED = { add: null, bill: null, name: null, from: null };
 
 interface ExpensesPageSignature {
   Args: {
@@ -70,6 +70,8 @@ interface ExpensesPageSignature {
     add?: string | null;
     /** The bill to pay it is open on, from the address. */
     bill?: string | null;
+    /** The words of the bill it is open on, from the address. */
+    name?: string | null;
     /** The money it opened from, from the address. */
     from?: string | null;
   };
@@ -341,6 +343,7 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
       <AddExpenseDialog
         @kind={{@add}}
         @bill={{@bill}}
+        @name={{@name}}
         @from={{@from}}
         @onClose={{this.closeForm}}
         @onSaved={{this.expenseSaved}}

@@ -92,6 +92,32 @@ module('Integration | Component | funds/money-given-card', function (hooks) {
       );
   });
 
+  test('Pay › carries what the money was given for, when that is no bill we owe', async function (assert) {
+    // GIVEN Rabbi gave me (Maruf, a member) ৳800 from the home fund for
+    //       "Plumber"
+    // WHEN  my Home shows
+    // THEN  "Money given to you" reads "Plumber · ৳800"; Pay › opens Add
+    //       expense on a bill called that, paid from the money given
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund(),
+      homeFund({
+        with_shoppers: [shopper(MARUF, '800.00', { given_for: 'Plumber' })],
+      }),
+    ];
+
+    await render(<template><MoneyGivenCard /></template>);
+
+    assert.dom('[data-test-given-for-bill]').hasText('Plumber · ৳800');
+    assert
+      .dom('[data-test-pay-given]')
+      .hasAttribute('href', '/expenses?add=bill&from=given&name=Plumber');
+  });
+
   test('Hand back › on money given for a bill hands it back to a home fund holder', async function (assert) {
     // GIVEN Rabbi gave me (Maruf, a member) ৳1,500 from the home fund for
     //       the cook's bill; Rabbi and Hijam hold the home fund

@@ -42,6 +42,8 @@ interface AddExpenseDialogSignature {
     kind: string;
     /** The bill to pay it opens on: Mark paid's (B60). */
     bill?: string | null;
+    /** The words of the bill it opens on: Pay ›'s (B68). */
+    name?: string | null;
     /** The money it opens from, by its Paid from value. */
     from?: string | null;
     onClose: () => void;
@@ -136,6 +138,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
           {{else if (eq this.kind "bill")}}
             <BillForm
               @bill={{@bill}}
+              @name={{@name}}
               @from={{this.from}}
               @members={{choices.members}}
               @spendableBy={{choices.spendableBy}}

@@ -795,8 +795,8 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 ### B68 — The real price, with the pocket for the rest
 
 - [ ] T68.1 unit — the split itself _(not selected: tested in B24; the acceptance test covers the one-off bill)_
-- [x] T68.2 web integration — Home's Pay › carries the words
-- [x] T68.3 web integration — Add expense chooses our bill of that name, or fills in + Another bill
+- [x] T68.2 web integration — Home's Pay › carries the words ✅
+- [x] T68.3 web integration — Add expense chooses our bill of that name, or fills in + Another bill ✅
 
 ### B69 — Save it to our bills while giving
 

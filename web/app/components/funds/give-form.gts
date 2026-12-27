@@ -23,6 +23,7 @@ import { byName } from '../../utils/names';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import AnotherBill, {
+  BLANK_BILL,
   type AnotherBillTyped,
   type NewBill,
 } from '../expenses/another-bill';
@@ -76,11 +77,7 @@ export default class GiveForm extends Component<GiveFormSignature> {
   /** Which bill?: a bill to pay's id, or another. */
   @tracked billId = this.args.bill ?? '';
   /** A bill that isn't in our bills (B67, B69). */
-  @tracked another: AnotherBillTyped = {
-    name: '',
-    saves: false,
-    billClass: 'postpaid',
-  };
+  @tracked another: AnotherBillTyped = BLANK_BILL;
   /** What it is for in my own words, for something else. */
   @tracked words = '';
   @tracked memberId = '';

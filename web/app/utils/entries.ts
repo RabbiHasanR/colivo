@@ -214,8 +214,8 @@ export function waitingText(entry: {
   if (entry.kind === 'give') {
     const shopper = entry.can_confirm ? 'you' : name;
     const given = `${entry.holder?.name} gave ${shopper} ${amount}`;
-    return entry.bill
-      ? `${given} · ${entry.bill.name}`
+    return entry.bill_name
+      ? `${given} · ${entry.bill_name}`
       : `${given} for groceries`;
   }
   if (entry.kind === 'refund') {

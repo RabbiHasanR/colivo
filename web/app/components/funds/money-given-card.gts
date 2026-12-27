@@ -8,7 +8,7 @@ import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
-import { fundOf, handingBackText, isNone } from '../../utils/funds';
+import { fundOf, givenFor, handingBackText, isNone } from '../../utils/funds';
 import { dayMonth } from '../../utils/dates';
 import { formatTaka } from '../../utils/money';
 import HandBackDialog from './hand-back-dialog';
@@ -44,9 +44,19 @@ export default class MoneyGivenCard extends Component {
     return leftWith(this.fund, this.session.me?.membership.id);
   }
 
-  /** The home fund money given to me for a bill, while some is left. */
+  /** The home fund money given to me, while some is left. */
   get forBill(): Shopper | undefined {
     return leftWith(this.homeFund, this.session.me?.membership.id);
+  }
+
+  /** The bill Pay › pays: one the home owes, or none, by its words. */
+  get billId(): string | null {
+    return this.forBill?.bill?.id ?? null;
+  }
+
+  /** What it was given for in words, when that is no bill we owe (B68). */
+  get words(): string | null {
+    return this.forBill?.given_for ?? null;
   }
 
   /** "From the home fund · due 31 Dec". */
@@ -137,7 +147,7 @@ export default class MoneyGivenCard extends Component {
               <span
                 class="text-sm font-semibold text-tag-grocery-fund-strong"
                 data-test-given-for-bill
-              >{{this.forBill.bill.name}}
+              >{{givenFor this.forBill}}
                 ·
                 {{formatTaka this.forBill.left}}</span>
               <span
@@ -151,7 +161,8 @@ export default class MoneyGivenCard extends Component {
                   @route="authenticated.expenses.index"
                   @query={{hash
                     add="bill"
-                    bill=this.forBill.bill.id
+                    bill=this.billId
+                    name=this.words
                     from="given"
                     month=null
                   }}

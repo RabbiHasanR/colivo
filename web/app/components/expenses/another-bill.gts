@@ -21,6 +21,13 @@ export interface AnotherBillTyped {
   billClass: NewBill['bill_class'];
 }
 
+/** Nothing typed yet. */
+export const BLANK_BILL: AnotherBillTyped = {
+  name: '',
+  saves: false,
+  billClass: 'postpaid',
+};
+
 /** What type of bill is it? The landlord's rent is always there. */
 const CLASS_OPTIONS = ['prepaid', 'postpaid', 'other'].map((value) => ({
   value,
