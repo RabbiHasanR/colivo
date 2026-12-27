@@ -296,7 +296,7 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 - [ ] T28.14 web — Withdraw on a rejected entry _(not selected: the button follows `can_withdraw`, covered by Phase 4's entry-actions tests; T28.4 sets the flag)_
 - [x] T28.17 web unit — a bill paid confirmed, rejected or withdrawn has the bills on screen read again ✅ _(added 24 Dec: they kept showing the old amounts)_
 - [x] T28.18 unit — `test_a_bill_paid_edited_to_name_a_contact_the_home_cant_pay_is_refused` (another home's → 404; one who left → 400) ✅ _(added in the security review: the edit didn't check whom it was paid to)_
-- [x] T28.19 unit — `test_a_rejected_payment_of_a_bill_removed_since_isnt_sent_again` (400 "This bill was removed."; it stays rejected) ✅ _(added in group 14, asked for by the user: it could be sent again and confirmed on the removed bill)_
+- [x] T28.19 unit — `test_a_rejected_payment_of_a_bill_removed_since_isnt_sent_again` (400 "This bill was removed."; it stays rejected) ✅ _(added in group 15, asked for by the user: it could be sent again and confirmed on the removed bill)_
 
 ### B29 — Sending again with the old receipt is refused (400); only the sender can (403)
 
@@ -976,3 +976,76 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › the first three card
 
 - Backend `test_a_months_lists_send_only_what_their_rows_need` (T75.1): `ROW_FIELDS` gains `counted`.
 - Web helpers: `entry()` gains `counted` (0, as its ৳450 wait) and the row fields name it. No web test changes.
+
+## Group 14 — A long month comes in pages
+
+_Approved at Gate 2 (28 Dec 2026)._
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_long_month_comes_in_pages_and_its_cards_apart` (November has 31 confirmed expenses of ৳100, 1 of them Maruf's and the oldest; Rabbi reads 30 and a cursor, then the last with none; filtered by Maruf, that one alone on the first page; the summary says ৳3,100, and ৳100 for Maruf)
+Web acceptance: `web/tests/acceptance/expenses-test.ts` › a long month comes in pages, and its cards from the server (Rabbi opens Expenses: the rows and the cards are asked for, once each; Show more asks only for the rows after the cursor and goes; Maruf chosen asks for his rows and his cards; Groceries asks only for rows)
+
+### B82 — Pages
+
+- [x] T82.1 unit — `test_an_expense_added_meanwhile_neither_repeats_nor_skips_a_row` (rows of one day, made at different times; one is added on top between two pages)
+- [x] T82.2 unit — `test_rows_made_at_the_same_moment_are_split_between_pages` (the id decides)
+- [x] T82.3 integration — a cursor that isn't ours answers 400
+- [x] T82.4 unit — `test_a_page_takes_the_same_queries_however_many_entries_follow_it`
+- [ ] T82.5 unit — the index is used _(not selected: Postgres chooses, and with few rows it doesn't; checked by hand with EXPLAIN in group 15)_
+
+### B83 — Filters on the server
+
+- [x] T83.1 unit — `test_each_filter_keeps_only_its_expenses` (parameterised: kind, member, each source, status; pocket is all pocket, a part from a fund is the fund's, as the rows say)
+- [x] T83.2 unit — `test_filters_and_the_cursor_work_together`
+- [x] T83.3 integration — another home's member keeps nothing, in the list and in the summary
+
+### B84 — The cards' own answer
+
+- [x] T84.1 unit — `test_a_summary_counts_what_its_filters_keep` (parameterised: none, member, source, two together; a confirmed return lowers its entry's)
+- [x] T84.2 unit — `test_a_summary_of_a_status_that_doesnt_count_adds_the_amounts` (waiting, rejected, withdrawn)
+- [x] T84.3 unit — `test_a_summary_names_everyone_who_paid_whatever_the_filters` (A to Z; not someone whose only expense was deleted)
+- [ ] T84.4 integration — a month not offered answers 400 _(not selected: the same check as the list's, which has its test)_
+
+### B85 — What each member can spend
+
+- [x] T85.1 web acceptance — opening Expenses doesn't ask for it; + Add expense does, each time it opens
+- [ ] T85.2 unit — the amounts _(not selected: the tests that change below keep them)_
+
+### B86 — Show more
+
+- [x] T86.1 web integration — it can't be pressed while it reads, adds the rows under those on screen, and goes on the last page
+- [x] T86.2 web integration — when it can't read them, it says so, keeps the rows and can be pressed again
+
+### B87 — Tabs and filters ask the server
+
+- [x] T87.1 web unit — service: two filters chosen quickly, whose answers come in the other order, show the last one's rows and cards
+- [x] T87.2 web acceptance — To pay opened directly asks for its bills and the cards, not for the expenses
+
+### B88 — After a save or a decision
+
+- [x] T88.1 web unit — service: a saved expense the filters keep joins at its place with no read; one they don't keep, or older than the last row on screen with more to come, doesn't join
+- [x] T88.2 web unit — service: with a filter on, the cards are read again after it, once; with none, the answer's total shows
+- [x] T88.3 web integration — with Waiting chosen, a row confirmed leaves the list
+
+### Choices (approved at Gate 2)
+
+- 30 rows is a constant of the server's; the web can't choose it.
+- The list keeps the filters as a last check on the rows on screen, so a decided row leaves at once. The server decides what is read.
+- The entry's page and the way back keep the pages already loaded, as the month is kept today.
+- Next to the cards' answer, `spent` stays in a save's answer, so a save with no filter on still makes one request.
+
+### Tests that change (approved at Gate 2)
+
+Backend (same checks, read from the answer that has them now: `month_summary` for `spent` and `to_pay`, `spendable_by` for spendable money):
+
+- `test_service.py`: `test_a_months_entries_are_listed_latest_first_with_the_confirmed_total`, `test_a_deleted_entry_leaves_the_months_list_and_total`, `test_a_months_entries_say_what_each_member_can_spend`, `test_a_change_answers_the_funds_as_a_fresh_read_does`, `test_groceries_from_the_pocket_answer_no_funds`, `test_a_months_spent_is_confirmed_groceries_and_bills_less_returns`, `test_a_bill_counts_in_the_month_it_was_paid`, `test_a_refund_is_not_in_what_was_spent`, `test_a_months_entries_say_what_is_still_to_pay`.
+- `test_api.py`: `test_a_member_reads_everyones_entries_of_the_month`, `test_giving_money_answers_the_funds_as_they_are_now`, `test_cash_held_in_another_home_is_never_in_this_homes_spendable`, `test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part`, `test_a_members_correction_counts_only_once_confirmed`, `test_a_bill_not_in_our_bills_is_paid_and_saved_to_them_in_one_request`, `test_expenses_and_funds_each_get_only_their_own_money`, `test_a_months_lists_send_only_what_their_rows_need` (`ROW_FIELDS` loses `counted`; the answers' fields change).
+- Deleted, as `counted` goes: `test_each_expense_says_how_much_of_it_counts` and `test_only_a_confirmed_expense_counts_less_its_confirmed_returns` (T79.1). T84.1 and T84.2 check the same rule.
+
+Web:
+
+- Helpers: `entriesMonth()` loses the cards' and spendable money's fields and gains `next_cursor`; new `summaryApi` and `spendableApi`; `entry()` loses `counted`; saves' answers lose `spendable_by`. Every test that gives those amounts gives them there, with the same checks.
+- `expenses` acceptance: the tests that list the requests of opening Expenses, changing tab, month or filter, or opening the form expect the new ones. "Changing tab reads nothing" (T52.4) becomes "changing tab reads only its rows"; group 13's "the first three cards follow the filters" checks the cards the server answers.
+- `expenses-page`: the cards' tests, T80.3 and T81.1 answer the cards from the summary. T80.2 is deleted: T84.1 checks returns.
+- `services/entries`: where a test reads `month.spent` or `month.spendable_by`, it reads the summary; T80.5 expects the list and the cards read again.
+
+No behaviour loses its test. Any other test found to need a change while building is brought to the user first.

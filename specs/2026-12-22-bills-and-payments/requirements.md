@@ -486,6 +486,33 @@ Expenses' table, but not the cards above it.
 - **With no filter, and on To pay,** which has no filters, the cards show the
   whole month.
 
+### A long month comes in pages (group 14)
+
+Asked for by the user on 28 Dec 2026: a month may have many entries, so the
+list comes in pages, and the cards, which then can't be added up on the web,
+come from the server. Measured: 300 entries are 188 KB and 3,000 are 1.9 MB,
+all sent at once.
+
+- **Expenses shows the latest 30 expenses,** then **Show more** for the next
+  30. The button goes once there are no more.
+- **The tabs and filters ask the server,** which looks through the whole
+  month, not only what is on screen. The last choice wins if answers come out
+  of order.
+- **The first three cards come from the server too,** for the filters chosen.
+  What they show, and when, is group 13's.
+- **Who paid lists everyone who paid something in the month,** whichever rows
+  are on screen.
+- **New expenses don't move the pages:** Show more goes on after the last row
+  seen, so no row is shown twice or left out.
+- **After a save or a decision** the row shows at its place, or leaves the
+  list, with no read of the list, when the rows on screen reach its day. The
+  cards take the answer's total, or are read again when a filter is on. A
+  correction or a return, which changes another row, reads the list again
+  from its first page.
+- **To pay reads no expenses:** it reads its bills and the cards.
+- **+ Add expense reads what each member can spend** when it opens.
+- **Funds' list stays whole for now;** it gets pages in a group of its own.
+
 ### History
 
 - Every new kind, bill change, correction, return, refund, resend and
@@ -522,6 +549,7 @@ these replace them. Entry page, Return or exchange and Reject stay.
 | Expenses          | `WebExpenses.html`, `WebBillsToPay.html`                                                  | One page at `/expenses` with tabs All, Groceries, Bills and household, To pay (`?tab=`), and four cards. The Add groceries card beside the table becomes the **+ Add expense** popup, so the table takes the full width. A Type column. To pay keeps Short by and the free-to-spend line; it drops the per-class cards (each line keeps its class tag) and Already paid (those are on Bills and household). A bill's name there links to its page.  On a phone the tables scroll sideways to their last columns. A bill's note shows under its name and on its page.                                                                                                                                                                                                                                                                                                                       |
 | Expenses (group 12) | `WebExpenses.html` | The amount of a rejected or withdrawn expense is grey and struck through, which the mockup doesn't show: the user took the amounts for a wrong total (27 Dec 2026). The status tag still says why. Nothing else on the page changes. |
 | Expenses (group 13) | `WebExpenses.html` | The first three cards follow the filters, and their notes say when what they add up isn't counted. The cards themselves aren't in the mockup (group 10); their look doesn't change. |
+| Expenses (group 14) | `WebExpenses.html` | **Show more** under the table, centred, in the look of our second button; it says "Loading…" and can't be pressed while it reads. The mockup has no such button: the user agreed (28 Dec 2026). |
 | Add expense       | `WebExpenses.html`, `WebPayBill.html`, `WebIPaid.html`, `colivo-design/mobile/Bazar.html` | One popup (`?add=`) for groceries, bills and household things, instead of four forms. **+ Another bill** and **Save it to our bills for next time** are new. "Given money + my pocket" goes: "Anything above it comes from your pocket." stands under the fund's part. The mockup's worked-out "From my pocket: ৳190" is left out: the web never subtracts money. The fund's part starts empty, with "Up to ৳1,500. Leave empty to use all you can.". A bill has **Paid to**, which the mockup lacks (FR-111); household things don't. Ends with "Gave rent or money to someone at home? Use Funds ›". The bills, their type, who paid and paid from are drop-downs, not the mockup's pills; the total of priced items shows in the Amount box, and the first item row starts empty; Cancel is below the Funds line. Opened from money I hold or was given (Home's "I spent from the fund", **Spend ›** and **Pay ›**), Paid from starts at that money. |
 | Funds             | `WebGroceryFund.html`                                                                     | One page at `/funds`, in the nav for everyone. A card per fund with its holders replaces the stat cards, Who holds the funds and With shoppers; one list replaces Money put in and Waiting to be confirmed. Spent from the fund goes: Expenses filtered by Paid from shows it. My turn to confirm shows at the top with Home's words and buttons (Confirm, Not received), not the mockup's "Yes, I got it". Money given to me shows with Home's card (Spend ›, Pay ›, Hand back ›), for the owner and managers too, not the mockup's "Hand it back". The list can also be narrowed to one person, and says "added by" when someone else recorded it. After a save the list goes back to All.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Move money        | `WebIPaid.html`, `WebGiveMoney.html`, `WebHandover.html`, `WebPayments.html`              | One popup (`?move=`) instead of five forms. **Something else** and **+ Another bill** are new. People, bills, the bill's type and the method are drop-downs, not the mockup's pills; a bill reads "Cook · ৳1,500 to pay", as in Add expense. The mockup leaves out moving cash into the other fund; it stays, for the owner and managers (FR-105), as **Where does it go?** (Same fund, or the other one). The −/+ ৳50 buttons and the explanation boxes of the old pages go; the API refuses more than is held. `fund` and `bill` in the address open it on the right one. A refund says "Not an expense: it gives a member back money they paid in. It lowers the home fund and what they have paid, once they confirm they got it." Ends with "Paid a shop, the landlord or a company? Use Expenses ›".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -600,9 +628,22 @@ unchanged: an entry's page, `/entries/waiting`, `/entries/updates` and every
 save still answer it.
 
 **Group 13.** `EntryRowOut`, and so `EntryOut`, gains `counted`: how much of
-groceries or a bill paid is in what the month spent. That is its amount less
+groceries or a bill paid is in what the month spent _(gone in group 14)_. That is its amount less
 its confirmed returns once it is confirmed, else 0; null for other kinds. No
 endpoint is added, and the filters make no request.
+
+**Group 14.** Everyone in the home may read all three:
+
+| Method | Path | Request | Response |
+| ------ | ---- | ------- | -------- |
+| GET | `/entries` _(changed)_ | `month?`, `kind?` (`grocery`, `bill`), `member_id?`, `source?` (`pocket`, `grocery_fund`, `given`, `home_fund`), `status?` (`waiting`, `confirmed`, `rejected`, `withdrawn`), `cursor?` | 200 `month`, `entries` (at most 30 `EntryRowOut`, latest first) and `next_cursor` (null on the last page). Loses `spent`, `to_pay` and `spendable_by`. 400 a month not offered, or a cursor that isn't one of ours; 422 another value of `kind`, `source` or `status` |
+| GET | `/entries/summary` _(new)_ | `month?`, `member_id?`, `source?`, `status?` | 200 `month`; `spent` (`total`, `groceries`, `bills`) of the expenses the filters keep: what counts of them, or their amounts when `status` is one that doesn't count; `to_pay` and `payers` (`id`, `name`; everyone who paid an expense in the list, A to Z), both whatever the filters. 400 a month not offered |
+| GET | `/entries/spendable` _(new)_ | — | 200 what each member can spend now, as `spendable_by` was |
+
+`next_cursor` holds the last row's day, time made and id, encoded: the web
+sends it back as it is and never reads it. A `member_id` of another home keeps
+nothing. `EntryRowOut` and `EntryOut` lose `counted`, and `SavedEntryOut` loses
+`spendable_by`: nothing reads them any more.
 
 ## Data model changes
 
@@ -643,6 +684,8 @@ diagram are in [data-model.md](../data-model.md); the decision is under
   one-off bill is an entry (or, not paid yet, a `bill` row) of the Household
   category with its name in `note`.
 - **Groups 12 and 13 change no table and need no migration** (27 Dec 2026).
+- **Group 14 adds one index,** `entry(home_id, occurred_on, created_at, id)`,
+  and changes no column (agreed with the user on 28 Dec 2026).
 
 ## Decisions
 
@@ -715,6 +758,17 @@ diagram are in [data-model.md](../data-model.md); the decision is under
 | Which cards follow the filters | The first three of the four | User's choice. Rejected: one card for the open tab, a total row under the table |
 | Who works out a filtered total | The server says how much of each row counts (`counted`); the web adds up the rows shown | At once, with no request. What counts stays a rule of the server's alone. Rejected: a request at every filter; the web working out what counts. This relaxes Phase 4's "no money arithmetic on the web" for this one sum |
 | With no filter | The server's `spent`, as before | Its total is already in the answer, and the tests of it stay |
+
+**Group 14** (28 Dec 2026):
+
+| Decision | Choice | Why |
+| -------- | ------ | --- |
+| Pages | A cursor on day, time made and id; 30 rows | User's choice. Page numbers repeat or skip rows when an expense is added meanwhile, and get slower further down |
+| Who works out the cards | The server, for the filters chosen | User's choice; it replaces group 13's adding up on the web, which needed the whole month loaded |
+| How many requests | Rows, cards and spendable money apart | Each is read only when it changes: Show more and a tab need no totals, and only the form needs spendable money. Rejected: one answer with everything, which works out the bills to pay again at every filter |
+| Loading more | A Show more button | User's choice. Works with a keyboard, and the page's end stays reachable. Rejected: loading while scrolling |
+| Cost | A filter or tab makes a request, where it was at once | Kept for a minute, as every read is |
+| The index | Not partial, no kind in it | Every home's month is read in this order, Funds' too |
 
 ## Constraints
 

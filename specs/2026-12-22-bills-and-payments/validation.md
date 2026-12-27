@@ -331,6 +331,29 @@ Added on 27 Dec 2026, from the manual checks.
 - B81 — With Waiting, Rejected or Withdrawn chosen, those cards add up the
   expenses' amounts and say they aren't counted. [web]
 
+### A long month comes in pages (group 14)
+
+Added on 28 Dec 2026, asked for by the user. B83 replaces B79, and B80's "with
+no request".
+
+- B82 — A month's expenses come 30 at a time, latest first, with a cursor for
+  the next ones. An expense added meanwhile neither repeats a row nor leaves
+  one out. A cursor that isn't ours is refused (400). [backend]
+- B83 — The type, who paid, paid from and status are looked for in the whole
+  month by the server, together with the cursor. [backend] [web]
+- B84 — The cards come from their own answer, for the filters chosen; Still to
+  pay and who paid something don't depend on them. [backend] [web]
+- B85 — What each member can spend is read when + Add expense opens, and only
+  then. [backend] [web]
+- B86 — Show more adds the next 30 under the rows on screen and goes when
+  there are none left. If it can't read them, it says so and can be pressed
+  again. [web]
+- B87 — A tab or a filter shows its first page; the last choice wins. To pay
+  reads no expenses. [web]
+- B88 — A saved or decided expense shows at its place, or leaves the list,
+  without reading the list; the cards are right after it, whatever the filter.
+  [web]
+
 ### Across the phase
 
 - B50 — Every endpoint answers another home's bills, entries, funds,
@@ -367,17 +390,17 @@ test is ✅, each unticked test has its reason, and no `xfail` or
 403 for a member naming another buyer, the exact fields of `EntryOut`,
 `FundOut` and `/home/summary`, and `GET /entries` listing every row) is
 named in `tests.md` with what changed and why, and was approved at Gate 2.
-Groups 1, 9 and 14 have no behaviours of their own. The web tests of the
+Groups 1, 9 and 15 have no behaviours of their own. The web tests of the
 pages groups 10 and 11 replace are each listed with where their behaviour is
 tested now; none is dropped without that.
 
-Group 12 (B74 to B78) was approved at Gate 2 on 27 Dec 2026 and group 13 (B79
-to B81) on 28 Dec 2026; the
-automated checks above run again once group 13 is built.
+Group 12 (B74 to B78) was approved at Gate 2 on 27 Dec 2026, and groups 13 (B79
+to B81) and 14 (B82 to B88) on 28 Dec 2026; the automated checks above run
+again once group 14 is built.
 
 ## Manual checks
 
-Run these after group 13, on the new pages. Where a step of groups 2 to 8
+Run these after group 14, on the new pages. Where a step of groups 2 to 8
 names a page that has gone:
 
 | The step says                                   | Use                                    |
@@ -446,9 +469,13 @@ names a page that has gone:
      moved. On Expenses, a rejected amount is struck through, and the
      confirmed ones, less returns, add up to Spent this month.
    - Group 13: on Expenses, choose Maruf: the first three cards show only
-     Maruf's expenses, Still to pay doesn't change, and the Network tab shows
-     no request. Choose Waiting: the cards add up what waits and say it isn't
-     counted yet. Clear both: the month's own totals are back.
+     Maruf's expenses, and Still to pay doesn't change. Choose Waiting: the
+     cards add up what waits and say it isn't counted yet. Clear both: the
+     month's own totals are back.
+   - Group 14: in a month with more than 30 expenses, Expenses shows 30 and
+     Show more; press it until it goes: no row is there twice. Choose a member
+     whose expenses are all old: they show at once. In the Network tab, Show
+     more asks only for `entries`, and To pay doesn't ask for it at all.
    - Ask someone who hasn't used Colivo to add groceries, pay their rent and
      hand over cash without help. Note where they stop.
    - Enter Rabbi's October 2026 groceries, internet bill and rent: Home's I

@@ -574,7 +574,50 @@ Added on 27 Dec 2026, from the manual checks, before the merge
 - No new request, page or component.
 - **End-to-end:** no new journey.
 
-## 14. Verify again and document
+## 14. A long month comes in pages (slice 12)
+
+Added on 28 Dec 2026, asked for by the user, before the merge
+([requirements.md → A long month comes in pages](requirements.md#a-long-month-comes-in-pages-group-14)).
+
+- **Behaviours:** B82–B88.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_a_long_month_comes_in_pages_and_its_cards_apart`;
+  web `web/tests/acceptance/expenses-test.ts` › a long month comes in pages,
+  and its cards from the server.
+- **Tables:** none; one index on `entry`, with its migration.
+
+### Backend
+
+- Migration: `ix_entry_home_id_occurred_on` on `home_id`, `occurred_on`,
+  `created_at`, `id`.
+- `ledger/schemas.py`: `ExpenseFilters` (the query's filters), `SpentSource`,
+  `EntriesOut` (`month`, `entries`, `next_cursor`), `SummaryOut`.
+- `ledger/service.py`: the filters become one list of SQL conditions, used by
+  the page and by the summary, so both always mean the same expenses. The
+  cursor is written and read by two small functions. `month_summary` adds up
+  in SQL; `month_entries` works out no totals.
+- `ledger/router.py`: `GET /entries/summary` and `GET /entries/spendable`,
+  before `/entries/{entry_id}`.
+- `counted` goes from the rows, and `spendable_by` from saves.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `data/builders/entries.ts`: `getEntries` takes the month, tab, filters and
+  cursor; `getSummary`, `getSpendable`.
+- `services/entries.ts`: `month` keeps the rows loaded, what was asked and the
+  next cursor; `summary` is the cards'; `showMore`. Its answers are dropped if
+  something else was asked meanwhile.
+- `components/expenses/expenses-page.gts`: the filters ask the service; Show
+  more. `utils/entries.ts`: `spentOn` goes.
+- `add-expense-dialog.gts` reads spendable money itself.
+- `scripts/screens.mjs`: the new answers; a long month.
+- **End-to-end:** no new journey; every earlier one still passes.
+
+## 15. Verify again and document
 
 - Run [validation.md](validation.md) in full, `/security-review` included,
   then the manual checks with the user on the new pages.
@@ -596,8 +639,8 @@ thing, now fixed: a popup opened from a table row cut its text off. Also
 fixed: a rejected payment could be sent again after its bill was removed
 (T28.19)._
 
-**Left, once group 13 is built:** the automated checks again, a
-`/security-review` of `GET /entries/moves`, the layout check of Expenses and
-Funds, every manual check (groups 12's and 13's included), the `specs/tech-stack.md`
+**Left, once group 14 is built:** the automated checks again, a
+`/security-review` of `GET /entries/moves` and group 14's endpoints, the layout check of Expenses and
+Funds, every manual check (groups 12's to 14's included), the `specs/tech-stack.md`
 line and `specs/roadmap.md`'s "as built" note for group 12, then
 `/changelog`.
