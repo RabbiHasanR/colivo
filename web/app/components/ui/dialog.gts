@@ -29,8 +29,9 @@ function closeOnCancel(onClose: () => void) {
 }
 
 const Dialog: TOC<DialogSignature> = <template>
+  {{! Its text wraps, even when a table cell that doesn't wrap opens it. }}
   <dialog
-    class="m-auto w-full max-w-md rounded-card border border-line bg-surface p-6 text-ink backdrop:bg-ink/40"
+    class="m-auto w-full max-w-md rounded-card border border-line bg-surface p-6 whitespace-normal text-ink backdrop:bg-ink/40"
     aria-label={{@title}}
     {{showModal}}
     {{on "cancel" (closeOnCancel @onClose)}}
