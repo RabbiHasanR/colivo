@@ -5,6 +5,7 @@ import {
   currentURL,
   fillIn,
   findAll,
+  select,
   triggerEvent,
   visit,
 } from '@ember/test-helpers';
@@ -21,6 +22,7 @@ import {
   type GiveFields,
   type GroceryFields,
   type HandoverFields,
+  ME_ID,
   entriesApi,
   entriesMonth,
   entry,
@@ -927,6 +929,148 @@ module('Acceptance | funds', function (hooks) {
 
     assert.deepEqual(lists, [['groceries'], ['give'], ['groceries']]);
   });
+
+  test("Home's Move money opens the form on this month, and closing it clears the address", async function (assert) {
+    // GIVEN the owner opened November's Funds, then Home
+    // WHEN  they press Move money in Quick actions, then Cancel
+    // THEN  the form is open on this month's Funds, then closed, and the
+    //       address no longer says it is open
+    worker.use(
+      loggedInAs('owner'),
+      entriesApi(),
+      ...membersApi([owner]),
+      ...fundsApi(),
+    );
+    await visit('/funds?month=2026-11-01');
+    await visit('/');
+
+    await click('[data-test-quick-move-money]');
+    assert.strictEqual(currentURL(), '/funds?move=put');
+    assert.dom('[data-test-move-money-dialog]').exists();
+    await click('[data-test-form-cancel]');
+
+    assert.strictEqual(currentURL(), '/funds');
+    assert.dom('[data-test-move-money-dialog]').doesNotExist();
+  });
+
+  const readers = [
+    // [who, what the form reads as it opens]
+    ['the owner', 'owner', ['GET bills/to-pay', 'GET members']],
+    ['a member who holds no fund', 'member', []],
+  ] as const;
+  for (const [who, role, reads] of readers) {
+    test(`Move money reads what ${who} chooses from only when it opens`, async function (assert) {
+      // GIVEN the owner holds both funds; ${who} opened Funds
+      // WHEN  they press + Move money
+      // THEN  it asks for ${reads.join(' and ') || 'nothing'}
+      const log = requestLog();
+      const holders = [
+        holder({ id: ME_ID, name: owner.name }, '0.00', 'owner'),
+      ];
+      const mine = role === 'owner' ? holders : [];
+      worker.use(
+        log.handler,
+        loggedInAs(role),
+        entriesApi(),
+        ...membersApi([owner]),
+        ...fundsApi([
+          groceryFund({ holders: mine }),
+          homeFund({ holders: mine }),
+        ]),
+        billsToPayApi(),
+      );
+      await visit('/funds');
+      await log.sent();
+      log.clear();
+
+      await click('[data-test-move-money]');
+
+      assert.deepEqual([...(await log.sent())].sort(), [...reads]);
+      assert.dom('[data-test-payment-form]').exists();
+    });
+  }
+
+  for (const move of ['give', 'hand', 'refund', 'rubbish']) {
+    test(`a member who can't ${move} money opens Put money in instead`, async function (assert) {
+      // GIVEN Maruf, a member, holds no fund and was given no money
+      // WHEN  he opens /funds?move=${move}
+      // THEN  Move money is open on Put money in, the one thing he can do
+      worker.use(
+        loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
+        entriesApi(),
+        ...fundsApi(),
+      );
+
+      await visit(`/funds?move=${move}`);
+
+      assert.dom('[data-test-move]').exists({ count: 1 });
+      assert.dom('[data-test-move="put"] input').isChecked();
+      assert.dom('[data-test-payment-form]').exists();
+    });
+  }
+
+  const receivers = [
+    // [who got it, whom it waits for, what Funds says]
+    ['the owner', ME_ID, null, '৳1,000 is now in your cash.'],
+    [
+      'Hijam',
+      HIJAM.id,
+      keeper(HIJAM),
+      '৳1,000 is waiting for Hijam to confirm.',
+    ],
+  ] as const;
+  for (const [who, id, waitingFor, words] of receivers) {
+    test(`once money ${who} got is saved, Funds says where it is`, async function (assert) {
+      // GIVEN the owner and Hijam (a manager) hold the home fund; Funds
+      //       lists only the grocery fund's money
+      // WHEN  the owner puts in ৳1,000 of rent, which ${who} got
+      // THEN  Move money closes, and Funds says "${words}" and lists every
+      //       fund's money again
+      worker.use(
+        loggedInAs('owner'),
+        entriesApi(),
+        ...membersApi([owner, HIJAM]),
+        ...uploadsApi(),
+        billsToPayApi(),
+        ...fundsApi([
+          groceryFund(),
+          homeFund({
+            holders: [
+              holder({ id: ME_ID, name: owner.name }, '0.00', 'owner'),
+              holder(HIJAM, '0.00', 'manager'),
+            ],
+          }),
+        ]),
+        saveFundInApi((fields) =>
+          entry({
+            id: fields.id,
+            kind: 'fund_in',
+            amount: '1000.00',
+            fund: 'home',
+            paid_for: 'rent',
+            status: waitingFor ? 'waiting' : 'confirmed',
+            waiting_for: waitingFor,
+          }),
+        ),
+      );
+      await visit('/funds');
+      await click('[data-test-fund-tab="grocery"]');
+      await click('[data-test-move-money]');
+      await select('[data-test-who-got-it]', id);
+      await fillIn('[data-test-payment-amount]', '1000');
+      await triggerEvent('[data-test-payment-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+
+      await click('[data-test-save-payment]');
+
+      assert.strictEqual(currentURL(), '/funds');
+      assert.dom('[data-test-saved]').hasText(words);
+      assert
+        .dom('[data-test-fund-tab="all"]')
+        .hasAttribute('aria-pressed', 'true');
+    });
+  }
 
   test('acceptance: reloading Funds asks only for the funds, and money put in says who added it', async function (assert) {
     // GIVEN the owner is logged in; Hijam, a manager, recorded ৳1,000 of

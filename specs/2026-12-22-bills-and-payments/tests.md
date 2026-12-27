@@ -758,12 +758,12 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 
 ### B64 — One + Move money form
 
-- [x] T64.1 web integration — the choices for the owner, each kind of keeper, and a member with and without money given
-- [x] T64.2 web acceptance — Home's Move money opens it on this month; closing it clears the address
-- [x] T64.3 web acceptance — the members, and a home fund holder's bills, are read only when it opens
-- [x] T64.4 web acceptance — a choice in the address that I can't make opens Put money in
-- [x] T64.5 web acceptance — once saved, Funds says whose turn it is, or that it is in my cash
-- [x] T64.6 web integration — each form shows a refusal, keeps what was typed and sends the same id again
+- [x] T64.1 web integration — the choices for the owner, each kind of keeper, and a member with and without money given ✅
+- [x] T64.2 web acceptance — Home's Move money opens it on this month; closing it clears the address ✅
+- [x] T64.3 web acceptance — the members, and a home fund holder's bills, are read only when it opens ✅
+- [x] T64.4 web acceptance — a choice in the address that I can't make opens Put money in ✅
+- [x] T64.5 web acceptance — once saved, Funds says whose turn it is, or that it is in my cash ✅
+- [x] T64.6 web integration — each form shows a refusal, keeps what was typed and sends the same id again ✅
 
 ### B65 — Put money in
 

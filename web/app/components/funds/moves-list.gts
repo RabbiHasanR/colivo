@@ -57,6 +57,9 @@ interface MovesListSignature {
     moves: Entry[];
     /** The home's funds: a tab each. */
     funds: Fund[];
+    /** The tab chosen: a fund's kind, or 'all'. */
+    fund: string;
+    onFund: (fund: string) => void;
   };
 }
 
@@ -68,7 +71,6 @@ export default class MovesList extends Component<MovesListSignature> {
   @service declare router: RouterService;
   @service declare session: SessionService;
 
-  @tracked fund = ALL;
   @tracked person = '';
 
   get myId(): string {
@@ -105,7 +107,8 @@ export default class MovesList extends Component<MovesListSignature> {
 
   /** Those of the fund and the person chosen. */
   get rows(): Entry[] {
-    const { fund, person } = this;
+    const { person } = this;
+    const { fund } = this.args;
     return this.args.moves.filter((move) => {
       const { from, to } = moveBetween(move);
       return (
@@ -113,10 +116,6 @@ export default class MovesList extends Component<MovesListSignature> {
         (!person || from.id === person || to.id === person)
       );
     });
-  }
-
-  @action chooseFund(fund: string): void {
-    this.fund = fund;
   }
 
   @action choosePerson(id: string): void {
@@ -139,10 +138,10 @@ export default class MovesList extends Component<MovesListSignature> {
         {{#each this.tabs as |tab|}}
           <button
             type="button"
-            class="cursor-pointer {{segmentClasses (eq tab.value this.fund)}}"
-            aria-pressed={{if (eq tab.value this.fund) "true" "false"}}
+            class="cursor-pointer {{segmentClasses (eq tab.value @fund)}}"
+            aria-pressed={{if (eq tab.value @fund) "true" "false"}}
             data-test-fund-tab={{tab.value}}
-            {{on "click" (fn this.chooseFund tab.value)}}
+            {{on "click" (fn @onFund tab.value)}}
           >{{tab.label}}</button>
         {{/each}}
       </div>

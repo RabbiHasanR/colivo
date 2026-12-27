@@ -1,6 +1,7 @@
 import { formatDate } from './dates';
 import { isCorrection } from './entries';
 import { fundWords } from './funds';
+import { formatTaka } from './money';
 import { firstName } from './names';
 import { methodText, purposeText } from './payments';
 
@@ -82,6 +83,20 @@ export function moveBetween(entry: Pick<Move, 'kind' | 'member' | 'holder'>): {
   return entry.kind === 'give' || entry.kind === 'refund'
     ? { from: holder, to: member }
     : { from: member, to: holder };
+}
+
+/**
+ * What Funds says once money is saved (B64): "৳800 is waiting for Maruf to
+ * confirm.", or "৳2,000 is now in your cash." when nobody has to.
+ */
+export function moveSavedText(saved: {
+  amount: string;
+  waiting_for: { name: string } | null;
+}): string {
+  const amount = formatTaka(saved.amount);
+  return saved.waiting_for
+    ? `${amount} is waiting for ${firstName(saved.waiting_for.name)} to confirm.`
+    : `${amount} is now in your cash.`;
 }
 
 /**

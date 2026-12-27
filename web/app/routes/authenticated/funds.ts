@@ -1,7 +1,7 @@
-import type Controller from '@ember/controller';
 import Route from '@ember/routing/route';
 import type Transition from '@ember/routing/transition';
 import { service } from '@ember/service';
+import type AuthenticatedFundsController from '../../controllers/authenticated/funds';
 import type EntriesService from '../../services/entries';
 import type { EntriesMonth } from '../../services/entries';
 import type FundsService from '../../services/funds';
@@ -35,13 +35,24 @@ export default class AuthenticatedFundsRoute extends Route {
   }
 
   override setupController(
-    controller: Controller,
+    controller: AuthenticatedFundsController,
     model: FundsModel,
     transition: Transition,
   ): void {
     super.setupController(controller, model, transition);
     this.funds.show(model.funds, model.month);
     this.entries.month = model.entries;
+  }
+
+  /** Funds next opens without the form, whatever was open on it. */
+  override resetController(
+    controller: AuthenticatedFundsController,
+    isExiting: boolean,
+  ): void {
+    if (!isExiting) return;
+    controller.move = null;
+    controller.fund = null;
+    controller.bill = null;
   }
 
   /** What the services show is on screen: none once Funds closes. */

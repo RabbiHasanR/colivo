@@ -80,6 +80,14 @@ export function billStatusTone(status: string): 'brown' | 'amber' | 'teal' {
 /** Which bill?'s last choice: one that isn't in our bills (B57, B67). */
 export const ANOTHER_BILL = { value: 'another', label: '+ Another bill' };
 
+/**
+ * After "Plumber ৳800 is saved.": a bill saved to our bills with it is one
+ * of ours from now on (B58, B69).
+ */
+export function nowOursText(newBill: string | undefined): string {
+  return newBill ? ` ${newBill} is now in our bills.` : '';
+}
+
 interface BillLine {
   bill_id: string | null;
   name: string;
