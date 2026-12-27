@@ -5,13 +5,14 @@ specs/data-model.md → Money storage and → Groceries and funds.
 """
 
 import uuid
+from base64 import urlsafe_b64decode, urlsafe_b64encode
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import case, func
+from sqlalchemy import ColumnElement, case, func, tuple_
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, and_, col, or_, select
 from starlette.exceptions import HTTPException
@@ -74,6 +75,7 @@ from app.modules.ledger.constants import (
     NO_PURPOSE,
     NOT_A_BILL_GIVER,
     NOT_A_BILL_PAID,
+    NOT_A_CURSOR,
     NOT_A_GIVER,
     NOT_A_HOLDER,
     NOT_A_PAYMENT,
@@ -96,6 +98,7 @@ from app.modules.ledger.constants import (
     OTHER_KIND,
     OWED_BILL_NO_ITEMS,
     OWN_ENTRY,
+    PAGE_ROWS,
     POCKET_FOR_OTHERS,
     PURPOSE_NEEDED,
     RECEIPT_USED,
@@ -142,6 +145,8 @@ from app.modules.ledger.schemas import (
     EntriesOut,
     EntryField,
     EntryOut,
+    ExpenseFilters,
+    ExpenseKind,
     FundInCorrectionIn,
     FundInEditIn,
     FundInIn,
@@ -172,6 +177,7 @@ from app.modules.ledger.schemas import (
     SpendableOut,
     SpendFields,
     SpentOut,
+    SummaryOut,
     ToPayLine,
     ToPaySummaryOut,
 )
@@ -199,6 +205,14 @@ STAFF_CONFIRMS = (EntryKind.GROCERY, EntryKind.BILL, EntryKind.RETURN)
 # (B50); and the decisions that take an entry away, which they show (B44).
 RECORDED_FOR_YOU = (EntryKind.GROCERY, EntryKind.FUND_IN)
 GONE = (EntryStatus.REJECTED, EntryStatus.DELETED)
+# Every expense of a month (Phase 5, B83).
+NO_FILTERS = ExpenseFilters()
+# The order of a month's lists, which a page's cursor follows (Phase 5, B82).
+LATEST_FIRST = (
+    col(Entry.occurred_on).desc(),
+    col(Entry.created_at).desc(),
+    col(Entry.id).desc(),
+)
 
 # Cash by (fund, member); an entry's fund and holder may be none.
 type Cash = dict[tuple[uuid.UUID | None, uuid.UUID | None], Decimal]
@@ -2172,14 +2186,6 @@ def entries_out(
             return None
         return returned.get(entry.id, Decimal("0.00"))
 
-    def counted(entry: Entry) -> Decimal | None:
-        back = money_back(entry)
-        if back is None:
-            return None
-        if entry.status != EntryStatus.CONFIRMED:
-            return Decimal("0.00")
-        return entry.amount - back
-
     def bill_name(entry: Entry) -> str | None:
         if entry.bill_id is not None:
             return bills[entry.bill_id].name
@@ -2231,7 +2237,6 @@ def entries_out(
             taken_receipt_id=entry.taken_receipt_id,
             return_reason=entry.return_reason,
             money_back=money_back(entry),
-            counted=counted(entry),
             waiting_for=turn_of(entry),
             can_confirm=entry.status == EntryStatus.WAITING
             and is_confirmer(entry, viewer),
@@ -3171,8 +3176,8 @@ def saved_out(
 
     Returns:
         The entry, what its month spent for groceries and bills paid; and
-        its funds as ``home_funds`` answers them for its month, and what each
-        member can spend now, neither when no fund changed.
+        its funds as ``home_funds`` answers them for its month, none when no
+        fund changed.
     """
     month = month_start(entry.occurred_on)
     spends = entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
@@ -3181,12 +3186,9 @@ def saved_out(
     funds = session.exec(
         select(Fund).where(col(Fund.id).in_(changed)).order_by(Fund.kind)
     ).all()
-    if not funds:
-        return SavedEntryOut(**dict(out), funds=None, spendable_by=None, spent=spent)
     return SavedEntryOut(
         **dict(out),
-        funds=funds_out(session, funds, viewer, month),
-        spendable_by=spendable_by(session, entry.home_id),
+        funds=funds_out(session, funds, viewer, month) if funds else None,
         spent=spent,
     )
 
@@ -3202,84 +3204,55 @@ def confirmed_groceries(session: Session, home_id: uuid.UUID, month: date) -> De
     Returns:
         The total, 0 with none.
     """
-    return confirmed_spend(session, home_id, EntryKind.GROCERY, month)
+    return spent_in(session, home_id, month).groceries
 
 
-def spent_in(session: Session, home_id: uuid.UUID, month: date) -> SpentOut:
-    """What the home spent in a month (Phase 5, B53).
+def spent_in(
+    session: Session,
+    home_id: uuid.UUID,
+    month: date,
+    filters: ExpenseFilters = NO_FILTERS,
+) -> SpentOut:
+    """What the home spent in a month, on the expenses the filters keep.
+
+    Whole confirmed amounts, every source, less the money back of their
+    confirmed returns: a return counts in its entry's month, whenever it was
+    given back (Phase 5, B36, B53, B84). Or, when the status chosen is one
+    that doesn't count, what its expenses come to (B81).
 
     Args:
         session: The database session.
         home_id: The home.
         month: The 1st of the month.
+        filters: Who paid, paid from and status.
 
     Returns:
-        Its confirmed groceries, its bills paid, and both together.
+        Its groceries, its bills paid, and both together.
     """
-    groceries = confirmed_groceries(session, home_id, month)
-    bills = confirmed_spend(session, home_id, EntryKind.BILL, month)
-    return SpentOut(total=groceries + bills, groceries=groceries, bills=bills)
-
-
-def confirmed_spend(
-    session: Session, home_id: uuid.UUID, kind: EntryKind, month: date
-) -> Decimal:
-    """A month's confirmed groceries or bills paid: whole amounts, every source.
-
-    Less the money back of their confirmed returns (Phase 5, B36).
-
-    Args:
-        session: The database session.
-        home_id: The home.
-        kind: Groceries or bills paid.
-        month: The 1st of the month.
-
-    Returns:
-        The total, 0 with none.
-    """
-    total = session.exec(
-        select(func.sum(Entry.amount)).where(
-            Entry.home_id == home_id,
-            Entry.kind == kind,
-            Entry.status == EntryStatus.CONFIRMED,
-            Entry.occurred_on >= month,
-            Entry.occurred_on < next_month_start(month),
-        )
-    ).one()
-    back = money_back_of(session, home_id, kind, month)
-    return (total or Decimal("0.00")) - back
-
-
-def money_back_of(
-    session: Session, home_id: uuid.UUID, kind: EntryKind, month: date
-) -> Decimal:
-    """The money back of confirmed returns of one kind's entries (Phase 5, B36).
-
-    A return counts in its entry's month, whenever it was given back.
-
-    Args:
-        session: The database session.
-        home_id: The home.
-        kind: Groceries or bills paid.
-        month: The 1st of the month of the entries.
-
-    Returns:
-        The money back, 0 with none.
-    """
-    original = aliased(Entry)
-    back = session.exec(
-        select(func.sum(Entry.amount))
-        .join(original, col(Entry.original_id) == original.id)
+    back = aliased(Entry)
+    money_back = (
+        select(func.coalesce(func.sum(back.amount), 0))
         .where(
-            Entry.home_id == home_id,
-            Entry.kind == EntryKind.RETURN,
-            Entry.status == EntryStatus.CONFIRMED,
-            original.kind == kind,
-            original.occurred_on >= month,
-            original.occurred_on < next_month_start(month),
+            back.original_id == Entry.id,
+            back.kind == EntryKind.RETURN,
+            back.status == EntryStatus.CONFIRMED,
         )
-    ).one()
-    return back or Decimal(0)
+        .correlate(Entry)
+        .scalar_subquery()
+    )
+    rows = session.exec(
+        select(Entry.kind, func.sum(Entry.amount - money_back))
+        .where(
+            *listed_in(home_id, month, EXPENSES),
+            *kept_by(home_id, filters),
+            Entry.status == (filters.status or EntryStatus.CONFIRMED),
+        )
+        .group_by(col(Entry.kind))
+    )
+    by_kind = {kind: total for kind, total in rows}
+    groceries = by_kind.get(EntryKind.GROCERY, Decimal("0.00"))
+    bills = by_kind.get(EntryKind.BILL, Decimal("0.00"))
+    return SpentOut(total=groceries + bills, groceries=groceries, bills=bills)
 
 
 def reject_entry(
@@ -3722,84 +3695,214 @@ def withdraw_entry(
     return saved_out(session, entry, out, sender)
 
 
-def entries_in(
-    session: Session,
-    viewer: Membership,
-    month: date,
-    kinds: Sequence[EntryKind],
-    now: datetime,
-) -> list[EntryOut]:
-    """A month's entries of some kinds, latest first (B6).
-
-    Every member sees every entry of the home (the mission's openness);
-    deleted ones are left out (B42).
+def check_offered(
+    session: Session, viewer: Membership, month: date, now: datetime
+) -> None:
+    """Refuse a month the pages don't offer.
 
     Args:
         session: The database session.
         viewer: Who is asking.
         month: The 1st of the month.
-        kinds: The kinds to list, returns not among them.
         now: The current time.
 
-    Returns:
-        The entries.
-
     Raises:
-        HTTPException: 400 for a month the page doesn't offer.
+        HTTPException: 400 for a month outside the home's.
     """
     home = session.get_one(Home, viewer.home_id)
     check_month(home.first_month, home_today(session, home.id, now), month)
-    entries = session.exec(
-        select(Entry)
-        .where(
-            Entry.home_id == home.id,
-            Entry.occurred_on >= month,
-            Entry.occurred_on < next_month_start(month),
-            col(Entry.kind).in_(kinds),
-            # A deleted entry is only on its own page (B42).
-            Entry.status != EntryStatus.DELETED,
-            # A replaced version too: the current one is listed (B46).
-            Entry.status != EntryStatus.REPLACED,
-            # A correction once it is confirmed; until then its entry says it
-            # waits (Phase 5, B39).
-            or_(
-                col(Entry.original_id).is_(None),
-                Entry.status == EntryStatus.CONFIRMED,
-            ),
+
+
+def listed_in(
+    home_id: uuid.UUID, month: date, kinds: Sequence[EntryKind]
+) -> list[ColumnElement[bool]]:
+    """What makes an entry one of a month's lists (B6).
+
+    Every member sees every entry of the home (the mission's openness).
+
+    Args:
+        home_id: The home.
+        month: The 1st of the month.
+        kinds: The kinds to list, returns not among them.
+
+    Returns:
+        The conditions.
+    """
+    return [
+        col(Entry.home_id) == home_id,
+        col(Entry.occurred_on) >= month,
+        col(Entry.occurred_on) < next_month_start(month),
+        col(Entry.kind).in_(kinds),
+        # A deleted entry is only on its own page (B42), and a replaced
+        # version too: the current one is listed (B46).
+        col(Entry.status).not_in([EntryStatus.DELETED, EntryStatus.REPLACED]),
+        # A correction once it is confirmed; until then its entry says it
+        # waits (Phase 5, B39).
+        or_(
+            col(Entry.original_id).is_(None),
+            col(Entry.status) == EntryStatus.CONFIRMED,
+        ),
+    ]
+
+
+def kept_by(home_id: uuid.UUID, filters: ExpenseFilters) -> list[ColumnElement[bool]]:
+    """What makes the filters keep an expense (Phase 5, B83).
+
+    Args:
+        home_id: The home.
+        filters: Who paid, paid from and status, each one if chosen.
+
+    Returns:
+        The conditions, none with no filter.
+    """
+    conditions: list[ColumnElement[bool]] = []
+    if filters.member_id is not None:
+        conditions.append(col(Entry.member_id) == filters.member_id)
+    if filters.source is not None:
+        conditions.append(paid_from(home_id, filters.source))
+    if filters.status is not None:
+        conditions.append(col(Entry.status) == filters.status)
+    return conditions
+
+
+def paid_from(home_id: uuid.UUID, source: PaidFrom) -> ColumnElement[bool]:
+    """What makes an expense paid from a source, as its row says (Phase 5, B83).
+
+    One the pocket paid a part of is the other source's.
+
+    Args:
+        home_id: The home.
+        source: The source.
+
+    Returns:
+        The condition.
+    """
+    if source == PaidFrom.POCKET:
+        return col(Entry.shared_from).is_(None)
+    if source == PaidFrom.GIVEN:
+        return col(Entry.shared_from) == SharedFrom.GIVEN
+    kind = FundKind.HOME if source == PaidFrom.HOME_FUND else FundKind.GROCERY
+    fund = select(Fund.id).where(Fund.home_id == home_id, Fund.kind == kind)
+    return and_(col(Entry.shared_from) == SharedFrom.HELD, col(Entry.fund_id).in_(fund))
+
+
+def cursor_of(entry: Entry) -> str:
+    """Where a page ends, for the page after it (Phase 5, B82).
+
+    Args:
+        entry: The page's last entry.
+
+    Returns:
+        Its place in the list, which ``after`` reads.
+    """
+    place = f"{entry.occurred_on}|{entry.created_at}|{entry.id}"
+    return urlsafe_b64encode(place.encode()).decode()
+
+
+def after(cursor: str) -> ColumnElement[bool]:
+    """The entries listed after the one a cursor names (Phase 5, B82).
+
+    Args:
+        cursor: What ``cursor_of`` made.
+
+    Returns:
+        The condition.
+
+    Raises:
+        HTTPException: 400 for anything else.
+    """
+    try:
+        day, made_at, entry_id = urlsafe_b64decode(cursor).decode().split("|")
+        place = (
+            date.fromisoformat(day),
+            datetime.fromisoformat(made_at),
+            uuid.UUID(entry_id),
         )
-        .order_by(
-            col(Entry.occurred_on).desc(),
-            col(Entry.created_at).desc(),
-            col(Entry.id).desc(),
-        )
-    ).all()
-    return entries_out(session, entries, viewer)
+    except ValueError as error:
+        raise HTTPException(400, NOT_A_CURSOR) from error
+    return tuple_(col(Entry.occurred_on), col(Entry.created_at), col(Entry.id)) < place
 
 
 def month_entries(
-    session: Session, viewer: Membership, month: date, now: datetime
+    session: Session,
+    viewer: Membership,
+    month: date,
+    now: datetime,
+    filters: ExpenseFilters = NO_FILTERS,
+    kind: ExpenseKind | None = None,
+    cursor: str | None = None,
 ) -> EntriesOut:
-    """A month's groceries and bills paid, for Expenses (B6; Phase 5, B76).
+    """A page of a month's groceries and bills paid, latest first (B6).
+
+    For Expenses (Phase 5, B76, B82).
 
     Args:
         session: The database session.
         viewer: Who is asking.
         month: The 1st of the month.
         now: The current time.
+        filters: Who paid, paid from and status (Phase 5, B83).
+        kind: Only groceries, or only bills paid.
+        cursor: The page before's, for the one after it.
 
     Returns:
-        The entries, what the month spent and still has to pay, and what each
-        member can spend now.
+        The entries, and the next page's cursor.
+
+    Raises:
+        HTTPException: 400 for a month the page doesn't offer, or a cursor
+            that isn't ours.
+    """
+    check_offered(session, viewer, month, now)
+    wanted = [
+        *listed_in(viewer.home_id, month, [kind] if kind else EXPENSES),
+        *kept_by(viewer.home_id, filters),
+    ]
+    if cursor is not None:
+        wanted.append(after(cursor))
+    # One more than a page, to know whether another follows.
+    rows = session.exec(
+        select(Entry).where(*wanted).order_by(*LATEST_FIRST).limit(PAGE_ROWS + 1)
+    ).all()
+    page = rows[:PAGE_ROWS]
+    return EntriesOut(
+        month=month,
+        entries=[*entries_out(session, page, viewer)],
+        next_cursor=cursor_of(page[-1]) if len(rows) > PAGE_ROWS else None,
+    )
+
+
+def month_summary(
+    session: Session,
+    viewer: Membership,
+    month: date,
+    now: datetime,
+    filters: ExpenseFilters = NO_FILTERS,
+) -> SummaryOut:
+    """Expenses' cards for the filters chosen (Phase 5, B84).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        month: The 1st of the month.
+        now: The current time.
+        filters: Who paid, paid from and status.
+
+    Returns:
+        What they come to, what the month still has to pay, and who paid
+        its expenses.
 
     Raises:
         HTTPException: 400 for a month the page doesn't offer.
     """
-    return EntriesOut(
+    check_offered(session, viewer, month, now)
+    listed = listed_in(viewer.home_id, month, EXPENSES)
+    paid = set(session.exec(select(Entry.member_id).where(*listed).distinct()))
+    members = members_of(session, viewer.home_id).values()
+    return SummaryOut(
         month=month,
-        entries=[*entries_in(session, viewer, month, EXPENSES, now)],
-        spent=spent_in(session, viewer.home_id, month),
+        spent=spent_in(session, viewer.home_id, month, filters),
         to_pay=to_pay_summary(*still_owed(session, viewer, month)),
-        spendable_by=spendable_by(session, viewer.home_id),
+        payers=[MemberRef(id=m.id, name=m.name) for m in members if m.id in paid],
     )
 
 
@@ -3822,9 +3925,13 @@ def month_moves(
     Raises:
         HTTPException: 400 for a month the page doesn't offer.
     """
-    return MovesOut(
-        month=month, entries=[*entries_in(session, viewer, month, MOVES, now)]
-    )
+    check_offered(session, viewer, month, now)
+    moves = session.exec(
+        select(Entry)
+        .where(*listed_in(viewer.home_id, month, MOVES))
+        .order_by(*LATEST_FIRST)
+    ).all()
+    return MovesOut(month=month, entries=[*entries_out(session, moves, viewer)])
 
 
 def add_bill(

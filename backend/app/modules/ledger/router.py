@@ -2,8 +2,9 @@
 
 import uuid
 from datetime import date
+from typing import Annotated
 
-from fastapi import Request, Response
+from fastapi import Depends, Request, Response
 from starlette.exceptions import HTTPException
 
 from app.api.deps import CurrentMemberDep, OwnerOrManagerDep
@@ -12,7 +13,7 @@ from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
 from app.modules.accounts.models import STAFF
-from app.modules.homes.dates import home_today, month_start
+from app.modules.homes.dates import month_or_this
 from app.modules.ledger import service
 from app.modules.ledger.constants import (
     MOVE_FOR_STAFF,
@@ -34,6 +35,8 @@ from app.modules.ledger.schemas import (
     EntriesOut,
     EntryEditIn,
     EntryOut,
+    ExpenseFilters,
+    ExpenseKind,
     FundInEditIn,
     FundInIn,
     FundOut,
@@ -42,11 +45,13 @@ from app.modules.ledger.schemas import (
     HandoverFrom,
     HandoverIn,
     KeepersIn,
+    MemberSpendableOut,
     MovesOut,
     RefundIn,
     RejectIn,
     ReturnIn,
     SavedEntryOut,
+    SummaryOut,
 )
 
 router = CoreRouter()
@@ -242,7 +247,7 @@ def month_moves(
     Latest first; this month's when none is asked for.
     """
     now = clock()
-    chosen = month or month_start(home_today(session, membership.home_id, now))
+    chosen = month_or_this(session, membership.home_id, month, now)
     return service.month_moves(session, membership, chosen, now)
 
 
@@ -251,16 +256,47 @@ def month_entries(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
+    filters: Annotated[ExpenseFilters, Depends()],
     month: date | None = None,
+    kind: ExpenseKind | None = None,
+    cursor: str | None = None,
 ) -> EntriesOut:
-    """A month's groceries and bills paid, latest first: Expenses (B6, B76).
+    """A page of a month's groceries and bills paid: Expenses (B6, B76, B82).
 
-    With what the month spent and still has to pay (B74). By its 1st; this
+    The latest the filters keep, or the ones after `cursor`. By its 1st; this
     month's when none is asked for.
     """
     now = clock()
-    chosen = month or month_start(home_today(session, membership.home_id, now))
-    return service.month_entries(session, membership, chosen, now)
+    chosen = month_or_this(session, membership.home_id, month, now)
+    return service.month_entries(
+        session, membership, chosen, now, filters, kind, cursor
+    )
+
+
+# Before /entries/{entry_id} too, as "updates".
+@router.get("/entries/spendable")
+def spendable_by(
+    membership: CurrentMemberDep, session: SessionDep
+) -> list[MemberSpendableOut]:
+    """What each member can spend now, for Add expense; those with some (B60, B85)."""
+    return service.spendable_by(session, membership.home_id)
+
+
+@router.get("/entries/summary")
+def month_summary(
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+    filters: Annotated[ExpenseFilters, Depends()],
+    month: date | None = None,
+) -> SummaryOut:
+    """Expenses' cards: what the filters keep comes to, and what is to pay (B84).
+
+    By its 1st; this month's when none is asked for.
+    """
+    now = clock()
+    chosen = month_or_this(session, membership.home_id, month, now)
+    return service.month_summary(session, membership, chosen, now, filters)
 
 
 @router.get("/entries/{entry_id}")
@@ -381,7 +417,7 @@ def funds(
     This month when none is asked for.
     """
     now = clock()
-    chosen = month or month_start(home_today(session, membership.home_id, now))
+    chosen = month_or_this(session, membership.home_id, month, now)
     return service.home_funds(session, membership, chosen, now)
 
 
@@ -456,7 +492,7 @@ def bills_to_pay(
 ) -> BillsToPayOut:
     """What the home still owes in a month, by its 1st; this month when none (B13)."""
     now = clock()
-    chosen = month or month_start(home_today(session, membership.home_id, now))
+    chosen = month_or_this(session, membership.home_id, month, now)
     return service.bills_to_pay(session, membership, chosen, now)
 
 

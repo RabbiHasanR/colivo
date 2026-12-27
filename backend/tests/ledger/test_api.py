@@ -36,7 +36,9 @@ from tests.accounts.test_api import maruf_body, member_of_old_fort, sign_up_owne
 from tests.conftest import MovableClock, a_file, new_member, upload
 from tests.ledger.conftest import Funds, a_category, a_contact
 from tests.ledger.test_service import (
+    a_receipt,
     cooks_bill,
+    groceries,
     holds_home_fund,
     household,
     shusil_keeps_the_home_fund,
@@ -882,8 +884,8 @@ def test_a_member_reads_everyones_entries_of_the_month(
     GIVEN Rabbi (owner) recorded ৳300 of groceries today, and Hijam
           (manager) ৳120
     WHEN  Maruf (member) sends GET /api/v1/entries?month=2026-11-01
-    THEN  it answers 200 with both, though neither is his, and ৳420 of
-          confirmed groceries
+    THEN  it answers 200 with both, though neither is his; the month's cards
+          say ৳420 of confirmed groceries
     """
     for staff, amount in [(flat.rabbi, "300.00"), (flat.hijam, "120.00")]:
         log_in_member(client, redis_client, clock, staff)
@@ -894,6 +896,7 @@ def test_a_member_reads_everyones_entries_of_the_month(
     log_in_member(client, redis_client, clock, flat.maruf)
 
     response = client.get("/api/v1/entries", params={"month": "2026-11-01"})
+    cards = client.get("/api/v1/entries/summary", params={"month": "2026-11-01"})
 
     assert response.status_code == 200
     listed = response.json()["data"]
@@ -901,7 +904,7 @@ def test_a_member_reads_everyones_entries_of_the_month(
         "Hijam Shusil",
         "Rabbi Hasan",
     ]
-    assert listed["spent"]["groceries"] == "420.00"
+    assert cards.json()["data"]["spent"]["groceries"] == "420.00"
 
 
 @pytest.mark.parametrize("month", ["2026-10-01", "2026-12-01"])
@@ -3568,12 +3571,14 @@ def test_giving_money_answers_the_funds_as_they_are_now(
     GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
     WHEN  he gives Hijam ৳500 for groceries
     THEN  the answer has the grocery fund as it is now: he holds ৳2,000, ৳500
-          of it locked until Hijam confirms; only he can spend, ৳1,500
+          of it locked until Hijam confirms; read apart, only he can
+          spend, ৳1,500
     """
     maruf_holds_2000(session, clock, flat, funds)
     log_in_member(client, redis_client, clock, flat.maruf)
 
     given = client.post("/api/v1/entries/give", json=give_body(funds, flat.hijam))
+    spendable = client.get("/api/v1/entries/spendable")
 
     assert given.status_code == 201, given.text
     entry = given.json()["data"]
@@ -3583,7 +3588,7 @@ def test_giving_money_answers_the_funds_as_they_are_now(
     assert (maruf["cash"], maruf["locked"]) == ("2000.00", "500.00")
     assert grocery["with_shoppers"] == []
     none = "0.00"
-    assert entry["spendable_by"] == [
+    assert spendable.json()["data"] == [
         {
             "member_id": str(flat.maruf.id),
             "grocery_fund": "1500.00",
@@ -3605,7 +3610,7 @@ def test_cash_held_in_another_home_is_never_in_this_homes_spendable(
     """
     GIVEN Karim (manager of "Old Fort") holds ৳1,000 of Old Fort's grocery
           fund, and Maruf ৳2,000 of Our Flat's
-    WHEN  Maruf reads Our Flat's entries
+    WHEN  Maruf reads what each member of Our Flat can spend
     THEN  only his own ৳2,000 can be spent there
     """
     karim = member_of_old_fort(session)
@@ -3626,12 +3631,11 @@ def test_cash_held_in_another_home_is_never_in_this_homes_spendable(
     maruf_holds_2000(session, clock, flat, funds)
     log_in_member(client, redis_client, clock, flat.maruf)
 
-    response = client.get("/api/v1/entries")
+    response = client.get("/api/v1/entries/spendable")
 
     assert response.status_code == 200, response.text
     assert [
-        (each["member_id"], each["grocery_fund"])
-        for each in response.json()["data"]["spendable_by"]
+        (each["member_id"], each["grocery_fund"]) for each in response.json()["data"]
     ] == [(str(flat.maruf.id), "2000.00")]
 
 
@@ -4884,7 +4888,7 @@ def test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part(
     assert confirmed.status_code == 200, confirmed.text
     entry = client.get(f"/api/v1/entries/{wire_id}").json()["data"]
     assert entry["money_back"] == "450.00"
-    november = client.get("/api/v1/entries", params={"month": "2026-11-01"})
+    november = client.get("/api/v1/entries/summary", params={"month": "2026-11-01"})
     assert november.json()["data"]["spent"]["bills"] == "350.00"
     log_in_member(client, redis_client, clock, flat.maruf)
     summary = client.get("/api/v1/home/summary").json()["data"]
@@ -5068,16 +5072,18 @@ def test_a_members_correction_counts_only_once_confirmed(
     assert sent.status_code == 201, sent.text
     correction_id = sent.json()["data"]["id"]
     before = client.get("/api/v1/entries", params=month).json()["data"]
+    spent_before = client.get("/api/v1/entries/summary", params=month).json()["data"]
     log_in_member(client, redis_client, clock, flat.rabbi)
     assert confirm(client, correction_id).status_code == 200
     after = client.get("/api/v1/entries", params=month).json()["data"]
+    spent_after = client.get("/api/v1/entries/summary", params=month).json()["data"]
     old = client.get(f"/api/v1/entries/{entry_id}").json()["data"]
 
-    assert before["spent"]["groceries"] == "340.00"
+    assert spent_before["spent"]["groceries"] == "340.00"
     assert [(each["id"], each["pending_correction"]) for each in before["entries"]] == [
         (entry_id, {"id": correction_id, "amount": "430.00"})
     ]
-    assert after["spent"]["groceries"] == "430.00"
+    assert spent_after["spent"]["groceries"] == "430.00"
     assert [each["id"] for each in after["entries"]] == [correction_id]
     assert (old["status"], old["replaced_by"]) == ("replaced", correction_id)
 
@@ -5356,9 +5362,9 @@ def test_a_bill_not_in_our_bills_is_paid_and_saved_to_them_in_one_request(
         "postpaid"
     ]
     november = client.get("/api/v1/entries", params={"month": "2026-11-01"})
-    answer = november.json()["data"]
-    assert [each["id"] for each in answer["entries"]] == [body["id"]]
-    assert answer["spent"] == {
+    cards = client.get("/api/v1/entries/summary", params={"month": "2026-11-01"})
+    assert [each["id"] for each in november.json()["data"]["entries"]] == [body["id"]]
+    assert cards.json()["data"]["spent"] == {
         "total": "1200.00",
         "groceries": "0.00",
         "bills": "1200.00",
@@ -5458,9 +5464,9 @@ def test_expenses_and_funds_each_get_only_their_own_money(
     GIVEN in November Rabbi (owner) put ৳3,000 in the home fund, bought ৳800
           of groceries from his pocket and added the cook's ৳2,500, not paid
           yet
-    WHEN  Maruf (member) reads November's entries, then its moves
-    THEN  the entries are only the groceries, with ৳800 spent and 1 bill of
-          ৳2,500 still to pay; the moves are only the ৳3,000
+    WHEN  Maruf (member) reads November's entries, its cards, then its moves
+    THEN  the entries are only the groceries; the cards say ৳800 spent and 1
+          bill of ৳2,500 still to pay; the moves are only the ৳3,000
     """
     holds_home_fund(session, funds, flat.rabbi, "3000", clock)
     cooks_bill(session, flat, clock)
@@ -5474,6 +5480,7 @@ def test_expenses_and_funds_each_get_only_their_own_money(
     november = {"month": "2026-11-01"}
 
     entries = client.get("/api/v1/entries", params=november)
+    cards = client.get("/api/v1/entries/summary", params=november).json()["data"]
     moves = client.get("/api/v1/entries/moves", params=november)
 
     assert (entries.status_code, moves.status_code) == (200, 200), moves.text
@@ -5481,8 +5488,8 @@ def test_expenses_and_funds_each_get_only_their_own_money(
     assert [(each["kind"], each["amount"]) for each in expenses["entries"]] == [
         ("grocery", "800.00")
     ]
-    assert expenses["spent"]["total"] == "800.00"
-    assert expenses["to_pay"] == {"total": "2500.00", "count": 1}
+    assert cards["spent"]["total"] == "800.00"
+    assert cards["to_pay"] == {"total": "2500.00", "count": 1}
     moved = moves.json()["data"]
     assert moved["month"] == "2026-11-01"
     assert [(each["kind"], each["amount"]) for each in moved["entries"]] == [
@@ -5572,7 +5579,6 @@ ROW_FIELDS = {
     "bill",
     "original_id",
     "money_back",
-    "counted",
     "waiting_for",
     "can_confirm",
     "can_withdraw",
@@ -5591,9 +5597,10 @@ def test_a_months_lists_send_only_what_their_rows_need(
     """
     GIVEN in November Rabbi (owner) put ৳3,000 in the home fund, and paid
           ৳1,000 of the cook's bill from it
-    WHEN  he reads the month's entries, then its moves
+    WHEN  he reads the month's entries, its cards, then its moves
     THEN  each entry has only a row's fields: no history, receipt, returns or
-          decision; and neither answer lists the months to choose from
+          decision; the entries come with no totals, and no answer lists the
+          months to choose from
     """
     holds_home_fund(session, funds, flat.rabbi, "3000", clock)
     bill_id = cooks_bill(session, flat, clock)
@@ -5603,18 +5610,20 @@ def test_a_months_lists_send_only_what_their_rows_need(
     log_in_member(client, redis_client, clock, flat.rabbi)
 
     expenses = client.get("/api/v1/entries").json()["data"]
+    cards = client.get("/api/v1/entries/summary").json()["data"]
     moves = client.get("/api/v1/entries/moves").json()["data"]
 
     [paid], [put_in] = expenses["entries"], moves["entries"]
     assert (set(paid), set(put_in)) == (ROW_FIELDS, ROW_FIELDS)
-    assert set(expenses) == {"month", "entries", "spent", "to_pay", "spendable_by"}
+    assert set(expenses) == {"month", "entries", "next_cursor"}
+    assert set(cards) == {"month", "spent", "to_pay", "payers"}
     assert set(moves) == {"month", "entries"}
 
 
-# The cards follow the filters (Phase 5, group 13).
+# A long month comes in pages (Phase 5, group 14).
 
 
-def test_each_expense_says_how_much_of_it_counts(
+def test_a_long_month_comes_in_pages_and_its_cards_apart(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -5622,30 +5631,122 @@ def test_each_expense_says_how_much_of_it_counts(
     flat: Flat,
 ) -> None:
     """
-    GIVEN in November Rabbi (owner) bought ৳800 of groceries and got ৳300 back
-          for some of them; Maruf's ৳450 of groceries wait
-    WHEN  Rabbi reads the month's entries
-    THEN  ৳500 of the first counts and none of the second, and ৳500 was spent
+    GIVEN November has 31 confirmed groceries of ৳100: Maruf's on the 1st,
+          the oldest, and 30 of Rabbi's (owner) today
+    WHEN  Rabbi reads the month, then the page after it; and the month's cards;
+          and both again for Maruf only
+    THEN  he gets his 30 and a cursor, then Maruf's and none; ৳3,100 spent;
+          then Maruf's alone at once, and ৳100
+    """
+    marufs, _ = ledger.record_groceries(
+        session,
+        flat.maruf,
+        groceries(
+            a_receipt(session, flat.maruf),
+            occurred_on=date(2026, 11, 1),
+            amount=Decimal(100),
+        ),
+        clock(),
+    )
+    for _ in range(30):
+        data = groceries(a_receipt(session, flat.rabbi), amount=Decimal(100))
+        ledger.record_groceries(session, flat.rabbi, data, clock())
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    assert confirm(client, str(marufs.id)).status_code == 200
+
+    first = client.get("/api/v1/entries").json()["data"]
+    cursor = {"cursor": first["next_cursor"]}
+    second = client.get("/api/v1/entries", params=cursor).json()["data"]
+    cards = client.get("/api/v1/entries/summary").json()["data"]
+    only_maruf = {"member_id": str(flat.maruf.id)}
+    marufs_rows = client.get("/api/v1/entries", params=only_maruf).json()["data"]
+    marufs_cards = client.get("/api/v1/entries/summary", params=only_maruf)
+
+    assert {each["member"]["name"] for each in first["entries"]} == {"Rabbi Hasan"}
+    assert len(first["entries"]) == 30
+    assert [each["id"] for each in second["entries"]] == [str(marufs.id)]
+    assert second["next_cursor"] is None
+    assert cards["spent"]["total"] == "3100.00"
+    assert [each["id"] for each in marufs_rows["entries"]] == [str(marufs.id)]
+    assert marufs_cards.json()["data"]["spent"]["total"] == "100.00"
+
+
+@pytest.mark.parametrize("cursor", ["", "nonsense", "MjAyNi0xMS0yMXx4fHk=", "৳"])
+def test_a_cursor_that_isnt_ours_answers_400(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    cursor: str,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he asks for the page after a cursor the server never made
+    THEN  it answers 400 "Can't read more from here. Open the page again."
     """
     log_in_member(client, redis_client, clock, flat.maruf)
-    waiting = client.post(
-        "/api/v1/entries/groceries", json=groceries_body(flat.maruf, session)
-    )
-    assert waiting.status_code == 201, waiting.text
-    log_in_member(client, redis_client, clock, flat.rabbi)
-    bought = client.post(
-        "/api/v1/entries/groceries",
-        json=groceries_body(flat.rabbi, session, amount="800.00"),
-    )
-    assert bought.status_code == 201, bought.text
-    returned = client.post(
-        f"/api/v1/entries/{bought.json()['data']['id']}/returns",
-        json=return_body(flat.rabbi, session, returned="300.00"),
-    )
-    assert returned.status_code == 201, returned.text
 
-    month = client.get("/api/v1/entries").json()["data"]
+    response = client.get("/api/v1/entries", params={"cursor": cursor})
 
-    counted = {each["amount"]: each["counted"] for each in month["entries"]}
-    assert counted == {"800.00": "500.00", "450.00": "0.00"}
-    assert month["spent"]["total"] == "500.00"
+    assert (response.status_code, response.json()["message"]) == (
+        400,
+        "Can't read more from here. Open the page again.",
+    )
+
+
+def test_another_homes_member_keeps_no_expense(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Karim (manager of "Old Fort") bought groceries there, and Rabbi
+          ৳450 of them in Our Flat
+    WHEN  Maruf (member of Our Flat) filters November by Karim
+    THEN  no expense is listed, and the cards say ৳0 spent
+    """
+    karim = member_of_old_fort(session)
+    karim.role = Role.MANAGER
+    session.flush()
+    for buyer in (karim, flat.rabbi):
+        data = groceries(a_receipt(session, buyer))
+        ledger.record_groceries(session, buyer, data, clock())
+    log_in_member(client, redis_client, clock, flat.maruf)
+    only_karim = {"member_id": str(karim.id)}
+
+    rows = client.get("/api/v1/entries", params=only_karim)
+    cards = client.get("/api/v1/entries/summary", params=only_karim)
+
+    assert (rows.status_code, cards.status_code) == (200, 200), cards.text
+    assert rows.json()["data"]["entries"] == []
+    assert cards.json()["data"]["spent"]["total"] == "0.00"
+
+
+def test_expenses_are_asked_for_by_type_paid_from_and_status(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Rabbi (owner) bought groceries and Maruf's wait, all from the pocket
+    WHEN  Maruf asks for groceries paid from the pocket that wait, for money
+          put in, then for deleted ones
+    THEN  he gets his own, then 422 twice: neither is in the list
+    """
+    for buyer in (flat.rabbi, flat.maruf):
+        data = groceries(a_receipt(session, buyer))
+        ledger.record_groceries(session, buyer, data, clock())
+    log_in_member(client, redis_client, clock, flat.maruf)
+    asked = {"kind": "grocery", "source": "pocket", "status": "waiting"}
+
+    kept = client.get("/api/v1/entries", params=asked)
+    moved = client.get("/api/v1/entries", params=asked | {"kind": "fund_in"})
+    deleted = client.get("/api/v1/entries", params=asked | {"status": "deleted"})
+
+    names = [each["member"]["name"] for each in kept.json()["data"]["entries"]]
+    assert names == ["Maruf"]
+    assert (moved.status_code, deleted.status_code) == (422, 422)

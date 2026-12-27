@@ -47,6 +47,8 @@ from app.modules.ledger.schemas import (
     EntriesOut,
     EntryField,
     EntryOut,
+    ExpenseFilters,
+    ExpenseKind,
     FundInCorrectionIn,
     FundInEditIn,
     FundInIn,
@@ -60,6 +62,7 @@ from app.modules.ledger.schemas import (
     HolderRole,
     KeepersIn,
     LineIn,
+    ListedStatus,
     MemberRef,
     PaidFrom,
     PendingCorrectionOut,
@@ -540,13 +543,14 @@ def test_a_months_entries_are_listed_latest_first_with_the_confirmed_total(
     maruf_waiting(session, flat, clock)
 
     listed = service.month_entries(session, flat.maruf, date(2026, 11, 1), clock())
+    cards = service.month_summary(session, flat.maruf, date(2026, 11, 1), clock())
 
     assert [(each.occurred_on.day, each.amount) for each in listed.entries] == [
         (21, Decimal(450)),
         (20, Decimal(50)),
         (1, Decimal(200)),
     ]
-    assert listed.spent.groceries == Decimal(250)
+    assert cards.spent.groceries == Decimal(250)
 
 
 def test_a_receipt_already_on_an_entry_is_refused(
@@ -4310,7 +4314,8 @@ def test_a_deleted_entry_leaves_the_months_list_and_total(
     assert entry.spent is not None
     assert entry.spent.groceries == Decimal(0)
     november = service.month_entries(session, flat.rabbi, date(2026, 11, 1), clock())
-    assert (november.entries, november.spent.groceries) == ([], Decimal(0))
+    cards = service.month_summary(session, flat.rabbi, date(2026, 11, 1), clock())
+    assert (november.entries, cards.spent.groceries) == ([], Decimal(0))
 
 
 @pytest.mark.parametrize("source", ["held cash", "money given"])
@@ -4912,7 +4917,7 @@ def test_reading_a_months_entries_takes_the_same_queries_however_many(
     assert queries_of(session, read) == before
 
 
-def test_a_months_entries_say_what_each_member_can_spend(
+def test_each_member_can_spend_the_cash_they_hold_and_were_given(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
     """
@@ -4920,10 +4925,9 @@ def test_a_months_entries_say_what_each_member_can_spend(
           and gave Hijam ৳100 of that for the cook's bill; Shusil held
           ৳2,000, gave Maruf ৳500 and hands ৳1,000 over, not confirmed yet;
           Babu has nothing
-    WHEN  Maruf reads the month's entries
-    THEN  they say what each can spend from each source: Hijam ৳100 for
-          bills, Shusil ৳500, as the cash handed over is locked; Babu isn't
-          listed
+    WHEN  what each member can spend is read
+    THEN  it says so for each source: Hijam ৳100 for bills, Shusil ৳500, as
+          the cash handed over is locked; Babu isn't listed
     """
     new_member(session, flat.home_id, "Babu", "+8801711445566")
     rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
@@ -4934,7 +4938,7 @@ def test_a_months_entries_say_what_each_member_can_spend(
     sent = handover(funds.grocery.id, flat.rabbi)
     service.record_handover(session, shusil, sent, clock())
 
-    month = service.month_entries(session, flat.maruf, date(2026, 11, 1), clock())
+    spendable = service.spendable_by(session, flat.home_id)
 
     assert [
         (
@@ -4944,7 +4948,7 @@ def test_a_months_entries_say_what_each_member_can_spend(
             each.home_fund,
             each.given_for_bills,
         )
-        for each in month.spendable_by
+        for each in spendable
     ] == [
         (flat.hijam.id, 0, 0, 0, 100),
         (flat.maruf.id, 0, 500, 0, 0),
@@ -4976,8 +4980,7 @@ def test_a_change_answers_the_funds_as_a_fresh_read_does(
     WHEN  Rabbi puts ৳2,000 in, gives Maruf ৳500, hands Hijam ৳1,000, buys
           for ৳450 from the fund, or confirms, rejects or deletes Maruf's
           groceries; or Maruf withdraws them; or Rabbi's give is sent twice
-    THEN  the answer has the grocery fund and what each can spend, exactly
-          as reading them again does
+    THEN  the answer has the grocery fund, exactly as reading it again does
     """
     rabbi, maruf = flat.rabbi, flat.maruf
     holding(session, funds, rabbi, "2000", clock)
@@ -5024,8 +5027,6 @@ def test_a_change_answers_the_funds_as_a_fresh_read_does(
     month = date(2026, 11, 1)
     [grocery, _] = service.home_funds(session, changer, month, now)
     assert answer.funds == [grocery]
-    entries = service.month_entries(session, changer, month, now)
-    assert answer.spendable_by == entries.spendable_by
 
 
 @pytest.mark.parametrize(
@@ -5103,13 +5104,13 @@ def test_groceries_from_the_pocket_answer_no_funds(
     """
     GIVEN Maruf bought groceries with his own money
     WHEN  he records them
-    THEN  the answer has no funds and no cash to spend: neither changed
+    THEN  the answer has no funds: none changed
     """
     entry, _ = service.record_groceries(
         session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
     )
 
-    assert (entry.funds, entry.spendable_by) == (None, None)
+    assert entry.funds is None
 
 
 def test_an_entry_dated_last_month_answers_that_months_funds(
@@ -10426,7 +10427,7 @@ def test_a_months_spent_is_confirmed_groceries_and_bills_less_returns(
     GIVEN in November: ৳800 of confirmed groceries and ৳300 waiting; ৳1,050
           of internet; ৳1,000 paid of the cook's ৳2,500; ৳800 of wire for the
           home, returned for a ৳350 plug, ৳450 back
-    WHEN  November's entries are read
+    WHEN  November's cards are read
     THEN  ৳800 was spent on groceries and ৳2,400 on bills: ৳3,200 in all
     """
     marufs_confirmed(session, flat, clock)
@@ -10449,7 +10450,7 @@ def test_a_months_spent_is_confirmed_groceries_and_bills_less_returns(
     plug = a_plug_for(session, flat.rabbi)
     service.record_return(session, flat.rabbi, wire.id, plug, clock())
 
-    spent = service.month_entries(session, flat.maruf, NOVEMBER, clock()).spent
+    spent = service.month_summary(session, flat.maruf, NOVEMBER, clock()).spent
 
     assert (spent.groceries, spent.bills, spent.total) == (800, 2400, 3200)
 
@@ -10475,7 +10476,7 @@ def test_a_bill_counts_in_the_month_it_was_paid(
     )
 
     spent = [
-        service.month_entries(session, flat.maruf, month, clock()).spent.bills
+        service.month_summary(session, flat.maruf, month, clock()).spent.bills
         for month in (october, NOVEMBER)
     ]
     assert spent == [0, 1000]
@@ -11333,7 +11334,7 @@ def test_a_refund_is_not_in_what_was_spent(
     service.record_refund(session, flat.rabbi, refund, clock())
     confirm(session, flat.hijam, refund.id, clock())
 
-    spent = service.month_entries(session, flat.maruf, NOVEMBER, clock()).spent
+    spent = service.month_summary(session, flat.maruf, NOVEMBER, clock()).spent
     assert (spent.groceries, spent.bills, spent.total) == (800, 1000, 1800)
     [_, home] = service.home_funds(session, flat.maruf, NOVEMBER, clock())
     assert home.spent_total == 1000
@@ -11342,14 +11343,14 @@ def test_a_refund_is_not_in_what_was_spent(
 # Each page reads only what it shows (Phase 5, group 12).
 
 
-def test_a_months_entries_say_what_is_still_to_pay(
+def test_a_months_summary_says_what_is_still_to_pay(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
     """
     GIVEN "Our Flat" starts in October 2026 and still owes October's gas,
           ৳600; Rabbi paid ৳1,000 of the cook's ৳2,500 for November; and
           Internet has a default estimate of ৳1,050
-    WHEN  November's entries are read
+    WHEN  November's cards are read
     THEN  they say 3 bills and ৳3,150 are still to pay, as To pay does
     """
     home = session.get_one(Home, flat.home_id)
@@ -11371,11 +11372,11 @@ def test_a_months_entries_say_what_is_still_to_pay(
     part = toward(session, flat.rabbi, cooks_bill(session, flat, clock), "1000")
     service.record_bill_payment(session, flat.rabbi, part, clock())
 
-    entries = service.month_entries(session, flat.maruf, NOVEMBER, clock())
+    cards = service.month_summary(session, flat.maruf, NOVEMBER, clock())
 
-    assert (entries.to_pay.total, entries.to_pay.count) == (Decimal(3150), 3)
+    assert (cards.to_pay.total, cards.to_pay.count) == (Decimal(3150), 3)
     listed = service.bills_to_pay(session, flat.maruf, NOVEMBER, clock())
-    assert listed.total == entries.to_pay.total
+    assert listed.total == cards.to_pay.total
 
 
 def money_of_every_kind(
@@ -11460,39 +11461,354 @@ def test_a_months_moves_are_only_money_still_at_home(
     ]
 
 
-# The cards follow the filters (Phase 5, group 13).
+# A long month comes in pages (Phase 5, group 14).
 
 
-def test_only_a_confirmed_expense_counts_less_its_confirmed_returns(
+def rabbis_groceries(
+    session: Session, flat: Flat, clock: MovableClock, count: int, **changes: Any
+) -> list[uuid.UUID]:
+    """``count`` of Rabbi's (owner) ৳100 groceries today, confirmed, made a
+    minute apart, with changes; their ids, latest first."""
+    ids: list[uuid.UUID] = []
+    for number in range(count):
+        data = groceries(
+            a_receipt(session, flat.rabbi), **({"amount": Decimal(100)} | changes)
+        )
+        service.record_groceries(session, flat.rabbi, data, clock())
+        entry = session.get_one(Entry, data.id)
+        entry.created_at = clock() + timedelta(minutes=number)
+        session.add(entry)
+        ids.insert(0, data.id)
+    session.flush()
+    return ids
+
+
+def test_an_expense_added_meanwhile_neither_repeats_nor_skips_a_row(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
-    GIVEN Maruf's groceries in November: ৳800 confirmed, with ৳200 back
-          confirmed and ৳100 more waiting; ৳600 confirmed; and ৳450 each
-          waiting, rejected and withdrawn
-    WHEN  November's entries are read
-    THEN  ৳600 of the first counts, all of the second and none of the others,
-          which together is what November spent
+    GIVEN Rabbi's (owner) 31 groceries of today, made a minute apart
+    WHEN  Maruf reads the first page, Rabbi adds groceries of today, and Maruf
+          reads the page after it
+    THEN  the first has the latest 30 and the second the one left: each of
+          the 31 once
     """
+    ids = rabbis_groceries(session, flat, clock, 31)
+
+    first = service.month_entries(session, flat.maruf, NOVEMBER, clock())
+    clock.advance(timedelta(hours=1))
+    rabbis_groceries(session, flat, clock, 1)
+    second = service.month_entries(
+        session, flat.maruf, NOVEMBER, clock(), cursor=first.next_cursor
+    )
+
+    assert [each.id for each in first.entries] == ids[:30]
+    assert [each.id for each in second.entries] == ids[30:]
+
+
+def test_rows_made_at_the_same_moment_are_split_between_pages(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi's (owner) 31 groceries of today, all made at the same moment
+    WHEN  Maruf reads the first page and the one after it
+    THEN  each of the 31 is on one of them, once
+    """
+    ids = rabbis_groceries(session, flat, clock, 31)
+    for entry_id in ids:
+        session.get_one(Entry, entry_id).created_at = clock()
+    session.flush()
+
+    first = service.month_entries(session, flat.maruf, NOVEMBER, clock())
+    second = service.month_entries(
+        session, flat.maruf, NOVEMBER, clock(), cursor=first.next_cursor
+    )
+
+    seen = [each.id for each in [*first.entries, *second.entries]]
+    assert sorted(seen) == sorted(ids)
+
+
+def test_a_page_takes_the_same_queries_however_many_entries_follow_it(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi's (owner) 31 groceries of today: a page, and 1 after it
+    WHEN  10 more are recorded, and Maruf reads the first page again
+    THEN  it still has 30, and takes as many queries as before
+    """
+    listed: list[int] = []
+
+    def read() -> None:
+        page = service.month_entries(session, flat.maruf, NOVEMBER, clock())
+        listed.append(len(page.entries))
+
+    rabbis_groceries(session, flat, clock, 31)
+    before = queries_of(session, read)
+    rabbis_groceries(session, flat, clock, 10)
+
+    after = queries_of(session, read)
+
+    assert (listed, after) == ([30, 30], before)
+
+
+def an_expense_from_each_source(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> dict[str, uuid.UUID]:
+    """November's expenses by name: Rabbi's (owner) groceries from his pocket,
+    from the grocery fund, and from the home fund with some of his pocket;
+    his Internet from his pocket; Maruf's groceries from money given, waiting,
+    and others from his pocket, rejected."""
+    holding(session, funds, flat.rabbi, "2000", clock)
+    holds_home_fund(session, funds, flat.rabbi, "300", clock)
+    give_confirmed(session, flat.rabbi, give(funds, flat.maruf), clock())
+    bought = {
+        "pocket": (flat.rabbi, {}),
+        "grocery fund": (flat.rabbi, {"paid_from": PaidFrom.GROCERY_FUND}),
+        "home fund": (
+            flat.rabbi,
+            {"paid_from": PaidFrom.HOME_FUND, "with_pocket": True},
+        ),
+        "given, waiting": (flat.maruf, {"paid_from": PaidFrom.GIVEN}),
+        "rejected": (flat.maruf, {}),
+    }
+    ids: dict[str, uuid.UUID] = {}
+    for name, (buyer, changes) in bought.items():
+        data = groceries(a_receipt(session, buyer), **changes)
+        service.record_groceries(session, buyer, data, clock())
+        ids[name] = data.id
+    reject(session, flat.rabbi, ids["rejected"], clock())
+    internet = bill_paid(
+        a_receipt(session, flat.rabbi), an_internet_bill(session, flat)
+    )
+    service.record_bill_payment(session, flat.rabbi, internet, clock())
+    return ids | {"internet": internet.id}
+
+
+MARUF = "Maruf"
+
+
+def filters_of(flat: Flat, asked: dict[str, Any]) -> ExpenseFilters:
+    """The filters ``asked``, with ``MARUF`` as his id."""
+    if asked.get("member_id") == MARUF:
+        asked = asked | {"member_id": flat.maruf.id}
+    return ExpenseFilters(**asked)
+
+
+@pytest.mark.parametrize(
+    ("asked", "kept"),
+    [
+        ({"member_id": MARUF}, {"given, waiting", "rejected"}),
+        ({"source": PaidFrom.POCKET}, {"pocket", "internet", "rejected"}),
+        ({"source": PaidFrom.GROCERY_FUND}, {"grocery fund"}),
+        ({"source": PaidFrom.GIVEN}, {"given, waiting"}),
+        ({"source": PaidFrom.HOME_FUND}, {"home fund"}),
+        ({"status": EntryStatus.WAITING}, {"given, waiting"}),
+        ({"status": EntryStatus.REJECTED}, {"rejected"}),
+        ({"member_id": MARUF, "source": PaidFrom.POCKET}, {"rejected"}),
+    ],
+)
+def test_each_filter_keeps_only_its_expenses(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    asked: dict[str, Any],
+    kept: set[str],
+) -> None:
+    """
+    GIVEN November's expenses: groceries from the pocket, the grocery fund,
+          the home fund and some pocket, and money given (waiting); others
+          rejected; and Internet from the pocket
+    WHEN  Hijam reads them by who paid, paid from, status, or two together
+    THEN  he gets only those; an expense the pocket paid a part of is the
+          fund's, as its row says
+    """
+    ids = an_expense_from_each_source(session, flat, funds, clock)
+
+    page = service.month_entries(
+        session, flat.hijam, NOVEMBER, clock(), filters_of(flat, asked)
+    )
+
+    names = {entry_id: name for name, entry_id in ids.items()}
+    assert {names[each.id] for each in page.entries} == kept
+
+
+@pytest.mark.parametrize(
+    ("kind", "kept"),
+    [
+        (EntryKind.BILL, {"internet"}),
+        (
+            EntryKind.GROCERY,
+            {"pocket", "grocery fund", "home fund", "given, waiting", "rejected"},
+        ),
+    ],
+)
+def test_a_tab_keeps_only_its_kind(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    kind: ExpenseKind,
+    kept: set[str],
+) -> None:
+    """
+    GIVEN November's groceries, from every source, and an Internet bill paid
+    WHEN  Hijam reads the bills, or the groceries
+    THEN  he gets only those
+    """
+    ids = an_expense_from_each_source(session, flat, funds, clock)
+
+    page = service.month_entries(session, flat.hijam, NOVEMBER, clock(), kind=kind)
+
+    names = {entry_id: name for name, entry_id in ids.items()}
+    assert {names[each.id] for each in page.entries} == kept
+
+
+def test_filters_and_the_cursor_work_together(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi's (owner) 31 groceries of today, and between his oldest two
+          and before them, Maruf's
+    WHEN  Hijam reads Rabbi's first page and the one after it
+    THEN  they have his latest 30, then his oldest, and nothing of Maruf's
+    """
+    ids = rabbis_groceries(session, flat, clock, 31)
+    for minutes in (-1, 0.5):
+        entry = session.get_one(Entry, maruf_waiting(session, flat, clock))
+        entry.created_at = clock() + timedelta(minutes=minutes)
+    session.flush()
+    rabbis = ExpenseFilters(member_id=flat.rabbi.id)
+
+    first = service.month_entries(session, flat.hijam, NOVEMBER, clock(), rabbis)
+    second = service.month_entries(
+        session, flat.hijam, NOVEMBER, clock(), rabbis, cursor=first.next_cursor
+    )
+
+    assert [each.id for each in first.entries] == ids[:30]
+    assert [each.id for each in second.entries] == ids[30:]
+    assert second.next_cursor is None
+
+
+@pytest.mark.parametrize(
+    ("asked", "spent"),
+    [
+        ({}, ("3000", "1950", "1050")),
+        ({"member_id": MARUF}, ("600", "600", "0")),
+        ({"source": PaidFrom.POCKET}, ("2100", "1050", "1050")),
+        ({"source": PaidFrom.GROCERY_FUND}, ("450", "450", "0")),
+        ({"status": EntryStatus.CONFIRMED}, ("3000", "1950", "1050")),
+        ({"member_id": MARUF, "source": PaidFrom.GIVEN}, ("0", "0", "0")),
+    ],
+)
+def test_a_summary_counts_what_its_filters_keep(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    asked: dict[str, Any],
+    spent: tuple[str, str, str],
+) -> None:
+    """
+    GIVEN November's confirmed expenses: Rabbi's (owner) ৳450 of groceries
+          from each of his pocket, the grocery fund and the home fund, and
+          ৳1,050 of Internet from his pocket; Maruf's ৳800 from his, with
+          ৳200 back confirmed and ৳100 more waiting; others wait or were
+          rejected
+    WHEN  Hijam reads November's cards by who paid, paid from, status, or two
+          together
+    THEN  they count the confirmed ones kept, less their confirmed returns
+    """
+    an_expense_from_each_source(session, flat, funds, clock)
     wire_id = marufs_confirmed(session, flat, clock)
     back = a_return(session, flat.maruf)
     service.record_return(session, flat.maruf, wire_id, back, clock())
     confirm(session, flat.rabbi, back.id, clock())
     more = a_return(session, flat.maruf, returned=Decimal("100.00"))
     service.record_return(session, flat.maruf, wire_id, more, clock())
-    marufs_confirmed(session, flat, clock, amount=Decimal("600.00"))
+
+    summary = service.month_summary(
+        session, flat.hijam, NOVEMBER, clock(), filters_of(flat, asked)
+    )
+
+    assert (
+        summary.spent.total,
+        summary.spent.groceries,
+        summary.spent.bills,
+    ) == tuple(Decimal(each) for each in spent)
+
+
+@pytest.mark.parametrize(
+    ("status", "spent"),
+    [
+        (EntryStatus.WAITING, ("550", "450", "100")),
+        (EntryStatus.REJECTED, ("300", "300", "0")),
+        (EntryStatus.WITHDRAWN, ("450", "450", "0")),
+    ],
+)
+def test_a_summary_of_a_status_that_doesnt_count_adds_the_amounts(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    status: ListedStatus,
+    spent: tuple[str, str, str],
+) -> None:
+    """
+    GIVEN Maruf's groceries in November: ৳450 waiting, ৳300 rejected and ৳450
+          withdrawn; his ৳100 of Internet, waiting; and his ৳800, confirmed,
+          with a correction to ৳430 waiting
+    WHEN  Hijam reads November's cards for one of those statuses
+    THEN  they add up the amounts of its expenses, the correction not among
+          them, as it isn't in the list
+    """
     maruf_waiting(session, flat, clock)
-    reject(session, flat.rabbi, maruf_waiting(session, flat, clock), clock())
+    refused = groceries(a_receipt(session, flat.maruf), amount=Decimal(300))
+    service.record_groceries(session, flat.maruf, refused, clock())
+    reject(session, flat.rabbi, refused.id, clock())
     withdrawn(session, flat, clock)
+    internet = bill_paid(
+        a_receipt(session, flat.maruf),
+        an_internet_bill(session, flat),
+        amount=Decimal(100),
+    )
+    service.record_bill_payment(session, flat.maruf, internet, clock())
+    wire_id = marufs_confirmed(session, flat, clock)
+    correction = a_correction(session, flat.maruf)
+    service.record_correction(session, flat.maruf, wire_id, correction, clock())
 
-    november = service.month_entries(session, flat.maruf, NOVEMBER, clock())
+    summary = service.month_summary(
+        session, flat.hijam, NOVEMBER, clock(), ExpenseFilters(status=status)
+    )
 
-    counted = [(each.status, each.amount, each.counted) for each in november.entries]
-    assert sorted(counted) == [
-        (EntryStatus.CONFIRMED, 600, 600),
-        (EntryStatus.CONFIRMED, 800, 600),
-        (EntryStatus.REJECTED, 450, 0),
-        (EntryStatus.WAITING, 450, 0),
-        (EntryStatus.WITHDRAWN, 450, 0),
+    assert (
+        summary.spent.total,
+        summary.spent.groceries,
+        summary.spent.bills,
+    ) == tuple(Decimal(each) for each in spent)
+
+
+def test_a_summary_names_everyone_who_paid_whatever_the_filters(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN in November Rabbi's (owner) groceries are confirmed and Maruf's
+          rejected; the ones Hijam bought were deleted
+    WHEN  Hijam reads November's cards for his own expenses
+    THEN  they name Maruf then Rabbi, not him
+    """
+    rabbis_groceries(session, flat, clock, 1)
+    reject(session, flat.rabbi, maruf_waiting(session, flat, clock), clock())
+    twice = groceries(a_receipt(session, flat.hijam))
+    service.record_groceries(session, flat.hijam, twice, clock())
+    why = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+    service.delete_entry(session, flat.rabbi, twice.id, why, clock())
+
+    summary = service.month_summary(
+        session, flat.hijam, NOVEMBER, clock(), ExpenseFilters(member_id=flat.hijam.id)
+    )
+
+    assert [(each.id, each.name) for each in summary.payers] == [
+        (flat.maruf.id, "Maruf"),
+        (flat.rabbi.id, "Rabbi Hasan"),
     ]
-    assert november.spent.total == 1200

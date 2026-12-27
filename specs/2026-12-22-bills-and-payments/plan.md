@@ -590,7 +590,7 @@ Added on 28 Dec 2026, asked for by the user, before the merge
 
 - Migration: `ix_entry_home_id_occurred_on` on `home_id`, `occurred_on`,
   `created_at`, `id`.
-- `ledger/schemas.py`: `ExpenseFilters` (the query's filters), `SpentSource`,
+- `ledger/schemas.py`: `ExpenseFilters` (the query's filters; paid from is `PaidFrom`),
   `EntriesOut` (`month`, `entries`, `next_cursor`), `SummaryOut`.
 - `ledger/service.py`: the filters become one list of SQL conditions, used by
   the page and by the summary, so both always mean the same expenses. The

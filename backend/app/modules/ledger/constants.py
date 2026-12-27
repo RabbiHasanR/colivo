@@ -63,6 +63,9 @@ NOT_YOUR_DELETE = (
 NOT_WAITING = "This entry is already {status}."
 ENTRY_EDITED = "This entry was edited after you opened it. Check it, then confirm."
 ENTRY_NOT_FOUND = "Entry not found."
+# Expenses comes this many at a time (Phase 5, B82).
+PAGE_ROWS = 30
+NOT_A_CURSOR = "Can't read more from here. Open the page again."
 # Home's Your entries: my entries rejected or deleted this many days back (B44).
 ENTRY_UPDATES_DAYS = 30
 FUND_NOT_FOUND = "Fund not found."

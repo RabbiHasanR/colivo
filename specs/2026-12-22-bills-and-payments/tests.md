@@ -981,28 +981,29 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › the first three card
 
 _Approved at Gate 2 (28 Dec 2026)._
 
-Backend acceptance: `backend/tests/ledger/test_api.py::test_a_long_month_comes_in_pages_and_its_cards_apart` (November has 31 confirmed expenses of ৳100, 1 of them Maruf's and the oldest; Rabbi reads 30 and a cursor, then the last with none; filtered by Maruf, that one alone on the first page; the summary says ৳3,100, and ৳100 for Maruf)
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_long_month_comes_in_pages_and_its_cards_apart` (November has 31 confirmed expenses of ৳100, 1 of them Maruf's and the oldest; Rabbi reads 30 and a cursor, then the last with none; filtered by Maruf, that one alone on the first page; the summary says ৳3,100, and ৳100 for Maruf) ✅
 Web acceptance: `web/tests/acceptance/expenses-test.ts` › a long month comes in pages, and its cards from the server (Rabbi opens Expenses: the rows and the cards are asked for, once each; Show more asks only for the rows after the cursor and goes; Maruf chosen asks for his rows and his cards; Groceries asks only for rows)
 
 ### B82 — Pages
 
-- [x] T82.1 unit — `test_an_expense_added_meanwhile_neither_repeats_nor_skips_a_row` (rows of one day, made at different times; one is added on top between two pages)
-- [x] T82.2 unit — `test_rows_made_at_the_same_moment_are_split_between_pages` (the id decides)
-- [x] T82.3 integration — a cursor that isn't ours answers 400
-- [x] T82.4 unit — `test_a_page_takes_the_same_queries_however_many_entries_follow_it`
+- [x] T82.1 unit — `test_an_expense_added_meanwhile_neither_repeats_nor_skips_a_row` (rows of one day, made at different times; one is added on top between two pages) ✅
+- [x] T82.2 unit — `test_rows_made_at_the_same_moment_are_split_between_pages` (the id decides) ✅
+- [x] T82.3 integration — a cursor that isn't ours answers 400 ✅
+- [x] T82.4 unit — `test_a_page_takes_the_same_queries_however_many_entries_follow_it` ✅
 - [ ] T82.5 unit — the index is used _(not selected: Postgres chooses, and with few rows it doesn't; checked by hand with EXPLAIN in group 15)_
 
 ### B83 — Filters on the server
 
-- [x] T83.1 unit — `test_each_filter_keeps_only_its_expenses` (parameterised: kind, member, each source, status; pocket is all pocket, a part from a fund is the fund's, as the rows say)
-- [x] T83.2 unit — `test_filters_and_the_cursor_work_together`
-- [x] T83.3 integration — another home's member keeps nothing, in the list and in the summary
+- [x] T83.1 unit — `test_each_filter_keeps_only_its_expenses` (parameterised: member, each source, status; pocket is all pocket, a part from a fund is the fund's, as the rows say) and `test_a_tab_keeps_only_its_kind` ✅
+- [x] T83.2 unit — `test_filters_and_the_cursor_work_together` ✅
+- [x] T83.3 integration — another home's member keeps nothing, in the list and in the summary ✅
+- [x] T83.4 integration — `test_expenses_are_asked_for_by_type_paid_from_and_status` (the address's choices reach the list; a type or status the list doesn't have answers 422) ✅ _(added while building: nothing else sent these over HTTP)_
 
 ### B84 — The cards' own answer
 
-- [x] T84.1 unit — `test_a_summary_counts_what_its_filters_keep` (parameterised: none, member, source, two together; a confirmed return lowers its entry's)
-- [x] T84.2 unit — `test_a_summary_of_a_status_that_doesnt_count_adds_the_amounts` (waiting, rejected, withdrawn)
-- [x] T84.3 unit — `test_a_summary_names_everyone_who_paid_whatever_the_filters` (A to Z; not someone whose only expense was deleted)
+- [x] T84.1 unit — `test_a_summary_counts_what_its_filters_keep` (parameterised: none, member, source, two together; a confirmed return lowers its entry's) ✅
+- [x] T84.2 unit — `test_a_summary_of_a_status_that_doesnt_count_adds_the_amounts` (waiting, rejected, withdrawn) ✅
+- [x] T84.3 unit — `test_a_summary_names_everyone_who_paid_whatever_the_filters` (A to Z; not someone whose only expense was deleted) ✅
 - [ ] T84.4 integration — a month not offered answers 400 _(not selected: the same check as the list's, which has its test)_
 
 ### B85 — What each member can spend
@@ -1037,7 +1038,7 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › a long month comes i
 
 Backend (same checks, read from the answer that has them now: `month_summary` for `spent` and `to_pay`, `spendable_by` for spendable money):
 
-- `test_service.py`: `test_a_months_entries_are_listed_latest_first_with_the_confirmed_total`, `test_a_deleted_entry_leaves_the_months_list_and_total`, `test_a_months_entries_say_what_each_member_can_spend`, `test_a_change_answers_the_funds_as_a_fresh_read_does`, `test_groceries_from_the_pocket_answer_no_funds`, `test_a_months_spent_is_confirmed_groceries_and_bills_less_returns`, `test_a_bill_counts_in_the_month_it_was_paid`, `test_a_refund_is_not_in_what_was_spent`, `test_a_months_entries_say_what_is_still_to_pay`.
+- `test_service.py`: `test_a_months_entries_are_listed_latest_first_with_the_confirmed_total`, `test_a_deleted_entry_leaves_the_months_list_and_total`, `test_a_months_entries_say_what_each_member_can_spend` (now `test_each_member_can_spend_the_cash_they_hold_and_were_given`), `test_a_change_answers_the_funds_as_a_fresh_read_does`, `test_groceries_from_the_pocket_answer_no_funds`, `test_a_months_spent_is_confirmed_groceries_and_bills_less_returns`, `test_a_bill_counts_in_the_month_it_was_paid`, `test_a_refund_is_not_in_what_was_spent`, `test_a_months_entries_say_what_is_still_to_pay` (now `test_a_months_summary_says_what_is_still_to_pay`).
 - `test_api.py`: `test_a_member_reads_everyones_entries_of_the_month`, `test_giving_money_answers_the_funds_as_they_are_now`, `test_cash_held_in_another_home_is_never_in_this_homes_spendable`, `test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part`, `test_a_members_correction_counts_only_once_confirmed`, `test_a_bill_not_in_our_bills_is_paid_and_saved_to_them_in_one_request`, `test_expenses_and_funds_each_get_only_their_own_money`, `test_a_months_lists_send_only_what_their_rows_need` (`ROW_FIELDS` loses `counted`; the answers' fields change).
 - Deleted, as `counted` goes: `test_each_expense_says_how_much_of_it_counts` and `test_only_a_confirmed_expense_counts_less_its_confirmed_returns` (T79.1). T84.1 and T84.2 check the same rule.
 

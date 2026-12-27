@@ -1,6 +1,7 @@
 """What the ledger's endpoints take and answer (Phase 4)."""
 
 import uuid
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -61,6 +62,16 @@ ItemName = Annotated[
 ]
 
 
+# What Expenses' tabs and Status filter choose from (Phase 5, B83).
+ExpenseKind = Literal[EntryKind.GROCERY, EntryKind.BILL]
+ListedStatus = Literal[
+    EntryStatus.WAITING,
+    EntryStatus.CONFIRMED,
+    EntryStatus.REJECTED,
+    EntryStatus.WITHDRAWN,
+]
+
+
 class LineIn(BaseModel):
     """One grocery item and its price (B38)."""
 
@@ -78,6 +89,15 @@ class PaidFrom(StrEnum):
     GIVEN = "given"
     # The home fund cash the buyer holds (BR-23).
     HOME_FUND = "home_fund"
+
+
+@dataclass(frozen=True)
+class ExpenseFilters:
+    """Expenses' filters, any of them none: who paid, paid from, status (B83)."""
+
+    member_id: uuid.UUID | None = None
+    source: PaidFrom | None = None
+    status: ListedStatus | None = None
 
 
 class SpendFields(BaseModel):
@@ -517,9 +537,6 @@ class EntryRowOut(BaseModel):
     # Groceries' or a bill paid's money back from their confirmed returns,
     # for "Returned ৳450" (Phase 5, B36); none for other kinds.
     money_back: Decimal | None
-    # How much of it is in what its month spent (Phase 5, B79): the amount
-    # less that money back, 0 until confirmed; none for other kinds.
-    counted: Decimal | None
     # Whose turn it is to confirm money given, put in or handed over (B67);
     # none for groceries and once decided.
     waiting_for: MemberRef | None
@@ -609,19 +626,25 @@ class ToPaySummaryOut(BaseModel):
 
 
 class EntriesOut(BaseModel):
-    """A month's groceries and bills paid, latest first, and what it spent.
-
-    (B6; Phase 5, B53, B76.)
-    """
+    """A page of a month's groceries and bills paid, latest first (B6, B82)."""
 
     month: date
     entries: list[EntryRowOut]
-    # What the month spent, whatever the page filters.
+    # Sent back for the next ones; none on the last page (Phase 5, B82).
+    next_cursor: str | None
+
+
+class SummaryOut(BaseModel):
+    """Expenses' cards, and who its Who paid filter lists (Phase 5, B84)."""
+
+    month: date
+    # What the expenses the filters keep come to.
     spent: SpentOut
-    # What it still has to pay: To pay's total and number of lines (B74).
+    # What the month still has to pay, whatever the filters: To pay's total
+    # and number of lines (B74).
     to_pay: ToPaySummaryOut
-    # What each member can spend now, for Add groceries; those with some (B60).
-    spendable_by: list[MemberSpendableOut]
+    # Everyone who paid one of the month's expenses, A to Z.
+    payers: list[MemberRef]
 
 
 class MovesOut(BaseModel):
@@ -736,8 +759,6 @@ class SavedEntryOut(EntryOut):
     # The funds it changed, as they are now, with the entry's month's money;
     # none when it is all from the pocket.
     funds: list[FundOut] | None
-    # What each member can spend now, those with some; none when `funds` is.
-    spendable_by: list[MemberSpendableOut] | None
     # What its month spent, for groceries and bills paid; none for other kinds.
     spent: SpentOut | None
 

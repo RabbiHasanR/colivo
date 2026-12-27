@@ -114,6 +114,23 @@ def time_text(clock: time) -> str:
     return f"{hour}:{clock.minute:02d} {'am' if clock.hour < 12 else 'pm'}"
 
 
+def month_or_this(
+    session: Session, home_id: uuid.UUID, month: date | None, now: datetime
+) -> date:
+    """The month a page is asked for, or the home's current one.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        month: The month asked for, if any.
+        now: The current time.
+
+    Returns:
+        ``month``, or the 1st of this month where the home is.
+    """
+    return month or month_start(home_today(session, home_id, now))
+
+
 def home_today(session: Session, home_id: uuid.UUID, now: datetime) -> date:
     """Today's date where the home is (NFR-10), not on the server.
 
