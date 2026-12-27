@@ -17,7 +17,14 @@ import {
   billCategory,
   startingBills,
 } from 'colivo-web/tests/helpers/bill-categories';
-import { addBillApi, bill, payBillApi } from 'colivo-web/tests/helpers/bills';
+import {
+  addBillApi,
+  bill,
+  billsToPay,
+  billsToPayApi,
+  payBillApi,
+  toPayLine,
+} from 'colivo-web/tests/helpers/bills';
 import {
   ENTRY_ID,
   HIJAM,
@@ -124,6 +131,51 @@ module('Acceptance | expenses', function (hooks) {
     assert.dom(`[data-test-entry="${HIJAMS_ID}"]`).exists();
     assert.dom('[data-test-spent="groceries"]').includesText('৳620');
   });
+
+  test.todo(
+    'acceptance: the bills to pay are read only when To pay opens',
+    async function (assert) {
+      // GIVEN December still has 2 bills to pay, ৳21,000 in all, one of them
+      //       the cook's
+      // WHEN  Rabbi (owner) opens Expenses, then Groceries, then To pay, then
+      //       All and To pay again
+      // THEN  Expenses reads the entries, which say what is still to pay;
+      //       Groceries reads nothing; To pay reads the bills, each time
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        loggedInAs('owner'),
+        entriesApi(entriesMonth({ to_pay: { total: '21000.00', count: 2 } })),
+        billsToPayApi(
+          billsToPay({
+            lines: [
+              toPayLine(),
+              toPayLine({ name: 'Gas', amount: '18500.00' }),
+            ],
+            total: '21000.00',
+          }),
+        ),
+      );
+
+      await visit('/expenses');
+      assert.deepEqual((await log.sent()).sort(), ['GET entries', 'GET me']);
+      assert.dom('[data-test-spent="to-pay"]').includesText('৳21,000');
+      assert.dom('[data-test-expenses-tab="to-pay"]').hasText('To pay · 2');
+      log.clear();
+      await click('[data-test-expenses-tab="groceries"]');
+      assert.deepEqual(await log.sent(), []);
+
+      await click('[data-test-expenses-tab="to-pay"]');
+      assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
+      assert.dom('[data-test-to-pay-line="Cook"]').includesText('৳2,500');
+      await click('[data-test-expenses-tab="all"]');
+      await click('[data-test-expenses-tab="to-pay"]');
+      assert.deepEqual(await log.sent(), [
+        'GET bills/to-pay',
+        'GET bills/to-pay',
+      ]);
+    },
+  );
 
   test('the tab and month are in the address, and changing tab reads nothing', async function (assert) {
     // GIVEN Maruf (a member) opens Expenses at November's Groceries, by its
