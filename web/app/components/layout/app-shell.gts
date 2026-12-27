@@ -223,8 +223,10 @@ export default class AppShell extends Component<AppShellSignature> {
                   @label="Fund keepers"
                   data-test-nav-fund-keepers
                   {{on "click" this.closeMenu}}
-                ><rect x="3" y="7" width="18" height="13" rx="2" /><path
-                    d="M3 11h18M16 15.5h2M6 7l9-3 2 3"
+                ><circle cx="9" cy="8" r="3.5" /><path
+                    d="M2.5 20c0-3.6 2.9-6 6.5-6 1.2 0 2.3.3 3.2.7"
+                  /><circle cx="17.5" cy="16.5" r="4" /><path
+                    d="M17.5 15v3"
                   /></NavItem>
                 <NavItem
                   @route="authenticated.contacts"
