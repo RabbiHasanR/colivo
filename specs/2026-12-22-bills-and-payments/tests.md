@@ -881,13 +881,14 @@ Deleted with nothing in their place:
 _Approved at Gate 2 on 27 Dec 2026._
 
 Backend acceptance: `backend/tests/ledger/test_api.py::test_expenses_and_funds_each_get_only_their_own_money` (in November Rabbi, the owner, put ৳3,000 in the home fund, bought ৳800 of groceries from his pocket and added the cook's ৳2,500, not paid yet; Maruf sends `GET /entries`, which lists only the groceries, with ৳800 spent and 1 bill of ৳2,500 still to pay, then `GET /entries/moves`, which lists only the ৳3,000)
-Web acceptance: `web/tests/acceptance/expenses-test.ts` › the bills to pay are read only when To pay opens (Rabbi opens Expenses: one read of the entries and none of the bills to pay, yet Still to pay reads ৳21,000 and the tab To pay · 2; Groceries reads nothing; To pay reads the bills and lists them; opened again, it reads them again)
+Web acceptance: `web/tests/acceptance/expenses-test.ts` › the bills to pay are read only when To pay opens (Rabbi opens Expenses: one read of the entries and none of the bills to pay, yet Still to pay reads ৳21,000 and the tab To pay · 2; Groceries reads nothing; To pay reads the bills and lists them; opened again, it reads them again) ✅
 
 ### B74 — Expenses reads the bills to pay only when To pay opens
 
 - [x] T74.1 unit — `test_a_months_entries_say_what_is_still_to_pay` ✅ (a bill part paid, an Estimated line and an earlier month's bill: `total` and `count` match what `bills_to_pay` answers)
-- [x] T74.2 web acceptance — To pay opened directly (`/expenses?tab=to-pay`) reads the entries and the bills to pay, once each
+- [x] T74.2 web acceptance — To pay opened directly (`/expenses?tab=to-pay`) reads the entries and the bills to pay, once each ✅
 - [ ] T74.3 web integration — the card and the tab's number before To pay is opened _(not selected: the changed T53.4 and the acceptance test cover it)_
+- [x] T74.4 web acceptance — with To pay open, picking another month reads that month's bills ✅ _(added while building: the route did this before, untested)_
 
 ### B75 — A list sends only what its rows need
 
@@ -931,7 +932,7 @@ Backend (`backend/tests/ledger/test_service.py`, but for the last):
 
 Web (`web/tests/`):
 
-- Acceptance `expenses`: "the members, bills and contacts are read only when the form opens" and "Expenses opened directly asks only for what it shows" no longer expect `GET bills/to-pay` when Expenses opens; the first expects it when the form opens. "The tab and month are in the address, and changing tab reads nothing" (T52.4) is about All, Groceries and Bills and household; To pay is in the acceptance test above.
+- Acceptance `expenses`: "the members, bills and contacts are read only when the form opens" and "Expenses opened directly asks only for what it shows" no longer expect `GET bills/to-pay` when Expenses opens; the first expects it each time the form opens, as the bills aren't on screen. "The tab and month are in the address, and changing tab reads nothing" (T52.4) is about All, Groceries and Bills and household; To pay is in the acceptance test above.
 - Acceptance `funds`: "opening Funds reads only the funds and the month's entries" (T62.7) expects `GET entries/moves`; "from Expenses to Funds and back" (T63.9) answers each page from its own endpoint.
 - `expenses-page`: the Still to pay card (T53.4) reads `to_pay` from the entries' answer; "All lists … and no other money" (T52.1) loses the other money, which the API no longer sends (T76.1).
 - `funds-page` and the `services/entries` unit tests where money put in, given, handed over or refunded joins the month on screen (T63.8): the same checks on `moves`.

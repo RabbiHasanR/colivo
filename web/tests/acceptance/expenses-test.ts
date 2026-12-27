@@ -132,50 +132,100 @@ module('Acceptance | expenses', function (hooks) {
     assert.dom('[data-test-spent="groceries"]').includesText('৳620');
   });
 
-  test.todo(
-    'acceptance: the bills to pay are read only when To pay opens',
-    async function (assert) {
-      // GIVEN December still has 2 bills to pay, ৳21,000 in all, one of them
-      //       the cook's
-      // WHEN  Rabbi (owner) opens Expenses, then Groceries, then To pay, then
-      //       All and To pay again
-      // THEN  Expenses reads the entries, which say what is still to pay;
-      //       Groceries reads nothing; To pay reads the bills, each time
-      const log = requestLog();
-      worker.use(
-        log.handler,
-        loggedInAs('owner'),
-        entriesApi(entriesMonth({ to_pay: { total: '21000.00', count: 2 } })),
-        billsToPayApi(
-          billsToPay({
-            lines: [
-              toPayLine(),
-              toPayLine({ name: 'Gas', amount: '18500.00' }),
-            ],
-            total: '21000.00',
-          }),
-        ),
-      );
+  test('the bills to pay are read only when To pay opens', async function (assert) {
+    // GIVEN December still has 2 bills to pay, ৳21,000 in all, one of them
+    //       the cook's
+    // WHEN  Rabbi (owner) opens Expenses, then Groceries, then To pay, then
+    //       All and To pay again
+    // THEN  Expenses reads the entries, which say what is still to pay;
+    //       Groceries reads nothing; To pay reads the bills, each time
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      entriesApi(entriesMonth({ to_pay: { total: '21000.00', count: 2 } })),
+      billsToPayApi(
+        billsToPay({
+          lines: [toPayLine(), toPayLine({ name: 'Gas', amount: '18500.00' })],
+          total: '21000.00',
+        }),
+      ),
+    );
 
-      await visit('/expenses');
-      assert.deepEqual((await log.sent()).sort(), ['GET entries', 'GET me']);
-      assert.dom('[data-test-spent="to-pay"]').includesText('৳21,000');
-      assert.dom('[data-test-expenses-tab="to-pay"]').hasText('To pay · 2');
-      log.clear();
-      await click('[data-test-expenses-tab="groceries"]');
-      assert.deepEqual(await log.sent(), []);
+    await visit('/expenses');
+    assert.deepEqual((await log.sent()).sort(), ['GET entries', 'GET me']);
+    assert.dom('[data-test-spent="to-pay"]').includesText('৳21,000');
+    assert.dom('[data-test-expenses-tab="to-pay"]').hasText('To pay · 2');
+    log.clear();
+    await click('[data-test-expenses-tab="groceries"]');
+    assert.deepEqual(await log.sent(), []);
 
-      await click('[data-test-expenses-tab="to-pay"]');
-      assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
-      assert.dom('[data-test-to-pay-line="Cook"]').includesText('৳2,500');
-      await click('[data-test-expenses-tab="all"]');
-      await click('[data-test-expenses-tab="to-pay"]');
-      assert.deepEqual(await log.sent(), [
-        'GET bills/to-pay',
-        'GET bills/to-pay',
-      ]);
-    },
-  );
+    await click('[data-test-expenses-tab="to-pay"]');
+    assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
+    assert.dom('[data-test-to-pay-line="Cook"]').includesText('৳2,500');
+    await click('[data-test-expenses-tab="all"]');
+    await click('[data-test-expenses-tab="to-pay"]');
+    assert.deepEqual(await log.sent(), [
+      'GET bills/to-pay',
+      'GET bills/to-pay',
+    ]);
+  });
+
+  test('To pay opened directly reads the entries and the bills to pay, once each', async function (assert) {
+    // GIVEN December still has the cook's bill to pay
+    // WHEN  Rabbi (owner) opens To pay by its address, as a reload does
+    // THEN  who he is, the entries and the bills to pay are asked for, once
+    //       each, and the cook's bill shows
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
+    );
+
+    await visit('/expenses?tab=to-pay');
+
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET bills/to-pay',
+      'GET entries',
+      'GET me',
+    ]);
+    assert.dom('[data-test-to-pay-line="Cook"]').includesText('৳2,500');
+  });
+
+  test("with To pay open, picking another month reads that month's bills", async function (assert) {
+    // GIVEN To pay is open on December, which has the cook's bill
+    // WHEN  Rabbi (owner) picks November, which has the gas bill
+    // THEN  November's bills are read, and To pay lists only the gas bill
+    const log = requestLog();
+    const gas = toPayLine({ name: 'Gas', month: '2026-11-01' });
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      http.get('*/api/v1/bills/to-pay', ({ request }) => {
+        const asked = new URL(request.url).searchParams.get('month');
+        return HttpResponse.json({
+          success: true,
+          message: 'Bills to pay',
+          data: asked
+            ? billsToPay({ month: asked, lines: [gas] })
+            : billsToPay({ lines: [toPayLine()] }),
+        });
+      }),
+    );
+    await visit('/expenses?tab=to-pay');
+    assert.dom('[data-test-to-pay-line="Cook"]').exists();
+    log.clear();
+
+    await fillIn('[data-test-expenses-month]', '2026-11-01');
+
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET bills/to-pay?month=2026-11-01',
+      'GET entries?month=2026-11-01',
+    ]);
+    assert.dom('[data-test-to-pay-line="Gas"]').exists();
+    assert.dom('[data-test-to-pay-line="Cook"]').doesNotExist();
+  });
 
   test('the tab and month are in the address, and changing tab reads nothing', async function (assert) {
     // GIVEN Maruf (a member) opens Expenses at November's Groceries, by its
@@ -337,33 +387,31 @@ module('Acceptance | expenses', function (hooks) {
   test('the members, bills and contacts are read only when the form opens', async function (assert) {
     // GIVEN Rabbi (owner) opens Expenses
     // WHEN  he presses + Add expense, closes it and opens it again
-    // THEN  Expenses read only the entries and what is still to pay; the
-    //       form reads the members, bills and contacts, once
+    // THEN  Expenses read only the entries; the form reads the members,
+    //       bills and contacts, once, and the bills to pay each time, as
+    //       they aren't on screen
     const log = requestLog();
     worker.use(log.handler, loggedInAs('owner'));
     await visit('/expenses');
-    assert.deepEqual((await log.sent()).sort(), [
-      'GET bills/to-pay',
-      'GET entries',
-      'GET me',
-    ]);
+    assert.deepEqual((await log.sent()).sort(), ['GET entries', 'GET me']);
     log.clear();
 
     await click('[data-test-add-expense]');
 
     assert.deepEqual((await log.sent()).sort(), [
       'GET bill-categories',
+      'GET bills/to-pay',
       'GET contacts?status=current',
       'GET members',
     ]);
     log.clear();
     await click('[data-test-add-expense-dialog] [data-test-form-cancel]');
     await click('[data-test-add-expense]');
-    assert.deepEqual(await log.sent(), []);
+    assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
   });
 
   for (const [page, url, reads] of [
-    ['Expenses', '/expenses', ['GET bills/to-pay', 'GET entries', 'GET me']],
+    ['Expenses', '/expenses', ['GET entries', 'GET me']],
     [
       'an entry',
       `/expenses/entries/${ENTRY_ID}`,

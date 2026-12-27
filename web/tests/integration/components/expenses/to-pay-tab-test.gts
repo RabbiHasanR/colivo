@@ -54,7 +54,6 @@ module('Integration | Component | expenses/to-pay-tab', function (hooks) {
         }),
       ),
     );
-    await this.owner.lookup('service:bills').readToPay();
 
     await render(<template><ToPayTab /></template>);
 
@@ -105,7 +104,6 @@ module('Integration | Component | expenses/to-pay-tab', function (hooks) {
         }),
       ),
     );
-    await this.owner.lookup('service:bills').readToPay();
 
     await render(<template><ToPayTab /></template>);
 
@@ -132,7 +130,6 @@ module('Integration | Component | expenses/to-pay-tab', function (hooks) {
         }),
       ),
     );
-    await this.owner.lookup('service:bills').readToPay();
 
     await render(<template><ToPayTab /></template>);
 
@@ -173,7 +170,6 @@ module('Integration | Component | expenses/to-pay-tab', function (hooks) {
       }),
     ];
     worker.use(billsToPayApi(billsToPay({ lines, can_pay: true })));
-    await this.owner.lookup('service:bills').readToPay();
     await render(<template><ToPayTab /></template>);
 
     assert
@@ -214,10 +210,11 @@ module('Integration | Component | expenses/to-pay-tab', function (hooks) {
       // THEN  they can mark paid: ${marks.join(', ') || 'nothing'}; an
       //       Estimated one adds a bill, which only the owner and managers do
       this.owner.lookup('service:session').me = me(role);
-      this.owner.lookup('service:bills').toPay = billsToPay({
-        lines: [toPayLine(), estimatedRent],
-        can_pay: holds,
-      });
+      worker.use(
+        billsToPayApi(
+          billsToPay({ lines: [toPayLine(), estimatedRent], can_pay: holds }),
+        ),
+      );
 
       await render(<template><ToPayTab /></template>);
 
@@ -235,9 +232,9 @@ module('Integration | Component | expenses/to-pay-tab', function (hooks) {
     // WHEN  To pay shows
     // THEN  Cook links to its bill's page; Landlord rent is not a link
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
-    this.owner.lookup('service:bills').toPay = billsToPay({
-      lines: [toPayLine(), estimatedRent],
-    });
+    worker.use(
+      billsToPayApi(billsToPay({ lines: [toPayLine(), estimatedRent] })),
+    );
 
     await render(<template><ToPayTab /></template>);
 

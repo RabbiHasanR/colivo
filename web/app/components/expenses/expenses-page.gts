@@ -1,6 +1,6 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
-import { fn, hash } from '@ember/helper';
+import { array, fn, hash } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
@@ -9,7 +9,7 @@ import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
 import type { Bill } from '../../services/bills';
 import type EntriesService from '../../services/entries';
-import type { Entry, EntryRow } from '../../services/entries';
+import type { EntriesMonth, Entry, EntryRow } from '../../services/entries';
 import type SessionService from '../../services/session';
 import { linesLeft, nowOursText } from '../../utils/bills';
 import { dayMonth } from '../../utils/dates';
@@ -18,7 +18,6 @@ import {
   expenseName,
   expenseType,
   filterEntries,
-  isExpense,
   paidFromText,
   SOURCE_FILTERS,
   type EntryFilters,
@@ -104,6 +103,19 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     return this.args.tab === 'to-pay';
   }
 
+  /**
+   * What is left to pay, for the card and the tab: as the month's entries
+   * say, or its bills to pay once those are read (B74).
+   */
+  get stillToPay(): EntriesMonth['to_pay'] {
+    const { month } = this.entries;
+    const { toPay } = this.bills;
+    if (toPay && toPay.month === month?.month) {
+      return { total: toPay.total, count: linesLeft(toPay).length };
+    }
+    return month?.to_pay ?? { total: '0', count: 0 };
+  }
+
   /** What was spent, and what is still to pay, as the server says (B53). */
   get cards(): Array<{
     is: string;
@@ -134,7 +146,7 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
       {
         is: 'to-pay',
         label: 'Still to pay',
-        value: formatTaka(this.bills.toPay?.total ?? '0'),
+        value: formatTaka(this.stillToPay.total),
         note: 'Not an expense until it is paid',
       },
     ];
@@ -142,7 +154,7 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
 
   /** The month's groceries and bills paid. */
   get expenses(): EntryRow[] {
-    return (this.entries.month?.entries ?? []).filter(isExpense);
+    return this.entries.month?.entries ?? [];
   }
 
   /** Those of the tab on screen that the filters keep. */
@@ -177,11 +189,6 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   @action openEntry(entry: EntryRow, event: Event): void {
     if (onOwnControl(event)) return;
     this.router.transitionTo('authenticated.expenses.entry', entry.id);
-  }
-
-  /** How many bills are left to pay, for the tab. */
-  get billsLeft(): number {
-    return this.bills.toPay ? linesLeft(this.bills.toPay).length : 0;
   }
 
   /** Add expense closed: the address no longer says it is open. */
@@ -238,7 +245,7 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
       {{/each}}
     </section>
     <div class="flex flex-wrap items-center gap-2">
-      <ExpensesTabs @current={{@tab}} @toPay={{this.billsLeft}} />
+      <ExpensesTabs @current={{@tab}} @toPay={{this.stillToPay.count}} />
       {{#unless this.showsToPay}}
         <Select
           aria-label="Who paid"
@@ -267,7 +274,10 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
       {{/unless}}
     </div>
     {{#if this.showsToPay}}
-      <ToPayTab />
+      {{! Another month opens To pay again, on that month's bills. }}
+      {{#each (array @month) key="@identity" as |month|}}
+        <ToPayTab @month={{month}} />
+      {{/each}}
     {{else}}
       <Card class="flex min-w-0 flex-col overflow-hidden">
         <ScrollBox>

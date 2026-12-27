@@ -42,13 +42,23 @@ export default class BillsService extends Service {
   /** The month asked for when `toPay` was read. */
   private toPayAsked: string | undefined;
 
-  /** Read Bills to pay for a month (its 1st), or this month (B13). */
-  async readToPay(month?: string): Promise<void> {
+  /** Read what the home owes in a month (its 1st), or this month (B13). */
+  async toPayIn(month?: string): Promise<BillsToPay> {
     const { content } = await this.store.request<BillsToPay>(
       getBillsToPay(month),
     );
+    return content;
+  }
+
+  /** Put a month's bills to pay on screen. */
+  showToPay(toPay: BillsToPay, month?: string): void {
     this.toPayAsked = month;
-    this.toPay = content;
+    this.toPay = toPay;
+  }
+
+  /** Read a month's bills to pay and put them on screen. */
+  async readToPay(month?: string): Promise<void> {
+    this.showToPay(await this.toPayIn(month), month);
   }
 
   /**
@@ -57,8 +67,7 @@ export default class BillsService extends Service {
    */
   async toPayNow(): Promise<BillsToPay> {
     if (this.toPay && this.toPayAsked === undefined) return this.toPay;
-    const { content } = await this.store.request<BillsToPay>(getBillsToPay());
-    return content;
+    return this.toPayIn();
   }
 
   /** Open a bill on its page (B18). */

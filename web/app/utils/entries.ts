@@ -470,15 +470,6 @@ export function itemsText(entry: {
   return entry.note ?? entry.lines.map((line) => line.name).join(', ');
 }
 
-/**
- * Whether an entry is money that left the home, as Expenses lists it:
- * groceries or a bill paid. Money put in, given, handed over, returned or
- * refunded isn't (Phase 5, B52).
- */
-export function isExpense(entry: { kind: string }): boolean {
-  return entry.kind === 'grocery' || entry.kind === 'bill';
-}
-
 /** What an expense was for: groceries' items, or the name a bill shows by. */
 export function expenseName(entry: {
   note: string | null;

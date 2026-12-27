@@ -4,12 +4,7 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { household } from 'colivo-web/tests/helpers/bill-categories';
-import {
-  COOK,
-  COOK_BILL_REF,
-  billsToPay,
-  billsToPayApi,
-} from 'colivo-web/tests/helpers/bills';
+import { COOK, COOK_BILL_REF } from 'colivo-web/tests/helpers/bills';
 import {
   ENTRY_ID,
   HIJAM,
@@ -17,8 +12,6 @@ import {
   entriesApi,
   entriesMonth,
   entry,
-  refundEntry,
-  returnEntry,
   spent,
 } from 'colivo-web/tests/helpers/entries';
 import ExpensesPage from 'colivo-web/components/expenses/expenses-page';
@@ -75,15 +68,6 @@ const bulbs = entry({
   status: 'confirmed',
 });
 
-/** Money that stayed in someone's hands, or came back: never an expense. */
-const notExpenses = [
-  entry({ id: 'put-in', kind: 'fund_in', fund: 'grocery', note: null }),
-  entry({ id: 'given', kind: 'give', fund: 'home', note: null }),
-  entry({ id: 'handed-over', kind: 'handover', fund: 'home', note: null }),
-  returnEntry(),
-  refundEntry(),
-];
-
 /** The rows on screen, by their entry's id. */
 const rows = () =>
   findAll('[data-test-entry]').map((row) =>
@@ -97,18 +81,15 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
 
-  test("All lists the month's groceries, bills and household things, and no other money", async function (assert) {
+  test("All lists the month's groceries, bills and household things", async function (assert) {
     // GIVEN December has Rabbi's vegetables from the grocery fund, Hijam's
     //       payment toward the cook's bill from the home fund, waiting, and
-    //       Maruf's bulbs from his pocket; and money put in, given, handed
-    //       over, returned and refunded
+    //       Maruf's bulbs from his pocket
     // WHEN  Rabbi (owner) sees All
-    // THEN  it lists the first three only, latest first, each with its date,
+    // THEN  it lists them, latest first, each with its date,
     //       name, type, who paid, where from, amount and status
     worker.use(
-      entriesApi(
-        entriesMonth({ entries: [vegetables, cook, bulbs, ...notExpenses] }),
-      ),
+      entriesApi(entriesMonth({ entries: [vegetables, cook, bulbs] })),
     );
     this.owner.lookup('service:session').me = me('owner');
     await this.owner.lookup('service:entries').readMonth();
@@ -309,12 +290,15 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
     // WHEN  Expenses shows December
     // THEN  the four cards read those amounts
     worker.use(
-      entriesApi(entriesMonth({ spent: spent('800.00', '2400.00') })),
-      billsToPayApi(billsToPay({ total: '5340.00' })),
+      entriesApi(
+        entriesMonth({
+          spent: spent('800.00', '2400.00'),
+          to_pay: { total: '5340.00', count: 2 },
+        }),
+      ),
     );
     this.owner.lookup('service:session').me = me('member');
     await this.owner.lookup('service:entries').readMonth();
-    await this.owner.lookup('service:bills').readToPay();
 
     await render(<template><ExpensesPage @tab="all" /></template>);
 
