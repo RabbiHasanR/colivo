@@ -212,6 +212,8 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   @action billAdded(bill: Bill, newBill?: string): void {
     const what = `${bill.name} ${formatTaka(bill.amount)}`;
     this.saved = `${what} is on To pay.${nowOursText(newBill)}`;
+    // Adding it read the bills to pay; if To pay is open, it shows them.
+    this.bills.justRead = !this.showsToPay;
     this.closeOnto('to-pay');
   }
 

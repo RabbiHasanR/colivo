@@ -905,9 +905,9 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › the bills to pay are
 
 ### B77 — Still to pay follows every change of a bill
 
-- [x] T77.1 web acceptance — with To pay never opened, a bill added not paid yet changes the card and the tab's number; the bills to pay are read once and the entries not again
-- [x] T77.2 web unit — service: with Expenses on screen and To pay never opened, a bill paid that is confirmed, rejected or withdrawn has the bills to pay read, once
-- [x] T77.3 web unit — service: once a bill is added, a month read before is read again when next opened, so its `to_pay` isn't old
+- [x] T77.1 web acceptance — with To pay never opened, a bill added not paid yet changes the card and the tab's number; the bills to pay are read once and the entries not again ✅
+- [x] T77.2 web unit — service: with Expenses on screen and To pay never opened, a bill paid that is confirmed, rejected or withdrawn has the bills to pay read, once ✅
+- [x] T77.3 web unit — service: once a bill is added, a month read before is read again when next opened, so its `to_pay` isn't old ✅
 
 ### B78 — Amounts that don't count are struck through
 
@@ -936,6 +936,7 @@ Web (`web/tests/`):
 - Acceptance `funds`: "opening Funds reads only the funds and the month's entries" (T62.7) expects `GET entries/moves`; "from Expenses to Funds and back" (T63.9) answers each page from its own endpoint.
 - `expenses-page`: the Still to pay card (T53.4) reads `to_pay` from the entries' answer; "All lists … and no other money" (T52.1) loses the other money, which the API no longer sends (T76.1).
 - `funds-page` and the `services/entries` unit tests where money put in, given, handed over or refunded joins the month on screen (T63.8): the same checks on `moves`.
+- `services/entries`: "a confirmed bill's save sets what the month spent …" also expects the bills to pay read once, as Still to pay is on screen (B77). _(Found while building; the user agreed, 27 Dec 2026.)_
 - `to-pay-tab`: answers `GET /bills/to-pay` instead of setting the service, as the tab reads it when it opens.
 - Helpers: a `movesApi` beside `entriesApi`, used by the acceptance tests that show Funds (`funds`, `move-money`, `put-money-in`, `refund`, `one-request`).
 

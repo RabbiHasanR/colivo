@@ -113,7 +113,7 @@ export default class EntriesService extends Service {
   @tracked opened: Entry | null = null;
 
   /** The month asked for when `month` was read: none for this month. */
-  private asked: string | undefined;
+  asked: string | undefined;
 
   /** The month asked for when `moves` was read. */
   private movesAsked: string | undefined;

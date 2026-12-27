@@ -14,6 +14,7 @@ import {
   type BillsToPay,
 } from '../data/builders/bills';
 import type { Doc } from '../data/builders/request';
+import type EntriesService from './entries';
 import type HomeSummaryService from './home-summary';
 import type Store from './store';
 
@@ -30,6 +31,7 @@ export type {
 
 /** The bills the home owes (Phase 5, group 3). */
 export default class BillsService extends Service {
+  @service declare entries: EntriesService;
   @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
 
@@ -42,12 +44,26 @@ export default class BillsService extends Service {
   /** The month asked for when `toPay` was read. */
   private toPayAsked: string | undefined;
 
+  /** Whether `toPay` was read just before To pay opens. */
+  justRead = false;
+
   /** Read what the home owes in a month (its 1st), or this month (B13). */
   async toPayIn(month?: string): Promise<BillsToPay> {
     const { content } = await this.store.request<BillsToPay>(
       getBillsToPay(month),
     );
     return content;
+  }
+
+  /**
+   * The bills to pay as To pay opens: read each time, as anyone may have
+   * paid one meanwhile (B74), unless adding a bill opened it, which just had
+   * them read (B77).
+   */
+  async openToPay(month?: string): Promise<BillsToPay> {
+    const { toPay, justRead } = this;
+    this.justRead = false;
+    return justRead && toPay ? toPay : this.toPayIn(month);
   }
 
   /** Put a month's bills to pay on screen. */
@@ -101,11 +117,16 @@ export default class BillsService extends Service {
 
   /**
    * A bill or a bill paid changed: the bills to pay and Home's summary,
-   * where shown, are read again.
+   * where shown, are read again. Expenses always shows what is still to pay
+   * in its month, To pay opened or not (B77); the other months read say it
+   * too, so they are read again when next opened.
    */
   async changed(): Promise<void> {
+    this.store.markStale('entry');
+    const { month, asked } = this.entries;
+    const shown = month ? asked : this.toPayAsked;
     await Promise.all([
-      this.toPay ? this.readToPay(this.toPayAsked) : null,
+      month || this.toPay ? this.readToPay(shown) : null,
       this.homeSummary.changed(),
     ]);
   }

@@ -6,7 +6,11 @@ import { requestLog } from 'colivo-web/tests/helpers/requests';
 import type EntriesService from 'colivo-web/services/entries';
 import { billCategoriesApi } from 'colivo-web/tests/helpers/bill-categories';
 import {
+  COOK,
+  COOK_BILL_ID,
   COOK_BILL_REF,
+  addBillApi,
+  bill,
   billsToPay,
   billsToPayApi,
   payBillApi,
@@ -206,8 +210,8 @@ module('Unit | Service | entries', function (hooks) {
     // GIVEN December's entries were read: ৳800 spent on groceries
     // WHEN  the owner pays the ৳1,050 internet bill, saved confirmed, the
     //       answer saying December spent ৳800 on groceries, ৳1,050 on bills
-    // THEN  the month says so, with the bill in its list, and the entries
-    //       aren't read again
+    // THEN  the month says so, with the bill in its list; the bills to pay
+    //       are read once, for Still to pay, and the entries aren't again
     const log = requestLog();
     const internet = entry({
       kind: 'bill',
@@ -218,6 +222,7 @@ module('Unit | Service | entries', function (hooks) {
     worker.use(
       log.handler,
       entriesApi(entriesMonth({ spent: spent('800.00') })),
+      billsToPayApi(),
       payBillApi(() => ({ ...internet, spent: spent('800.00', '1050.00') })),
     );
     const entries = entriesService(this.owner);
@@ -243,7 +248,10 @@ module('Unit | Service | entries', function (hooks) {
       entries.month?.entries.map((each) => each.id),
       [ENTRY_ID],
     );
-    assert.deepEqual(await log.sent(), ['POST entries/bills']);
+    assert.deepEqual(await log.sent(), [
+      'POST entries/bills',
+      'GET bills/to-pay',
+    ]);
   });
 
   test('confirming an entry of the month on screen sets its total from the answer, with no second read', async function (assert) {
@@ -1167,6 +1175,64 @@ module('Unit | Service | entries', function (hooks) {
       ]);
     });
   }
+
+  for (const decision of ['confirm', 'reject', 'withdraw'] as const) {
+    test(`a decision on a bill paid has what is still to pay read, though To pay never opened (${decision})`, async function (assert) {
+      // GIVEN Expenses shows December, with Maruf's ৳1,000 toward the cook's
+      //       bill waiting; To pay was never opened
+      // WHEN  it is confirmed, rejected or withdrawn
+      // THEN  the decision is sent and the bills to pay are read, once
+      const log = requestLog();
+      const paid = entry({ kind: 'bill', bill: COOK_BILL_REF });
+      worker.use(
+        log.handler,
+        entriesApi(entriesMonth({ entries: [paid] })),
+        billsToPayApi(),
+        decideEntryApi(paid),
+      );
+      const entries = entriesService(this.owner);
+      await entries.openMonth();
+      log.clear();
+
+      if (decision === 'confirm') await entries.confirm(paid);
+      if (decision === 'reject') {
+        await entries.reject(ENTRY_ID, { reason: 'amount_mismatch' });
+      }
+      if (decision === 'withdraw') await entries.withdraw(ENTRY_ID);
+
+      assert.deepEqual(await log.sent(), [
+        `POST entries/${ENTRY_ID}/${decision}`,
+        'GET bills/to-pay',
+      ]);
+    });
+  }
+
+  test('once a bill is added, a month read before is read again when next opened', async function (assert) {
+    // GIVEN November was read on Expenses, then December
+    // WHEN  the cook's bill is added, and November is opened again
+    // THEN  November is read again, as it says what is still to pay
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      entriesApi(),
+      billsToPayApi(),
+      addBillApi(() => bill()),
+    );
+    const entries = entriesService(this.owner);
+    await entries.openMonth('2026-11-01');
+    await entries.openMonth();
+    await this.owner.lookup('service:bills').add({
+      id: COOK_BILL_ID,
+      bill_category_id: COOK.id,
+      month: '2026-12-01',
+      amount: '2500',
+    });
+    log.clear();
+
+    await entries.openMonth('2026-11-01');
+
+    assert.deepEqual(await log.sent(), ['GET entries?month=2026-11-01']);
+  });
 
   for (const what of ['saved', 'withdrawn'] as const) {
     test(`groceries from the home fund have the bills to pay on screen read again, as less is free to spend (${what})`, async function (assert) {

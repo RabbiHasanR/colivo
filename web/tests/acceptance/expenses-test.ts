@@ -362,6 +362,49 @@ module('Acceptance | expenses', function (hooks) {
     assert.dom('[data-test-expense-bill]').includesText('Water bill');
   });
 
+  test('a bill added changes what is still to pay, with one read of the bills to pay', async function (assert) {
+    // GIVEN December has 1 bill to pay, of ৳18,500; Rabbi (owner) opened
+    //       Expenses, never To pay, and fills in the cook's ৳2,500, not
+    //       paid yet
+    // WHEN  he saves it
+    // THEN  To pay opens; the card reads ৳21,000 and the tab To pay · 2; the
+    //       bills to pay are read once, and the entries not again
+    const log = requestLog();
+    const gas = toPayLine({ name: 'Gas', amount: '18500.00' });
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      entriesApi(entriesMonth({ to_pay: { total: '18500.00', count: 1 } })),
+      billsToPayApi(billsToPay({ lines: [gas], total: '18500.00' })),
+      addBillApi((fields) => {
+        worker.use(
+          log.handler,
+          billsToPayApi(
+            billsToPay({ lines: [toPayLine(), gas], total: '21000.00' }),
+          ),
+        );
+        return bill({ id: fields.id });
+      }),
+    );
+    await visit('/expenses');
+    await click('[data-test-add-expense]');
+    await click('[data-test-expense-for="bill"]');
+    await select('[data-test-expense-bill]', 'another');
+    await fillIn('[data-test-expense-bill-name]', 'Cook');
+    await click('[data-test-expense-paid="no"]');
+    await fillIn('[data-test-expense-amount]', '2500');
+    assert.dom('[data-test-expenses-tab="to-pay"]').hasText('To pay · 1');
+    log.clear();
+
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(await log.sent(), ['POST bills', 'GET bills/to-pay']);
+    assert.strictEqual(currentURL(), '/expenses?tab=to-pay');
+    assert.dom('[data-test-spent="to-pay"]').includesText('৳21,000');
+    assert.dom('[data-test-expenses-tab="to-pay"]').hasText('To pay · 2');
+    assert.dom('[data-test-to-pay-line="Cook"]').includesText('৳2,500');
+  });
+
   test('once Expenses is left, a bill confirmed on Home no longer has the bills to pay read', async function (assert) {
     // GIVEN Rabbi (owner) opened Expenses, then went Home, where Maruf's
     //       payment of the cook's bill waits for him
