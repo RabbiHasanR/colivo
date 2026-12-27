@@ -286,6 +286,14 @@ class Entry(TableBase, table=True):
             "occurred_on",
             postgresql_where=text("status = 'confirmed'"),
         ),
+        # A page of a month's entries, latest first (Phase 5, B82).
+        Index(
+            "ix_entry_home_id_occurred_on",
+            "home_id",
+            "occurred_on",
+            "created_at",
+            "id",
+        ),
         # Needs you and the Waiting rows.
         Index(
             "ix_entry_waiting", "home_id", postgresql_where=text("status = 'waiting'")
