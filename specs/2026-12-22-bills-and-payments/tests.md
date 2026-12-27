@@ -880,7 +880,7 @@ Deleted with nothing in their place:
 
 _Approved at Gate 2 on 27 Dec 2026._
 
-Backend acceptance: `backend/tests/ledger/test_api.py::test_expenses_and_funds_each_get_only_their_own_money` (in November Rabbi, the owner, put ৳3,000 in the home fund, bought ৳800 of groceries from his pocket and added the cook's ৳2,500, not paid yet; Maruf sends `GET /entries`, which lists only the groceries, with ৳800 spent and 1 bill of ৳2,500 still to pay, then `GET /entries/moves`, which lists only the ৳3,000)
+Backend acceptance: `backend/tests/ledger/test_api.py::test_expenses_and_funds_each_get_only_their_own_money` (in November Rabbi, the owner, put ৳3,000 in the home fund, bought ৳800 of groceries from his pocket and added the cook's ৳2,500, not paid yet; Maruf sends `GET /entries`, which lists only the groceries, with ৳800 spent and 1 bill of ৳2,500 still to pay, then `GET /entries/moves`, which lists only the ৳3,000) ✅
 Web acceptance: `web/tests/acceptance/expenses-test.ts` › the bills to pay are read only when To pay opens (Rabbi opens Expenses: one read of the entries and none of the bills to pay, yet Still to pay reads ৳21,000 and the tab To pay · 2; Groceries reads nothing; To pay reads the bills and lists them; opened again, it reads them again) ✅
 
 ### B74 — Expenses reads the bills to pay only when To pay opens
