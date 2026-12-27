@@ -5439,3 +5439,53 @@ def test_money_given_for_a_one_off_bill_pays_its_real_price_with_pocket_for_the_
     ] == [("Maruf", "0.00")]
     after = client.get("/api/v1/bills/to-pay", params=november).json()["data"]
     assert (before["lines"], after["lines"]) == ([], [])
+
+
+# Each page reads only what it shows (Phase 5, group 12).
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: each page reads only what it shows (B74-B76)"
+)
+def test_expenses_and_funds_each_get_only_their_own_money(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN in November Rabbi (owner) put ৳3,000 in the home fund, bought ৳800
+          of groceries from his pocket and added the cook's ৳2,500, not paid
+          yet
+    WHEN  Maruf (member) reads November's entries, then its moves
+    THEN  the entries are only the groceries, with ৳800 spent and 1 bill of
+          ৳2,500 still to pay; the moves are only the ৳3,000
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    cooks_bill(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    bought = client.post(
+        "/api/v1/entries/groceries",
+        json=groceries_body(flat.rabbi, session, amount="800.00"),
+    )
+    assert bought.status_code == 201, bought.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    november = {"month": "2026-11-01"}
+
+    entries = client.get("/api/v1/entries", params=november)
+    moves = client.get("/api/v1/entries/moves", params=november)
+
+    assert (entries.status_code, moves.status_code) == (200, 200), moves.text
+    expenses = entries.json()["data"]
+    assert [(each["kind"], each["amount"]) for each in expenses["entries"]] == [
+        ("grocery", "800.00")
+    ]
+    assert expenses["spent"]["total"] == "800.00"
+    assert expenses["to_pay"] == {"total": "2500.00", "count": 1}
+    moved = moves.json()["data"]
+    assert moved["month"] == "2026-11-01"
+    assert [(each["kind"], each["amount"]) for each in moved["entries"]] == [
+        ("fund_in", "3000.00")
+    ]
