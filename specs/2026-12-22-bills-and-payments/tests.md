@@ -826,7 +826,7 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 
 ### B73 — The wrong form
 
-- [x] T73.1 web integration — each form links to the other, already open
+- [x] T73.1 web integration — each form links to the other, already open ✅
 
 ### Choices (approved at the sketch and Gate 2)
 

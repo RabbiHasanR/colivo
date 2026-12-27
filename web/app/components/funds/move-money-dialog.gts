@@ -1,8 +1,9 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
-import { fn } from '@ember/helper';
+import { fn, hash } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
+import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
 import type { BillsToPay } from '../../services/bills';
@@ -46,7 +47,7 @@ interface MoveMoneyDialogSignature {
 /**
  * Move money (Phase 5, B64): the one form for money that stays with someone
  * at home, offering each person only what they can do. It reads what it
- * chooses from as it opens.
+ * chooses from as it opens. Money that left the home is Add expense's (B73).
  */
 export default class MoveMoneyDialog extends Component<MoveMoneyDialogSignature> {
   @service declare bills: BillsService;
@@ -170,6 +171,15 @@ export default class MoveMoneyDialog extends Component<MoveMoneyDialogSignature>
             />
           {{/if}}
         </LoadingCard>
+        <p
+          class="rounded-field bg-tag-rent px-3.5 py-3 text-sm/normal text-ink-soft"
+          data-test-move-use-expenses
+        >Paid a shop, the landlord or a company?
+          <LinkTo
+            @route="authenticated.expenses.index"
+            @query={{hash add="groceries" month=null}}
+            class="font-semibold whitespace-nowrap text-primary hover:text-primary-hover"
+          >Use Expenses ›</LinkTo></p>
       </div>
     </FormDialog>
   </template>

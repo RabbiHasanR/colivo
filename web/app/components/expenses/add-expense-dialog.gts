@@ -1,6 +1,6 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
-import { fn } from '@ember/helper';
+import { fn, hash } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
@@ -57,7 +57,8 @@ interface AddExpenseDialogSignature {
 /**
  * Add expense (Phase 5, B54): the one form for groceries, a bill or
  * household things, showing only the fields of the choice made. It reads
- * what they choose from as it opens.
+ * what they choose from as it opens. Money someone at home still has is Move
+ * money's (B73).
  */
 export default class AddExpenseDialog extends Component<AddExpenseDialogSignature> {
   @service declare billCategories: BillCategoriesService;
@@ -165,7 +166,8 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
           data-test-expense-use-funds
         >Gave rent or money to someone at home?
           <LinkTo
-            @route="authenticated.expenses.funds"
+            @route="authenticated.funds"
+            @query={{hash move="put" month=null}}
             class="font-semibold whitespace-nowrap text-primary hover:text-primary-hover"
           >Use Funds ›</LinkTo></p>
       </div>

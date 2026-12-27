@@ -102,11 +102,11 @@ module(
       assert.deepEqual(fields(), bought);
     });
 
-    test('it points to Funds for money given to someone at home', async function (assert) {
+    test('it points to Move money for money given to someone at home', async function (assert) {
       // GIVEN Rabbi (owner) opens Add expense
       // WHEN  the form shows
       // THEN  it says rent or money given to someone at home is recorded on
-      //       Funds, with a link there
+      //       Funds, with a link that opens Move money there
       (this.owner as unknown as { setupRouter(): void }).setupRouter();
       worker.use(
         ...membersApi([owner]),
@@ -133,7 +133,7 @@ module(
         .hasText('Gave rent or money to someone at home? Use Funds ›');
       assert
         .dom('[data-test-expense-use-funds] a')
-        .hasAttribute('href', '/expenses/funds');
+        .hasAttribute('href', '/funds?move=put');
     });
 
     test('opened from money I hold, it starts there; another choice starts at the pocket', async function (assert) {

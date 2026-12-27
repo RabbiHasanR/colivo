@@ -229,4 +229,25 @@ module('Integration | Component | funds/move-money-dialog', function (hooks) {
       assert.strictEqual(new Set(ids).size, 1, 'one id');
     });
   }
+
+  test('it points to Add expense for money paid to someone outside the home', async function (assert) {
+    // GIVEN Rabbi (owner) opens Move money
+    // WHEN  the form shows
+    // THEN  it says money paid to a shop, the landlord or a company is
+    //       recorded on Expenses, with a link that opens Add expense there
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+
+    await render(
+      <template>
+        <MoveMoneyDialog @move="put" @onClose={{noop}} @onSaved={{noop}} />
+      </template>,
+    );
+
+    assert
+      .dom('[data-test-move-use-expenses]')
+      .hasText('Paid a shop, the landlord or a company? Use Expenses ›');
+    assert
+      .dom('[data-test-move-use-expenses] a')
+      .hasAttribute('href', '/expenses?add=groceries');
+  });
 });
