@@ -327,21 +327,23 @@ After this phase, groceries are recorded with who paid and from where.
 - Each page of Expenses asks only for what it shows; Give money has a
   "‹ Funds" link; logging out asks nothing more.
 
-## Phase 5 — Bills, payments and confirmation 🔎 Groups 1–9 built, 10–12 planned
+## Phase 5 — Bills, payments and confirmation 🔎 Built, manual checks left
 
 `[backend] [web]`
 
-_As built (22–24 Dec 2026, `specs/2026-12-22-bills-and-payments/`, groups
-1–9): I paid is one page for every purpose, and the owner or a manager
-records a payment for anyone; whoever got the money confirms it. Expenses
-lists the month's bills, and Bills to pay shows what the home still owes,
-earlier months and estimates included, against the home fund's cash. A
-holder pays a bill or gives a member money for it. Rejected entries are
-fixed and sent again, groceries are recorded for another member, purchases
-are returned or exchanged, and confirmed entries are corrected with every
-version kept. A refund counts once the member confirms it. Rabbi's I paid
-matches October 2026 to the paisa. Deposits wait for Phase 7, balances and
-month close for Phase 6._
+_As built (22–27 Dec 2026, `specs/2026-12-22-bills-and-payments/`): money is
+entered in two places with one form each. **Expenses** has what left the
+home, groceries, bills and household things, and what is still to pay,
+earlier months and estimates included, against the home fund's cash.
+**Funds** has what is still in someone's hands: money put in, given, handed
+over and refunded. The owner or a manager records a payment for anyone;
+whoever got the money confirms it. A bill or a purpose that isn't in the
+list is typed in, and the owner or a manager can save a new bill in the same
+save. Rejected entries are fixed and sent again, groceries are recorded for
+another member, purchases are returned or exchanged, and confirmed entries
+are corrected with every version kept. A refund counts once the member
+confirms it. Rabbi's I paid matches October 2026 to the paisa. Deposits wait
+for Phase 7, balances and month close for Phase 6._
 
 After this phase, every money movement is reported with proof and confirmed.
 
@@ -378,7 +380,7 @@ After this phase, every money movement is reported with proof and confirmed.
 - A **refund** to a member counts only after the member confirms receipt;
   "Not received" sends it back.
 
-### Expenses and Funds (added 24 Dec 2026, planned)
+### Expenses and Funds (added 24 Dec 2026)
 
 - **Expenses**: money that left the home. One list and one **Add expense**
   form for groceries, bills and household things, with unpaid bills on **To

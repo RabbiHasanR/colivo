@@ -522,6 +522,16 @@ these are the choices later phases build on.
 - **An edit's body is tagged by kind,** so a refusal names its fields
   `body.<kind>.<field>`; the web's entry forms read them with
   `entryRefusal`.
+- **Money has two places on the web, with one form each.** Expenses is money
+  that left the home (Add expense); Funds is money still in someone's hands
+  (Move money). The open form is in the address (`/expenses?add=bill`,
+  `/funds?move=give`), so any page can link straight to it.
+- **A one-off bill is a Household bill with its name in `note`.** The API
+  sends the name to show (`bill_name`, and `name` on a bill), so the web never
+  works it out.
+- **`new_bill` saves a bill to our bills with its entry,** in one request and
+  one transaction: both or neither. The bill is added last, after every check,
+  so a refused entry adds nothing.
 
 ## Project conventions
 

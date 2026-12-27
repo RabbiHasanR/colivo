@@ -502,3 +502,9 @@ Added on 24 Dec 2026, before the merge
   on the web screens these replace; the mobile screens follow in Phase 10.
 - `specs/roadmap.md`: Phase 5's "as built" note.
 - Tell the user to run `/changelog` before merging.
+
+_Done on 27 Dec 2026, except the manual checks and `/changelog`, which are the
+user's. The security review of groups 10 and 11 found nothing to fix. The
+layout check at 320, 768 and 1280 px found one thing, now fixed: a popup
+opened from a table row cut its text off. Also fixed: a rejected payment could
+be sent again after its bill was removed (T28.19)._
