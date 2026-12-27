@@ -241,7 +241,6 @@ export const schemas = [
     taken_receipt_id: true,
     return_reason: true,
     money_back: true,
-    counted: true,
     waiting_for: true,
     can_confirm: true,
     can_withdraw: true,
@@ -259,10 +258,8 @@ export const schemas = [
     // Its receipt's link and type, on its page (group 11).
     receipt_url: true,
     receipt_type: true,
-    // The funds a save changed and what each member can spend after it, in
-    // its answer only (group 14).
+    // The funds a save changed, in its answer only (group 14).
     funds: true,
-    spendable_by: true,
     // On its page: its returns, what is left to give back and of its pocket
     // part, and whether the viewer may record a return (Phase 5).
     returns: true,
@@ -274,6 +271,8 @@ export const schemas = [
     previous_amount: true,
     replaced_by: true,
   }),
+  // Who paid something in a month, for Expenses' filter (Phase 5, group 14).
+  resource<Schemas['MemberRef']>('payer', { name: true }),
   // A fund, its keepers (group 3), its holders' cash and a month's money in
   // and out (group 4), and the money with shoppers (group 5); each member's
   // money put in, for Home's I put in (group 11).

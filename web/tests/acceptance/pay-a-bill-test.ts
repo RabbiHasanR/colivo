@@ -29,6 +29,7 @@ import {
   entriesApi,
   entriesMonth,
   entry,
+  spendableApi,
   spends,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
@@ -63,11 +64,7 @@ module('Acceptance | pay a bill', function (hooks) {
       loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
       ...uploadsApi(),
       ...fundsApi(funds),
-      entriesApi(
-        entriesMonth({
-          spendable_by: [spends(MARUF, { given_for_bills: '1500.00' })],
-        }),
-      ),
+      spendableApi([spends(MARUF, { given_for_bills: '1500.00' })]),
       billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
       ...billCategoriesApi([billCategory({ paid_to: paidToRahima })]),
       ...contactsApi([]),

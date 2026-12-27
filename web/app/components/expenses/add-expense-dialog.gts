@@ -11,7 +11,7 @@ import type BillsService from '../../services/bills';
 import type { Bill, BillsToPay } from '../../services/bills';
 import type ContactsService from '../../services/contacts';
 import type EntriesService from '../../services/entries';
-import type { EntriesMonth, Entry } from '../../services/entries';
+import type { Entry, MemberSpendable } from '../../services/entries';
 import type MembersService from '../../services/members';
 import { eq } from '../../utils/template';
 import { choiceClasses } from '../ui/choice-classes';
@@ -33,7 +33,7 @@ interface Choices {
   categories: BillCategory[];
   contacts: Array<{ id: string; name: string }>;
   toPay: BillsToPay;
-  spendableBy: EntriesMonth['spendable_by'];
+  spendableBy: MemberSpendable[];
 }
 
 interface AddExpenseDialogSignature {

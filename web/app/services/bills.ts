@@ -123,10 +123,10 @@ export default class BillsService extends Service {
    */
   async changed(): Promise<void> {
     this.store.markStale('entry');
-    const { month, asked } = this.entries;
-    const shown = month ? asked : this.toPayAsked;
+    const { summary, asked } = this.entries;
+    const shown = summary ? asked.month : this.toPayAsked;
     await Promise.all([
-      month || this.toPay ? this.readToPay(shown) : null,
+      summary || this.toPay ? this.readToPay(shown) : null,
       this.homeSummary.changed(),
     ]);
   }

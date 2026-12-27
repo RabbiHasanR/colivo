@@ -33,6 +33,7 @@ import {
   saveGiveApi,
   saveGroceriesApi,
   saveHandoverApi,
+  spendableApi,
   spends,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
@@ -160,7 +161,6 @@ module('Acceptance | funds', function (hooks) {
             can_withdraw: true,
           }),
           funds: fundsNow(),
-          spendable_by: [],
         }),
         putIn,
       ),
@@ -210,7 +210,6 @@ module('Acceptance | funds', function (hooks) {
             status: 'confirmed',
             can_confirm: false,
             funds: fundsNow(),
-            spendable_by: [],
           },
         });
       }),
@@ -220,11 +219,7 @@ module('Acceptance | funds', function (hooks) {
     // Shusil logs in on this computer.
     worker.use(
       loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }),
-      entriesApi(
-        entriesMonth({
-          spendable_by: [spends(SHUSIL, { grocery_fund: '2000.00' })],
-        }),
-      ),
+      spendableApi([spends(SHUSIL, { grocery_fund: '2000.00' })]),
     );
     await visit('/');
     assert
@@ -305,7 +300,6 @@ module('Acceptance | funds', function (hooks) {
             can_withdraw: true,
           }),
           funds: fundsNow(),
-          spendable_by: [],
         }),
         given,
       ),
@@ -351,7 +345,6 @@ module('Acceptance | funds', function (hooks) {
             can_withdraw: true,
           }),
           funds: fundsNow(),
-          spendable_by: [],
         };
       }, handed),
     );
@@ -400,7 +393,6 @@ module('Acceptance | funds', function (hooks) {
             status: 'confirmed',
             can_confirm: false,
             funds: fundsNow(),
-            spendable_by: [],
           },
         });
       }),
@@ -464,11 +456,11 @@ module('Acceptance | funds', function (hooks) {
           data: fundsNow(),
         }),
       ),
-      http.get('*/api/v1/entries', () =>
+      http.get('*/api/v1/entries/spendable', () =>
         HttpResponse.json({
           success: true,
           message: 'Entries',
-          data: entriesMonth({ spendable_by: spendable() }),
+          data: spendable(),
         }),
       ),
       http.post('*/api/v1/entries/:id/confirm', () => {
@@ -482,7 +474,6 @@ module('Acceptance | funds', function (hooks) {
             waiting_for: null,
             can_confirm: false,
             funds: fundsNow(),
-            spendable_by: spendable(),
           },
         });
       }),
@@ -570,7 +561,6 @@ module('Acceptance | funds', function (hooks) {
             can_withdraw: true,
           }),
           funds: fundsNow(),
-          spendable_by: [],
         };
       }, handed),
       logOut,
@@ -621,7 +611,6 @@ module('Acceptance | funds', function (hooks) {
             status: 'confirmed',
             can_confirm: false,
             funds: fundsNow(),
-            spendable_by: [],
           },
         });
       }),

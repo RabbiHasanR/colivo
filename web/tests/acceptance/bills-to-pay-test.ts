@@ -29,7 +29,11 @@ import {
 } from 'colivo-web/tests/helpers/bills';
 import { contactsApi } from 'colivo-web/tests/helpers/contacts';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
-import { entriesApi, entry } from 'colivo-web/tests/helpers/entries';
+import {
+  entriesApi,
+  entriesMonth,
+  entry,
+} from 'colivo-web/tests/helpers/entries';
 import {
   fundsApi,
   groceryFund,
@@ -97,6 +101,7 @@ module('Acceptance | bills to pay', function (hooks) {
           status: 'confirmed',
         });
         worker.use(
+          entriesApi(entriesMonth({ entries: [payment] })),
           billsToPayApi(
             billsToPay({
               free_to_spend: '500.00',

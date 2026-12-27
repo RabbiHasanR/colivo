@@ -9,27 +9,34 @@ import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
 import type { Bill } from '../../services/bills';
 import type EntriesService from '../../services/entries';
-import type { EntriesMonth, Entry, EntryRow } from '../../services/entries';
+import type {
+  EntriesMonth,
+  Entry,
+  EntryRow,
+  MonthSummary,
+} from '../../services/entries';
 import type SessionService from '../../services/session';
+import { ApiError } from '../../utils/api-error';
 import { linesLeft, nowOursText } from '../../utils/bills';
 import { dayMonth } from '../../utils/dates';
 import {
   billNote,
   expenseName,
   expenseType,
-  filterEntries,
   notCountedText,
   paidFromText,
+  rowsOn,
   SOURCE_FILTERS,
-  spentOn,
   type EntryFilters,
 } from '../../utils/entries';
 import { formatTaka } from '../../utils/money';
 import { byName, firstName } from '../../utils/names';
 import { onOwnControl } from '../../utils/rows';
+import { eq } from '../../utils/template';
 import StatCard from '../home/stat-card';
-import { buttonClasses } from '../ui/button';
+import Button, { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
+import FormError from '../ui/form-error';
 import MonthHeader from '../layout/month-header';
 import ScrollBox from '../ui/scroll-box';
 import Select, { type SelectOption } from '../ui/select';
@@ -58,9 +65,17 @@ const STATUSES: SelectOption[] = [
 const addedByOther = (entry: EntryRow): boolean =>
   entry.created_by !== entry.member.name;
 
+const payerOf = ({ member }: EntryRow) => member;
+
 /** Whether it counts in no total, now or later: its amount is struck through. */
 const neverCounts = ({ status }: EntryRow): boolean =>
   status === 'rejected' || status === 'withdrawn';
+
+/** What Expenses reads itself: a filter's rows, or more of those on screen. */
+type Read = 'filtered' | 'more';
+
+/** Said by the filters, or by Show more. */
+const COULDNT_READ = "Couldn't load the expenses. Try again.";
 
 /** The address without Add expense. */
 const CLOSED = { add: null, bill: null, name: null, from: null };
@@ -96,9 +111,12 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   readonly sources = SOURCE_FILTERS;
   readonly statuses = STATUSES;
 
-  @tracked filters: EntryFilters = { member: '', source: '', status: '' };
   /** What Add expense last saved here, in words. */
   @tracked saved = '';
+  /** The last read that failed, and the rows on screen as it was asked. */
+  @tracked private failed: { what: Read; over: EntriesMonth | null } | null =
+    null;
+  @tracked readsMore = false;
 
   get myId(): string {
     return this.session.me?.membership.id ?? '';
@@ -110,36 +128,36 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   }
 
   /**
-   * What is left to pay, for the card and the tab: as the month's entries
-   * say, or its bills to pay once those are read (B74).
+   * What is left to pay, for the card and the tab: as the month's cards say,
+   * or its bills to pay once those are read (B74).
    */
-  get stillToPay(): EntriesMonth['to_pay'] {
-    const { month } = this.entries;
+  get stillToPay(): MonthSummary['to_pay'] {
+    const { summary } = this.entries;
     const { toPay } = this.bills;
-    if (toPay && toPay.month === month?.month) {
+    if (toPay && toPay.month === summary?.month) {
       return { total: toPay.total, count: linesLeft(toPay).length };
     }
-    return month?.to_pay ?? { total: '0', count: 0 };
+    return summary?.to_pay ?? { total: '0', count: 0 };
   }
 
-  /** Whether a filter is on; To pay hides them, so there none is. */
-  get isFiltered(): boolean {
-    return !this.showsToPay && Object.values(this.filters).some(Boolean);
+  /** The filters chosen, kept while Expenses is open (Phase 5, B83). */
+  get filters(): EntryFilters {
+    return this.entries.asked;
   }
 
   /**
    * What the month spent, as the server says (B53); with a filter on, what
-   * the expenses it keeps come to (B80).
+   * the expenses it keeps come to (B80). To pay has no filters.
    */
-  get spent(): EntriesMonth['spent'] {
-    const { month } = this.entries;
-    if (month && !this.isFiltered) return month.spent;
-    return spentOn(this.expenses, this.filters);
+  get spent(): MonthSummary['spent'] {
+    const { cards, summary } = this.entries;
+    const shown = this.showsToPay ? summary : cards;
+    return shown?.spent ?? { total: '0', groceries: '0', bills: '0' };
   }
 
   /** Why what the filters keep isn't counted, if it isn't (B81). */
   get notCounted(): string | undefined {
-    return this.isFiltered ? notCountedText(this.filters.status) : undefined;
+    return this.showsToPay ? undefined : notCountedText(this.filters.status);
   }
 
   /** What was spent, and what is still to pay (B53). */
@@ -178,23 +196,28 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     ];
   }
 
-  /** The month's groceries and bills paid. */
+  /** The month's groceries and bills paid, as far as they are loaded. */
   get expenses(): EntryRow[] {
     return this.entries.month?.entries ?? [];
   }
 
-  /** Those of the tab on screen that the filters keep. */
+  /**
+   * Those of the tab on screen that the filters keep: the server chose them,
+   * and one decided since leaves at once (Phase 5, B88).
+   */
   get rows(): EntryRow[] {
-    const kind = { groceries: 'grocery', bills: 'bill' }[this.args.tab];
-    const onTab = this.expenses.filter((each) => !kind || each.kind === kind);
-    return filterEntries(onTab, this.filters);
+    return rowsOn(this.args.tab, this.expenses, this.filters);
   }
 
-  /** Who paid: everyone, me, then each other payer of the month A to Z. */
+  /**
+   * Who paid: everyone, me, then each other payer of the month A to Z, one
+   * just saved included.
+   */
   get payers(): SelectOption[] {
     const others = new Map<string, string>();
-    for (const { member } of this.expenses) {
-      if (member.id !== this.myId) others.set(member.id, member.name);
+    const paid = this.entries.summary?.payers ?? [];
+    for (const { id, name } of [...paid, ...this.expenses.map(payerOf)]) {
+      if (id !== this.myId) others.set(id, name);
     }
     return [
       { value: '', label: 'Everyone' },
@@ -205,8 +228,35 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     ];
   }
 
-  @action filterBy(field: keyof EntryFilters, value: string): void {
-    this.filters = { ...this.filters, [field]: value };
+  /** What couldn't be read, said until other rows are on screen. */
+  get couldntRead(): Read | undefined {
+    const { failed } = this;
+    return failed?.over === this.entries.month ? failed?.what : undefined;
+  }
+
+  @action async filterBy(
+    filter: keyof EntryFilters,
+    value: string,
+  ): Promise<void> {
+    await this.read('filtered', () => this.entries.filterBy(filter, value));
+  }
+
+  @action async showMore(): Promise<void> {
+    this.readsMore = true;
+    await this.read('more', () => this.entries.showMore());
+    this.readsMore = false;
+  }
+
+  /** Read what was asked for, or say that it can't be. */
+  private async read(what: Read, ask: () => Promise<void>): Promise<void> {
+    const over = this.entries.month;
+    this.failed = null;
+    try {
+      await ask();
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      this.failed = { what, over };
+    }
   }
 
   paidFrom = (entry: EntryRow): string => paidFromText(entry, this.myId);
@@ -301,6 +351,9 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
         />
       {{/unless}}
     </div>
+    {{#if (eq this.couldntRead "filtered")}}
+      <FormError data-test-couldnt-read>{{COULDNT_READ}}</FormError>
+    {{/if}}
     {{#if this.showsToPay}}
       {{! Another month opens To pay again, on that month's bills. }}
       {{#each (array @month) key="@identity" as |month|}}
@@ -382,6 +435,19 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
           </table>
         </ScrollBox>
       </Card>
+      {{#if this.entries.month.next_cursor}}
+        <div class="flex flex-col items-center gap-2">
+          <Button
+            @variant="secondary"
+            disabled={{this.readsMore}}
+            {{on "click" this.showMore}}
+            data-test-show-more
+          >{{if this.readsMore "Loading…" "Show more"}}</Button>
+          {{#if (eq this.couldntRead "more")}}
+            <FormError data-test-couldnt-read>{{COULDNT_READ}}</FormError>
+          {{/if}}
+        </div>
+      {{/if}}
     {{/if}}
     {{#if @add}}
       <AddExpenseDialog

@@ -46,15 +46,20 @@ export interface Records {
 
 /**
  * A read kept in the cache as `records` (B70): answered from it while
- * fresh, and marked stale with the other reads of its type (B72).
+ * fresh, and marked stale with the other reads of its type (B72), or of
+ * `types` when it says more than its records do.
  */
-export function readRequest(path: string, records: Records) {
+export function readRequest(
+  path: string,
+  records: Records,
+  types: string[] = [records.resource],
+) {
   const url = apiUrl(path);
   return {
     url,
     method: 'GET' as const,
     options: { ...records },
-    cacheOptions: { key: cacheKey(url), types: [records.resource] },
+    cacheOptions: { key: cacheKey(url), types },
   };
 }
 

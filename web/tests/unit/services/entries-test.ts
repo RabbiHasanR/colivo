@@ -1,5 +1,5 @@
 import { module, test } from 'qunit';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { setupTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
@@ -56,8 +56,11 @@ import {
   saveGiveApi,
   saveGroceriesApi,
   saveHandoverApi,
+  monthSummary,
+  spendableApi,
   spends,
   spent,
+  summaryApi,
 } from 'colivo-web/tests/helpers/entries';
 import {
   GROCERY_FUND_ID,
@@ -93,12 +96,11 @@ const hijams = entry({
 /** The answer's part about the funds: the grocery fund, changed. */
 const changedFunds = (fields: Parameters<typeof groceryFund>[0] = {}) => ({
   funds: [groceryFund(fields)],
-  spendable_by: [],
 });
 
 module('Unit | Service | entries', function (hooks) {
   setupTest(hooks);
-  setupMsw(hooks);
+  setupMsw(hooks, summaryApi());
 
   test("a member's waiting save is added to the month read, with no second read", async function (assert) {
     // GIVEN December's groceries, Hijam's ৳620 of 10 Dec, were read
@@ -108,7 +110,7 @@ module('Unit | Service | entries', function (hooks) {
     const log = requestLog();
     worker.use(
       log.handler,
-      entriesApi(entriesMonth({ entries: [hijams], spent: spent('620.00') })),
+      entriesApi(entriesMonth({ entries: [hijams] })),
       saveGroceriesApi(() => entry()),
     );
     const entries = entriesService(this.owner);
@@ -142,7 +144,7 @@ module('Unit | Service | entries', function (hooks) {
         const data =
           month === '2026-11-01'
             ? { ...november, entries: novemberEntries }
-            : entriesMonth({ entries: [hijams], spent: spent('620.00') });
+            : entriesMonth({ entries: [hijams] });
         return HttpResponse.json({ success: true, message: 'Entries', data });
       }),
       saveGroceriesApi(() => {
@@ -162,6 +164,7 @@ module('Unit | Service | entries', function (hooks) {
     assert.deepEqual(await log.sent(), [
       'POST entries/groceries',
       'GET entries?month=2026-11-01',
+      'GET entries/summary?month=2026-11-01',
     ]);
     assert.deepEqual(
       entries.month?.entries.map((each) => each.id),
@@ -179,7 +182,7 @@ module('Unit | Service | entries', function (hooks) {
     const log = requestLog();
     worker.use(
       log.handler,
-      entriesApi(entriesMonth({ entries: [hijams], spent: spent('620.00') })),
+      entriesApi(entriesMonth({ entries: [hijams] })),
       mealMonthApi(mealMonth()),
       saveGroceriesApi(() => ({
         ...entry({ status: 'confirmed', created_by: 'Rabbi Hasan' }),
@@ -199,13 +202,14 @@ module('Unit | Service | entries', function (hooks) {
       entries.month?.entries.map((each) => each.id),
       [ENTRY_ID, HIJAMS_ID],
     );
-    assert.strictEqual(entries.month?.spent.groceries, '1070.00');
+    assert.strictEqual(entries.summary?.spent.groceries, '1070.00');
     await meals.readMonth();
     await entries.readMonth();
     assert.deepEqual(await log.sent(), [
       'POST entries/groceries',
       'GET meals',
       'GET entries',
+      'GET entries/summary',
     ]);
   });
 
@@ -224,7 +228,8 @@ module('Unit | Service | entries', function (hooks) {
     });
     worker.use(
       log.handler,
-      entriesApi(entriesMonth({ spent: spent('800.00') })),
+      entriesApi(),
+      summaryApi({ spent: spent('800.00') }),
       billsToPayApi(),
       payBillApi(() => ({ ...internet, spent: spent('800.00', '1050.00') })),
     );
@@ -242,7 +247,7 @@ module('Unit | Service | entries', function (hooks) {
       receipt_id: RECEIPT_ID,
     });
 
-    assert.deepEqual(entries.month?.spent, {
+    assert.deepEqual(entries.summary?.spent, {
       total: '1850.00',
       groceries: '800.00',
       bills: '1050.00',
@@ -269,7 +274,6 @@ module('Unit | Service | entries', function (hooks) {
       entriesApi(
         entriesMonth({
           entries: [entry({ can_confirm: true }), hijams],
-          spent: spent('620.00'),
         }),
       ),
       decideEntryApi({
@@ -284,7 +288,7 @@ module('Unit | Service | entries', function (hooks) {
     await entries.confirm(entry());
 
     assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
-    assert.strictEqual(entries.month?.spent.groceries, '1070.00');
+    assert.strictEqual(entries.summary?.spent.groceries, '1070.00');
   });
 
   test('confirming groceries edited since shows them as they are now on their page', async function (assert) {
@@ -532,29 +536,29 @@ module('Unit | Service | entries', function (hooks) {
     ]);
   });
 
-  test('after a give, the month on screen says what each member can spend now, with no read', async function (assert) {
-    // GIVEN Expenses shows December, where only Shusil can spend: ৳2,000 of
-    //       the grocery fund
-    // WHEN  he gives Maruf ৳500 of it
-    // THEN  only the give is sent; the month says Shusil can spend ৳1,500 of
-    //       the fund, and Maruf nothing until he confirms it
+  test('after a give, only its save is sent, and Add expense reads what each member can spend now', async function (assert) {
+    // GIVEN Expenses shows December, and Add expense read that only Shusil
+    //       can spend: ৳2,000 of the grocery fund
+    // WHEN  he gives Maruf ৳500 of it, then Add expense opens again
+    // THEN  only the give is sent; then what each can spend is read again:
+    //       Shusil ৳1,500, and Maruf nothing until he confirms it
     const log = requestLog();
     const now = [spends(SHUSIL, { grocery_fund: '1500.00' })];
     worker.use(
       log.handler,
-      entriesApi(
-        entriesMonth({
-          spendable_by: [spends(SHUSIL, { grocery_fund: '2000.00' })],
-        }),
-      ),
-      saveGiveApi((fields) => ({
-        ...entry({ id: fields.id, kind: 'give', fund: 'grocery' }),
-        funds: [groceryFund()],
-        spendable_by: now,
-      })),
+      entriesApi(),
+      spendableApi([spends(SHUSIL, { grocery_fund: '2000.00' })]),
+      saveGiveApi((fields) => {
+        worker.use(log.handler, spendableApi(now));
+        return {
+          ...entry({ id: fields.id, kind: 'give', fund: 'grocery' }),
+          funds: [groceryFund()],
+        };
+      }),
     );
     const entries = entriesService(this.owner);
     await entries.readMonth();
+    await entries.spendableBy();
     log.clear();
 
     await entries.give({
@@ -566,7 +570,7 @@ module('Unit | Service | entries', function (hooks) {
     });
 
     assert.deepEqual(await log.sent(), ['POST entries/give']);
-    assert.deepEqual(entries.month?.spendable_by, now);
+    assert.deepEqual(await entries.spendableBy(), now);
   });
 
   test('money given with a new bill has our bills read again when next listed', async function (assert) {
@@ -641,8 +645,8 @@ module('Unit | Service | entries', function (hooks) {
       worker.use(
         log.handler,
         movesApi(movesMonth({ entries: [refund] })),
-        saveGiveApi(() => ({ ...answered, funds: [], spendable_by: [] })),
-        saveHandoverApi(() => ({ ...answered, funds: [], spendable_by: [] })),
+        saveGiveApi(() => ({ ...answered, funds: [] })),
+        saveHandoverApi(() => ({ ...answered, funds: [] })),
       );
       const entries = entriesService(this.owner);
       await entries.openMoves();
@@ -783,9 +787,7 @@ module('Unit | Service | entries', function (hooks) {
     });
     worker.use(
       log.handler,
-      entriesApi(
-        entriesMonth({ entries: [entry(), hijams], spent: spent('620.00') }),
-      ),
+      entriesApi(entriesMonth({ entries: [entry(), hijams] })),
       entryApi(entry({ can_edit: true })),
       editEntryApi(edited),
     );
@@ -828,7 +830,6 @@ module('Unit | Service | entries', function (hooks) {
             ? entriesMonth({ month: '2026-11-01' })
             : entriesMonth({
                 entries: [entry(), hijams],
-                spent: spent('620.00'),
               });
         return HttpResponse.json({ success: true, message: 'Entries', data });
       }),
@@ -849,6 +850,7 @@ module('Unit | Service | entries', function (hooks) {
     assert.deepEqual(await log.sent(), [
       `PUT entries/${ENTRY_ID}`,
       'GET entries?month=2026-11-01',
+      'GET entries/summary?month=2026-11-01',
     ]);
   });
 
@@ -923,9 +925,9 @@ module('Unit | Service | entries', function (hooks) {
       entriesApi(
         entriesMonth({
           entries: [entry(fromTheFund), hijams],
-          spent: spent('1070.00'),
         }),
       ),
+      summaryApi({ spent: spent('1070.00') }),
       deleteEntryApi({
         ...entry({
           ...fromTheFund,
@@ -951,7 +953,7 @@ module('Unit | Service | entries', function (hooks) {
       entries.month?.entries.map(({ id }) => id),
       [HIJAMS_ID],
     );
-    assert.strictEqual(entries.month?.spent.groceries, '620.00');
+    assert.strictEqual(entries.summary?.spent.groceries, '620.00');
     log.clear();
     await meals.readMonth();
     await entries.readMonth();
@@ -959,6 +961,7 @@ module('Unit | Service | entries', function (hooks) {
     assert.deepEqual(await log.sent(), [
       'GET meals',
       'GET entries',
+      'GET entries/summary',
       'GET funds',
     ]);
   });
@@ -1042,7 +1045,8 @@ module('Unit | Service | entries', function (hooks) {
     const pending = { id: CORRECTION_ID, amount: '430.00' };
     worker.use(
       log.handler,
-      entriesApi(entriesMonth({ entries: [eggs], spent: spent('340.00') })),
+      entriesApi(entriesMonth({ entries: [eggs] })),
+      summaryApi({ spent: spent('340.00') }),
       correctEntryApi(() => correctionEntry()),
       entryApi({ ...eggs, pending_correction: pending }),
     );
@@ -1061,7 +1065,7 @@ module('Unit | Service | entries', function (hooks) {
       entries.month?.entries.map((each) => each.pending_correction),
       [pending],
     );
-    assert.strictEqual(entries.month?.spent.groceries, '340.00');
+    assert.strictEqual(entries.summary?.spent.groceries, '340.00');
   });
 
   test("the owner's correction takes its entry's place in the month on screen, with no read", async function (assert) {
@@ -1072,7 +1076,8 @@ module('Unit | Service | entries', function (hooks) {
     const log = requestLog();
     worker.use(
       log.handler,
-      entriesApi(entriesMonth({ entries: [eggs], spent: spent('340.00') })),
+      entriesApi(entriesMonth({ entries: [eggs] })),
+      summaryApi({ spent: spent('340.00') }),
       correctEntryApi(() => ({
         ...correctionEntry({ status: 'confirmed' }),
         spent: spent('430.00'),
@@ -1091,7 +1096,7 @@ module('Unit | Service | entries', function (hooks) {
       entries.month?.entries.map((each) => each.id),
       [CORRECTION_ID],
     );
-    assert.strictEqual(entries.month?.spent.groceries, '430.00');
+    assert.strictEqual(entries.summary?.spent.groceries, '430.00');
   });
 
   for (const decision of ['confirm', 'reject', 'withdraw'] as const) {
@@ -1119,10 +1124,14 @@ module('Unit | Service | entries', function (hooks) {
           HttpResponse.json({
             success: true,
             message: 'Entries',
-            data: entriesMonth({
-              entries: [listed],
-              spent: spent(listed.amount),
-            }),
+            data: entriesMonth({ entries: [listed] }),
+          }),
+        ),
+        http.get('*/api/v1/entries/summary', () =>
+          HttpResponse.json({
+            success: true,
+            message: 'Entries',
+            data: monthSummary({ spent: spent(listed.amount) }),
           }),
         ),
         decideEntryApi(decided),
@@ -1144,7 +1153,7 @@ module('Unit | Service | entries', function (hooks) {
         ]),
         [[after.id, null]],
       );
-      assert.strictEqual(entries.month?.spent.groceries, after.amount);
+      assert.strictEqual(entries.summary?.spent.groceries, after.amount);
     });
   }
 
@@ -1152,13 +1161,14 @@ module('Unit | Service | entries', function (hooks) {
     test(`once a return is ${how}, the month on screen is read again and says what it spent now`, async function (assert) {
       // GIVEN Expenses shows December: Maruf's ৳450 of groceries, confirmed
       // WHEN  the owner records a return of ৳100 of it, or confirms Maruf's
-      // THEN  the month is read again, once: ৳350 of the entry counts, and
-      //       ৳350 was spent
+      // THEN  the month and its cards are read again, once: the entry has
+      //       ৳100 back, and ৳350 was spent
       const log = requestLog();
-      const bought = entry({ status: 'confirmed', counted: '450.00' });
+      const bought = entry({ status: 'confirmed' });
       const returned = returnEntry({ status: 'confirmed', amount: '100.00' });
       worker.use(
-        entriesApi(entriesMonth({ entries: [bought], spent: spent('450.00') })),
+        entriesApi(entriesMonth({ entries: [bought] })),
+        summaryApi({ spent: spent('450.00') }),
       );
       const entries = entriesService(this.owner);
       await entries.openMonth();
@@ -1166,10 +1176,10 @@ module('Unit | Service | entries', function (hooks) {
         log.handler,
         entriesApi(
           entriesMonth({
-            entries: [{ ...bought, money_back: '100.00', counted: '350.00' }],
-            spent: spent('350.00'),
+            entries: [{ ...bought, money_back: '100.00' }],
           }),
         ),
+        summaryApi({ spent: spent('350.00') }),
         saveReturnApi(() => returned),
         decideEntryApi(returned),
       );
@@ -1187,9 +1197,9 @@ module('Unit | Service | entries', function (hooks) {
       if (how === 'confirmed') await entries.confirm(returned);
 
       const reads = (await log.sent()).filter((each) => each.startsWith('GET'));
-      assert.deepEqual(reads, ['GET entries']);
-      assert.strictEqual(entries.month?.entries[0]?.counted, '350.00');
-      assert.strictEqual(entries.month?.spent.total, '350.00');
+      assert.deepEqual(reads.sort(), ['GET entries', 'GET entries/summary']);
+      assert.strictEqual(entries.month?.entries[0]?.money_back, '100.00');
+      assert.strictEqual(entries.summary?.spent.total, '350.00');
     });
   }
 
@@ -1279,7 +1289,10 @@ module('Unit | Service | entries', function (hooks) {
 
     await entries.openMonth('2026-11-01');
 
-    assert.deepEqual(await log.sent(), ['GET entries?month=2026-11-01']);
+    assert.deepEqual(await log.sent(), [
+      'GET entries?month=2026-11-01',
+      'GET entries/summary?month=2026-11-01',
+    ]);
   });
 
   for (const what of ['saved', 'withdrawn'] as const) {
@@ -1331,7 +1344,6 @@ module('Unit | Service | entries', function (hooks) {
             holders: [{ ...held, locked: '2000.00', can_spend: '3000.00' }],
           }),
         ],
-        spendable_by: [],
       })),
     );
     const entries = entriesService(this.owner);
@@ -1356,4 +1368,162 @@ module('Unit | Service | entries', function (hooks) {
     );
     assert.strictEqual(funds.shown?.[1]?.holders[0]?.can_spend, '3000.00');
   });
+
+  /** The cards and the rows as the API answers each filter: `slow`'s last. */
+  const answersByMember = (slow: string) => [
+    http.get('*/api/v1/entries', async ({ request }) => {
+      const member = new URL(request.url).searchParams.get('member_id');
+      if (member === slow) await delay(80);
+      const his = member === HIJAM.id ? hijams : entry();
+      return HttpResponse.json({
+        success: true,
+        message: 'Entries',
+        data: entriesMonth({ entries: member ? [his] : [his, hijams] }),
+      });
+    }),
+    http.get('*/api/v1/entries/summary', async ({ request }) => {
+      const member = new URL(request.url).searchParams.get('member_id');
+      if (member === slow) await delay(80);
+      return HttpResponse.json({
+        success: true,
+        message: 'Entries',
+        data: monthSummary({
+          spent: spent(member === HIJAM.id ? '620.00' : '450.00'),
+        }),
+      });
+    }),
+  ];
+
+  test("two filters chosen quickly show the last one's rows and cards, whatever comes last", async function (assert) {
+    // GIVEN Expenses shows December
+    // WHEN  Hijam then Maruf is chosen in Who paid, and Hijam's answers come
+    //       after Maruf's
+    // THEN  Maruf's rows and what he spent are on screen
+    worker.use(...answersByMember(HIJAM.id));
+    const entries = entriesService(this.owner);
+    await entries.openMonth();
+
+    await Promise.all([
+      entries.filterBy('member', HIJAM.id),
+      entries.filterBy('member', MARUF.id),
+    ]);
+
+    assert.deepEqual(
+      entries.month?.entries.map(({ id }) => id),
+      [ENTRY_ID],
+    );
+    assert.strictEqual(entries.cards?.spent.total, '450.00');
+  });
+
+  test('rows of the next page that come once another filter is on are left out', async function (assert) {
+    // GIVEN Expenses shows Hijam's row of December, with more to come
+    // WHEN  Show more is pressed, then Maruf is chosen in Who paid, and the
+    //       next page comes after Maruf's row
+    // THEN  only Maruf's row is on screen
+    worker.use(
+      summaryApi(),
+      http.get('*/api/v1/entries', async ({ request }) => {
+        const asked = new URL(request.url).searchParams;
+        if (asked.has('cursor')) await delay(50);
+        const his = asked.get('member_id') === MARUF.id;
+        return HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: entriesMonth({
+            entries: [his ? entry() : hijams],
+            next_cursor: his ? null : 'more',
+          }),
+        });
+      }),
+    );
+    const entries = entriesService(this.owner);
+    await entries.openMonth();
+
+    await Promise.all([
+      entries.showMore(),
+      entries.filterBy('member', MARUF.id),
+    ]);
+
+    assert.deepEqual(
+      entries.month?.entries.map(({ id }) => id),
+      [ENTRY_ID],
+    );
+  });
+
+  for (const [what, saved, listed] of [
+    ['one the filters keep joins at its place', { member: HIJAM }, true],
+    ["one they don't keep doesn't join", { member: MARUF }, false],
+    [
+      "one older than the last row, with more to come, doesn't join",
+      { member: HIJAM, occurred_on: '2026-12-05' },
+      false,
+    ],
+  ] as Array<[string, Partial<Entry>, boolean]>) {
+    test(`a saved expense, with no read of the list: ${what}`, async function (assert) {
+      // GIVEN Expenses shows Hijam's expenses of December: his ৳620 of 10
+      //       Dec, with more to come
+      // WHEN  groceries are saved: his of 12 Dec, Maruf's, or his of 5 Dec
+      // THEN  the list isn't read again; only his of 12 Dec join, first
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        entriesApi(entriesMonth({ entries: [hijams], next_cursor: 'more' })),
+        saveGroceriesApi(() => entry({ ...saved, id: ENTRY_ID })),
+      );
+      const entries = entriesService(this.owner);
+      await entries.openMonth();
+      await entries.filterBy('member', HIJAM.id);
+      log.clear();
+
+      await entries.saveGroceries(groceries());
+
+      assert.false(
+        (await log.sent()).some((each) => each.startsWith('GET entries?')),
+      );
+      assert.deepEqual(
+        entries.month?.entries.map(({ id }) => id),
+        listed ? [ENTRY_ID, HIJAMS_ID] : [HIJAMS_ID],
+      );
+    });
+  }
+
+  for (const [filtered, reads] of [
+    [true, [`GET entries/summary?member_id=${HIJAM.id}`]],
+    [false, []],
+  ] as Array<[boolean, string[]]>) {
+    test(`after a save, the cards are ${filtered ? 'read again once, for the filter on' : "the answer's, with no filter on"}`, async function (assert) {
+      // GIVEN Expenses shows December, for Hijam or for everyone
+      // WHEN  the owner saves ৳450 of groceries, the answer saying December
+      //       spent ৳1,070
+      // THEN  for Hijam his cards are read again, once; for everyone they
+      //       read ৳1,070 with nothing read
+      const log = requestLog();
+      const saved = entry({ status: 'confirmed', member: HIJAM });
+      worker.use(
+        log.handler,
+        entriesApi(entriesMonth({ entries: [hijams] })),
+        summaryApi({ spent: spent('620.00') }),
+        saveGroceriesApi(() => {
+          worker.use(
+            log.handler,
+            summaryApi({ spent: spent(filtered ? '1000.00' : '1.00') }),
+          );
+          return { ...saved, spent: spent('1070.00') };
+        }),
+      );
+      const entries = entriesService(this.owner);
+      await entries.openMonth();
+      if (filtered) await entries.filterBy('member', HIJAM.id);
+      log.clear();
+
+      await entries.saveGroceries(groceries());
+
+      const sent = await log.sent();
+      assert.deepEqual(sent, ['POST entries/groceries', ...reads]);
+      assert.strictEqual(
+        entries.cards?.spent.total,
+        filtered ? '1000.00' : '1070.00',
+      );
+    });
+  }
 });

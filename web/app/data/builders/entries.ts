@@ -1,4 +1,4 @@
-import { readRequest, saveRequest, type Records } from './request';
+import { apiRequest, readRequest, saveRequest, type Records } from './request';
 import type { components } from '../types/api.generated';
 
 type Schemas = components['schemas'];
@@ -8,12 +8,16 @@ export type Entry = Schemas['EntryOut'];
 export type EntryRow = Schemas['EntryRowOut'];
 /**
  * What a save, an edit or a decision answers (B61): the entry, the funds it
- * changed as they are now, and what each member can spend; none of the last
+ * changed as they are now, and what its month spent; none of the last
  * two when no fund changed.
  */
 export type SavedEntry = Schemas['SavedEntryOut'];
-/** A month's groceries and bills, what it spent and has to pay (B6, B74). */
+/** A page of a month's groceries and bills paid (B6; Phase 5, B82). */
 export type EntriesMonth = Schemas['EntriesOut'];
+/** What a month spent and has to pay, and who paid something (Phase 5, B84). */
+export type MonthSummary = Schemas['SummaryOut'];
+/** What a member can spend now, from each shared source (B60). */
+export type MemberSpendable = Schemas['MemberSpendableOut'];
 /** A month's money that moved but stayed at home (Phase 5, B76). */
 export type MovesMonth = Schemas['MovesOut'];
 /** Groceries bought, as the form sends them. */
@@ -51,16 +55,56 @@ export type ReturnReason = Schemas['ReturnReason'];
 
 const ENTRY: Records = { resource: 'entry' };
 
+/** What Expenses is asked for, as the API names it (Phase 5, B83). */
+export interface ExpensesQuery {
+  /** The month's 1st; this month when none is given. */
+  month?: string;
+  kind?: string;
+  member_id?: string;
+  source?: string;
+  status?: string;
+}
+
+/** The cached reads of a tab or filter, or of a page after the first. */
+export const PART_OF_MONTH = 'part-of-month';
+
+/** An address with what of `query` is given, and how its read is marked. */
+function expensesRead(
+  path: string,
+  query: ExpensesQuery & { cursor?: string },
+) {
+  const given = Object.entries(query).filter(([, value]) => value);
+  const wholeMonth = given.every(([name]) => name === 'month');
+  const search = new URLSearchParams(given as Array<[string, string]>);
+  return {
+    path: given.length ? `${path}?${search}` : path,
+    types: ['entry', ...(wholeMonth ? [] : [PART_OF_MONTH])],
+  };
+}
+
 /**
- * A month's groceries and bills paid (its 1st), or this month's with none
- * given: a record per entry, and the month, what it spent and what is still
- * to pay as the answer's meta (B6; Phase 5, B74).
+ * A month's latest groceries and bills paid, or the page after `cursor`: a
+ * record per entry, and the month and the next cursor as the answer's meta
+ * (B6; Phase 5, B82).
  */
-export function getEntries(month?: string) {
-  return readRequest(month ? `entries?month=${month}` : 'entries', {
-    ...ENTRY,
-    list: 'entries',
-  });
+export function getEntries(query: ExpensesQuery = {}, cursor?: string) {
+  const { path, types } = expensesRead('entries', { ...query, cursor });
+  return readRequest(path, { ...ENTRY, list: 'entries' }, types);
+}
+
+/**
+ * The cards of the expenses asked for: a record per member who paid
+ * something, and the rest as the answer's meta (Phase 5, B84). An entry
+ * changes them, so they are marked stale with the entries.
+ */
+export function getSummary(query: ExpensesQuery = {}) {
+  const { path, types } = expensesRead('entries/summary', query);
+  return readRequest(path, { resource: 'payer', list: 'payers' }, types);
+}
+
+/** What each member can spend now: never kept, as anyone may spend (B85). */
+export function getSpendable() {
+  return apiRequest('GET', 'entries/spendable');
 }
 
 /** A month's money that moved, for Funds, read as `getEntries` is (B76). */

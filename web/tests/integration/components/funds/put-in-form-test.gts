@@ -336,7 +336,7 @@ module('Integration | Component | funds/put-in-form', function (hooks) {
           return HttpResponse.json({
             success: true,
             message: 'Entry saved',
-            data: { ...paid, funds: null, spendable_by: null, spent: null },
+            data: { ...paid, funds: null, spent: null },
           });
         }),
         entryApi(paid),

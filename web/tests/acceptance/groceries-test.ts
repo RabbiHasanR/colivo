@@ -26,6 +26,7 @@ import {
   waitingEntriesApi,
   MARUF,
   spent,
+  summaryApi,
 } from 'colivo-web/tests/helpers/entries';
 
 module('Acceptance | groceries', function (hooks) {
@@ -130,9 +131,9 @@ module('Acceptance | groceries', function (hooks) {
               status: 'confirmed',
             }),
           ],
-          spent: spent('300.00'),
         }),
       ),
+      summaryApi({ spent: spent('300.00') }),
       saveGroceriesApi((fields) => ({
         ...entry({
           id: fields.id,

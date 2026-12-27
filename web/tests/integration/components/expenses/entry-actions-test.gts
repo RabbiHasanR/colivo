@@ -12,6 +12,7 @@ import {
   entriesApi,
   entriesMonth,
   entry,
+  summaryApi,
   refundEntry,
 } from 'colivo-web/tests/helpers/entries';
 import EntryActions from 'colivo-web/components/expenses/entry-actions';
@@ -19,7 +20,7 @@ import EntryStatus from 'colivo-web/components/expenses/entry-status';
 
 module('Integration | Component | expenses/entry-actions', function (hooks) {
   setupRenderingTest(hooks);
-  setupMsw(hooks);
+  setupMsw(hooks, summaryApi());
 
   const cases = [
     // [case, what the API says I may do, the buttons]

@@ -123,7 +123,6 @@ module('Acceptance | put money in', function (hooks) {
             status: 'confirmed',
             can_confirm: false,
             funds,
-            spendable_by: [],
           },
         }),
       ),

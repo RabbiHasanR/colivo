@@ -373,7 +373,6 @@ module('Integration | Component | funds/funds-page', function (hooks) {
         waiting_for: null,
         can_confirm: false,
         funds: [grocery, homeFund()],
-        spendable_by: [],
       }),
     );
     await this.owner.lookup('service:entries').openMoves();

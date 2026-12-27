@@ -332,7 +332,6 @@ function grocery(id, on, items, who, amount, status, changes = {}) {
     reject_reason: null,
     reject_note: null,
     waiting_for: null,
-    counted: status === 'confirmed' ? amount : '0.00',
     can_confirm: false,
     can_withdraw: false,
     ...changes,
@@ -709,7 +708,13 @@ const API = {
   entries: {
     month: '2026-12-01',
     entries: GROCERIES,
+    next_cursor: null,
+  },
+  // Phase 5, group 14: Expenses' cards, and who paid.
+  'entries/summary': {
+    month: '2026-12-01',
     spent: { total: '3580.00', groceries: '3580.00', bills: '0.00' },
+    payers: [HIJAM, MARUF, RABBI].map(([id, name]) => ({ id, name })),
   },
   // Phase 5, group 12: Funds' own list, empty unless a page gives some.
   'entries/moves': { month: '2026-12-01', entries: [] },
@@ -1802,8 +1807,16 @@ const EXPENSES = {
     }),
     grocery('x5', '2026-12-01', 'Soap', MARUF, '90.00', 'withdrawn'),
   ],
-  spent: { total: '7090.00', groceries: '3580.00', bills: '3510.00' },
 };
+/** Expenses with those rows, and what the server says was spent (group 14). */
+const spending = (total, groceries, bills, changes = {}) => ({
+  entries: { ...EXPENSES, ...changes },
+  'entries/summary': {
+    ...API['entries/summary'],
+    spent: { total, groceries, bills },
+  },
+});
+const ALL_SPENDING = ['7090.00', '3580.00', '3510.00'];
 
 /** To pay with a worked-out bill, and less cash than the bills (group 10). */
 const TO_PAY_SHORT = {
@@ -1827,7 +1840,7 @@ const TO_PAY_SHORT = {
 };
 /** Rabbi adds an expense: he holds ৳5,000 of the home fund. */
 const ADDS = {
-  entries: EXPENSES,
+  ...spending(...ALL_SPENDING),
   funds: BILL_FUNDS,
   'bills/to-pay': TO_PAY_SHORT,
 };
@@ -1838,21 +1851,28 @@ const PAGES = [
     name: 'expenses-all',
     path: '/expenses',
     loggedIn: true,
-    api: { entries: EXPENSES },
+    api: spending(...ALL_SPENDING),
+  },
+  // Group 14: a month with more expenses than one page.
+  {
+    name: 'expenses-long',
+    path: '/expenses',
+    loggedIn: true,
+    api: spending(...ALL_SPENDING, { next_cursor: 'more' }),
   },
   // Group 13: the cards follow the filters.
   {
     name: 'expenses-of-maruf',
     path: '/expenses',
     loggedIn: true,
-    api: { entries: EXPENSES },
+    api: spending('1600.00', '980.00', '620.00'),
     select: ['[data-test-filter-member]', 'm3'],
   },
   {
     name: 'expenses-rejected',
     path: '/expenses',
     loggedIn: true,
-    api: { entries: EXPENSES },
+    api: spending('1100.00', '1100.00', '0.00'),
     select: ['[data-test-filter-status]', 'rejected'],
   },
   {
@@ -2906,10 +2926,9 @@ async function answerApi(page, loggedIn, overrides = {}) {
   const toPay = answers['bills/to-pay'];
   const lines = [toPay, ...toPay.earlier].flatMap((each) => each.lines);
   const to_pay = { total: toPay.total, count: lines.length };
-  answers.entries = { ...answers.entries, to_pay };
+  answers['entries/summary'] = { ...answers['entries/summary'], to_pay };
   if (Array.isArray(answers.funds)) {
-    const spendable_by = spendableBy(answers.funds);
-    answers.entries = { ...answers.entries, spendable_by };
+    answers['entries/spendable'] = spendableBy(answers.funds);
   }
   await page.route('**/api/v1/**', (route) => {
     const url = new URL(route.request().url());

@@ -11,11 +11,7 @@ import {
 } from 'colivo-web/tests/helpers/bill-categories';
 import { billsToPayApi } from 'colivo-web/tests/helpers/bills';
 import { contactsApi } from 'colivo-web/tests/helpers/contacts';
-import {
-  entriesApi,
-  entriesMonth,
-  spends,
-} from 'colivo-web/tests/helpers/entries';
+import { spendableApi, spends } from 'colivo-web/tests/helpers/entries';
 import { membersApi, owner } from 'colivo-web/tests/helpers/members';
 import AddExpenseDialog from 'colivo-web/components/expenses/add-expense-dialog';
 
@@ -52,7 +48,7 @@ module(
         ...billCategoriesApi([internet, household, landlordRent]),
         ...contactsApi([]),
         billsToPayApi(),
-        entriesApi(),
+        spendableApi(),
       );
       this.owner.lookup('service:session').me = me('owner');
       await render(
@@ -113,7 +109,7 @@ module(
         ...billCategoriesApi([internet]),
         ...contactsApi([]),
         billsToPayApi(),
-        entriesApi(),
+        spendableApi(),
       );
       this.owner.lookup('service:session').me = me('owner');
 
@@ -152,7 +148,7 @@ module(
         ...billCategoriesApi([internet]),
         ...contactsApi([]),
         billsToPayApi(),
-        entriesApi(entriesMonth({ spendable_by: [mine] })),
+        spendableApi([mine]),
       );
       (this.owner as unknown as { setupRouter(): void }).setupRouter();
       this.owner.lookup('service:session').me = me('owner', { id: owner.id });

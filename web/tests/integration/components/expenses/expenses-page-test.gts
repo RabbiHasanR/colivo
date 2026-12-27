@@ -1,5 +1,13 @@
 import { module, test } from 'qunit';
-import { fillIn, findAll, render, settled } from '@ember/test-helpers';
+import { http, HttpResponse } from 'msw';
+import {
+  click,
+  fillIn,
+  findAll,
+  render,
+  settled,
+  waitUntil,
+} from '@ember/test-helpers';
 import { tracked } from '@glimmer/tracking';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -15,10 +23,17 @@ import {
   HIJAM,
   MARUF,
   ME_ID,
+  decideEntryApi,
   entriesApi,
   entriesMonth,
   entry,
+  monthSummary,
   spent,
+  summaryApi,
+} from 'colivo-web/tests/helpers/entries';
+import type {
+  EntriesMonth,
+  MonthSummary,
 } from 'colivo-web/tests/helpers/entries';
 import ExpensesPage from 'colivo-web/components/expenses/expenses-page';
 
@@ -37,7 +52,6 @@ const vegetables = entry({
   created_by: RABBI.name,
   note: 'Vegetables, eggs',
   status: 'confirmed',
-  counted: '620.00',
 });
 
 /** Hijam's ৳1,000 toward the cook's bill, from the home fund, waiting. */
@@ -73,7 +87,6 @@ const bulbs = entry({
   },
   bill_name: 'LED bulbs',
   status: 'confirmed',
-  counted: '360.00',
 });
 
 /** The rows on screen, by their entry's id. */
@@ -89,9 +102,23 @@ const texts = (selector: string) =>
 const cards = () => texts('[data-test-spent] [data-test-stat-value]');
 const notes = () => texts('[data-test-spent] [data-test-stat-note]');
 
+/** The cards as the server says them: what `spentOn` gives for the filters. */
+const summaryFor = (
+  spentOn: (asked: URLSearchParams) => MonthSummary['spent'],
+) =>
+  http.get('*/api/v1/entries/summary', ({ request }) =>
+    HttpResponse.json({
+      success: true,
+      message: 'Entries',
+      data: monthSummary({
+        spent: spentOn(new URL(request.url).searchParams),
+      }),
+    }),
+  );
+
 module('Integration | Component | expenses/expenses-page', function (hooks) {
   setupRenderingTest(hooks);
-  setupMsw(hooks);
+  setupMsw(hooks, summaryApi());
 
   test("All lists the month's groceries, bills and household things", async function (assert) {
     // GIVEN December has Rabbi's vegetables from the grocery fund, Hijam's
@@ -324,12 +351,11 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
     // WHEN  Expenses shows December
     // THEN  the four cards read those amounts
     worker.use(
-      entriesApi(
-        entriesMonth({
-          spent: spent('800.00', '2400.00'),
-          to_pay: { total: '5340.00', count: 2 },
-        }),
-      ),
+      entriesApi(),
+      summaryApi({
+        spent: spent('800.00', '2400.00'),
+        to_pay: { total: '5340.00', count: 2 },
+      }),
     );
     this.owner.lookup('service:session').me = me('member');
     await this.owner.lookup('service:entries').readMonth();
@@ -350,30 +376,10 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
     );
   });
 
-  test('with a filter on, a returned expense adds only what still counts of it', async function (assert) {
-    // GIVEN Maruf's ৳800 of wire is confirmed, with ৳450 back, so ৳350 counts
-    // WHEN  Rabbi (owner) chooses Maruf in Who paid
-    // THEN  Spent this month and Groceries read ৳350
-    const wire = entry({
-      amount: '800.00',
-      pocket_part: '800.00',
-      status: 'confirmed',
-      money_back: '450.00',
-      counted: '350.00',
-    });
-    worker.use(entriesApi(entriesMonth({ entries: [wire] })));
-    this.owner.lookup('service:session').me = me('owner');
-    await this.owner.lookup('service:entries').readMonth();
-    await render(<template><ExpensesPage @tab="all" /></template>);
-
-    await fillIn('[data-test-filter-member]', MARUF.id);
-
-    assert.deepEqual(cards(), ['৳350', '৳350', '৳0', '৳0']);
-  });
-
   test("with Waiting, Rejected or Withdrawn chosen, the cards add up those amounts and say they aren't counted", async function (assert) {
-    // GIVEN December has ৳620 of confirmed vegetables; and, waiting,
-    //       rejected and withdrawn, ৳450 of groceries and a ৳360 bill each
+    // GIVEN the server says December spent ৳620 on vegetables; and that,
+    //       waiting, rejected and withdrawn, there are ৳450 of groceries
+    //       and ৳360 of bills each
     // WHEN  Rabbi (owner) chooses each status in turn, then Confirmed
     // THEN  the first three cards read ৳810, ৳450 and ৳360, and say why they
     //       aren't counted; with Confirmed they read ৳620, which counts
@@ -382,11 +388,14 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
       ['rejected', 'Rejected, not counted'],
       ['withdrawn', 'Withdrawn, not counted'],
     ] as const;
-    const entries = statuses.flatMap(([status]) => [
-      entry({ id: `groceries-${status}`, status }),
-      entry({ ...bulbs, id: `bulbs-${status}`, status, counted: '0.00' }),
-    ]);
-    worker.use(entriesApi(entriesMonth({ entries: [vegetables, ...entries] })));
+    worker.use(
+      entriesApi(),
+      summaryFor((asked) =>
+        ['waiting', 'rejected', 'withdrawn'].includes(asked.get('status') ?? '')
+          ? spent('450.00', '360.00')
+          : spent('620.00'),
+      ),
+    );
     this.owner.lookup('service:session').me = me('owner');
     await this.owner.lookup('service:entries').readMonth();
     await render(<template><ExpensesPage @tab="all" /></template>);
@@ -412,11 +421,11 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
     }
     const page = new Page();
     worker.use(
-      entriesApi(
-        entriesMonth({
-          entries: [vegetables, bulbs],
-          spent: spent('620.00', '360.00'),
-        }),
+      entriesApi(entriesMonth({ entries: [vegetables, bulbs] })),
+      summaryFor((asked) =>
+        asked.get('member_id')
+          ? spent('0.00', '360.00')
+          : spent('620.00', '360.00'),
       ),
       billsToPayApi(),
     );
@@ -430,5 +439,131 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
     await settled();
 
     assert.deepEqual(cards(), ['৳980', '৳620', '৳360', '৳0']);
+  });
+
+  /** December's first page, of the vegetables; `more` answers the next. */
+  const inPages = (more: () => Response | Promise<Response>) =>
+    http.get('*/api/v1/entries', ({ request }) =>
+      new URL(request.url).searchParams.has('cursor')
+        ? more()
+        : entriesPage({ entries: [vegetables], next_cursor: 'more' }),
+    );
+  const entriesPage = (fields: Partial<EntriesMonth>) =>
+    HttpResponse.json({
+      success: true,
+      message: 'Entries',
+      data: entriesMonth(fields),
+    });
+
+  test('Show more reads the next page under the rows on screen, once per press, and goes on the last', async function (assert) {
+    // GIVEN December shows Rabbi's vegetables, with a page of Maruf's bulbs
+    //       after it
+    // WHEN  Rabbi (owner) presses Show more
+    // THEN  while it reads, it says "Loading…" and can't be pressed; then
+    //       the bulbs show under the vegetables and the button is gone
+    let answer = () => {};
+    const ready = new Promise<void>((resolve) => (answer = resolve));
+    let reading = false;
+    worker.use(
+      inPages(async () => {
+        reading = true;
+        await ready;
+        return entriesPage({ entries: [bulbs] });
+      }),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+    await render(<template><ExpensesPage @tab="all" /></template>);
+    assert.dom('[data-test-show-more]').hasText('Show more').isEnabled();
+
+    const pressed = click('[data-test-show-more]');
+    await waitUntil(() => reading);
+    assert.dom('[data-test-show-more]').hasText('Loading…').isDisabled();
+    answer();
+    await pressed;
+
+    assert.deepEqual(rows(), ['vegetables', 'bulbs']);
+    assert.dom('[data-test-show-more]').doesNotExist();
+  });
+
+  test("when Show more can't read, it says so, keeps the rows and can be pressed again", async function (assert) {
+    // GIVEN December shows Rabbi's vegetables, with more to come, and the
+    //       server fails once
+    // WHEN  Rabbi (owner) presses Show more, then again
+    // THEN  first it says so, with the vegetables still there and the button
+    //       to press; then the bulbs show and the words are gone
+    let fails = true;
+    worker.use(
+      inPages(() => {
+        if (!fails) return entriesPage({ entries: [bulbs] });
+        fails = false;
+        return HttpResponse.json(
+          { success: false, message: 'Failed', errors: ['Failed'] },
+          { status: 500 },
+        );
+      }),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+    await render(<template><ExpensesPage @tab="all" /></template>);
+
+    await click('[data-test-show-more]');
+
+    assert
+      .dom('[data-test-couldnt-read]')
+      .hasText("Couldn't load the expenses. Try again.");
+    assert.deepEqual(rows(), ['vegetables']);
+    assert.dom('[data-test-show-more]').hasText('Show more').isEnabled();
+    await click('[data-test-show-more]');
+    assert.deepEqual(rows(), ['vegetables', 'bulbs']);
+    assert.dom('[data-test-couldnt-read]').doesNotExist();
+  });
+
+  test("a filter that can't be read says so and goes back to what is on screen", async function (assert) {
+    // GIVEN December shows Rabbi's vegetables, and the server then fails
+    // WHEN  Rabbi (owner) chooses Me in Who paid
+    // THEN  it says so; Who paid reads Everyone again, over the same rows
+    worker.use(entriesApi(entriesMonth({ entries: [vegetables] })));
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+    await render(<template><ExpensesPage @tab="all" /></template>);
+    worker.use(
+      http.get('*/api/v1/entries', () =>
+        HttpResponse.json(
+          { success: false, message: 'Failed', errors: ['Failed'] },
+          { status: 500 },
+        ),
+      ),
+    );
+
+    await fillIn('[data-test-filter-member]', ME_ID);
+
+    assert
+      .dom('[data-test-couldnt-read]')
+      .hasText("Couldn't load the expenses. Try again.");
+    assert.dom('[data-test-filter-member]').hasValue('');
+    assert.deepEqual(rows(), ['vegetables']);
+  });
+
+  test('with Waiting chosen, a row confirmed leaves the list', async function (assert) {
+    // GIVEN Rabbi (owner) chose Waiting; December has Hijam's payment toward
+    //       the cook's bill, which he may confirm
+    // WHEN  he presses its Confirm
+    // THEN  it is no longer listed: it doesn't wait any more
+    const waits = { ...cook, can_confirm: true };
+    worker.use(
+      entriesApi(entriesMonth({ entries: [waits] })),
+      decideEntryApi({ ...cook, status: 'confirmed' }),
+      billsToPayApi(),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+    await render(<template><ExpensesPage @tab="all" /></template>);
+    await fillIn('[data-test-filter-status]', 'waiting');
+    assert.deepEqual(rows(), ['cook']);
+
+    await click('[data-test-confirm-entry="cook"]');
+
+    assert.deepEqual(rows(), []);
   });
 });

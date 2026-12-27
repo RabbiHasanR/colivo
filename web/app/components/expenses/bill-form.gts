@@ -11,7 +11,7 @@ import type { Bill, BillsToPay, ToPayLine } from '../../services/bills';
 import type EntriesService from '../../services/entries';
 import type {
   BillPaymentFields,
-  EntriesMonth,
+  MemberSpendable,
   Entry,
 } from '../../services/entries';
 import type SessionService from '../../services/session';
@@ -99,7 +99,7 @@ interface BillFormSignature {
     /** The home's current members, who may have paid it. */
     members?: Person[];
     /** What each member can spend now; those with nothing left out. */
-    spendableBy?: EntriesMonth['spendable_by'];
+    spendableBy?: MemberSpendable[];
     /** The home's bills (bill categories) that are not removed. */
     categories?: BillCategory[];
     /** The home's current contacts, whom it may have been paid to. */

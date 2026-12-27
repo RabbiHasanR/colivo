@@ -25,6 +25,6 @@ export default class AuthenticatedExpensesRoute extends Route {
   /** What the services show is on screen: none once Expenses closes. */
   override deactivate(): void {
     this.bills.toPay = null;
-    this.entries.month = null;
+    this.entries.closeExpenses();
   }
 }

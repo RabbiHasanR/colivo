@@ -65,7 +65,6 @@ module('Acceptance | refund', function (hooks) {
               holders: [{ ...rabbi, locked: '2000.00', can_spend: '3000.00' }],
             }),
           ],
-          spendable_by: [],
         }),
         sent,
       ),

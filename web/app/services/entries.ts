@@ -9,7 +9,10 @@ import {
   getEntry,
   getEntryUpdates,
   getMoves,
+  getSpendable,
+  getSummary,
   getWaitingEntries,
+  PART_OF_MONTH,
   rejectEntry,
   saveBillPayment,
   saveFundIn,
@@ -31,7 +34,10 @@ import {
   type GiveFields,
   type GroceryEditFields,
   type GroceryFields,
+  type ExpensesQuery,
   type HandoverFields,
+  type MemberSpendable,
+  type MonthSummary,
   type MovesMonth,
   type RefundFields,
   type RejectFields,
@@ -40,7 +46,14 @@ import {
 } from '../data/builders/entries';
 import type { Doc } from '../data/builders/request';
 import { ApiError } from '../utils/api-error';
-import { isCorrection, placeOf } from '../utils/entries';
+import {
+  NO_FILTERS,
+  isCorrection,
+  kindOn,
+  placeOf,
+  rowsOn,
+  type EntryFilters,
+} from '../utils/entries';
 import { monthOf } from '../utils/months';
 import { isMove } from '../utils/moves';
 import type BillsService from './bills';
@@ -63,6 +76,8 @@ export type {
   GroceryEditFields,
   GroceryFields,
   HandoverFields,
+  MemberSpendable,
+  MonthSummary,
   PaidFor,
   PaymentMethod,
   RefundFields,
@@ -89,6 +104,37 @@ const changesItsEntry = (entry: Entry): boolean =>
   isCorrection(entry) ||
   (entry.kind === 'return' && entry.status === 'confirmed');
 
+/** What Expenses shows: a month, on a tab, with its filters (B52, B83). */
+interface Asked extends EntryFilters {
+  /** The month's 1st; none for this month. */
+  month?: string;
+  tab: string;
+}
+
+const NOTHING_ASKED: Asked = { tab: 'all', ...NO_FILTERS };
+
+const isFiltered = ({ member, source, status }: EntryFilters): boolean =>
+  Boolean(member || source || status);
+
+const sameFilters = (one: EntryFilters, other: EntryFilters): boolean =>
+  one.member === other.member &&
+  one.source === other.source &&
+  one.status === other.status;
+
+/** What the API is asked for the cards, whichever the tab (Phase 5, B84). */
+const cardsOf = ({ month, member, source, status }: Asked): ExpensesQuery => ({
+  month,
+  member_id: member,
+  source,
+  status,
+});
+
+/** What it is asked for the rows: a tab lists its own kind (Phase 5, B83). */
+const rowsOf = (asked: Asked): ExpensesQuery => {
+  const { month, ...filters } = cardsOf(asked);
+  return { month, kind: kindOn(asked.tab), ...filters };
+};
+
 /** Money recorded in the home (Phase 4): groceries in group 2. */
 export default class EntriesService extends Service {
   @service declare bills: BillsService;
@@ -97,10 +143,25 @@ export default class EntriesService extends Service {
   @service declare store: Store;
 
   /**
-   * The month on Expenses: its groceries and bills paid, latest first, and
-   * what it spent (B6).
+   * The month on Expenses: its groceries and bills paid that were asked for,
+   * latest first, as far as they are loaded (B6; Phase 5, B82).
    */
   @tracked month: EntriesMonth | null = null;
+
+  /** What the month on Expenses spent and still has to pay (Phase 5, B84). */
+  @tracked summary: MonthSummary | null = null;
+
+  /** The same of the expenses the filters keep; none with no filter. */
+  @tracked private filtered: MonthSummary | null = null;
+
+  /** What Expenses was last asked for: its filters show it at once. */
+  @tracked asked: Asked = NOTHING_ASKED;
+
+  /** What `month`, `summary` and `filtered` were read for. */
+  private shown: Asked | null = null;
+
+  /** How many pages of `month` are loaded (Phase 5, B86). */
+  private pages = 0;
 
   /** The month on Funds: the money that moved, latest first (Phase 5, B76). */
   @tracked moves: MovesMonth | null = null;
@@ -121,29 +182,118 @@ export default class EntriesService extends Service {
   /** The entry on its page, with its history (B40); a plain copy. */
   @tracked opened: Entry | null = null;
 
-  /** The month asked for when `month` was read: none for this month. */
-  asked: string | undefined;
-
   /** The month asked for when `moves` was read. */
   private movesAsked: string | undefined;
 
-  /** Read a month's entries (its 1st), or this month's (B6). */
+  /**
+   * The cards of the filters chosen, once they are read; the whole month's
+   * with none (Phase 5, B80, B84).
+   */
+  get cards(): MonthSummary | null {
+    return this.filtered ?? this.summary;
+  }
+
+  /** Read a month's entries and cards again (its 1st), or this month's (B6). */
   async readMonth(month?: string): Promise<void> {
-    const { content } = await this.store.request<Doc<Entry[]>>(
-      getEntries(month),
-    );
-    const meta = content.meta as Omit<EntriesMonth, 'entries'>;
-    this.asked = month;
-    this.month = { ...meta, entries: [...content.data] };
+    await this.show({ ...this.asked, month }, true);
   }
 
   /**
-   * A month's entries for Expenses: those on screen while it is open on that
-   * month, as saves keep them up to date; else they are read.
+   * A month's entries and cards for Expenses, on one of its tabs: what is on
+   * screen stays, as saves keep it up to date; the rest is read.
    */
-  async openMonth(month?: string): Promise<void> {
-    if (this.month && this.asked === month) return;
-    await this.readMonth(month);
+  async openMonth(month?: string, tab = 'all'): Promise<void> {
+    await this.show({ ...this.asked, month, tab });
+  }
+
+  /** Choose who paid, paid from or a status on Expenses (Phase 5, B83). */
+  async filterBy(filter: keyof EntryFilters, value: string): Promise<void> {
+    await this.show({ ...this.asked, [filter]: value });
+  }
+
+  /** Read the page after the rows on screen, under them (Phase 5, B86). */
+  async showMore(): Promise<void> {
+    const { month, shown } = this;
+    if (!shown || !month?.next_cursor) return;
+    const more = await this.readPage(shown, month.next_cursor);
+    // Other rows were read meanwhile: these don't follow them.
+    if (this.shown !== shown || !this.month) return;
+    this.pages += 1;
+    this.month = {
+      ...more,
+      entries: [...this.month.entries, ...more.entries],
+    };
+  }
+
+  /**
+   * Put what is asked for on screen, reading only what isn't there, or all of
+   * it `again`: To pay lists no expenses, and shows the whole month's cards.
+   * The last choice wins (B87); one that can't be read is taken back.
+   */
+  private async show(asked: Asked, again = false): Promise<void> {
+    this.asked = asked;
+    const { shown } = this;
+    const anew = again || shown?.month !== asked.month;
+    const listsRows = asked.tab !== 'to-pay';
+    const filters = listsRows && isFiltered(asked);
+    const refiltered = anew || !shown || !sameFilters(shown, asked);
+    try {
+      const [page, summary, filtered] = await Promise.all([
+        listsRows && (refiltered || !this.month || shown.tab !== asked.tab)
+          ? this.readPage(asked)
+          : null,
+        anew || !this.summary ? this.readSummary({ month: asked.month }) : null,
+        filters && (refiltered || !this.filtered)
+          ? this.readSummary(cardsOf(asked))
+          : null,
+      ]);
+      // Something else was chosen meanwhile.
+      if (this.asked !== asked) return;
+      this.shown = asked;
+      if (page) this.pages = 1;
+      this.month = listsRows ? (page ?? this.month) : null;
+      this.summary = summary ?? this.summary;
+      this.filtered = filters ? (filtered ?? this.filtered) : null;
+    } catch (error) {
+      if (this.asked !== asked) return;
+      this.asked = shown ?? NOTHING_ASKED;
+      throw error;
+    }
+  }
+
+  /** Read a page of the expenses asked for: the first, or after `cursor`. */
+  private async readPage(asked: Asked, cursor?: string): Promise<EntriesMonth> {
+    const { content } = await this.store.request<Doc<EntryRow[]>>(
+      getEntries(rowsOf(asked), cursor),
+    );
+    const meta = content.meta as Omit<EntriesMonth, 'entries'>;
+    return { ...meta, entries: [...content.data] };
+  }
+
+  /** Read the cards of the expenses asked for (Phase 5, B84). */
+  private async readSummary(query: ExpensesQuery): Promise<MonthSummary> {
+    const { content } = await this.store.request<Doc<MonthSummary['payers']>>(
+      getSummary(query),
+    );
+    const meta = content.meta as Omit<MonthSummary, 'payers'>;
+    return {
+      ...meta,
+      payers: content.data.map(({ id, name }) => ({ id, name })),
+    };
+  }
+
+  /** Nothing read for Expenses is on screen, as it closes or must be read again. */
+  forgetMonth(): void {
+    this.shown = null;
+    this.month = null;
+    this.summary = null;
+    this.filtered = null;
+  }
+
+  /** Expenses closed: its filters go too. */
+  closeExpenses(): void {
+    this.forgetMonth();
+    this.asked = NOTHING_ASKED;
   }
 
   /** Read a month's money that moved, or this month's (Phase 5, B76). */
@@ -160,13 +310,11 @@ export default class EntriesService extends Service {
     await this.readMoves(month);
   }
 
-  /**
-   * What each member can spend now, for Home's Add groceries (B60): from
-   * this month's entries, which stay off screen.
-   */
-  async spendableBy(): Promise<EntriesMonth['spendable_by']> {
-    const { content } = await this.store.request<Doc<Entry[]>>(getEntries());
-    return (content.meta as Omit<EntriesMonth, 'entries'>).spendable_by;
+  /** What each member can spend now, for Add expense (B60; Phase 5, B85). */
+  async spendableBy(): Promise<MemberSpendable[]> {
+    const { content } =
+      await this.store.request<MemberSpendable[]>(getSpendable());
+    return content;
   }
 
   /** Open an entry on its page, with its history (B40). */
@@ -218,7 +366,6 @@ export default class EntriesService extends Service {
       confirmed.kind === 'bill' ? undefined : this.homeSummary.changed(),
     ]);
     this.totalsChanged();
-    this.showSpent(confirmed);
     await this.decided(confirmed);
   }
 
@@ -262,11 +409,35 @@ export default class EntriesService extends Service {
     if (this.opened?.id === entry.id) this.opened = { ...entry };
   }
 
-  /** The month on screen takes what an answer about it says it spent (B37). */
-  private showSpent({ spent, occurred_on }: SavedEntry): void {
-    const { month } = this;
-    if (spent && month?.month === monthOf(occurred_on)) {
-      this.month = { ...month, spent };
+  /**
+   * The month on screen takes what an answer about it says it spent (B37); the
+   * cards of the filters chosen are read again (Phase 5, B88).
+   */
+  private async showSpent({ spent, occurred_on }: SavedEntry): Promise<void> {
+    if (!spent) return;
+    const { summary, filtered, shown } = this;
+    if (summary?.month === monthOf(occurred_on)) {
+      this.summary = { ...summary, spent };
+    }
+    if (!filtered || !shown) return;
+    const now = await this.readSummary(cardsOf(shown));
+    if (this.shown === shown) this.filtered = now;
+  }
+
+  /**
+   * The cached lists, once an entry joined or left the one on screen: the
+   * month's own, if that is what shows, changes with it; the others are read
+   * again when next shown (Phase 5, B88).
+   */
+  private changeCached(
+    change: (list: ReturnType<typeof getEntries>) => void,
+  ): void {
+    const { shown, pages } = this;
+    if (shown?.tab === 'all' && !isFiltered(shown) && pages === 1) {
+      change(getEntries(rowsOf(shown)));
+      this.store.markStale(PART_OF_MONTH);
+    } else {
+      this.store.markStale('entry');
     }
   }
 
@@ -275,7 +446,7 @@ export default class EntriesService extends Service {
     const { month, moves } = this;
     const others = (each: { id: string }) => each.id !== id;
     if (month && !month.entries.every(others)) {
-      this.store.removeFromList(getEntries(this.asked), 'entry', id);
+      this.changeCached((list) => this.store.removeFromList(list, 'entry', id));
       this.month = { ...month, entries: month.entries.filter(others) };
     }
     if (moves && !moves.entries.every(others)) {
@@ -301,7 +472,7 @@ export default class EntriesService extends Service {
       // Which reads Home's summary again too.
       changesBills(saved) ? this.bills.changed() : this.homeSummary.changed(),
     ]);
-    this.showSaved(saved);
+    await this.showSaved(saved);
     if (saved.status === 'confirmed') this.totalsChanged();
     return saved;
   }
@@ -322,7 +493,7 @@ export default class EntriesService extends Service {
     const edited = content.data;
     this.showOpened(edited);
     this.leaveMonth(id);
-    this.showSaved(edited);
+    await this.showSaved(edited);
     await Promise.all([
       this.fundsChanged(edited),
       // A bill paid waits on its bill: the bills are read again (B28).
@@ -347,7 +518,7 @@ export default class EntriesService extends Service {
     this.leaveMonth(id);
     await this.fundsChanged(deleted);
     this.totalsChanged();
-    this.showSpent(deleted);
+    await this.showSpent(deleted);
   }
 
   /**
@@ -363,7 +534,7 @@ export default class EntriesService extends Service {
       this.fundsChanged(content.data),
       this.homeSummary.changed(),
     ]);
-    this.showSaved(content.data);
+    await this.showSaved(content.data);
     return content.data;
   }
 
@@ -380,7 +551,7 @@ export default class EntriesService extends Service {
     const saved = content.data;
     if (fields.new_bill) this.store.markStale('bill-category');
     await Promise.all([this.fundsChanged(saved), this.bills.changed()]);
-    this.showSaved(saved);
+    await this.showSaved(saved);
     return saved;
   }
 
@@ -421,21 +592,25 @@ export default class EntriesService extends Service {
       this.fundsChanged(saved),
       saved.kind === 'bill' ? this.bills.changed() : this.homeSummary.changed(),
     ]);
-    this.showSaved(saved);
+    await this.showSaved(saved);
     this.totalsChanged();
     return saved;
   }
 
   /**
    * What else a decision changed: a correction's or a return's entry, so the
-   * month on screen is read again (Phase 5, B40, B36); a bill, or what is free to pay
-   * them with, so the bills to pay and Home's summary are.
+   * month on screen is read again (Phase 5, B40, B36), else what the month
+   * spent; a bill, or what is free to pay them with, so the bills to pay and
+   * Home's summary are read again.
    */
-  private async decided(entry: Entry): Promise<void> {
+  private async decided(entry: SavedEntry): Promise<void> {
     if (changesItsEntry(entry)) {
       this.store.markStale('entry');
-      if (this.month) await this.readMonth(this.asked);
+      if (this.shown) await this.show({ ...this.shown }, true);
       if (this.moves) await this.readMoves(this.movesAsked);
+    } else {
+      this.store.markStale(PART_OF_MONTH);
+      await this.showSpent(entry);
     }
     if (changesBills(entry)) await this.bills.changed();
   }
@@ -452,7 +627,7 @@ export default class EntriesService extends Service {
     );
     if (fields.new_bill) this.store.markStale('bill-category');
     await this.fundsChanged(content.data);
-    this.showSaved(content.data);
+    await this.showSaved(content.data);
     return content.data;
   }
 
@@ -465,7 +640,7 @@ export default class EntriesService extends Service {
       saveRefund(fields),
     );
     await this.fundsChanged(content.data);
-    this.showSaved(content.data);
+    await this.showSaved(content.data);
     return content.data;
   }
 
@@ -479,21 +654,16 @@ export default class EntriesService extends Service {
       saveHandover(fields),
     );
     await this.fundsChanged(content.data);
-    this.showSaved(content.data);
+    await this.showSaved(content.data);
     return content.data;
   }
 
-  /**
-   * A save that moved a fund's cash answers with it (B61): the month on
-   * screen says what each member can spend now, and so do the funds. The
-   * cached months are read again when next shown.
-   */
-  private async fundsChanged(saved: SavedEntry): Promise<void> {
-    const { funds, spendable_by } = saved;
-    if (!funds || !spendable_by) return;
-    this.store.markStale('entry');
-    if (this.month) this.month = { ...this.month, spendable_by };
-    await this.funds.showSaved(funds, monthOf(saved.occurred_on));
+  /** A save that moved a fund's cash answers with it (B61): the funds show it. */
+  private async fundsChanged({
+    funds,
+    occurred_on,
+  }: SavedEntry): Promise<void> {
+    if (funds) await this.funds.showSaved(funds, monthOf(occurred_on));
   }
 
   /**
@@ -506,28 +676,42 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * Saved groceries go in the month on screen in their place, here and in
-   * the cache, with no read (B1, B37); a confirmed one brings the month's
-   * new total. Dated in another month, the cached months are read again
-   * when next opened.
+   * A saved expense joins the rows on screen at its place, here and in the
+   * cache, with no read of them (B1, B37), and the cards follow. One that
+   * isn't among them has the cached months read again when next opened.
    */
-  private showSaved(entry: SavedEntry): void {
+  private async showSaved(entry: SavedEntry): Promise<void> {
     if (isMove(entry)) {
       this.showMoved(entry);
       return;
     }
     const { month } = this;
-    if (!month || month.month !== monthOf(entry.occurred_on)) {
+    if (month && this.belongs(entry, month)) {
+      const index = placeOf(entry, month.entries);
+      this.changeCached((list) =>
+        this.store.addToList(list, 'entry', entry.id, index),
+      );
+      this.month = {
+        ...month,
+        entries: month.entries.toSpliced(index, 0, entry),
+      };
+    } else {
       this.store.markStale('entry');
-      return;
     }
-    const index = placeOf(entry, month.entries);
-    this.store.addToList(getEntries(this.asked), 'entry', entry.id, index);
-    this.month = {
-      ...month,
-      entries: month.entries.toSpliced(index, 0, entry),
-      spent: entry.spent ?? month.spent,
-    };
+    await this.showSpent(entry);
+  }
+
+  /**
+   * Whether an expense is among the rows on screen: of their month, tab and
+   * filters, and not on a page after them (Phase 5, B88).
+   */
+  private belongs(entry: Entry, month: EntriesMonth): boolean {
+    const { shown } = this;
+    if (!shown || month.month !== monthOf(entry.occurred_on)) return false;
+    const loaded =
+      !month.next_cursor ||
+      placeOf(entry, month.entries) < month.entries.length;
+    return loaded && rowsOn(shown.tab, [entry], shown).length > 0;
   }
 
   /** Money that moved joins the moves on screen, as `showSaved` has it. */

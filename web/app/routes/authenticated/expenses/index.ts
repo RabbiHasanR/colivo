@@ -5,15 +5,18 @@ import type EntriesService from '../../../services/entries';
 import type { ExpensesModel } from '../expenses';
 
 /**
- * Expenses (Phase 5, B52): the month's entries, those on screen while they
- * are. To pay and Add expense read what they show themselves (B74, B54).
+ * Expenses (Phase 5, B52): a tab's page of the month's entries and the
+ * cards, those on screen while they are (B87). To pay and Add expense read
+ * what they show themselves (B74, B54).
  */
 export default class AuthenticatedExpensesIndexRoute extends Route {
   @service declare entries: EntriesService;
 
-  async model(): Promise<ExpensesModel> {
+  queryParams = { tab: { refreshModel: true } };
+
+  async model({ tab }: { tab: string }): Promise<ExpensesModel> {
     const model = this.modelFor('authenticated.expenses') as ExpensesModel;
-    await this.entries.openMonth(model.month);
+    await this.entries.openMonth(model.month, tab);
     return model;
   }
 

@@ -32,6 +32,7 @@ import {
   entriesMonth,
   entry,
   saveGiveApi,
+  spendableApi,
   spends,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
@@ -108,7 +109,6 @@ module('Acceptance | move money', function (hooks) {
           ...give,
           can_withdraw: true,
           funds: [homeFund({ holders: [locked], waiting: [give] })],
-          spendable_by: [spends(owner, { home_fund: '1200.00' })],
         };
       }, given),
       http.post('*/api/v1/auth/log-out', () => {
@@ -172,7 +172,6 @@ module('Acceptance | move money', function (hooks) {
         status: 'confirmed',
         waiting_for: null,
         funds: withMaruf,
-        spendable_by: canSpend,
       }),
     );
     await visit('/');
@@ -184,7 +183,7 @@ module('Acceptance | move money', function (hooks) {
 
     worker.use(
       ...fundsApi(withMaruf),
-      entriesApi(entriesMonth({ spendable_by: canSpend })),
+      spendableApi(canSpend),
       payBillApi((fields) => {
         const payment = entry({
           id: fields.id,

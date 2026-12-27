@@ -961,7 +961,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
         paid.push((await request.json()) as BillPaymentFields);
         if (!refuses) {
           const saved = entry({ id: paid[0]?.id, kind: 'bill' });
-          const data = { funds: null, spendable_by: null, spent: null };
+          const data = { funds: null, spent: null };
           return HttpResponse.json(
             { success: true, data: { ...data, ...saved } },
             { status: 201 },

@@ -97,7 +97,6 @@ module('Acceptance | correction', function (hooks) {
             ...correction,
             status: 'confirmed',
             funds: null,
-            spendable_by: null,
           },
         });
       }),

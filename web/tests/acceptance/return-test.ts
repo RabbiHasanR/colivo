@@ -128,7 +128,7 @@ module('Acceptance | return or exchange', function (hooks) {
         return HttpResponse.json({
           success: true,
           message: 'Entry confirmed',
-          data: { ...confirmed, funds: null, spendable_by: null, spent: null },
+          data: { ...confirmed, funds: null, spent: null },
         });
       }),
     );

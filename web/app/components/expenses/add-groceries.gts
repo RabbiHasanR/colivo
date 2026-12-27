@@ -7,7 +7,7 @@ import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type {
-  EntriesMonth,
+  MemberSpendable,
   Entry,
   GroceryFields,
 } from '../../services/entries';
@@ -65,7 +65,7 @@ interface AddGroceriesSignature {
     /** The home's current members, for the owner's and managers' Bought by (B2). */
     members?: Buyer[];
     /** What each member can spend now; those with nothing left out (B60). */
-    spendableBy?: EntriesMonth['spendable_by'];
+    spendableBy?: MemberSpendable[];
     /** The money it opens from, by its Paid from value: "grocery_fund". */
     from?: string | null;
     /** The current time; tests fix it. */

@@ -27,6 +27,7 @@ import {
   entriesMonth,
   entry,
   spent,
+  summaryApi,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -84,7 +85,8 @@ module('Acceptance | add expense', function (hooks) {
         const now = spent('0.00', '1200.00');
         worker.use(
           ...billCategoriesApi([...startingBills, WATER_FILTER]),
-          entriesApi(entriesMonth({ entries: [payment], spent: now })),
+          entriesApi(entriesMonth({ entries: [payment] })),
+          summaryApi({ spent: now }),
         );
         return { ...payment, spent: now };
       }, sent),

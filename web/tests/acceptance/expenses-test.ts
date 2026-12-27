@@ -36,7 +36,9 @@ import {
   entry,
   entryApi,
   historyRow,
+  monthSummary,
   spent,
+  summaryApi,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
@@ -110,16 +112,25 @@ module('Acceptance | expenses', function (hooks) {
           status: 'confirmed',
         }),
       ],
-      spent: spent('620.00'),
     });
+    const isNovember = (request: Request) =>
+      new URL(request.url).searchParams.get('month') === '2026-11-01';
     worker.use(
       loggedInAs('member'),
+      http.get('*/api/v1/entries/summary', ({ request }) =>
+        HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: isNovember(request)
+            ? monthSummary({ month: '2026-11-01', spent: spent('620.00') })
+            : monthSummary(),
+        }),
+      ),
       http.get('*/api/v1/entries', ({ request }) => {
-        const asked = new URL(request.url).searchParams.get('month');
         return HttpResponse.json({
           success: true,
           message: 'Entries',
-          data: asked === '2026-11-01' ? november : entriesMonth(),
+          data: isNovember(request) ? november : entriesMonth(),
         });
       }),
     );
@@ -135,49 +146,32 @@ module('Acceptance | expenses', function (hooks) {
   });
 
   test('the first three cards follow the filters', async function (assert) {
-    // GIVEN December has Maruf's ৳450 of groceries and ৳360 of bulbs, and
-    //       Hijam's ৳620 of groceries, all confirmed; ৳2,500 is to pay
+    // GIVEN the server says December spent ৳1,070 on groceries and ৳360 on
+    //       bills, ৳450 and ৳360 of it Maruf's; ৳2,500 is to pay
     // WHEN  Rabbi (owner) chooses Maruf, opens Groceries, then chooses
     //       Everyone again
     // THEN  with Maruf the cards read what he paid, on either tab, and Still
-    //       to pay doesn't change; then the month's own totals are back;
-    //       nothing is read
-    const log = requestLog();
-    const counts = { status: 'confirmed', counted: '450.00' } as const;
+    //       to pay doesn't change; then the month's own totals are back
     worker.use(
-      log.handler,
       loggedInAs('owner'),
-      entriesApi(
-        entriesMonth({
-          entries: [
-            entry(counts),
-            entry({
-              ...counts,
-              id: 'bulbs',
-              kind: 'bill',
-              amount: '360.00',
-              counted: '360.00',
-              bill_name: 'LED bulbs',
-            }),
-            entry({
-              ...counts,
-              id: HIJAMS_ID,
-              amount: '620.00',
-              counted: '620.00',
-              member: HIJAM,
-            }),
-          ],
-          spent: spent('1070.00', '360.00'),
-          to_pay: { total: '2500.00', count: 1 },
-        }),
-      ),
+      http.get('*/api/v1/entries/summary', ({ request }) => {
+        const his = new URL(request.url).searchParams.has('member_id');
+        return HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: monthSummary({
+            spent: spent(his ? '450.00' : '1070.00', '360.00'),
+            to_pay: { total: '2500.00', count: 1 },
+            payers: [MARUF],
+          }),
+        });
+      }),
     );
     const cards = () =>
       findAll('[data-test-spent] [data-test-stat-value]').map((each) =>
         each.textContent?.trim(),
       );
     await visit('/expenses');
-    log.clear();
 
     await select('[data-test-filter-member]', MARUF.id);
     assert.deepEqual(cards(), ['৳810', '৳450', '৳360', '৳2,500']);
@@ -186,7 +180,104 @@ module('Acceptance | expenses', function (hooks) {
     await select('[data-test-filter-member]', '');
 
     assert.deepEqual(cards(), ['৳1,430', '৳1,070', '৳360', '৳2,500']);
-    assert.deepEqual(await log.sent(), []);
+  });
+
+  test('acceptance: a long month comes in pages, and its cards from the server', async function (assert) {
+    // GIVEN December has more expenses than one page: Hijam's groceries
+    //       are on the first, Maruf's on the second; the server says ৳620
+    //       and ৳450 were spent, ৳1,070 in all
+    // WHEN  Rabbi (owner) opens Expenses, presses Show more, chooses Maruf
+    //       in Who paid, then opens Groceries
+    // THEN  opening asks for the rows and the cards, once each; Show more
+    //       only for the rows after the cursor, and goes; Maruf, offered
+    //       before his row was read, for his rows and his cards; Groceries
+    //       only for its rows
+    const log = requestLog();
+    const his = entry({ status: 'confirmed' });
+    const hijams = entry({ id: HIJAMS_ID, member: HIJAM, amount: '620.00' });
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      http.get('*/api/v1/entries', ({ request }) => {
+        const asked = new URL(request.url).searchParams;
+        const first = !asked.get('cursor') && !asked.get('member_id');
+        return HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: entriesMonth({
+            entries: [first ? hijams : his],
+            next_cursor: first ? 'after=' : null,
+          }),
+        });
+      }),
+      http.get('*/api/v1/entries/summary', ({ request }) => {
+        const { searchParams } = new URL(request.url);
+        return HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: monthSummary({
+            spent: spent(searchParams.get('member_id') ? '450.00' : '1070.00'),
+            payers: [HIJAM, MARUF],
+          }),
+        });
+      }),
+    );
+
+    await visit('/expenses');
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET entries',
+      'GET entries/summary',
+      'GET me',
+    ]);
+    assert.dom('[data-test-spent="total"]').includesText('৳1,070');
+    assert.dom('[data-test-entry]').exists({ count: 1 });
+    log.clear();
+
+    await click('[data-test-show-more]');
+    assert.deepEqual(await log.sent(), ['GET entries?cursor=after%3D']);
+    assert.dom('[data-test-entry]').exists({ count: 2 });
+    assert.dom('[data-test-show-more]').doesNotExist();
+    log.clear();
+
+    await select('[data-test-filter-member]', MARUF.id);
+    assert.deepEqual((await log.sent()).sort(), [
+      `GET entries/summary?member_id=${MARUF.id}`,
+      `GET entries?member_id=${MARUF.id}`,
+    ]);
+    assert.dom('[data-test-spent="total"]').includesText('৳450');
+    assert.dom('[data-test-entry]').exists({ count: 1 });
+    log.clear();
+
+    await click('[data-test-expenses-tab="groceries"]');
+    assert.deepEqual(await log.sent(), [
+      `GET entries?kind=grocery&member_id=${MARUF.id}`,
+    ]);
+  });
+
+  test("a filter's error goes once another tab's rows are on screen", async function (assert) {
+    // GIVEN Rabbi (owner) chose Maruf on All, whose rows couldn't be read:
+    //       Expenses says so
+    // WHEN  he opens Groceries, which can be read
+    // THEN  the error is gone
+    worker.use(
+      loggedInAs('owner'),
+      summaryApi({ payers: [MARUF] }),
+      http.get('*/api/v1/entries', ({ request }) =>
+        new URL(request.url).searchParams.has('member_id')
+          ? HttpResponse.json(
+              { success: false, message: 'Failed', errors: ['Failed'] },
+              { status: 500 },
+            )
+          : undefined,
+      ),
+    );
+    await visit('/expenses');
+    await select('[data-test-filter-member]', MARUF.id);
+    assert.dom('[data-test-couldnt-read]').exists();
+
+    await click('[data-test-expenses-tab="groceries"]');
+
+    assert.dom('[data-test-couldnt-read]').doesNotExist();
   });
 
   test('the bills to pay are read only when To pay opens', async function (assert) {
@@ -194,13 +285,14 @@ module('Acceptance | expenses', function (hooks) {
     //       the cook's
     // WHEN  Rabbi (owner) opens Expenses, then Groceries, then To pay, then
     //       All and To pay again
-    // THEN  Expenses reads the entries, which say what is still to pay;
-    //       Groceries reads nothing; To pay reads the bills, each time
+    // THEN  Expenses reads the entries and the cards, which say what is
+    //       still to pay; Groceries reads its rows; To pay reads the bills,
+    //       each time, and no entries
     const log = requestLog();
     worker.use(
       log.handler,
       loggedInAs('owner'),
-      entriesApi(entriesMonth({ to_pay: { total: '21000.00', count: 2 } })),
+      summaryApi({ to_pay: { total: '21000.00', count: 2 } }),
       billsToPayApi(
         billsToPay({
           lines: [toPayLine(), toPayLine({ name: 'Gas', amount: '18500.00' })],
@@ -210,12 +302,17 @@ module('Acceptance | expenses', function (hooks) {
     );
 
     await visit('/expenses');
-    assert.deepEqual((await log.sent()).sort(), ['GET entries', 'GET me']);
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET entries',
+      'GET entries/summary',
+      'GET me',
+    ]);
     assert.dom('[data-test-spent="to-pay"]').includesText('৳21,000');
     assert.dom('[data-test-expenses-tab="to-pay"]').hasText('To pay · 2');
     log.clear();
     await click('[data-test-expenses-tab="groceries"]');
-    assert.deepEqual(await log.sent(), []);
+    assert.deepEqual(await log.sent(), ['GET entries?kind=grocery']);
+    log.clear();
 
     await click('[data-test-expenses-tab="to-pay"]');
     assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
@@ -228,11 +325,11 @@ module('Acceptance | expenses', function (hooks) {
     ]);
   });
 
-  test('To pay opened directly reads the entries and the bills to pay, once each', async function (assert) {
+  test('To pay opened directly reads its bills and the cards, once each, and no entries', async function (assert) {
     // GIVEN December still has the cook's bill to pay
     // WHEN  Rabbi (owner) opens To pay by its address, as a reload does
-    // THEN  who he is, the entries and the bills to pay are asked for, once
-    //       each, and the cook's bill shows
+    // THEN  who he is, the cards and the bills to pay are asked for, once
+    //       each, not the entries, and the cook's bill shows
     const log = requestLog();
     worker.use(
       log.handler,
@@ -244,7 +341,7 @@ module('Acceptance | expenses', function (hooks) {
 
     assert.deepEqual((await log.sent()).sort(), [
       'GET bills/to-pay',
-      'GET entries',
+      'GET entries/summary',
       'GET me',
     ]);
     assert.dom('[data-test-to-pay-line="Cook"]').includesText('৳2,500');
@@ -278,17 +375,18 @@ module('Acceptance | expenses', function (hooks) {
 
     assert.deepEqual((await log.sent()).sort(), [
       'GET bills/to-pay?month=2026-11-01',
-      'GET entries?month=2026-11-01',
+      'GET entries/summary?month=2026-11-01',
     ]);
     assert.dom('[data-test-to-pay-line="Gas"]').exists();
     assert.dom('[data-test-to-pay-line="Cook"]').doesNotExist();
   });
 
-  test('the tab and month are in the address, and changing tab reads nothing', async function (assert) {
+  test('the tab and month are in the address, and changing tab reads only its rows', async function (assert) {
     // GIVEN Maruf (a member) opens Expenses at November's Groceries, by its
     //       address; November has his groceries and Hijam's internet bill
     // WHEN  he opens Bills and household, then All
-    // THEN  each tab is in the address with the month, and nothing is read
+    // THEN  each tab is in the address with the month, and only its rows
+    //       are read, not the cards
     const log = requestLog();
     const internet = entry({
       id: HIJAMS_ID,
@@ -320,7 +418,10 @@ module('Acceptance | expenses', function (hooks) {
 
     assert.strictEqual(currentURL(), '/expenses?month=2026-11-01');
     assert.dom('[data-test-entry]').exists({ count: 2 }, 'both');
-    assert.deepEqual(await log.sent(), []);
+    assert.deepEqual(await log.sent(), [
+      'GET entries?month=2026-11-01&kind=bill',
+      'GET entries?month=2026-11-01',
+    ]);
   });
 
   test("Home's Add expense opens the form on Expenses, and closing it clears the address", async function (assert) {
@@ -431,7 +532,7 @@ module('Acceptance | expenses', function (hooks) {
     worker.use(
       log.handler,
       loggedInAs('owner'),
-      entriesApi(entriesMonth({ to_pay: { total: '18500.00', count: 1 } })),
+      summaryApi({ to_pay: { total: '18500.00', count: 1 } }),
       billsToPayApi(billsToPay({ lines: [gas], total: '18500.00' })),
       addBillApi((fields) => {
         worker.use(
@@ -487,13 +588,17 @@ module('Acceptance | expenses', function (hooks) {
   test('the members, bills and contacts are read only when the form opens', async function (assert) {
     // GIVEN Rabbi (owner) opens Expenses
     // WHEN  he presses + Add expense, closes it and opens it again
-    // THEN  Expenses read only the entries; the form reads the members,
-    //       bills and contacts, once, and the bills to pay each time, as
-    //       they aren't on screen
+    // THEN  Expenses read only the entries and the cards; the form reads
+    //       the members, bills and contacts, once, and what each member can
+    //       spend and the bills to pay, which aren't on screen, each time
     const log = requestLog();
     worker.use(log.handler, loggedInAs('owner'));
     await visit('/expenses');
-    assert.deepEqual((await log.sent()).sort(), ['GET entries', 'GET me']);
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET entries',
+      'GET entries/summary',
+      'GET me',
+    ]);
     log.clear();
 
     await click('[data-test-add-expense]');
@@ -502,16 +607,20 @@ module('Acceptance | expenses', function (hooks) {
       'GET bill-categories',
       'GET bills/to-pay',
       'GET contacts?status=current',
+      'GET entries/spendable',
       'GET members',
     ]);
     log.clear();
     await click('[data-test-add-expense-dialog] [data-test-form-cancel]');
     await click('[data-test-add-expense]');
-    assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET bills/to-pay',
+      'GET entries/spendable',
+    ]);
   });
 
   for (const [page, url, reads] of [
-    ['Expenses', '/expenses', ['GET entries', 'GET me']],
+    ['Expenses', '/expenses', ['GET entries', 'GET entries/summary', 'GET me']],
     [
       'an entry',
       `/expenses/entries/${ENTRY_ID}`,

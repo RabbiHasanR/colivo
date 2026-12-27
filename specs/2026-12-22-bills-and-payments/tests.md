@@ -982,7 +982,7 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › the first three card
 _Approved at Gate 2 (28 Dec 2026)._
 
 Backend acceptance: `backend/tests/ledger/test_api.py::test_a_long_month_comes_in_pages_and_its_cards_apart` (November has 31 confirmed expenses of ৳100, 1 of them Maruf's and the oldest; Rabbi reads 30 and a cursor, then the last with none; filtered by Maruf, that one alone on the first page; the summary says ৳3,100, and ৳100 for Maruf) ✅
-Web acceptance: `web/tests/acceptance/expenses-test.ts` › a long month comes in pages, and its cards from the server (Rabbi opens Expenses: the rows and the cards are asked for, once each; Show more asks only for the rows after the cursor and goes; Maruf chosen asks for his rows and his cards; Groceries asks only for rows)
+Web acceptance: `web/tests/acceptance/expenses-test.ts` › a long month comes in pages, and its cards from the server (Rabbi opens Expenses: the rows and the cards are asked for, once each; Show more asks only for the rows after the cursor and goes; Maruf chosen asks for his rows and his cards; Groceries asks only for rows) ✅
 
 ### B82 — Pages
 
@@ -1008,24 +1008,27 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › a long month comes i
 
 ### B85 — What each member can spend
 
-- [x] T85.1 web acceptance — opening Expenses doesn't ask for it; + Add expense does, each time it opens
+- [x] T85.1 web acceptance — opening Expenses doesn't ask for it; + Add expense does, each time it opens ✅
 - [ ] T85.2 unit — the amounts _(not selected: the tests that change below keep them)_
 
 ### B86 — Show more
 
-- [x] T86.1 web integration — it can't be pressed while it reads, adds the rows under those on screen, and goes on the last page
-- [x] T86.2 web integration — when it can't read them, it says so, keeps the rows and can be pressed again
+- [x] T86.1 web integration — it can't be pressed while it reads, adds the rows under those on screen, and goes on the last page ✅
+- [x] T86.2 web integration — when it can't read them, it says so, keeps the rows and can be pressed again ✅
 
 ### B87 — Tabs and filters ask the server
 
-- [x] T87.1 web unit — service: two filters chosen quickly, whose answers come in the other order, show the last one's rows and cards
-- [x] T87.2 web acceptance — To pay opened directly asks for its bills and the cards, not for the expenses
+- [x] T87.1 web unit — service: two filters chosen quickly, whose answers come in the other order, show the last one's rows and cards ✅
+- [x] T87.2 web acceptance — To pay opened directly asks for its bills and the cards, not for the expenses ✅
+- [x] T87.3 web unit — service: rows of the next page that come once another filter is on are left out ✅ _(added while building: the same rule for Show more)_
+- [x] T87.4 web integration — a filter that can't be read says so, and goes back to what is on screen ✅ _(added while building)_
+- [x] T87.5 web acceptance — that message goes once another tab's rows are on screen ✅ _(added while building)_
 
 ### B88 — After a save or a decision
 
-- [x] T88.1 web unit — service: a saved expense the filters keep joins at its place with no read; one they don't keep, or older than the last row on screen with more to come, doesn't join
-- [x] T88.2 web unit — service: with a filter on, the cards are read again after it, once; with none, the answer's total shows
-- [x] T88.3 web integration — with Waiting chosen, a row confirmed leaves the list
+- [x] T88.1 web unit — service: a saved expense the filters keep joins at its place with no read; one they don't keep, or older than the last row on screen with more to come, doesn't join ✅
+- [x] T88.2 web unit — service: with a filter on, the cards are read again after it, once; with none, the answer's total shows ✅
+- [x] T88.3 web integration — with Waiting chosen, a row confirmed leaves the list ✅
 
 ### Choices (approved at Gate 2)
 
@@ -1047,6 +1050,7 @@ Web:
 - Helpers: `entriesMonth()` loses the cards' and spendable money's fields and gains `next_cursor`; new `summaryApi` and `spendableApi`; `entry()` loses `counted`; saves' answers lose `spendable_by`. Every test that gives those amounts gives them there, with the same checks.
 - `expenses` acceptance: the tests that list the requests of opening Expenses, changing tab, month or filter, or opening the form expect the new ones. "Changing tab reads nothing" (T52.4) becomes "changing tab reads only its rows"; group 13's "the first three cards follow the filters" checks the cards the server answers.
 - `expenses-page`: the cards' tests, T80.3 and T81.1 answer the cards from the summary. T80.2 is deleted: T84.1 checks returns.
+- `bills-to-pay` acceptance, "the owner adds the cook’s bill, not paid yet, and marks it paid" (approved while building, 28 Dec 2026): the server lists the payment once it is paid, as All now reads it there after To pay. Its checks stay.
 - `services/entries`: where a test reads `month.spent` or `month.spendable_by`, it reads the summary; T80.5 expects the list and the cards read again.
 
 No behaviour loses its test. Any other test found to need a change while building is brought to the user first.

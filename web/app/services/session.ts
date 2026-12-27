@@ -273,7 +273,7 @@ export default class SessionService extends Service {
     if (content.membership.role !== before) {
       // What they may see changed: nothing read before stays (B74), and
       // Expenses' and Funds' rows go before the records they show do.
-      this.entries.month = null;
+      this.entries.forgetMonth();
       this.entries.moves = null;
       this.store.clearCache();
       this.router.refresh();

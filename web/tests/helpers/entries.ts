@@ -4,11 +4,12 @@ import type { components } from 'colivo-web/data/types/api.generated';
 /** Typed API bodies for groceries (Phase 4, group 2), shared by web tests. */
 type Schemas = components['schemas'];
 export type Entry = Schemas['EntryOut'];
-/** A save's answer: the entry, the funds it changed and what each can spend. */
+/** A save's answer: the entry, the funds it changed and what its month spent. */
 export type SavedEntry = Schemas['SavedEntryOut'];
 /** The entry as a test gives it: the changed funds only when it says so. */
 type Saved = Entry & Partial<SavedEntry>;
 export type EntriesMonth = Schemas['EntriesOut'];
+export type MonthSummary = Schemas['SummaryOut'];
 export type MovesMonth = Schemas['MovesOut'];
 type EntryRow = Schemas['EntryRowOut'];
 export type GroceryFields = Schemas['GroceryIn'];
@@ -76,7 +77,6 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     taken_receipt_id: null,
     return_reason: null,
     money_back: '0.00',
-    counted: '0.00',
     waiting_for: null,
     can_confirm: false,
     can_withdraw: false,
@@ -115,7 +115,6 @@ export function fundInEntry(fields: Partial<Entry> = {}): Entry {
     holder: HIJAM,
     note: null,
     money_back: null,
-    counted: null,
     waiting_for: HIJAM,
     ...fields,
   });
@@ -136,7 +135,6 @@ export function giveEntry(fields: Partial<Entry> = {}): Entry {
     created_by: HIJAM.name,
     created_by_role: 'manager',
     money_back: null,
-    counted: null,
     waiting_for: MARUF,
     ...fields,
   });
@@ -155,7 +153,6 @@ export function handoverEntry(fields: Partial<Entry> = {}): Entry {
     note: null,
     receipt_id: null,
     money_back: null,
-    counted: null,
     waiting_for: HIJAM,
     ...fields,
   });
@@ -167,17 +164,23 @@ export function spent(groceries: string, bills = '0.00'): Schemas['SpentOut'] {
   return { total, groceries, bills };
 }
 
-/**
- * December 2026's groceries and bills paid: none, and nothing to pay,
- * unless `fields` gives some.
- */
+/** December 2026's expenses, all on one page: none, unless `fields` has some. */
 export function entriesMonth(fields: Partial<EntriesMonth> = {}): EntriesMonth {
   return {
     month: '2026-12-01',
     entries: [],
+    next_cursor: null,
+    ...fields,
+  };
+}
+
+/** December 2026's cards: nothing spent or to pay, unless `fields` says so. */
+export function monthSummary(fields: Partial<MonthSummary> = {}): MonthSummary {
+  return {
+    month: '2026-12-01',
     spent: spent('0.00'),
     to_pay: { total: '0.00', count: 0 },
-    spendable_by: [],
+    payers: [],
     ...fields,
   };
 }
@@ -211,7 +214,6 @@ const answer = (data: unknown, status = 200) =>
 const savedAnswer = (saved: Saved, status = 200) => {
   const data: SavedEntry = {
     funds: null,
-    spendable_by: null,
     spent: null,
     ...saved,
   };
@@ -243,7 +245,6 @@ const ROW_FIELDS = Object.keys({
   bill: true,
   original_id: true,
   money_back: true,
-  counted: true,
   waiting_for: true,
   can_confirm: true,
   can_withdraw: true,
@@ -262,6 +263,18 @@ export function asRows<M extends { entries: EntryRow[] }>(month: M): M {
 /** `GET /entries` answering `month`, whichever month is asked for. */
 export function entriesApi(month: EntriesMonth = entriesMonth()) {
   return http.get('*/api/v1/entries', () => answer(asRows(month)));
+}
+
+/** `GET /entries/summary` answering `fields`, whatever is asked for. */
+export function summaryApi(fields: Partial<MonthSummary> = {}) {
+  return http.get('*/api/v1/entries/summary', () =>
+    answer(monthSummary(fields)),
+  );
+}
+
+/** `GET /entries/spendable` answering what each of `members` can spend. */
+export function spendableApi(members: MemberSpendable[] = []) {
+  return http.get('*/api/v1/entries/spendable', () => answer(members));
 }
 
 /** `GET /entries/moves` answering `month`, whichever month is asked for. */
@@ -472,7 +485,6 @@ export function returnEntry(fields: Partial<Entry> = {}): Entry {
     taken_receipt_id: '01a1fd00-0000-7000-8000-0000000f0e02',
     return_reason: 'wrong_item',
     money_back: null,
-    counted: null,
     created_at: '2026-12-14T10:00:00Z',
     updated_at: '2026-12-14T10:00:00Z',
     ...fields,
