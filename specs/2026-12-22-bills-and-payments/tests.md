@@ -896,10 +896,10 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › the bills to pay are
 
 ### B76 — Funds reads its own list
 
-- [x] T76.1 unit — `test_a_months_entries_are_only_groceries_and_bills_paid` (money put in, given, handed over and refunded, and a return, are left out)
-- [x] T76.2 unit — `test_a_months_moves_are_only_money_still_at_home` (latest first, rejected ones included; a corrected payment in is listed once, as it is now; no groceries, bills or returns)
-- [x] T76.3 integration — `GET /entries/moves` for a month not offered returns 400
-- [x] T76.4 integration — `GET /entries/moves` never lists another home's money
+- [x] T76.1 unit — `test_a_months_entries_are_only_groceries_and_bills_paid` (money put in, given, handed over and refunded, and a return, are left out) ✅
+- [x] T76.2 unit — `test_a_months_moves_are_only_money_still_at_home` (latest first, rejected ones included; a corrected payment in is listed once, as it is now; no groceries, bills or returns) ✅
+- [x] T76.3 integration — `GET /entries/moves` for a month not offered returns 400 ✅
+- [x] T76.4 integration — `GET /entries/moves` never lists another home's money ✅ _(passed on its first run: the home filter came with T76.1's query; taking it out made it fail)_
 - [ ] T76.5 unit — the queries don't grow with the moves _(not selected: both lists use the helpers `test_reading_a_months_entries_takes_the_same_queries_however_many` covers)_
 
 ### B77 — Still to pay follows every change of a bill

@@ -5444,9 +5444,6 @@ def test_money_given_for_a_one_off_bill_pays_its_real_price_with_pocket_for_the_
 # Each page reads only what it shows (Phase 5, group 12).
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: each page reads only what it shows (B74-B76)"
-)
 def test_expenses_and_funds_each_get_only_their_own_money(
     client: TestClient,
     session: Session,
@@ -5488,4 +5485,62 @@ def test_expenses_and_funds_each_get_only_their_own_money(
     assert moved["month"] == "2026-11-01"
     assert [(each["kind"], each["amount"]) for each in moved["entries"]] == [
         ("fund_in", "3000.00")
+    ]
+
+
+def test_moves_of_a_month_not_offered_answer_400(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026
+    WHEN  Maruf asks for October's moves
+    THEN  it answers 400 "Choose a month from November 2026 to November 2026."
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries/moves", params={"month": "2026-10-01"})
+
+    assert (response.status_code, response.json()["message"]) == (
+        400,
+        "Choose a month from November 2026 to November 2026.",
+    )
+
+
+def test_moves_never_list_another_homes_money(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Karim (manager of "Old Fort") put ৳1,000 in Old Fort's grocery fund,
+          and Rabbi ৳3,000 in Our Flat's home fund
+    WHEN  Maruf (member of Our Flat) reads the month's moves
+    THEN  they are only Rabbi's
+    """
+    karim = member_of_old_fort(session)
+    karim.role = Role.MANAGER
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_fort_fund = ledger.fund_by_kind(session, karim.home_id, FundKind.GROCERY)
+    receipt = a_file(session, karim, purpose=AttachmentPurpose.RECEIPT)
+    put_in = FundInIn(
+        id=uuid.uuid7(),
+        fund_id=old_fort_fund.id,
+        holder_id=karim.id,
+        occurred_on=TODAY,
+        amount=Decimal("1000.00"),
+        receipt_id=receipt.id,
+    )
+    ledger.record_fund_in(session, karim, put_in, clock())
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries/moves")
+
+    assert response.status_code == 200, response.text
+    assert [each["member"]["name"] for each in response.json()["data"]["entries"]] == [
+        "Rabbi Hasan"
     ]

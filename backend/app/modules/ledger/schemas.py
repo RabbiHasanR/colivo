@@ -608,6 +608,14 @@ class EntriesOut(BaseModel):
     spendable_by: list[MemberSpendableOut]
 
 
+class MovesOut(BaseModel):
+    """A month's money put in, given, handed over and refunded (Phase 5, B76)."""
+
+    month: date
+    # Latest first.
+    entries: list[EntryOut]
+
+
 class HolderRole(StrEnum):
     """Why someone holds a fund's cash (FR-65)."""
 

@@ -42,6 +42,7 @@ from app.modules.ledger.schemas import (
     HandoverFrom,
     HandoverIn,
     KeepersIn,
+    MovesOut,
     RefundIn,
     RejectIn,
     ReturnIn,
@@ -228,6 +229,23 @@ def entry_updates(
     return service.entry_updates(session, membership, clock())
 
 
+# Before /entries/{entry_id} too, as "updates".
+@router.get("/entries/moves")
+def month_moves(
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+    month: date | None = None,
+) -> MovesOut:
+    """A month's money put in, given, handed over and refunded: Funds (B76).
+
+    Latest first; this month's when none is asked for.
+    """
+    now = clock()
+    chosen = month or month_start(home_today(session, membership.home_id, now))
+    return service.month_moves(session, membership, chosen, now)
+
+
 @router.get("/entries")
 def month_entries(
     membership: CurrentMemberDep,
@@ -235,7 +253,11 @@ def month_entries(
     clock: ClockDep,
     month: date | None = None,
 ) -> EntriesOut:
-    """A month's entries, by its 1st, latest first; this month when none (B6)."""
+    """A month's groceries and bills paid, latest first: Expenses (B6, B76).
+
+    With what the month spent and still has to pay (B74). By its 1st; this
+    month's when none is asked for.
+    """
     now = clock()
     chosen = month or month_start(home_today(session, membership.home_id, now))
     return service.month_entries(session, membership, chosen, now)

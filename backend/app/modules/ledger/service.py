@@ -159,6 +159,7 @@ from app.modules.ledger.schemas import (
     LineOut,
     MemberRef,
     MemberSpendableOut,
+    MovesOut,
     PaidFrom,
     PaidOut,
     PaidToRef,
@@ -189,6 +190,10 @@ COUNTED = or_(
 # Money a holder gives a member from the cash they hold: for groceries or a
 # bill, or a refund (Phase 5, B47). The member confirms it.
 FROM_HOLDER = (EntryKind.GIVE, EntryKind.REFUND)
+# What Expenses lists, money that left the home, and what Funds lists, money
+# still with someone in it; a return is on its entry's page (Phase 5, B76).
+EXPENSES = (EntryKind.GROCERY, EntryKind.BILL)
+MOVES = (EntryKind.FUND_IN, EntryKind.GIVE, EntryKind.HANDOVER, EntryKind.REFUND)
 STAFF_CONFIRMS = (EntryKind.GROCERY, EntryKind.BILL, EntryKind.RETURN)
 # Entries someone else may record in my name, which my updates tell me of
 # (B50); and the decisions that take an entry away, which they show (B44).
@@ -3707,10 +3712,14 @@ def withdraw_entry(
     return saved_out(session, entry, out, sender)
 
 
-def month_entries(
-    session: Session, viewer: Membership, month: date, now: datetime
-) -> EntriesOut:
-    """A month's entries for Expenses, latest first, and what it spent (B6).
+def entries_in(
+    session: Session,
+    viewer: Membership,
+    month: date,
+    kinds: Sequence[EntryKind],
+    now: datetime,
+) -> list[EntryOut]:
+    """A month's entries of some kinds, latest first (B6).
 
     Every member sees every entry of the home (the mission's openness);
     deleted ones are left out (B42).
@@ -3719,22 +3728,24 @@ def month_entries(
         session: The database session.
         viewer: Who is asking.
         month: The 1st of the month.
+        kinds: The kinds to list, returns not among them.
         now: The current time.
 
     Returns:
-        The entries, what the month spent, and the months offered.
+        The entries.
 
     Raises:
         HTTPException: 400 for a month the page doesn't offer.
     """
     home = session.get_one(Home, viewer.home_id)
-    months = check_month(home.first_month, home_today(session, home.id, now), month)
+    check_month(home.first_month, home_today(session, home.id, now), month)
     entries = session.exec(
         select(Entry)
         .where(
             Entry.home_id == home.id,
             Entry.occurred_on >= month,
             Entry.occurred_on < next_month_start(month),
+            col(Entry.kind).in_(kinds),
             # A deleted entry is only on its own page (B42).
             Entry.status != EntryStatus.DELETED,
             # A replaced version too: the current one is listed (B46).
@@ -3743,7 +3754,6 @@ def month_entries(
             # waits (Phase 5, B39).
             or_(
                 col(Entry.original_id).is_(None),
-                Entry.kind == EntryKind.RETURN,
                 Entry.status == EntryStatus.CONFIRMED,
             ),
         )
@@ -3753,14 +3763,59 @@ def month_entries(
             col(Entry.id).desc(),
         )
     ).all()
+    return entries_out(session, entries, viewer)
+
+
+def month_entries(
+    session: Session, viewer: Membership, month: date, now: datetime
+) -> EntriesOut:
+    """A month's groceries and bills paid, for Expenses (B6; Phase 5, B76).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        month: The 1st of the month.
+        now: The current time.
+
+    Returns:
+        The entries, what the month spent and still has to pay, what each
+        member can spend now, and the months offered.
+
+    Raises:
+        HTTPException: 400 for a month the page doesn't offer.
+    """
+    home = session.get_one(Home, viewer.home_id)
+    months = check_month(home.first_month, home_today(session, home.id, now), month)
     return EntriesOut(
         month=month,
         months=months,
-        entries=entries_out(session, entries, viewer),
+        entries=entries_in(session, viewer, month, EXPENSES, now),
         spent=spent_in(session, home.id, month),
         to_pay=to_pay_summary(*still_owed(session, viewer, month)),
         spendable_by=spendable_by(session, home.id),
     )
+
+
+def month_moves(
+    session: Session, viewer: Membership, month: date, now: datetime
+) -> MovesOut:
+    """A month's money put in, given, handed over and refunded, for Funds.
+
+    Money still in someone's hands at home (Phase 5, B63, B76).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        month: The 1st of the month.
+        now: The current time.
+
+    Returns:
+        The month and its moves.
+
+    Raises:
+        HTTPException: 400 for a month the page doesn't offer.
+    """
+    return MovesOut(month=month, entries=entries_in(session, viewer, month, MOVES, now))
 
 
 def add_bill(

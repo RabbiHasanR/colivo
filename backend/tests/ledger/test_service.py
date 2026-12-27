@@ -10769,7 +10769,7 @@ def test_a_one_off_bill_not_paid_yet_shows_by_its_name(
     GIVEN Rabbi added a ৳2,500 "Door lock repair" under Household, not paid
           yet, gave Maruf ৳1,500 of the home fund for it, and Maruf paid
           ৳1,000 of it from that money
-    WHEN  To pay, the bill's page and November's entries are read
+    WHEN  To pay, the bill's page and November's moves are read
     THEN  its line, its page, that payment and the money given all show
           "Door lock repair"
     """
@@ -10783,9 +10783,9 @@ def test_a_one_off_bill_not_paid_yet_shows_by_its_name(
 
     [line] = service.bills_to_pay(session, flat.maruf, NOVEMBER, clock()).lines
     page = service.read_bill(session, flat.maruf, repair.id)
-    entries = service.month_entries(session, flat.maruf, NOVEMBER, clock()).entries
+    moves = service.month_moves(session, flat.maruf, NOVEMBER, clock()).entries
 
-    [money_given] = [entry for entry in entries if entry.id == given.id]
+    [money_given] = [entry for entry in moves if entry.id == given.id]
     assert money_given.bill is not None
     assert (line.name, page.name, page.payments[0].bill_name) == (
         "Door lock repair",
@@ -11388,3 +11388,85 @@ def test_a_months_entries_say_what_is_still_to_pay(
     assert (entries.to_pay.total, entries.to_pay.count) == (Decimal(3150), 3)
     listed = service.bills_to_pay(session, flat.maruf, NOVEMBER, clock())
     assert listed.total == entries.to_pay.total
+
+
+def money_of_every_kind(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """November has one entry of each kind, latest last: Rabbi's ৳5,000 of
+    rent, ৳500 given to Maruf, ৳300 handed to Hijam and ৳200 refunded to him;
+    Maruf's ৳800 of wire with ৳100 returned; ৳1,000 of the cook's bill."""
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    cook = cooks_bill(session, flat, clock)
+    given = for_bill(funds, flat.maruf, cook, amount="500")
+    service.record_give(session, flat.rabbi, given, clock())
+    handed = handover(funds.home.id, flat.hijam, amount=Decimal(300))
+    service.record_handover(session, flat.rabbi, handed, clock())
+    refund = a_refund(session, flat.rabbi, flat.hijam, amount=Decimal(200))
+    service.record_refund(session, flat.rabbi, refund, clock())
+    wire_id = marufs_confirmed(session, flat, clock)
+    back = a_return(session, flat.maruf, returned=Decimal(100))
+    service.record_return(session, flat.maruf, wire_id, back, clock())
+    paid = toward(session, flat.rabbi, cook, "1000")
+    service.record_bill_payment(session, flat.rabbi, paid, clock())
+
+
+def test_a_months_entries_are_only_groceries_and_bills_paid(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN November has money put in, given, handed over and refunded,
+          groceries with a return, and a bill paid
+    WHEN  November's entries are read
+    THEN  they are only the groceries and the bill paid
+    """
+    money_of_every_kind(session, flat, funds, clock)
+
+    entries = service.month_entries(session, flat.maruf, NOVEMBER, clock()).entries
+
+    assert {each.kind for each in entries} == {EntryKind.GROCERY, EntryKind.BILL}
+    assert len(entries) == 2
+
+
+def test_a_months_moves_are_only_money_still_at_home(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN November has groceries with a return, a bill paid, and money put
+          in, given, handed over and refunded; Hijam rejected Maruf's rent,
+          and Rabbi corrected his own ৳5,000 of rent to ৳5,500
+    WHEN  November's moves are read
+    THEN  they are the rent as it is now, ৳5,500, once; Maruf's rejected
+          one; and the money refunded, handed over and given, latest first
+    """
+    money_of_every_kind(session, flat, funds, clock)
+    marufs = rent(a_receipt(session, flat.maruf), funds, flat.hijam)
+    service.record_fund_in(session, flat.maruf, marufs, clock())
+    reason = RejectIn(reason=RejectReason.NOT_RECEIVED)
+    service.reject_entry(session, flat.hijam, marufs.id, reason, clock())
+    own = select(Entry.id).where(Entry.amount == 5000)
+    corrected = FundInCorrectionIn(
+        id=uuid.uuid7(),
+        kind="fund_in",
+        occurred_on=TODAY,
+        amount=Decimal(5500),
+        paid_for=PaidFor.RENT,
+        method=PaymentMethod.CASH,
+        receipt_id=a_receipt(session, flat.rabbi).id,
+        holder_id=flat.rabbi.id,
+        reason="Paid 5,500",
+    )
+    service.record_correction(
+        session, flat.rabbi, session.exec(own).one(), corrected, clock()
+    )
+
+    moves = service.month_moves(session, flat.maruf, NOVEMBER, clock())
+
+    assert moves.month == NOVEMBER
+    assert [(each.kind, each.status, each.amount) for each in moves.entries] == [
+        (EntryKind.FUND_IN, EntryStatus.CONFIRMED, 5500),
+        (EntryKind.FUND_IN, EntryStatus.REJECTED, Decimal("3887.50")),
+        (EntryKind.REFUND, EntryStatus.WAITING, 200),
+        (EntryKind.HANDOVER, EntryStatus.WAITING, 300),
+        (EntryKind.GIVE, EntryStatus.WAITING, 500),
+    ]
