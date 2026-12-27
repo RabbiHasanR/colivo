@@ -295,6 +295,28 @@ page that goes, it holds on the page that replaces it.
 - B73 — Add expense and Move money each link to the other, for someone who
   opened the wrong one. [web]
 
+### Each page reads only what it shows (group 12)
+
+Added on 27 Dec 2026, from the manual checks.
+
+- B74 — Opening Expenses makes one request for its data: the month's groceries
+  and bills paid, what was spent, and the total and number of bills still to
+  pay. The bills to pay are read when To pay opens, each time it does; the
+  other tabs read nothing. [backend] [web]
+- B75 — A month's list sends only the fields its rows show or act on; an
+  entry's history, receipt, returns and who decided it come with its page.
+  [backend]
+- B76 — Funds reads its own list of the money that moved. Money put in, given,
+  handed over or refunded, and returns, are never sent to Expenses, nor
+  groceries and bills to Funds. A month that isn't offered is refused (400).
+  [backend] [web]
+- B77 — After a bill is added, paid, confirmed, rejected or withdrawn, the
+  Still to pay card and the number on the To pay tab say what is left now,
+  whether or not To pay was opened. [web]
+- B78 — On Expenses, the amount of a rejected or withdrawn expense is struck
+  through: it isn't in what was spent. Waiting and confirmed ones aren't.
+  [web]
+
 ### Across the phase
 
 - B50 — Every endpoint answers another home's bills, entries, funds,
@@ -331,13 +353,16 @@ test is ✅, each unticked test has its reason, and no `xfail` or
 403 for a member naming another buyer, the exact fields of `EntryOut`,
 `FundOut` and `/home/summary`, and `GET /entries` listing every row) is
 named in `tests.md` with what changed and why, and was approved at Gate 2.
-Groups 1, 9 and 12 have no behaviours of their own. The web tests of the
+Groups 1, 9 and 13 have no behaviours of their own. The web tests of the
 pages groups 10 and 11 replace are each listed with where their behaviour is
 tested now; none is dropped without that.
 
+Group 12 (B74 to B78) was added and approved at Gate 2 on 27 Dec 2026; the
+automated checks above run again once it is built.
+
 ## Manual checks
 
-Run these after group 11, on the new pages. Where a step of groups 2 to 8
+Run these after group 12, on the new pages. Where a step of groups 2 to 8
 names a page that has gone:
 
 | The step says                                   | Use                                    |
@@ -399,6 +424,12 @@ names a page that has gone:
      ৳1,000: ৳800 given + ৳200 pocket. As Maruf, Put money in → Home fund →
      Something else "New sofa" ৳500: Funds shows "New sofa". Refund Karim
      ৳500: it is in Funds, and Expenses' Spent this month doesn't change.
+   - Group 12: as Rabbi, open Expenses with the browser's Network tab open:
+     `entries` is asked for and `to-pay` isn't, yet Still to pay and To pay's
+     number show. Open To pay: `to-pay` is asked for. Add a bill not paid yet:
+     both numbers change. Open Funds: `entries/moves` lists only money that
+     moved. On Expenses, a rejected amount is struck through, and the
+     confirmed ones, less returns, add up to Spent this month.
    - Ask someone who hasn't used Colivo to add groceries, pay their rent and
      hand over cash without help. Note where they stop.
    - Enter Rabbi's October 2026 groceries, internet bill and rent: Home's I

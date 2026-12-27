@@ -489,13 +489,65 @@ Added on 24 Dec 2026, before the merge
 - `FundOut.put_in` and `spent`: remove the lists if the page reads the month's
   entries from `GET /entries` instead.
 
-## 12. Verify again and document
+## 12. Each page reads only what it shows (slice 10)
+
+Added on 27 Dec 2026, from the manual checks, before the merge
+([requirements.md → Each page reads only what it shows](requirements.md#each-page-reads-only-what-it-shows-group-12)).
+
+- **Behaviours:** B74–B78.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_expenses_and_funds_each_get_only_their_own_money`;
+  web `web/tests/acceptance/expenses-test.ts` › the bills to pay are read only
+  when To pay opens.
+- **Tables:** none.
+
+### Backend
+
+- `ledger/schemas.py`: `EntryRowOut` (27 fields), which `EntryOut` extends;
+  `ToPaySummaryOut` (`total`, `count`); `EntriesOut` takes rows, gains `to_pay`
+  and loses `months`; `MovesOut` (`month`, `entries`).
+- `ledger/service.py`: `month_entries` lists groceries and bills paid;
+  `month_moves` lists money put in, given, handed over and refunded. Both read
+  the month through one helper that takes the kinds, so what a list leaves out
+  (deleted, replaced and waiting corrections) stays one rule. `to_pay` comes
+  from `bills_to_pay`, so the total is worked out in one place.
+- `ledger/router.py`: `GET /entries/moves`, before `/entries/{entry_id}`;
+  `GET /entries` changed.
+- Tests in `backend/tests/ledger/{test_service,test_api}.py`. **Tests that
+  change:** four, listed in `tests.md`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `data/builders/entries.ts`: `getMoves`. `services/entries.ts`: `month` is
+  Expenses' list and `moves` is Funds'; a saved entry joins the one it belongs
+  to, in place and in the cache, with no read.
+- `routes/authenticated/expenses/index.ts` no longer reads the bills to pay;
+  `components/expenses/to-pay-tab.gts` reads them when it opens.
+  `routes/authenticated/funds.ts` reads the moves.
+- `components/expenses/expenses-page.gts`: the card and the tab's number from
+  `to_pay`, or from the bills to pay once those are read; the struck-through
+  amount. `isExpense` goes: the API sends only expenses.
+- `services/bills.ts`: `changed()` reads the bills to pay again while Expenses
+  is on screen, To pay opened or not, and has the cached months read again
+  when next opened, as they carry `to_pay`.
+- Tests in `web/tests/integration/components/{expenses,funds}/…`,
+  `web/tests/unit/services/entries-test.ts` and the acceptance tests. **Tests
+  that change:** listed in `tests.md`.
+- **End-to-end:** no new journey; `bills-and-payments.spec.ts` and
+  `groceries-and-funds.spec.ts` still pass.
+
+## 13. Verify again and document
 
 - Run [validation.md](validation.md) in full, `/security-review` included,
   then the manual checks with the user on the new pages.
 - `specs/data-model.md`: groups 10 and 11's notes from _planned_ to _built_.
 - `specs/tech-stack.md`: **Decided in Phase 5** gains Expenses and Funds, one
-  form each, one-off bills under Household and `new_bill` with its entry.
+  form each, one-off bills under Household and `new_bill` with its entry; and, from
+  group 12, that lists send rows and an entry's page reads the whole entry.
 - `colivo-design/requirements.md`: change lines for FR-75 (two forms instead
   of one "I paid" screen), FR-71 and FR-72 (money given for a one-off bill)
   and FR-16 (a purpose in one's own words). `colivo-design/README.md`: a note
@@ -503,8 +555,15 @@ Added on 24 Dec 2026, before the merge
 - `specs/roadmap.md`: Phase 5's "as built" note.
 - Tell the user to run `/changelog` before merging.
 
-_Done on 27 Dec 2026, except the manual checks and `/changelog`, which are the
-user's. The security review of groups 10 and 11 found nothing to fix. The
-layout check at 320, 768 and 1280 px found one thing, now fixed: a popup
-opened from a table row cut its text off. Also fixed: a rejected payment could
-be sent again after its bill was removed (T28.19)._
+_Done for groups 10 and 11 on 27 Dec 2026, except the manual checks and
+`/changelog`, which are the user's. The security review of groups 10 and 11
+found nothing to fix. The layout check at 320, 768 and 1280 px found one
+thing, now fixed: a popup opened from a table row cut its text off. Also
+fixed: a rejected payment could be sent again after its bill was removed
+(T28.19)._
+
+**Left, once group 12 is built:** the automated checks again, a
+`/security-review` of `GET /entries/moves`, the layout check of Expenses and
+Funds, every manual check (group 12's included), the `specs/tech-stack.md`
+line and `specs/roadmap.md`'s "as built" note for group 12, then
+`/changelog`.

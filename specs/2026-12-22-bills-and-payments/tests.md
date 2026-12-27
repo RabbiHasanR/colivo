@@ -296,7 +296,7 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 - [ ] T28.14 web — Withdraw on a rejected entry _(not selected: the button follows `can_withdraw`, covered by Phase 4's entry-actions tests; T28.4 sets the flag)_
 - [x] T28.17 web unit — a bill paid confirmed, rejected or withdrawn has the bills on screen read again ✅ _(added 24 Dec: they kept showing the old amounts)_
 - [x] T28.18 unit — `test_a_bill_paid_edited_to_name_a_contact_the_home_cant_pay_is_refused` (another home's → 404; one who left → 400) ✅ _(added in the security review: the edit didn't check whom it was paid to)_
-- [x] T28.19 unit — `test_a_rejected_payment_of_a_bill_removed_since_isnt_sent_again` (400 "This bill was removed."; it stays rejected) ✅ _(added in group 12, asked for by the user: it could be sent again and confirmed on the removed bill)_
+- [x] T28.19 unit — `test_a_rejected_payment_of_a_bill_removed_since_isnt_sent_again` (400 "This bill was removed."; it stays rejected) ✅ _(added in group 13, asked for by the user: it could be sent again and confirmed on the removed bill)_
 
 ### B29 — Sending again with the old receipt is refused (400); only the sender can (403)
 
@@ -875,3 +875,66 @@ Deleted with nothing in their place:
 - The −/+ ৳50 buttons go.
 - "More than I can hand over cannot be sent": the API refuses it, and T64.6 shows the refusal.
 - "A member who holds no fund chooses whose money": a plain member now puts in only their own (B65). The API still accepts it, and its tests stay.
+
+## Group 12 — Each page reads only what it shows
+
+_Approved at Gate 2 on 27 Dec 2026._
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_expenses_and_funds_each_get_only_their_own_money` (in November Rabbi, the owner, put ৳3,000 in the home fund, bought ৳800 of groceries from his pocket and added the cook's ৳2,500, not paid yet; Maruf sends `GET /entries`, which lists only the groceries, with ৳800 spent and 1 bill of ৳2,500 still to pay, then `GET /entries/moves`, which lists only the ৳3,000)
+Web acceptance: `web/tests/acceptance/expenses-test.ts` › the bills to pay are read only when To pay opens (Rabbi opens Expenses: one read of the entries and none of the bills to pay, yet Still to pay reads ৳21,000 and the tab To pay · 2; Groceries reads nothing; To pay reads the bills and lists them; opened again, it reads them again)
+
+### B74 — Expenses reads the bills to pay only when To pay opens
+
+- [x] T74.1 unit — `test_a_months_entries_say_what_is_still_to_pay` (a bill part paid, an Estimated line and an earlier month's bill: `total` and `count` match what `bills_to_pay` answers)
+- [x] T74.2 web acceptance — To pay opened directly (`/expenses?tab=to-pay`) reads the entries and the bills to pay, once each
+- [ ] T74.3 web integration — the card and the tab's number before To pay is opened _(not selected: the changed T53.4 and the acceptance test cover it)_
+
+### B75 — A list sends only what its rows need
+
+- [x] T75.1 integration — each entry of `GET /entries` and of `GET /entries/moves` has exactly the fields of `EntryRowOut`: no history, receipt, returns or decision
+- [ ] T75.2 web integration — an entry opened from its row shows its whole page _(not selected: the page always reads its own entry, which `entry-test` covers)_
+
+### B76 — Funds reads its own list
+
+- [x] T76.1 unit — `test_a_months_entries_are_only_groceries_and_bills_paid` (money put in, given, handed over and refunded, and a return, are left out)
+- [x] T76.2 unit — `test_a_months_moves_are_only_money_still_at_home` (latest first, rejected ones included; a corrected payment in is listed once, as it is now; no groceries, bills or returns)
+- [x] T76.3 integration — `GET /entries/moves` for a month not offered returns 400
+- [x] T76.4 integration — `GET /entries/moves` never lists another home's money
+- [ ] T76.5 unit — the queries don't grow with the moves _(not selected: both lists use the helpers `test_reading_a_months_entries_takes_the_same_queries_however_many` covers)_
+
+### B77 — Still to pay follows every change of a bill
+
+- [x] T77.1 web acceptance — with To pay never opened, a bill added not paid yet changes the card and the tab's number; the bills to pay are read once and the entries not again
+- [x] T77.2 web unit — service: with Expenses on screen and To pay never opened, a bill paid that is confirmed, rejected or withdrawn has the bills to pay read, once
+- [x] T77.3 web unit — service: once a bill is added, a month read before is read again when next opened, so its `to_pay` isn't old
+
+### B78 — Amounts that don't count are struck through
+
+- [x] T78.1 web integration — of a waiting, a confirmed, a rejected and a withdrawn expense, only the last two amounts are struck through
+
+### Choices (approved at Gate 2)
+
+- A saved or decided entry still answers `EntryOut` with what it changed. It has every field of a row, so it joins the list on screen as it is.
+- The test helpers answer lists with only a row's fields, so every existing test of a list also shows that its page needs nothing more.
+- The struck-through amount is an `<s>` marked `data-test-not-counted`; the status tag beside it says why, for those who can't see the line.
+- Funds' list isn't struck through: it has no total its amounts should add up to.
+- `spent`, `to_pay` and `spendable_by` are left out of `GET /entries/moves`: Funds' cards read `GET /funds`.
+
+### Tests that change (approved at Gate 2)
+
+Backend (`backend/tests/ledger/test_service.py`):
+
+- `test_a_months_entries_are_listed_latest_first_with_the_confirmed_total`: loses its `months` line, as the field goes. `test_entries_of_a_month_the_page_doesnt_offer_answer_400` still covers which months are offered.
+- `test_a_one_off_bill_not_paid_yet_shows_by_its_name`: reads the money given from `month_moves`.
+- `test_entry_lists_carry_no_receipt_link` and `test_decisions_answer_the_entry_with_its_history`: check only the entries waiting for me and the answer; a row has no such fields (T75.1).
+
+Web (`web/tests/`):
+
+- Acceptance `expenses`: "the members, bills and contacts are read only when the form opens" and "Expenses opened directly asks only for what it shows" no longer expect `GET bills/to-pay` when Expenses opens; the first expects it when the form opens. "The tab and month are in the address, and changing tab reads nothing" (T52.4) is about All, Groceries and Bills and household; To pay is in the acceptance test above.
+- Acceptance `funds`: "opening Funds reads only the funds and the month's entries" (T62.7) expects `GET entries/moves`; "from Expenses to Funds and back" (T63.9) answers each page from its own endpoint.
+- `expenses-page`: the Still to pay card (T53.4) reads `to_pay` from the entries' answer; "All lists … and no other money" (T52.1) loses the other money, which the API no longer sends (T76.1).
+- `funds-page` and the `services/entries` unit tests where money put in, given, handed over or refunded joins the month on screen (T63.8): the same checks on `moves`.
+- `to-pay-tab`: answers `GET /bills/to-pay` instead of setting the service, as the tab reads it when it opens.
+- Helpers: a `movesApi` beside `entriesApi`, used by the acceptance tests that show Funds (`funds`, `move-money`, `put-money-in`, `refund`, `one-request`).
+
+No behaviour loses its test. Any other test found to need a change while building is brought to the user first.
