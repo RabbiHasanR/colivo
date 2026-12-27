@@ -960,6 +960,7 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › the first three card
 - [x] T80.2 web integration — an expense with a confirmed return adds only what still counts of it ✅
 - [x] T80.3 web integration — on To pay, whose filters are hidden, the cards show the whole month though a filter was on ✅
 - [ ] T80.4 web integration — each filter on its own _(not selected: the cards add up the rows the filters keep, and which rows those are is tested in group 10)_
+- [x] T80.5 web unit — service: once a return is recorded confirmed, or confirmed, the month on screen is read again and says what it spent now ✅ _(a bug since group 6, found while building; the user asked for the fix, 28 Dec 2026)_
 
 ### B81 — Amounts that aren't counted say so
 

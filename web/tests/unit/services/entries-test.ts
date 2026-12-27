@@ -26,6 +26,7 @@ import {
   ME_ID,
   CORRECTION_ID,
   RECEIPT_ID,
+  RETURN_ID,
   type ConfirmFields,
   type CorrectionFields,
   correctEntryApi,
@@ -36,7 +37,9 @@ import {
   editedSinceApi,
   type Entry,
   refundEntry,
+  returnEntry,
   saveRefundApi,
+  saveReturnApi,
   entriesApi,
   entriesMonth,
   entry,
@@ -1142,6 +1145,51 @@ module('Unit | Service | entries', function (hooks) {
         [[after.id, null]],
       );
       assert.strictEqual(entries.month?.spent.groceries, after.amount);
+    });
+  }
+
+  for (const how of ['recorded', 'confirmed'] as const) {
+    test(`once a return is ${how}, the month on screen is read again and says what it spent now`, async function (assert) {
+      // GIVEN Expenses shows December: Maruf's ৳450 of groceries, confirmed
+      // WHEN  the owner records a return of ৳100 of it, or confirms Maruf's
+      // THEN  the month is read again, once: ৳350 of the entry counts, and
+      //       ৳350 was spent
+      const log = requestLog();
+      const bought = entry({ status: 'confirmed', counted: '450.00' });
+      const returned = returnEntry({ status: 'confirmed', amount: '100.00' });
+      worker.use(
+        entriesApi(entriesMonth({ entries: [bought], spent: spent('450.00') })),
+      );
+      const entries = entriesService(this.owner);
+      await entries.openMonth();
+      worker.use(
+        log.handler,
+        entriesApi(
+          entriesMonth({
+            entries: [{ ...bought, money_back: '100.00', counted: '350.00' }],
+            spent: spent('350.00'),
+          }),
+        ),
+        saveReturnApi(() => returned),
+        decideEntryApi(returned),
+      );
+
+      if (how === 'recorded') {
+        await entries.recordReturn(ENTRY_ID, {
+          id: RETURN_ID,
+          occurred_on: '2026-12-14',
+          returned: '100',
+          taken: '0',
+          reason: 'not_needed',
+          receipt_id: RECEIPT_ID,
+        });
+      }
+      if (how === 'confirmed') await entries.confirm(returned);
+
+      const reads = (await log.sent()).filter((each) => each.startsWith('GET'));
+      assert.deepEqual(reads, ['GET entries']);
+      assert.strictEqual(entries.month?.entries[0]?.counted, '350.00');
+      assert.strictEqual(entries.month?.spent.total, '350.00');
     });
   }
 

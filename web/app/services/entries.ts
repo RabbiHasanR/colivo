@@ -80,6 +80,15 @@ export type {
 const changesBills = (entry: { kind: string; fund: string | null }): boolean =>
   entry.kind === 'bill' || (entry.kind === 'grocery' && entry.fund === 'home');
 
+/**
+ * Whether an entry changes another one's row: a correction does, waiting or
+ * not (Phase 5, B40), and so does a return once it is confirmed, as less of
+ * its entry counts (B36).
+ */
+const changesItsEntry = (entry: Entry): boolean =>
+  isCorrection(entry) ||
+  (entry.kind === 'return' && entry.status === 'confirmed');
+
 /** Money recorded in the home (Phase 4): groceries in group 2. */
 export default class EntriesService extends Service {
   @service declare bills: BillsService;
@@ -387,6 +396,7 @@ export default class EntriesService extends Service {
     const saved = content.data;
     await this.fundsChanged(saved);
     if (saved.status === 'confirmed') this.totalsChanged();
+    await this.decided(saved);
     return saved;
   }
 
@@ -417,12 +427,12 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * What else a decision changed: a correction's entry, so the month on
-   * screen is read again (Phase 5, B40); a bill, or what is free to pay
+   * What else a decision changed: a correction's or a return's entry, so the
+   * month on screen is read again (Phase 5, B40, B36); a bill, or what is free to pay
    * them with, so the bills to pay and Home's summary are.
    */
   private async decided(entry: Entry): Promise<void> {
-    if (isCorrection(entry)) {
+    if (changesItsEntry(entry)) {
       this.store.markStale('entry');
       if (this.month) await this.readMonth(this.asked);
       if (this.moves) await this.readMoves(this.movesAsked);
