@@ -317,6 +317,20 @@ Added on 27 Dec 2026, from the manual checks.
   through: it isn't in what was spent. Waiting and confirmed ones aren't.
   [web]
 
+### The cards follow the filters (group 13)
+
+Added on 27 Dec 2026, from the manual checks.
+
+- B79 — Each expense in the month's list says how much of it counts: its
+  amount less its confirmed returns once confirmed, else nothing. Together
+  they come to what the month spent. [backend]
+- B80 — On Expenses, who paid, paid from and status change Spent this month,
+  Groceries, and Bills and household to what the expenses they keep come to,
+  with no request. Still to pay never changes; with no filter, and on To pay,
+  the cards show the whole month. [web]
+- B81 — With Waiting, Rejected or Withdrawn chosen, those cards add up the
+  expenses' amounts and say they aren't counted. [web]
+
 ### Across the phase
 
 - B50 — Every endpoint answers another home's bills, entries, funds,
@@ -353,16 +367,17 @@ test is ✅, each unticked test has its reason, and no `xfail` or
 403 for a member naming another buyer, the exact fields of `EntryOut`,
 `FundOut` and `/home/summary`, and `GET /entries` listing every row) is
 named in `tests.md` with what changed and why, and was approved at Gate 2.
-Groups 1, 9 and 13 have no behaviours of their own. The web tests of the
+Groups 1, 9 and 14 have no behaviours of their own. The web tests of the
 pages groups 10 and 11 replace are each listed with where their behaviour is
 tested now; none is dropped without that.
 
-Group 12 (B74 to B78) was added and approved at Gate 2 on 27 Dec 2026; the
-automated checks above run again once it is built.
+Group 12 (B74 to B78) was approved at Gate 2 on 27 Dec 2026 and group 13 (B79
+to B81) on 28 Dec 2026; the
+automated checks above run again once group 13 is built.
 
 ## Manual checks
 
-Run these after group 12, on the new pages. Where a step of groups 2 to 8
+Run these after group 13, on the new pages. Where a step of groups 2 to 8
 names a page that has gone:
 
 | The step says                                   | Use                                    |
@@ -430,6 +445,10 @@ names a page that has gone:
      both numbers change. Open Funds: `entries/moves` lists only money that
      moved. On Expenses, a rejected amount is struck through, and the
      confirmed ones, less returns, add up to Spent this month.
+   - Group 13: on Expenses, choose Maruf: the first three cards show only
+     Maruf's expenses, Still to pay doesn't change, and the Network tab shows
+     no request. Choose Waiting: the cards add up what waits and say it isn't
+     counted yet. Clear both: the month's own totals are back.
    - Ask someone who hasn't used Colivo to add groceries, pay their rent and
      hand over cash without help. Note where they stop.
    - Enter Rabbi's October 2026 groceries, internet bill and rent: Home's I

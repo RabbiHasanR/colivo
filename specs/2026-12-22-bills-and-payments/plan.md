@@ -540,7 +540,41 @@ Added on 27 Dec 2026, from the manual checks, before the merge
 - **End-to-end:** no new journey; `bills-and-payments.spec.ts` and
   `groceries-and-funds.spec.ts` still pass.
 
-## 13. Verify again and document
+## 13. The cards follow the filters (slice 11)
+
+Added on 27 Dec 2026, from the manual checks, before the merge
+([requirements.md → The cards follow the filters](requirements.md#the-cards-follow-the-filters-group-13)).
+
+- **Behaviours:** B79–B81.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_each_expense_says_how_much_of_it_counts`;
+  web `web/tests/acceptance/expenses-test.ts` › the first three cards follow
+  the filters.
+- **Tables:** none.
+
+### Backend
+
+- `ledger/schemas.py`: `EntryRowOut` gains `counted`.
+- `ledger/service.py`: `entries_out` fills it from the status, the amount and
+  `money_back`, which it already reads; no query is added.
+- Tests in `backend/tests/ledger/{test_service,test_api}.py`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`. The web
+  helpers' `entry()` and row fields gain `counted`.
+
+### Web
+
+- `utils/entries.ts`: `linesSum`, which adds typed prices in whole paisa, also
+  adds the rows' amounts; only its comment changes.
+- `components/expenses/expenses-page.gts`: `cards` shows `spent`, or, with a
+  filter on, the sum of the kept expenses by kind: their `counted`, or their
+  `amount` when the status chosen doesn't count.
+- No new request, page or component.
+- **End-to-end:** no new journey.
+
+## 14. Verify again and document
 
 - Run [validation.md](validation.md) in full, `/security-review` included,
   then the manual checks with the user on the new pages.
@@ -562,8 +596,8 @@ thing, now fixed: a popup opened from a table row cut its text off. Also
 fixed: a rejected payment could be sent again after its bill was removed
 (T28.19)._
 
-**Left, once group 12 is built:** the automated checks again, a
+**Left, once group 13 is built:** the automated checks again, a
 `/security-review` of `GET /entries/moves`, the layout check of Expenses and
-Funds, every manual check (group 12's included), the `specs/tech-stack.md`
+Funds, every manual check (groups 12's and 13's included), the `specs/tech-stack.md`
 line and `specs/roadmap.md`'s "as built" note for group 12, then
 `/changelog`.

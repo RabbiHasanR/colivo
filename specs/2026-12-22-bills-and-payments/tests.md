@@ -296,7 +296,7 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 - [ ] T28.14 web — Withdraw on a rejected entry _(not selected: the button follows `can_withdraw`, covered by Phase 4's entry-actions tests; T28.4 sets the flag)_
 - [x] T28.17 web unit — a bill paid confirmed, rejected or withdrawn has the bills on screen read again ✅ _(added 24 Dec: they kept showing the old amounts)_
 - [x] T28.18 unit — `test_a_bill_paid_edited_to_name_a_contact_the_home_cant_pay_is_refused` (another home's → 404; one who left → 400) ✅ _(added in the security review: the edit didn't check whom it was paid to)_
-- [x] T28.19 unit — `test_a_rejected_payment_of_a_bill_removed_since_isnt_sent_again` (400 "This bill was removed."; it stays rejected) ✅ _(added in group 13, asked for by the user: it could be sent again and confirmed on the removed bill)_
+- [x] T28.19 unit — `test_a_rejected_payment_of_a_bill_removed_since_isnt_sent_again` (400 "This bill was removed."; it stays rejected) ✅ _(added in group 14, asked for by the user: it could be sent again and confirmed on the removed bill)_
 
 ### B29 — Sending again with the old receipt is refused (400); only the sender can (403)
 
@@ -941,3 +941,37 @@ Web (`web/tests/`):
 - Helpers: a `movesApi` beside `entriesApi`, used by the acceptance tests that show Funds (`funds`, `move-money`, `put-money-in`, `refund`, `one-request`).
 
 No behaviour loses its test. Any other test found to need a change while building is brought to the user first.
+
+## Group 13 — The cards follow the filters
+
+_Approved at Gate 2 on 28 Dec 2026._
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_each_expense_says_how_much_of_it_counts` (in November Rabbi, the owner, bought ৳800 of groceries, of which ৳300 came back in a confirmed return, and Maruf's ৳450 wait; `GET /entries` says ৳500 of the first counts and none of the second, and ৳500 was spent)
+Web acceptance: `web/tests/acceptance/expenses-test.ts` › the first three cards follow the filters (December has Maruf's ৳450 of groceries and ৳360 of bulbs, and Hijam's ৳620 of groceries, all confirmed; Rabbi chooses Maruf: Spent this month ৳810, Groceries ৳450, Bills and household ৳360, Still to pay as it was; the same on the Groceries tab; nothing is read; back on Everyone, the month's own totals)
+
+### B79 — Each expense says how much of it counts
+
+- [x] T79.1 unit — `test_only_a_confirmed_expense_counts_less_its_confirmed_returns` (confirmed, confirmed with a confirmed and a waiting return, waiting, rejected, withdrawn: together they come to `spent`)
+- [ ] T79.2 unit — money that moved has no `counted` _(not selected: Funds shows no such total)_
+
+### B80 — The first three cards follow the filters
+
+- [ ] T80.1 web unit — amounts are added exactly, paisa included _(not selected: `linesSum` does it, and has its test)_
+- [x] T80.2 web integration — an expense with a confirmed return adds only what still counts of it
+- [x] T80.3 web integration — on To pay, whose filters are hidden, the cards show the whole month though a filter was on
+- [ ] T80.4 web integration — each filter on its own _(not selected: the cards add up the rows the filters keep, and which rows those are is tested in group 10)_
+
+### B81 — Amounts that aren't counted say so
+
+- [x] T81.1 web integration — with Waiting, Rejected or Withdrawn chosen, the cards add up those amounts and their notes say they aren't counted (one test, looped)
+
+### Choices (approved at Gate 2)
+
+- `counted` is worked out by the server, so the web never decides what counts; it only adds.
+- With no filter the cards read the server's `spent`, so every earlier test of them stays as it is.
+- A filter left on still applies when the tab changes from To pay back to another, as now.
+
+### Tests that change (approved at Gate 2)
+
+- Backend `test_a_months_lists_send_only_what_their_rows_need` (T75.1): `ROW_FIELDS` gains `counted`.
+- Web helpers: `entry()` gains `counted` (0, as its ৳450 wait) and the row fields name it. No web test changes.
