@@ -404,6 +404,7 @@ function fund(id, kind, changes = {}) {
     put_in_total: '0.00',
     spent: [],
     spent_total: '0.00',
+    refunded_total: '0.00',
     running_low: false,
     // Group 5: the cash its holders hold, and the money with shoppers.
     held: changes.total ?? '0.00',
@@ -419,6 +420,8 @@ function shopper([id, name], given, changes = {}) {
   return {
     id,
     name,
+    bill: null,
+    given_for: null,
     given,
     given_on: '2026-12-11',
     spent: '0.00',
@@ -1546,6 +1549,77 @@ const WAITING_FUNDS = [
   },
 ];
 
+/** Hijam hands Rabbi ৳1,500 of the home fund, waiting for him. */
+const HANDED_TO_ME = moving('v2', 'handover', HIJAM, RABBI, '1500.00', {
+  fund: 'home',
+  waiting_for: { id: 'm1', name: 'Rabbi Hasan' },
+  can_confirm: true,
+});
+
+/**
+ * Phase 5, group 11 (the Expenses and Funds mockup): both funds with cash
+ * held and given, and December's money that moved.
+ */
+const FUNDS_PAGE = {
+  funds: [
+    fund('f1', 'grocery', {
+      total: '1720.00',
+      put_in_total: '6000.00',
+      spent_total: '4280.00',
+      holders: [
+        holder(HIJAM, 'manager', '720.00'),
+        holder(RABBI, 'owner', '500.00'),
+      ],
+      with_shoppers: [shopper(MARUF, '500.00')],
+    }),
+    fund('f2', 'home', {
+      total: '6950.00',
+      put_in_total: '23000.00',
+      spent_total: '15550.00',
+      refunded_total: '500.00',
+      holders: [
+        holder(HIJAM, 'manager', '1500.00', {
+          locked: '1500.00',
+          can_spend: '0.00',
+          handing_to: [{ id: 'm1', name: 'Rabbi Hasan' }],
+        }),
+        holder(RABBI, 'owner', '5450.00'),
+      ],
+      waiting: [HANDED_TO_ME],
+    }),
+  ],
+  entries: {
+    month: '2026-12-01',
+    months: ['2026-11-01', '2026-12-01'],
+    spent: { total: '3580.00', groceries: '3580.00', bills: '0.00' },
+    entries: [
+      HANDED_TO_ME,
+      moving('v1', 'give', MARUF, HIJAM, '500.00', {
+        status: 'confirmed',
+        created_by: 'Hijam Shusil',
+      }),
+      moving('v3', 'refund', HIJAM, RABBI, '500.00', {
+        fund: 'home',
+        status: 'confirmed',
+        method: 'bkash',
+        created_by: 'Rabbi Hasan',
+      }),
+      moneyIn('v4', '2026-12-06', MARUF, HIJAM, '2000.00', 'confirmed'),
+      moneyIn('v5', '2026-12-02', MARUF, RABBI, '7500.00', 'confirmed', {
+        fund: 'home',
+        paid_for: 'rent',
+        method: 'bkash',
+        created_by: 'Rabbi Hasan',
+      }),
+      moneyIn('v6', '2026-12-01', RABBI, RABBI, '7500.00', 'confirmed', {
+        fund: 'home',
+        paid_for: 'rent',
+        method: 'cash',
+      }),
+    ],
+  },
+};
+
 /** Money given to Maruf, and his own that Hijam recorded (group 15). */
 const ASKS_MARUF = [
   moving('w5', 'give', MARUF, HIJAM, '500.00', {
@@ -1842,9 +1916,14 @@ const PAGES = [
   asMember('keepers', '/settings/funds'),
   // Phase 5, group 11: Funds, and Move money's Put money in; the grocery
   // fund says what it is for, and Something else asks for the words.
-  { name: 'funds', path: '/funds', loggedIn: true, height: 1300 },
+  { name: 'funds', path: '/funds', loggedIn: true, api: FUNDS_PAGE },
   { ...asMember('funds', '/funds'), height: 1300 },
-  { name: 'funds-put', path: '/funds?move=put', loggedIn: true },
+  {
+    name: 'funds-put',
+    path: '/funds?move=put',
+    loggedIn: true,
+    api: FUNDS_PAGE,
+  },
   asMember('funds-put', '/funds?move=put&fund=grocery'),
   {
     ...asMember('funds-put-other', '/funds?move=put&fund=home'),
