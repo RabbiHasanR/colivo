@@ -125,6 +125,27 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     ]);
   });
 
+  test('money given to me shows above the funds, to spend or hand back', async function (assert) {
+    // GIVEN Shusil gave Rabbi (owner) ৳500 of grocery money, none of it
+    //       spent
+    // WHEN  Rabbi opens Funds
+    // THEN  "Money given to you" has it, with Spend › and Hand back ›
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({
+        with_shoppers: [shopper({ id: owner.id, name: owner.name }, '500.00')],
+      }),
+      homeFund(),
+    ];
+
+    await render(<template><FundsPage /></template>);
+
+    assert.dom('[data-test-given-for]').hasText('For groceries · ৳500');
+    assert.dom('[data-test-spend-given]').exists();
+    assert
+      .dom('[data-test-hand-back]')
+      .hasAttribute('href', '/funds?fund=grocery-given&move=hand');
+  });
+
   test('a card says when a holder is handing cash over, and when the fund runs low', async function (assert) {
     // GIVEN Hijam (keeper) holds ৳140 of the grocery fund, ৳100 of it
     //       handing to Rabbi, waiting; the fund runs low, the home fund

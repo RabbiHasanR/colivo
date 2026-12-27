@@ -743,6 +743,7 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner gives mo
 - [x] T62.5 web integration — a card per fund: total, In, Spent, Refunded (home fund only), its holders, and members with what their money is for ✅
 - [x] T62.6 web integration — a holder's handover that waits, and Running low ✅
 - [x] T62.7 web acceptance — opening Funds reads only the funds and the month's entries ✅
+- [x] T62.8 web integration — money given to me shows on Funds with Home's card, for every role _(added while building: agreed in the sketch, but no case covered it)_ ✅
 
 ### B63 — One list of the money that moved
 

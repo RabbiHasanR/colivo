@@ -18,11 +18,10 @@ function leftWith(fund: Fund | undefined, myId: string | undefined) {
 }
 
 /**
- * Home's "Money given to you" (colivo-design/web/WebMemberHome.html): the
- * grocery money left with me, to spend or hand back (B28), and the home
- * fund money given for a bill, to pay it or hand it back (Phase 5, B26,
- * B27). Nothing while
- * none is left.
+ * "Money given to you" on Home (colivo-design/web/WebMemberHome.html) and
+ * Funds: the grocery money left with me, to spend or hand back (B28), and
+ * the home fund money given for a bill, to pay it or hand it back (Phase 5,
+ * B26, B27). Nothing while none is left.
  */
 export default class MoneyGivenCard extends Component {
   @service declare funds: FundsService;

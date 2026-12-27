@@ -15,6 +15,7 @@ import { movesOf, moveSavedText } from '../../utils/moves';
 import MonthHeader from '../layout/month-header';
 import { buttonClasses } from '../ui/button';
 import FundCard from './fund-card';
+import MoneyGivenCard from './money-given-card';
 import MoveMoneyDialog from './move-money-dialog';
 import MovesList from './moves-list';
 import MyTurn from './my-turn';
@@ -38,7 +39,7 @@ interface FundsPageSignature {
 /**
  * Funds (Phase 5, group 11): the money still in someone's hands, with a
  * card per fund (B62), what waits for me and the money that moved (B63),
- * with + Move money (B64).
+ * the money given to me, as on Home, and + Move money (B64).
  */
 export default class FundsPage extends Component<FundsPageSignature> {
   @service declare entries: EntriesService;
@@ -106,6 +107,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
     {{#if this.myTurn.length}}
       <MyTurn @entries={{this.myTurn}} />
     {{/if}}
+    <MoneyGivenCard />
     <section
       aria-label="Who holds the cash"
       class="grid grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))] items-start gap-3.5"
