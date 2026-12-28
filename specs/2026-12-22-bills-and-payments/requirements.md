@@ -521,7 +521,7 @@ made five requests each time it opened, whatever was being added; saving a
 bill or household things read the bills to pay again; and a kind of expense
 that is neither had no clear place. Measured on the user's home: the answer to
 groceries paid from a fund is 13.9 KB, 12.6 KB of it the funds, which Expenses
-doesn't show; its row is 0.6 KB.
+doesn't show.
 
 - **The form opens with one request:** who can pay, and what each of them can
   spend. Groceries need nothing else.
@@ -690,9 +690,9 @@ nothing. `EntryRowOut` and `EntryOut` lose `counted`, and `SavedEntryOut` loses
 
 | Method | Path | Request | Response |
 | ------ | ---- | ------- | -------- |
-| GET | `/entries/spendable` _(changed)_ | — | 200 every current member, A to Z, those with nothing to spend included. Each gains `name` |
-| POST | `/entries/groceries`, `/entries/bills` _(changed)_ | as before | 201, or 200 for a retry, `SavedExpenseOut`: an `EntryRowOut` with `spent` and `to_pay`. Loses `funds` and the fields only an entry's page shows |
-| POST, PUT | the other saves and decisions of an entry _(changed)_ | as before | `SavedEntryOut` gains `to_pay` |
+| GET | `/entries/spendable` _(changed)_ | — | 200 every current member, A to Z, those with nothing to spend included. Each has `id` (was `member_id`) and gains `name` |
+| POST | `/entries/groceries`, `/entries/bills` _(changed)_ | as before | 201, or 200 for a retry, `SavedEntryOut` whose `funds` is always null |
+| POST, PUT | every save and decision of an entry _(changed)_ | as before | `SavedEntryOut` gains `to_pay` |
 
 `to_pay` is the `total` and `count` that `GET /entries/summary` answers for the
 entry's month; null when the entry isn't a bill paid. Request bodies don't
@@ -832,7 +832,7 @@ diagram are in [data-model.md](../data-model.md); the decision is under
 | When the form reads | Each choice its own, when first chosen | User's choice. Rejected: one answer with every choice's data, which groceries don't need and which would repeat our bills and contacts, already kept for their own pages |
 | How fresh spendable money is | Kept for a minute | User's choice; it replaces B85's read at every opening. The server's checks don't change, so nothing can be overspent |
 | Who can pay | Names come with the spendable money | One request instead of two, and the form no longer reads everyone's phone, room and photo link for a list of names |
-| What a saved expense answers | Its row, `spent` and `to_pay` | Expenses shows nothing else. Funds reads its cash again when next opened. Decisions keep `funds`: Home shows them |
+| What a saved expense answers | As before, with `to_pay` and without the funds | The funds are 12.6 of its 13.9 KB, and Expenses doesn't show them; Funds reads its cash again when next opened. Decisions keep `funds`: Home shows them. Rejected: an answer with the row's fields only, which saves about 0.6 KB more and needs a second answer to keep, and 29 tests changed instead of 2 |
 | How Still to pay is updated | `to_pay` in the answer | The same way as `spent`; replaces reading all the bills to pay for two numbers |
 | To pay | Still read each time it opens (B74) | It is where bills are chosen to be paid |
 | A new kind of expense | A fourth choice, **Something else** | User's choice. Rejected: a button for each kind saved, which grows without end and needs one more request to open |

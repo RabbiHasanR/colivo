@@ -365,11 +365,12 @@ Added on 28 Dec 2026, from the manual checks. B89 and B91 replace B85.
   [web]
 - B91 — Opened or chosen again within a minute, they are asked for nothing.
   After our own save or decision that moves a fund's cash, what each member can
-  spend is read again when the form next opens. [web]
-- B92 — Bills to pay on screen for this month aren't read again by the form,
-  whether or not the address names the month. [web]
+  spend is read again when the form next opens; after a bill is added or paid,
+  the bills to pay are, when A bill is next chosen. [web]
+- B92 — Bills to pay that To pay read for this month within a minute aren't
+  read again by the form, whether or not the address names the month. [web]
 - B93 — Saving groceries, a bill paid or household things makes one request.
-  Its answer has the row, what its month spent and, for a bill paid, what is
+  Its answer has the entry, what its month spent and, for a bill paid, what is
   still to pay, and no funds; the cards and To pay's number are right after it.
   So they are after a bill paid is confirmed, rejected or withdrawn, without
   reading the bills to pay. The list is read only when it wasn't on screen, and
@@ -423,8 +424,8 @@ pages groups 10 and 11 replace are each listed with where their behaviour is
 tested now; none is dropped without that.
 
 Group 12 (B74 to B78) was approved at Gate 2 on 27 Dec 2026, and groups 13 (B79
-to B81) and 14 (B82 to B88) on 28 Dec 2026. Group 15 (B89 to B95) is still to
-be approved there; the automated checks above run again once it is built.
+to B81), 14 (B82 to B88) and 15 (B89 to B95) on 28 Dec 2026; the automated
+checks above run again once group 15 is built.
 
 ## Manual checks
 

@@ -1054,3 +1054,78 @@ Web:
 - `services/entries`: where a test reads `month.spent` or `month.spendable_by`, it reads the summary; T80.5 expects the list and the cards read again.
 
 No behaviour loses its test. Any other test found to need a change while building is brought to the user first.
+
+## Group 15 — Add expense reads and sends only what it needs
+
+_Approved at Gate 2 (28 Dec 2026)._
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_saved_bill_answers_what_is_still_to_pay_and_no_funds` (Cook's ৳2,500 is owed and Rabbi holds ৳3,000 of the home fund; who can pay names every current member, Rabbi with ৳3,000; he pays ৳1,000 of Cook from it: the answer says ৳1,000 spent on bills, ৳1,500 and 1 bill still to pay, and has no funds)
+Web acceptance: `web/tests/acceptance/add-expense-test.ts` › Add expense asks only for what the choice needs, and a save makes one request (Rabbi opens Expenses, then + Add expense: only who can pay is asked for; A bill asks for our bills, the contacts and the bills to pay; he pays Cook: one request, and the cards, the list and To pay's number are right; opened again on A bill, only the bills to pay are asked for, as he paid one)
+
+### B89 — One request to open the form
+
+- [x] T89.1 unit — `test_each_member_can_spend_the_cash_they_hold_and_were_given` (changed: everyone is listed by name, A to Z, Babu with nothing)
+- [x] T89.2 unit — `test_someone_who_left_isnt_listed_among_who_can_pay`
+- [x] T89.3 integration — another home's cash and members are never in it (changed: `test_cash_held_in_another_home_is_never_in_this_homes_spendable`)
+- [ ] T89.4 web integration — Who paid? lists them, me first _(not selected: the form's own tests check it, and the acceptance test the request)_
+
+### B90 — Each choice reads its own
+
+- [x] T90.1 web acceptance — opening Expenses asks for none of the form's data; the form asks for who can pay; Household things for our bills only; A bill then for the contacts and the bills to pay; Something else for nothing more (replaces T54.5 and T85.1)
+- [x] T90.2 web integration — when A bill can't be read it says so, with Try again, and Groceries can still be used
+
+### B91 — Kept for a minute
+
+- [x] T91.1 web unit — service: who can pay is read again after a save or a decision that moves a fund's cash, and not after one from the pocket (parameterised: groceries from the pocket, from a fund, a bill from the home fund, a confirm)
+- [x] T91.2 web unit — service: who can pay is read again once a member is added, renamed, deactivated or reactivated (parameterised)
+- [x] T91.3 web acceptance — closed and opened again on the same choice, the form asks for nothing
+- [ ] T91.4 web — after a minute it opens at once and reads again behind it _(not selected: every cached read does, and `cache-test.ts` checks it)_
+
+### B92 — Bills to pay just read
+
+- [x] T92.1 web acceptance — with To pay open on this month, named in the address, A bill doesn't ask for the bills to pay
+
+### B93 — A save makes one request
+
+- [x] T93.1 unit — `test_a_bill_paid_answers_what_is_still_to_pay_as_a_fresh_read_does` (parameterised: toward an owed bill, on the spot, which takes away its Estimated line, edited, confirmed, rejected, withdrawn, corrected, sent twice)
+- [x] T93.2 unit — `test_a_saved_expense_answers_no_funds` (parameterised: groceries from the pocket and from a fund, a bill from the home fund, each sent twice)
+- [ ] T93.3 unit — groceries answer nothing about the bills to pay _(not selected: checked with T93.2)_
+- [x] T93.4 web unit — service: after a bill paid is saved, confirmed, rejected or withdrawn, the card says what the answer does, with only that request (parameterised; with To pay opened before, and never opened)
+- [x] T93.5 web unit — service: a bill paid dated in another month has the cards on screen read again, once
+- [x] T93.6 web acceptance — an Estimated line marked paid from To pay sends the bill and its payment, then reads the list only
+
+### B94 — Refused, as something changed meanwhile
+
+- [x] T94.1 web integration — someone else paid the bill: the refusal shows, the amount and receipt stay, and the bill is no longer in Which bill?
+- [x] T94.2 web integration — someone else spent the fund: the refusal shows, what was typed stays, and Paid from says what is left
+
+### B95 — Something else
+
+- [x] T95.1 web integration — its fields: What was it?, Amount, Date, Who paid?, Paid from (extends "each choice of What was it for? shows only its own fields")
+- [x] T95.2 web integration — a member's "Locksmith" is sent under Household with its name, and saving it to our bills isn't offered
+- [x] T95.3 web integration — the owner saves "Eid party" to our bills in the same save, its type starting at Other
+- [ ] T95.4 unit — it shows by its own name, is refused with no name, and a name already in our bills is refused _(not selected: sent as + Another bill, which T55, T57.1 and T59 test)_
+
+### Choices (approved at Gate 2)
+
+- A saved expense keeps its answer and loses only the funds, instead of the row-only answer first written in the spec. Tried both on a copy: 13.9 KB becomes about 1.3 KB with 2 backend tests changed, or about 0.7 KB with 29 changed and a second kind of answer to keep.
+- `member_id` becomes `id` in who can pay, as in every other list of people: the web's cache keeps records by `id`.
+- Move money offers the same bills to pay, so it takes them from the cache for a minute too.
+- After a refusal, the form's choices are read again without rebuilding the form, so nothing typed is lost.
+- `BillForm` serves Something else: it starts on + Another bill's name, and hides Which bill?, Is it paid? and Paid to.
+
+### Tests that change (approved at Gate 2)
+
+Backend:
+
+- `test_api.py`: `test_a_bill_paid_from_the_home_fund_answers_201_with_its_bill_and_fund` reads Hijam's ৳5,620 from the funds instead of the answer. `test_giving_money_answers_the_funds_as_they_are_now` and `test_cash_held_in_another_home_is_never_in_this_homes_spendable` expect `id`, `name` and every current member.
+- `test_service.py`: `test_each_member_can_spend_the_cash_they_hold_and_were_given`, as T89.1. `test_a_change_answers_the_funds_as_a_fresh_read_does` loses its "buy from the fund" case, and `test_groceries_from_the_pocket_answer_no_funds` goes: T93.2 checks both.
+
+Web:
+
+- Helpers: `spends()` has `id` and `name`; saves' answers gain `to_pay`; a new home's `GET /entries/spendable` answers its owner with nothing to spend, not an empty list.
+- `expenses` acceptance: "the members, bills and contacts are read only when the form opens" is replaced by T90.1 and T91.3.
+- `add-expense-dialog`: who can pay comes from `spendableApi`, no longer `membersApi`; the first test gains Something else (T95.1).
+- `services/entries`: "a confirmed bill's save sets what the month spent from the answer…" no longer expects `GET bills/to-pay`. The two "a decision on a bill paid…" tests become T93.4. "groceries from the home fund have the bills to pay on screen read again…" (T60.8) goes: To pay reads them each time it opens, which its own test checks.
+
+Any other test found to need a change while building is brought to the user first.

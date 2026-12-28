@@ -624,20 +624,19 @@ Added on 28 Dec 2026, asked for by the user, before the merge
 
 - **Behaviours:** B89–B95.
 - **Acceptance:** backend
-  `backend/tests/ledger/test_api.py::test_a_saved_bill_answers_its_row_and_what_is_still_to_pay`;
+  `backend/tests/ledger/test_api.py::test_a_saved_bill_answers_what_is_still_to_pay_and_no_funds`;
   web `web/tests/acceptance/add-expense-test.ts` › Add expense asks only for
   what the choice needs, and a save makes one request.
 - **Tables:** none.
 
 ### Backend
 
-- `ledger/schemas.py`: `MemberSpendableOut` gains `name`; `SavedExpenseOut`
-  (`EntryRowOut` with `spent` and `to_pay`); `SavedEntryOut` gains `to_pay`.
+- `ledger/schemas.py`: `MemberSpendableOut` has `id` and `name`, and no
+  `member_id`; `SavedEntryOut` gains `to_pay`.
 - `ledger/service.py`: `spendable_by` keeps every current member;
-  `record_groceries` and `record_bill_payment` answer `SavedExpenseOut`, a
-  retry included, and no longer work out the funds. What is still to pay comes
+  `record_groceries` and `record_bill_payment`, a retry included, no longer
+  work out the funds. What is still to pay comes
   from `still_owed` and `to_pay_summary`, as the cards' does.
-- `ledger/router.py`: the two saves' response types.
 
 ### Contract
 
@@ -653,8 +652,9 @@ Added on 28 Dec 2026, asked for by the user, before the merge
   else** joins the choices.
 - `components/expenses/bill-form.gts`: opens on a thing named in one's own
   words, without Which bill?, Is it paid? or Paid to.
-- `services/bills.ts`: `toPayNow` uses the bills on screen when they are this
-  month's, however the month was asked for. `changed` takes `to_pay` from the
+- `services/bills.ts`: this month's bills to pay are asked for in one way,
+  however the address names the month, so the form finds in the cache what To
+  pay just read. `justRead` goes. `changed` takes `to_pay` from the
   answer and reads the bills only where they are shown.
 - `services/entries.ts`: a save or a decision puts `to_pay` on the cards; one
   that moves a fund's cash marks spendable money and the funds stale; a refused
