@@ -53,6 +53,7 @@ import {
   owner,
   publicMembersApi,
 } from 'colivo-web/tests/helpers/members';
+import { DEFAULT_TIME_ZONE, thisMonth } from 'colivo-web/utils/months';
 
 const HIJAMS_ID = '01a1fd00-0000-7000-8000-0000000e0002';
 
@@ -635,6 +636,32 @@ module('Acceptance | expenses', function (hooks) {
 
     assert.deepEqual(await log.sent(), []);
     assert.dom('[data-test-expense-bill]').includesText('Landlord rent');
+  });
+
+  test("A bill doesn't ask for the bills to pay that To pay just read, also with this month in the address", async function (assert) {
+    // GIVEN Rabbi (owner) has To pay open on this month, named in the
+    //       address; it has the cook's bill
+    // WHEN  he opens + Add expense on A bill
+    // THEN  only our bills and the contacts are asked for, and Which bill?
+    //       lists the cook's bill
+    const month = thisMonth(new Date(), DEFAULT_TIME_ZONE);
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      billsToPayApi(billsToPay({ month, lines: [toPayLine({ month })] })),
+    );
+    await visit(`/expenses?month=${month}&tab=to-pay`);
+    await click('[data-test-add-expense]');
+    log.clear();
+
+    await click('[data-test-expense-for="bill"]');
+
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET bill-categories',
+      'GET contacts?status=current',
+    ]);
+    assert.dom('[data-test-expense-bill]').includesText('Cook · ৳2,500 to pay');
   });
 
   for (const [page, url, reads] of [

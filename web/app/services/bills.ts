@@ -15,6 +15,7 @@ import {
   type BillsToPay,
 } from '../data/builders/bills';
 import type { Doc } from '../data/builders/request';
+import { DEFAULT_TIME_ZONE, thisMonth } from '../utils/months';
 import type EntriesService from './entries';
 import type HomeSummaryService from './home-summary';
 import type Store from './store';
@@ -48,10 +49,15 @@ export default class BillsService extends Service {
   /** Whether `toPay` was read just before To pay opens. */
   justRead = false;
 
-  /** Read what the home owes in a month (its 1st), or this month (B13). */
+  /**
+   * Read what the home owes in a month (its 1st), or this month (B13). This
+   * month is asked for in one way, though the address may name it, so Add
+   * expense finds it in the cache (B92).
+   */
   async toPayIn(month?: string): Promise<BillsToPay> {
+    const isThisMonth = month === thisMonth(new Date(), DEFAULT_TIME_ZONE);
     const { content } = await this.store.request<Doc<BillsToPay>>(
-      getBillsToPayAgain(month),
+      getBillsToPayAgain(isThisMonth ? undefined : month),
     );
     return { ...content.data };
   }
@@ -79,11 +85,10 @@ export default class BillsService extends Service {
   }
 
   /**
-   * What the home still owes now, for Add expense's bills (B54): the bills
-   * to pay on screen when they are this month's, else read off screen.
+   * What the home still owes now, for Add expense's and Move money's bills
+   * (B54): up to a minute old (B91).
    */
   async toPayNow(): Promise<BillsToPay> {
-    if (this.toPay && this.toPayAsked === undefined) return this.toPay;
     const { content } =
       await this.store.request<Doc<BillsToPay>>(getBillsToPay());
     return { ...content.data };

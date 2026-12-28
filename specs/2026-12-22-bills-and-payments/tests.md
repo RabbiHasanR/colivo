@@ -1084,7 +1084,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › Add expense asks 
 
 ### B92 — Bills to pay just read
 
-- [x] T92.1 web acceptance — with To pay open on this month, named in the address, A bill doesn't ask for the bills to pay
+- [x] T92.1 web acceptance — with To pay open on this month, named in the address, A bill doesn't ask for the bills to pay ✅
 
 ### B93 — A save makes one request
 
