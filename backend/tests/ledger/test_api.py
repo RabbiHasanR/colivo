@@ -5791,3 +5791,38 @@ def test_a_saved_bill_answers_what_is_still_to_pay_and_no_funds(
     assert answer["spent"]["bills"] == "1000.00"
     assert answer["to_pay"] == {"total": "1500.00", "count": 1}
     assert answer["funds"] is None
+
+
+# Paid to on every expense (Phase 5, group 16).
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: groceries are paid to someone new")
+def test_groceries_paid_to_someone_new_put_them_in_contacts(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Karim Store isn't among Our Flat's contacts
+    WHEN  Rabbi (owner) records ৳450 of groceries paid to someone new, Karim
+          Store, 01911-223344, and the same save is sent again
+    THEN  the entry is paid to Karim Store; Contacts has them once, as Other,
+          with that phone
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    body = groceries(a_receipt(session, flat.rabbi)).model_dump(
+        mode="json", exclude_unset=True
+    ) | {"new_paid_to": {"name": "Karim Store", "phone": "01911223344"}}
+
+    saved = client.post("/api/v1/entries/groceries", json=body)
+    again = client.post("/api/v1/entries/groceries", json=body)
+
+    assert (saved.status_code, again.status_code) == (201, 200), saved.text
+    assert saved.json()["data"]["paid_to"]["name"] == "Karim Store"
+    contacts = client.get("/api/v1/contacts").json()["data"]
+    assert [
+        (each["name"], each["kind"], [method["shown"] for method in each["methods"]])
+        for each in contacts
+    ] == [("Karim Store", "other", ["01911-223344"])]
