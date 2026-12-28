@@ -585,12 +585,13 @@ module('Acceptance | expenses', function (hooks) {
     assert.false((await log.sent()).includes('GET bills/to-pay'));
   });
 
-  test('the members, bills and contacts are read only when the form opens', async function (assert) {
+  test('Add expense asks for who can pay, and each choice for its own the first time', async function (assert) {
     // GIVEN Rabbi (owner) opens Expenses
-    // WHEN  he presses + Add expense, closes it and opens it again
-    // THEN  Expenses read only the entries and the cards; the form reads
-    //       the members, bills and contacts, once, and what each member can
-    //       spend and the bills to pay, which aren't on screen, each time
+    // WHEN  he presses + Add expense, then chooses Household things, A bill
+    //       and Something else
+    // THEN  Expenses asks only for the entries and the cards; the form for
+    //       who can pay; Household things for our bills; A bill for the
+    //       contacts and the bills to pay; Something else for nothing more
     const log = requestLog();
     worker.use(log.handler, loggedInAs('owner'));
     await visit('/expenses');
@@ -602,21 +603,19 @@ module('Acceptance | expenses', function (hooks) {
     log.clear();
 
     await click('[data-test-add-expense]');
-
+    assert.deepEqual(await log.sent(), ['GET entries/spendable']);
+    log.clear();
+    await click('[data-test-expense-for="household"]');
+    assert.deepEqual(await log.sent(), ['GET bill-categories']);
+    log.clear();
+    await click('[data-test-expense-for="bill"]');
     assert.deepEqual((await log.sent()).sort(), [
-      'GET bill-categories',
       'GET bills/to-pay',
       'GET contacts?status=current',
-      'GET entries/spendable',
-      'GET members',
     ]);
     log.clear();
-    await click('[data-test-add-expense-dialog] [data-test-form-cancel]');
-    await click('[data-test-add-expense]');
-    assert.deepEqual((await log.sent()).sort(), [
-      'GET bills/to-pay',
-      'GET entries/spendable',
-    ]);
+    await click('[data-test-expense-for="other"]');
+    assert.deepEqual(await log.sent(), []);
   });
 
   for (const [page, url, reads] of [

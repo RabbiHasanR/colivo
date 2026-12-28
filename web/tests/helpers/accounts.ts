@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
 import { startingBills } from './bill-categories';
 import { billsToPay } from './bills';
-import { entriesMonth, monthSummary, movesMonth } from './entries';
+import { entriesMonth, monthSummary, movesMonth, spends } from './entries';
 import { viewUrl } from './files';
 import { homeSummary } from './home-summary';
 import { mealDefaults, mealMonth, onlyRabbiToday } from './meals';
@@ -115,7 +115,7 @@ export function loggedInAs(
  * since Phase 5's group 10, nothing to pay (Expenses), the two bills every
  * home starts with and no contacts (Add expense); since its group 12, no
  * money moved (Funds); since its group 14, nothing spent (Expenses' cards)
- * and nobody with money to spend (Add expense).
+ * and only Rabbi to pay, with nothing to spend (Add expense).
  * One handler, so every test that starts with it
  * keeps working.
  */
@@ -145,7 +145,11 @@ export const newHomeSetup = http.get(
       });
     }
     if (path.endsWith('/entries/spendable')) {
-      return HttpResponse.json({ success: true, message: 'Entries', data: [] });
+      return HttpResponse.json({
+        success: true,
+        message: 'Entries',
+        data: [spends(owner)],
+      });
     }
     if (path.endsWith('/entries/moves')) {
       return HttpResponse.json({

@@ -1071,8 +1071,8 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › Add expense asks 
 
 ### B90 — Each choice reads its own
 
-- [x] T90.1 web acceptance — opening Expenses asks for none of the form's data; the form asks for who can pay; Household things for our bills only; A bill then for the contacts and the bills to pay; Something else for nothing more (replaces T54.5 and T85.1)
-- [x] T90.2 web integration — when A bill can't be read it says so, with Try again, and Groceries can still be used
+- [x] T90.1 web acceptance — opening Expenses asks for none of the form's data; the form asks for who can pay; Household things for our bills only; A bill then for the contacts and the bills to pay; Something else for nothing more (replaces T54.5 and T85.1) ✅
+- [x] T90.2 web integration — when A bill can't be read it says so, with Try again, and Groceries can still be used ✅
 
 ### B91 — Kept for a minute
 

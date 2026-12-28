@@ -1,4 +1,5 @@
 import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
 import { click, findAll, render, select } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -12,7 +13,7 @@ import {
 import { billsToPayApi } from 'colivo-web/tests/helpers/bills';
 import { contactsApi } from 'colivo-web/tests/helpers/contacts';
 import { spendableApi, spends } from 'colivo-web/tests/helpers/entries';
-import { membersApi, owner } from 'colivo-web/tests/helpers/members';
+import { owner } from 'colivo-web/tests/helpers/members';
 import AddExpenseDialog from 'colivo-web/components/expenses/add-expense-dialog';
 
 const internet = billCategory({
@@ -45,11 +46,10 @@ module(
       //       was paid to; Household isn't among the bills; something else
       //       asks what it was, and has no bill or whom it was paid to
       worker.use(
-        ...membersApi([owner]),
         ...billCategoriesApi([internet, household, landlordRent]),
         ...contactsApi([]),
         billsToPayApi(),
-        spendableApi(),
+        spendableApi([spends(owner)]),
       );
       this.owner.lookup('service:session').me = me('owner');
       await render(
@@ -115,11 +115,10 @@ module(
       //       Funds, with a link that opens Move money there
       (this.owner as unknown as { setupRouter(): void }).setupRouter();
       worker.use(
-        ...membersApi([owner]),
         ...billCategoriesApi([internet]),
         ...contactsApi([]),
         billsToPayApi(),
-        spendableApi(),
+        spendableApi([spends(owner)]),
       );
       this.owner.lookup('service:session').me = me('owner');
 
@@ -154,7 +153,6 @@ module(
         home_fund: '5000.00',
       });
       worker.use(
-        ...membersApi([owner]),
         ...billCategoriesApi([internet]),
         ...contactsApi([]),
         billsToPayApi(),
@@ -178,6 +176,45 @@ module(
       await click('[data-test-expense-for="bill"]');
 
       assert.dom('[data-test-expense-paid-from]').hasValue('pocket');
+    });
+
+    test("when A bill can't be read it says so, and Groceries can still be used", async function (assert) {
+      // GIVEN Rabbi (owner) has Add expense open, and the contacts can't be
+      //       read
+      // WHEN  he chooses A bill, then Groceries
+      // THEN  A bill says it couldn't be loaded, with Try again; the
+      //       groceries form shows
+      worker.use(
+        http.get('*/api/v1/contacts', () =>
+          HttpResponse.json(
+            { success: false, message: 'Failed', errors: ['Failed'] },
+            { status: 500 },
+          ),
+        ),
+        ...billCategoriesApi([internet]),
+        billsToPayApi(),
+        spendableApi([spends(owner)]),
+      );
+      (this.owner as unknown as { setupRouter(): void }).setupRouter();
+      this.owner.lookup('service:session').me = me('owner');
+      await render(
+        <template>
+          <AddExpenseDialog
+            @kind="groceries"
+            @onClose={{noop}}
+            @onSaved={{noop}}
+            @onAdded={{noop}}
+          />
+        </template>,
+      );
+
+      await click('[data-test-expense-for="bill"]');
+      assert.dom('[data-test-load-error] h2').hasText('A bill');
+      assert.dom('[data-test-try-again]').exists();
+      await click('[data-test-expense-for="groceries"]');
+
+      assert.dom('[data-test-load-error]').doesNotExist();
+      assert.dom('[data-test-add-groceries]').exists();
     });
   },
 );
