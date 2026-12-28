@@ -32,14 +32,14 @@ import {
 import { formatTaka } from '../../utils/money';
 import { byName, firstName } from '../../utils/names';
 import { onOwnControl } from '../../utils/rows';
-import { eq } from '../../utils/template';
 import StatCard from '../home/stat-card';
-import Button, { buttonClasses } from '../ui/button';
+import { buttonClasses } from '../ui/button';
 import Card from '../ui/card';
 import FormError from '../ui/form-error';
 import MonthHeader from '../layout/month-header';
 import ScrollBox from '../ui/scroll-box';
 import Select, { type SelectOption } from '../ui/select';
+import ShowMore from '../ui/show-more';
 import Tag from '../ui/tag';
 import AddExpenseDialog from './add-expense-dialog';
 import EntryActions from './entry-actions';
@@ -71,10 +71,7 @@ const payerOf = ({ member }: EntryRow) => member;
 const neverCounts = ({ status }: EntryRow): boolean =>
   status === 'rejected' || status === 'withdrawn';
 
-/** What Expenses reads itself: a filter's rows, or more of those on screen. */
-type Read = 'filtered' | 'more';
-
-/** Said by the filters, or by Show more. */
+/** Said by the filters, or by the end of the list. */
 const COULDNT_READ = "Couldn't load the expenses. Try again.";
 
 /** The address without Add expense. */
@@ -113,10 +110,8 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
 
   /** What Add expense last saved here, in words. */
   @tracked saved = '';
-  /** The last read that failed, and the rows on screen as it was asked. */
-  @tracked private failed: { what: Read; over: EntriesMonth | null } | null =
-    null;
-  @tracked readsMore = false;
+  /** A filter's read failed, over these rows on screen. */
+  @tracked private failed: { over: EntriesMonth | null } | null = null;
 
   get myId(): string {
     return this.session.me?.membership.id ?? '';
@@ -223,36 +218,26 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     ];
   }
 
-  /** What couldn't be read, said until other rows are on screen. */
-  get couldntRead(): Read | undefined {
-    const { failed } = this;
-    return failed?.over === this.entries.month ? failed?.what : undefined;
+  /** A filter couldn't be read, said until other rows are on screen. */
+  get couldntFilter(): boolean {
+    return this.failed !== null && this.failed.over === this.entries.month;
   }
 
   @action async filterBy(
     filter: keyof EntryFilters,
     value: string,
   ): Promise<void> {
-    await this.read('filtered', () => this.entries.filterBy(filter, value));
-  }
-
-  @action async showMore(): Promise<void> {
-    this.readsMore = true;
-    await this.read('more', () => this.entries.showMore());
-    this.readsMore = false;
-  }
-
-  /** Read what was asked for, or say that it can't be. */
-  private async read(what: Read, ask: () => Promise<void>): Promise<void> {
     const over = this.entries.month;
     this.failed = null;
     try {
-      await ask();
+      await this.entries.filterBy(filter, value);
     } catch (error) {
       if (!(error instanceof ApiError)) throw error;
-      this.failed = { what, over };
+      this.failed = { over };
     }
   }
+
+  showMore = (): Promise<void> => this.entries.showMore();
 
   paidFrom = (entry: EntryRow): string => paidFromText(entry, this.myId);
 
@@ -348,7 +333,7 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
         />
       {{/unless}}
     </div>
-    {{#if (eq this.couldntRead "filtered")}}
+    {{#if this.couldntFilter}}
       <FormError data-test-couldnt-read>{{COULDNT_READ}}</FormError>
     {{/if}}
     {{#if this.showsToPay}}
@@ -433,17 +418,7 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
         </ScrollBox>
       </Card>
       {{#if this.entries.month.next_cursor}}
-        <div class="flex flex-col items-center gap-2">
-          <Button
-            @variant="secondary"
-            disabled={{this.readsMore}}
-            {{on "click" this.showMore}}
-            data-test-show-more
-          >{{if this.readsMore "Loading…" "Show more"}}</Button>
-          {{#if (eq this.couldntRead "more")}}
-            <FormError data-test-couldnt-read>{{COULDNT_READ}}</FormError>
-          {{/if}}
-        </div>
+        <ShowMore @onMore={{this.showMore}} @error={{COULDNT_READ}} />
       {{/if}}
     {{/if}}
     {{#if @add}}

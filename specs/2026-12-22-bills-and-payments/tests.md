@@ -1154,9 +1154,9 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 
 ### B98 — The next expenses load on scrolling
 
-- [x] T98.1 web integration — near the end of the list the next page loads once, and the button goes on the last page
-- [x] T98.2 web integration — far from the end, nothing is asked for until it is scrolled to
-- [x] T98.3 web integration — after a failed read it says so and waits for a press
+- [x] T98.1 web integration — near the end of the list the next page loads once, and the button goes on the last page ✅
+- [x] T98.2 web integration — far from the end, nothing is asked for until it is scrolled to ✅
+- [x] T98.3 web integration — after a failed read it says so and waits for a press ✅
 
 ### B99 — Every expense can name whom it was paid to
 

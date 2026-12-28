@@ -3,9 +3,11 @@ import { http, HttpResponse } from 'msw';
 import {
   click,
   fillIn,
+  find,
   findAll,
   render,
   settled,
+  waitFor,
   waitUntil,
 } from '@ember/test-helpers';
 import { tracked } from '@glimmer/tracking';
@@ -455,48 +457,80 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
       data: entriesMonth(fields),
     });
 
-  test('Show more reads the next page under the rows on screen, once per press, and goes on the last', async function (assert) {
+  test('near the end of the list the next page loads by itself, once, and the button goes on the last', async function (assert) {
     // GIVEN December shows Rabbi's vegetables, with a page of Maruf's bulbs
-    //       after it
-    // WHEN  Rabbi (owner) presses Show more
-    // THEN  while it reads, it says "Loading…" and can't be pressed; then
-    //       the bulbs show under the vegetables and the button is gone
+    //       after it, and the end of the list is on screen
+    // WHEN  Rabbi (owner) does nothing
+    // THEN  the next page is asked for, once; while it reads, the button
+    //       says "Loading…" and can't be pressed; then the bulbs show under
+    //       the vegetables and the button is gone
     let answer = () => {};
     const ready = new Promise<void>((resolve) => (answer = resolve));
-    let reading = false;
+    let asked = 0;
     worker.use(
       inPages(async () => {
-        reading = true;
+        asked += 1;
         await ready;
         return entriesPage({ entries: [bulbs] });
       }),
     );
     this.owner.lookup('service:session').me = me('owner');
     await this.owner.lookup('service:entries').readMonth();
-    await render(<template><ExpensesPage @tab="all" /></template>);
-    assert.dom('[data-test-show-more]').hasText('Show more').isEnabled();
+    void render(<template><ExpensesPage @tab="all" /></template>);
 
-    const pressed = click('[data-test-show-more]');
-    await waitUntil(() => reading);
+    await waitUntil(() => asked);
     assert.dom('[data-test-show-more]').hasText('Loading…').isDisabled();
     answer();
-    await pressed;
+    await waitUntil(() => rows().length === 2);
 
     assert.deepEqual(rows(), ['vegetables', 'bulbs']);
     assert.dom('[data-test-show-more]').doesNotExist();
+    assert.strictEqual(asked, 1);
   });
 
-  test("when Show more can't read, it says so, keeps the rows and can be pressed again", async function (assert) {
-    // GIVEN December shows Rabbi's vegetables, with more to come, and the
-    //       server fails once
-    // WHEN  Rabbi (owner) presses Show more, then again
-    // THEN  first it says so, with the vegetables still there and the button
-    //       to press; then the bulbs show and the words are gone
-    let fails = true;
+  test('far from the end of the list, nothing more is asked for until it is scrolled to', async function (assert) {
+    // GIVEN December shows Rabbi's vegetables, with a page of Maruf's bulbs
+    //       after it, far below what is on screen
+    // WHEN  Rabbi (owner) waits, then scrolls to the end of the list
+    // THEN  only then is the next page asked for, and the bulbs show
+    let asked = 0;
     worker.use(
       inPages(() => {
-        if (!fails) return entriesPage({ entries: [bulbs] });
-        fails = false;
+        asked += 1;
+        return entriesPage({ entries: [bulbs] });
+      }),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await this.owner.lookup('service:entries').readMonth();
+    await render(
+      <template>
+        <div class="h-[4000px]"></div>
+        <ExpensesPage @tab="all" />
+      </template>,
+    );
+
+    // Long enough for the browser to say what is on screen.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.strictEqual(asked, 0);
+    assert.dom('[data-test-show-more]').hasText('Show more').isEnabled();
+    find('[data-test-show-more]')!.scrollIntoView();
+    await waitUntil(() => rows().length === 2);
+
+    assert.strictEqual(asked, 1);
+  });
+
+  test("when the next page can't be read, it says so, keeps the rows and waits for a press", async function (assert) {
+    // GIVEN December shows Rabbi's vegetables, with more to come, and the
+    //       server fails once
+    // WHEN  the end of the list is on screen, then Rabbi (owner) presses
+    //       Show more
+    // THEN  first it says so, with the vegetables still there, and nothing
+    //       more is asked for; then the bulbs show and the words are gone
+    let asked = 0;
+    worker.use(
+      inPages(() => {
+        asked += 1;
+        if (asked > 1) return entriesPage({ entries: [bulbs] });
         return HttpResponse.json(
           { success: false, message: 'Failed', errors: ['Failed'] },
           { status: 500 },
@@ -507,11 +541,13 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
     await this.owner.lookup('service:entries').readMonth();
     await render(<template><ExpensesPage @tab="all" /></template>);
 
-    await click('[data-test-show-more]');
-
+    await waitFor('[data-test-couldnt-read]');
     assert
       .dom('[data-test-couldnt-read]')
       .hasText("Couldn't load the expenses. Try again.");
+    // Long enough for it to ask again, if it did.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.strictEqual(asked, 1);
     assert.deepEqual(rows(), ['vegetables']);
     assert.dom('[data-test-show-more]').hasText('Show more').isEnabled();
     await click('[data-test-show-more]');

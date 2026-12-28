@@ -8,6 +8,7 @@ import {
   select,
   triggerEvent,
   visit,
+  waitFor,
 } from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -187,12 +188,11 @@ module('Acceptance | expenses', function (hooks) {
     // GIVEN December has more expenses than one page: Hijam's groceries
     //       are on the first, Maruf's on the second; the server says ৳620
     //       and ৳450 were spent, ৳1,070 in all
-    // WHEN  Rabbi (owner) opens Expenses, presses Show more, chooses Maruf
-    //       in Who paid, then opens Groceries
-    // THEN  opening asks for the rows and the cards, once each; Show more
-    //       only for the rows after the cursor, and goes; Maruf, offered
-    //       before his row was read, for his rows and his cards; Groceries
-    //       only for its rows
+    // WHEN  Rabbi (owner) opens Expenses, whose end is on screen, chooses
+    //       Maruf in Who paid, then opens Groceries
+    // THEN  opening asks for the rows and the cards, once each, then for the
+    //       rows after the cursor; Maruf for his rows and his cards;
+    //       Groceries only for its rows
     const log = requestLog();
     const his = entry({ status: 'confirmed' });
     const hijams = entry({ id: HIJAMS_ID, member: HIJAM, amount: '620.00' });
@@ -225,17 +225,14 @@ module('Acceptance | expenses', function (hooks) {
     );
 
     await visit('/expenses');
+    await waitFor(`[data-test-entry="${his.id}"]`);
     assert.deepEqual((await log.sent()).sort(), [
       'GET entries',
       'GET entries/summary',
+      'GET entries?cursor=after%3D',
       'GET me',
     ]);
     assert.dom('[data-test-spent="total"]').includesText('৳1,070');
-    assert.dom('[data-test-entry]').exists({ count: 1 });
-    log.clear();
-
-    await click('[data-test-show-more]');
-    assert.deepEqual(await log.sent(), ['GET entries?cursor=after%3D']);
     assert.dom('[data-test-entry]').exists({ count: 2 });
     assert.dom('[data-test-show-more]').doesNotExist();
     log.clear();
