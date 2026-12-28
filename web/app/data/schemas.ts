@@ -274,6 +274,25 @@ export const schemas = [
   }),
   // Who paid something in a month, for Expenses' filter (Phase 5, group 14).
   resource<Schemas['MemberRef']>('payer', { name: true }),
+  // Who can pay, and what each can spend, for Add expense (group 15).
+  resource<Schemas['MemberSpendableOut']>('spendable', {
+    name: true,
+    grocery_fund: true,
+    given: true,
+    home_fund: true,
+    given_for_bills: true,
+  }),
+  // What is left to pay in a month (Phase 5), kept since its group 15.
+  resource<Schemas['BillsToPayOut']>('bills-to-pay', {
+    month: true,
+    months: true,
+    lines: true,
+    earlier: true,
+    total: true,
+    free_to_spend: true,
+    short_by: true,
+    can_pay: true,
+  }),
   // A fund, its keepers (group 3), its holders' cash and a month's money in
   // and out (group 4), and the money with shoppers (group 5); each member's
   // money put in, for Home's I put in (group 11).

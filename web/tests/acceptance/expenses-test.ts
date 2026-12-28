@@ -618,6 +618,25 @@ module('Acceptance | expenses', function (hooks) {
     assert.deepEqual(await log.sent(), []);
   });
 
+  test('Add expense opened again on the same choice asks for nothing', async function (assert) {
+    // GIVEN Rabbi (owner) opened + Add expense on A bill, and closed it
+    // WHEN  he opens it on A bill again, within a minute
+    // THEN  nothing is asked for, and Which bill? lists our bills
+    const log = requestLog();
+    worker.use(log.handler, loggedInAs('owner'));
+    await visit('/expenses');
+    await click('[data-test-add-expense]');
+    await click('[data-test-expense-for="bill"]');
+    await click('[data-test-add-expense-dialog] [data-test-form-cancel]');
+    log.clear();
+
+    await click('[data-test-add-expense]');
+    await click('[data-test-expense-for="bill"]');
+
+    assert.deepEqual(await log.sent(), []);
+    assert.dom('[data-test-expense-bill]').includesText('Landlord rent');
+  });
+
   for (const [page, url, reads] of [
     ['Expenses', '/expenses', ['GET entries', 'GET entries/summary', 'GET me']],
     [

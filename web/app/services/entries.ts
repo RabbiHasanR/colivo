@@ -313,8 +313,8 @@ export default class EntriesService extends Service {
   /** What each member can spend now, for Add expense (B60; Phase 5, B85). */
   async spendableBy(): Promise<MemberSpendable[]> {
     const { content } =
-      await this.store.request<MemberSpendable[]>(getSpendable());
-    return content;
+      await this.store.request<Doc<MemberSpendable[]>>(getSpendable());
+    return this.store.plainList<MemberSpendable>('spendable', content.data);
   }
 
   /** Open an entry on its page, with its history (B40). */
@@ -658,12 +658,20 @@ export default class EntriesService extends Service {
     return content.data;
   }
 
-  /** A save that moved a fund's cash answers with it (B61): the funds show it. */
+  /**
+   * A save or a decision that moved a fund's cash: the funds, and what each
+   * member can spend, are read again when next shown (Phase 5, B91). The
+   * funds on screen take the answer's (B61); a new expense's has none (B93).
+   */
   private async fundsChanged({
+    fund,
     funds,
     occurred_on,
   }: SavedEntry): Promise<void> {
+    if (!fund && !funds) return;
+    this.store.markStale('spendable');
     if (funds) await this.funds.showSaved(funds, monthOf(occurred_on));
+    else this.store.markStale('fund');
   }
 
   /**

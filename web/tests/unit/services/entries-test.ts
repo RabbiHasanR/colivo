@@ -573,6 +573,72 @@ module('Unit | Service | entries', function (hooks) {
     assert.deepEqual(await entries.spendableBy(), now);
   });
 
+  const fromFund = { shared_from: 'held', pocket_part: '0.00' } as const;
+  for (const [what, save, asked] of [
+    [
+      'groceries from the pocket',
+      (entries) => entries.saveGroceries(groceries()),
+      [],
+    ],
+    [
+      'groceries from a fund',
+      (entries) =>
+        entries.saveGroceries(groceries({ paid_from: 'grocery_fund' })),
+      ['GET entries/spendable'],
+    ],
+    [
+      'a bill from the home fund',
+      (entries) =>
+        entries.payBill({
+          id: ENTRY_ID,
+          bill_id: COOK_BILL_ID,
+          occurred_on: '2026-12-12',
+          amount: '450',
+          paid_from: 'home_fund',
+          with_pocket: true,
+          receipt_id: RECEIPT_ID,
+        }),
+      ['GET entries/spendable'],
+    ],
+    [
+      'a confirm of money given',
+      (entries) => entries.confirm(giveEntry()),
+      ['GET entries/spendable'],
+    ],
+  ] as Array<
+    [string, (entries: EntriesService) => Promise<unknown>, string[]]
+  >) {
+    test(`who can pay is read again only after a save or a decision that moves a fund's cash (${what})`, async function (assert) {
+      // GIVEN who can pay was read less than a minute ago
+      // WHEN  groceries, a bill or money given is saved or confirmed, then
+      //       who can pay is asked for again
+      // THEN  it is read again only when the money was a fund's
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        spendableApi([spends(SHUSIL, { grocery_fund: '2000.00' })]),
+        saveGroceriesApi(({ paid_from }) =>
+          paid_from === 'pocket'
+            ? entry()
+            : entry({ ...fromFund, fund: 'grocery' }),
+        ),
+        payBillApi(() => entry({ ...fromFund, kind: 'bill', fund: 'home' })),
+        decideEntryApi({
+          ...giveEntry({ status: 'confirmed' }),
+          ...changedFunds(),
+        }),
+      );
+      const entries = entriesService(this.owner);
+      await entries.spendableBy();
+      await save(entries);
+      log.clear();
+
+      await entries.spendableBy();
+
+      assert.deepEqual(await log.sent(), asked);
+    });
+  }
+
   test('money given with a new bill has our bills read again when next listed', async function (assert) {
     // GIVEN our bills were listed
     // WHEN  the owner gives Maruf ৳800 for "Plumber", saving it to our

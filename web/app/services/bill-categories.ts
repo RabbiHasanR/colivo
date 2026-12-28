@@ -58,6 +58,8 @@ export default class BillCategoriesService extends Service {
     if (listed || 'paid_to_contact_id' in changes) {
       this.store.markStale('contact');
     }
+    // The bills to pay show its name and whom it is paid to.
+    this.store.markStale('bills-to-pay');
     return content.data;
   }
 

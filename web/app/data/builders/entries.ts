@@ -1,4 +1,4 @@
-import { apiRequest, readRequest, saveRequest, type Records } from './request';
+import { readRequest, saveRequest, type Records } from './request';
 import type { components } from '../types/api.generated';
 
 type Schemas = components['schemas'];
@@ -102,9 +102,9 @@ export function getSummary(query: ExpensesQuery = {}) {
   return readRequest(path, { resource: 'payer', list: 'payers' }, types);
 }
 
-/** What each member can spend now: never kept, as anyone may spend (B85). */
+/** Every current member and what they can spend now (Phase 5, B85, B89). */
 export function getSpendable() {
-  return apiRequest('GET', 'entries/spendable');
+  return readRequest('entries/spendable', { resource: 'spendable' });
 }
 
 /** A month's money that moved, for Funds, read as `getEntries` is (B76). */

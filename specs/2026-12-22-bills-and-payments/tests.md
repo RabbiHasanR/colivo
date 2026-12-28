@@ -1076,10 +1076,11 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › Add expense asks 
 
 ### B91 — Kept for a minute
 
-- [x] T91.1 web unit — service: who can pay is read again after a save or a decision that moves a fund's cash, and not after one from the pocket (parameterised: groceries from the pocket, from a fund, a bill from the home fund, a confirm)
-- [x] T91.2 web unit — service: who can pay is read again once a member is added, renamed, deactivated or reactivated (parameterised)
-- [x] T91.3 web acceptance — closed and opened again on the same choice, the form asks for nothing
+- [x] T91.1 web unit — service: who can pay is read again after a save or a decision that moves a fund's cash, and not after one from the pocket (parameterised: groceries from the pocket, from a fund, a bill from the home fund, a confirm) ✅
+- [x] T91.2 web unit — service: who can pay is read again once a member is added, renamed, deactivated, reactivated or back, as their leaving is undone (parameterised) ✅
+- [x] T91.3 web acceptance — closed and opened again on the same choice, the form asks for nothing ✅
 - [ ] T91.4 web — after a minute it opens at once and reads again behind it _(not selected: every cached read does, and `cache-test.ts` checks it)_
+- [x] T91.5 web unit — service: the bills to pay are read again once one of our bills or a contact is renamed _(added while building: they were never kept before, so a new name always showed at once)_ ✅
 
 ### B92 — Bills to pay just read
 

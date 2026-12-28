@@ -123,11 +123,12 @@ export default class ContactsService extends Service {
   }
 
   /**
-   * The bills' "Paid to" (names, "(left)") comes from contacts: they are
-   * read again when next shown.
+   * The bills' "Paid to" (names, "(left)") comes from contacts: our bills
+   * and the bills to pay are read again when next shown.
    */
   private contactsChanged(): void {
     this.store.markStale('bill-category');
+    this.store.markStale('bills-to-pay');
   }
 }
 

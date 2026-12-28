@@ -1,5 +1,3 @@
-import { SkipCache } from '@warp-drive/core/types/request';
-import { apiUrl } from '../config';
 import { readRequest, saveRequest, type Records } from './request';
 import type { components } from '../types/api.generated';
 
@@ -17,17 +15,22 @@ export type BillEditFields = Schemas['BillEditIn'];
 export type BillRemoveFields = Schemas['BillRemoveIn'];
 
 const BILL: Records = { resource: 'bill' };
+/** What is left to pay in a month, named by the month. */
+const TO_PAY: Records = { resource: 'bills-to-pay', id: 'month' };
+
+/** Bills to pay for a month, or this month (B13), to choose from (B91). */
+export function getBillsToPay(month?: string) {
+  const path = month ? `bills/to-pay?month=${month}` : 'bills/to-pay';
+  return readRequest(path, TO_PAY);
+}
 
 /**
- * Bills to pay for a month, or this month (B13). Never kept: it is worked
- * out from bills, payments and every holder's cash, like Home's summary.
+ * The same, always read from the API: To pay shows what is owed now, and
+ * anyone may have paid a bill meanwhile (B74).
  */
-export function getBillsToPay(month?: string) {
-  return {
-    url: apiUrl(month ? `bills/to-pay?month=${month}` : 'bills/to-pay'),
-    method: 'GET' as const,
-    cacheOptions: { [SkipCache]: true as const },
-  };
+export function getBillsToPayAgain(month?: string) {
+  const read = getBillsToPay(month);
+  return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
 }
 
 /**
