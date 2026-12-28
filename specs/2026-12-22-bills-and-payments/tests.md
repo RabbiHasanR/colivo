@@ -1186,11 +1186,11 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 
 ### B102 — An unpaid bill keeps whom it is owed to
 
-- [x] T102.1 unit — it starts as the usual contact, or the one or no one sent
-- [x] T102.2 unit — changing the usual contact later leaves it as it is
-- [x] T102.3 unit — its payment gets the bill's contact, or no one if they left
-- [x] T102.4 unit — an edit changes it, with history
-- [x] T102.5 integration — another home's contact on a new bill is 404
+- [x] T102.1 unit — it starts as the usual contact, or the one or no one sent ✅
+- [x] T102.2 unit — changing the usual contact later leaves it as it is ✅
+- [x] T102.3 unit — its payment gets the bill's contact, or no one if they left ✅
+- [x] T102.4 unit — an edit changes it, with history ✅
+- [x] T102.5 integration — another home's contact on a new bill is 404 ✅
 - [x] T102.6 web integration — Not paid yet asks and sends it
 - [x] T102.7 web integration — the bill's page changes it
 - [ ] T102.8 — the migration fills old bills _(not selected: checked by hand on a copy of the development database)_

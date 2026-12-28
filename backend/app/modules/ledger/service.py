@@ -4061,8 +4061,9 @@ def add_bill(
 
     Raises:
         HTTPException: 409 for an id saved with other details, or a new bill
-            named like one of ours; 404 for another home's category; 400 for a
-            removed category or a month out of range.
+            named like one of ours; 404 for another home's category or contact;
+            400 for a removed category, a month out of range or a contact who
+            left.
     """
     saved = session.get(Bill, data.id)
     if saved is not None:
@@ -4083,6 +4084,8 @@ def add_bill(
     else:
         assert data.bill_category_id is not None
         category = category_of(session, editor.home_id, data.bill_category_id)
+    usual = bills_service.usual_payee(session, category.paid_to_contact_id)
+    payee = payee_of(session, editor, data, usual, now)
     bill = Bill(
         id=data.id,
         home_id=editor.home_id,
@@ -4091,6 +4094,7 @@ def add_bill(
         amount=data.amount,
         due_on=data.due_on,
         note=data.note,
+        paid_to_contact_id=payee,
         created_by=editor.id,
     )
     session.add(bill)
@@ -4102,8 +4106,13 @@ def add_bill(
         entity=ChangeEntity.BILL,
         entity_id=bill.id,
         action=ChangeAction.CREATE,
-        new_values=data.model_dump(mode="json", exclude={"id", "new_bill"})
-        | {"bill_category_id": str(category.id)},
+        new_values=data.model_dump(
+            mode="json", exclude={"id", "new_bill", "new_paid_to"}
+        )
+        | {
+            "bill_category_id": str(category.id),
+            "paid_to_contact_id": payee and str(payee),
+        },
     )
     session.commit()
     return bill_out(session, bill, editor), True
@@ -4234,7 +4243,7 @@ def bills_out(
                 due_on=bill.due_on,
                 note=bill.note,
                 paid_to=bills_service.visible_paid_to(
-                    bills_service.paid_to_out(session, category.paid_to_contact_id),
+                    bills_service.paid_to_out(session, bill.paid_to_contact_id),
                     viewer,
                 ),
                 paid=paid[bill.id],
@@ -4373,6 +4382,7 @@ def record_bill_payment(
     if data.paid_from == PaidFrom.GROCERY_FUND:
         raise HTTPException(400, BILLS_FROM_HOME_FUND)
     category = None
+    usual = None
     if data.bill_id is not None:
         # Two payments of one bill take turns on its row (B20).
         bill = get_bill(session, recorder.home_id, data.bill_id, lock=True)
@@ -4382,8 +4392,10 @@ def record_bill_payment(
         if data.total > bill.amount - paid[bill.id] - waiting[bill.id]:
             raise HTTPException(400, MORE_THAN_BILL_LEFT)
         category = session.get_one(BillCategory, bill.bill_category_id)
+        usual = bills_service.usual_payee(session, bill.paid_to_contact_id)
     elif data.bill_category_id is not None:
         category = category_of(session, recorder.home_id, data.bill_category_id)
+        usual = bills_service.usual_payee(session, category.paid_to_contact_id)
         check_says_what(category, data)
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "A bill paid")
     ready_attachment(
@@ -4397,7 +4409,6 @@ def record_bill_payment(
     shared, fund_id, source = spend(
         session, recorder.home_id, payer.id, data, None, FundKind.HOME
     )
-    usual = category.paid_to_contact_id if category is not None else None
     payee = payee_of(session, recorder, data, usual, now)
     if category is None:
         # Last of all, so a refused payment saves no new bill (B58).
@@ -4567,15 +4578,16 @@ def edit_bill(
         session: The database session.
         editor: The owner or a manager.
         bill_id: The bill.
-        data: Its amount, due date and note now, and why.
+        data: Its amount, due date, note and whom it is owed to now, and why.
         now: The current time.
 
     Returns:
         The bill as it is now.
 
     Raises:
-        HTTPException: 404 for another home's; 409 for a removed one; 400 for
-            an amount below what is paid or waiting on it.
+        HTTPException: 404 for another home's, or its contact; 409 for a
+            removed one; 400 for an amount below what is paid or waiting on it,
+            or a contact who left.
     """
     bill = get_bill(session, editor.home_id, bill_id, lock=True)
     if bill.removed_at is not None:
@@ -4584,9 +4596,11 @@ def edit_bill(
     covered = paid[bill.id] + waiting[bill.id]
     if data.amount < covered:
         raise HTTPException(400, BILL_BELOW_PAID.format(amount=taka_text(covered)))
-    old = bill_values(bill)
+    payee = payee_of(session, editor, data, bill.paid_to_contact_id, now)
+    old = bill_values(session, bill)
     bill.amount, bill.due_on, bill.note = data.amount, data.due_on, data.note
-    new = bill_values(bill)
+    bill.paid_to_contact_id = payee
+    new = bill_values(session, bill)
     changed = [field for field in new if new[field] != old[field]]
     if changed:
         bill.updated_at = now
@@ -4606,19 +4620,22 @@ def edit_bill(
     return bill_out(session, bill, editor)
 
 
-def bill_values(bill: Bill) -> dict[str, str | None]:
-    """What an edit of a bill can change, as its history keeps it (B18).
+def bill_values(session: Session, bill: Bill) -> dict[str, str | None]:
+    """What an edit of a bill can change, as its history keeps it (B18, B102).
 
     Args:
+        session: The database session.
         bill: The bill.
 
     Returns:
-        Its amount to the paisa, due date and note, as JSON.
+        Its amount to the paisa, due date and note, as JSON, and whom it is
+        owed to by name.
     """
     return {
         "amount": f"{bill.amount:.2f}",
         "due_on": bill.due_on and bill.due_on.isoformat(),
         "note": bill.note,
+        EntryField.PAID_TO: payee_name(session, bill.paid_to_contact_id),
     }
 
 

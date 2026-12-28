@@ -5968,3 +5968,25 @@ def test_someone_new_who_cant_be_saved_answers_422(
 
     assert response.status_code == 422, response.text
     assert response.json()["errors"] == [error]
+
+
+def test_a_bill_owed_to_another_homes_contact_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Old Fort, another home, has a cook among its contacts
+    WHEN  Rabbi (owner of Our Flat) adds a bill not paid yet, owed to them
+    THEN  it answers 404 and nothing is saved
+    """
+    theirs = a_contact(session, member_of_old_fort(session).home_id, "Their cook")
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    body = bill_body(a_bill_category(client)) | {"paid_to_contact_id": str(theirs.id)}
+
+    response = client.post("/api/v1/bills", json=body)
+
+    assert response.status_code == 404, response.text
+    assert session.exec(select(Bill)).all() == []

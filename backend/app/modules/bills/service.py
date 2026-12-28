@@ -105,6 +105,21 @@ def check_paid_to(
         raise HTTPException(400, PAID_TO_LEFT.format(name=contact.name))
 
 
+def usual_payee(session: Session, contact_id: uuid.UUID | None) -> uuid.UUID | None:
+    """Whom a bill starts being paid to (Phase 5, B100, B102).
+
+    Args:
+        session: The database session.
+        contact_id: Its usual contact, or whom a bill not paid yet is owed to.
+
+    Returns:
+        The same contact, or None once they left.
+    """
+    if contact_id is None or session.get_one(Contact, contact_id).ended_on is not None:
+        return None
+    return contact_id
+
+
 def create_bill(
     session: Session, editor: Membership, data: BillCategoryIn
 ) -> BillCategory:

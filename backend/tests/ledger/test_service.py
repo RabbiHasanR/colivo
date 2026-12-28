@@ -12202,3 +12202,147 @@ def test_a_refused_save_adds_no_contact(
 
     assert refused.value.status_code == 409
     assert session.exec(select(Contact)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("sent", "owed_to"),
+    [
+        ("nothing", "Rahima Begum"),
+        ("a contact", "Karim Store"),
+        ("no one", None),
+        ("someone new", "Selina"),
+    ],
+)
+def test_a_bill_not_paid_yet_starts_with_whom_it_is_owed_to(
+    session: Session, flat: Flat, clock: MovableClock, sent: str, owed_to: str | None
+) -> None:
+    """
+    GIVEN the cook is usually paid to Rahima Begum
+    WHEN  Rabbi adds the cook's November bill saying nothing about whom it is
+          owed to, naming Karim Store, no one, or someone new, Selina
+    THEN  the bill is owed to Rahima Begum, Karim Store, no one or Selina
+    """
+    rahima = a_contact(session, flat.home_id)
+    cook = a_category(session, flat.home_id, paid_to_contact_id=rahima.id)
+    fields: dict[str, dict[str, Any]] = {
+        "nothing": {},
+        "a contact": {"paid_to_contact_id": karim_store(session, flat).id},
+        "no one": {"paid_to_contact_id": None},
+        "someone new": {"new_paid_to": {"name": "Selina"}},
+    }
+
+    bill, _ = service.add_bill(
+        session, flat.rabbi, bill_in(cook, **fields[sent]), clock()
+    )
+
+    assert (bill.paid_to and bill.paid_to.name) == owed_to
+
+
+def test_a_new_usual_contact_leaves_a_bill_already_added_as_it_is(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi added the cook's November bill, owed to Rahima Begum
+    WHEN  the cook is usually paid to Selina from now on
+    THEN  November's bill is still owed to Rahima Begum
+    """
+    bill_id = cooks_bill(session, flat, clock)
+    cook = session.exec(select(BillCategory)).one()
+
+    cook.paid_to_contact_id = a_contact(session, flat.home_id, "Selina").id
+    session.add(cook)
+    session.commit()
+
+    bill = service.read_bill(session, flat.rabbi, bill_id)
+    assert bill.paid_to is not None
+    assert bill.paid_to.name == "Rahima Begum"
+
+
+@pytest.mark.parametrize(
+    ("left", "paid_to"),
+    [(False, "Karim Store"), (True, None)],
+    ids=["still a contact", "left"],
+)
+def test_a_bills_payment_gets_whom_it_is_owed_to_unless_they_left(
+    session: Session, flat: Flat, clock: MovableClock, left: bool, paid_to: str | None
+) -> None:
+    """
+    GIVEN the cook, usually paid to Rahima Begum, whose November bill is owed
+          to Karim Store, still a contact or one who left
+    WHEN  Rabbi pays ৳500 of it, saying nothing about whom it was paid to
+    THEN  the payment names Karim Store, or no one
+    """
+    rahima = a_contact(session, flat.home_id)
+    cook = a_category(session, flat.home_id, paid_to_contact_id=rahima.id)
+    store = karim_store(session, flat)
+    bill, _ = service.add_bill(
+        session, flat.rabbi, bill_in(cook, paid_to_contact_id=store.id), clock()
+    )
+    if left:
+        store.ended_on = TODAY
+        session.add(store)
+        session.commit()
+    data = BillPaymentIn(
+        id=uuid.uuid7(),
+        occurred_on=TODAY,
+        amount=Decimal("500.00"),
+        bill_id=bill.id,
+        receipt_id=a_receipt(session, flat.rabbi).id,
+        paid_from=PaidFrom.POCKET,
+    )
+
+    paid, _ = service.record_bill_payment(session, flat.rabbi, data, clock())
+
+    assert (paid.paid_to and paid.paid_to.name) == paid_to
+
+
+@pytest.mark.parametrize(
+    ("sent", "owed_to", "changes"),
+    [
+        (
+            {"new_paid_to": {"name": "Selina"}},
+            "Selina",
+            [({"paid_to": "Rahima Begum"}, {"paid_to": "Selina"})],
+        ),
+        (
+            {"paid_to_contact_id": None},
+            None,
+            [({"paid_to": "Rahima Begum"}, {"paid_to": None})],
+        ),
+        ({}, "Rahima Begum", []),
+    ],
+    ids=["someone new", "no one", "nothing said"],
+)
+def test_an_edit_changes_whom_a_bill_is_owed_to_and_the_history_keeps_both(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    sent: dict[str, Any],
+    owed_to: str | None,
+    changes: list[tuple[dict[str, Any], dict[str, Any]]],
+) -> None:
+    """
+    GIVEN the cook's November bill, owed to Rahima Begum
+    WHEN  Rabbi edits it to be owed to someone new, Selina, or to no one, or
+          says nothing about it
+    THEN  it is owed to them, and its history keeps the old and new name; or
+          nothing changed
+    """
+    bill_id = cooks_bill(session, flat, clock)
+    same: dict[str, Any] = {
+        "amount": Decimal("2500.00"),
+        "due_on": date(2026, 11, 30),
+        "note": "November salary",
+    }
+
+    bill = service.edit_bill(
+        session, flat.rabbi, bill_id, BillEditIn(**(same | sent)), clock()
+    )
+
+    assert (bill.paid_to and bill.paid_to.name) == owed_to
+    history = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity_id == bill_id, ChangeLog.action == ChangeAction.UPDATE
+        )
+    ).all()
+    assert [(each.old_values, each.new_values) for each in history] == changes

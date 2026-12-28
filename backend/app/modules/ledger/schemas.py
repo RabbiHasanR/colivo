@@ -111,7 +111,7 @@ class NewPaidToIn(BaseModel):
 
 
 class PaidToFields(BaseModel):
-    """Whom something is paid to (FR-111; Phase 5, B99 to B101).
+    """Whom something is paid, or owed, to (FR-111; Phase 5, B99 to B102).
 
     Left out, it is the bill's usual contact, or stays as it was in an edit or a
     correction; sent as none, it is no one.
@@ -810,7 +810,7 @@ class KeepersIn(BaseModel):
     membership_ids: list[uuid.UUID]
 
 
-class BillIn(BaseModel):
+class BillIn(PaidToFields):
     """A bill the home owes, not paid yet (Phase 5, B10)."""
 
     # Made by the client, so a retried save is saved once (NFR-08).
@@ -855,7 +855,7 @@ class BillIn(BaseModel):
         return self
 
 
-class BillEditIn(BaseModel):
+class BillEditIn(PaidToFields):
     """A bill the home owes as changed: never below what is paid or waiting (B18)."""
 
     amount: Amount
