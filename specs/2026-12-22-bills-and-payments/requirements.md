@@ -512,7 +512,8 @@ all sent at once.
 - **To pay reads no expenses:** it reads its bills and the cards.
 - **+ Add expense reads what each member can spend** when it opens _(kept for
   a minute since group 15)_.
-- **Funds' list stays whole for now;** it gets pages in a group of its own.
+- **Funds' list stays whole for now;** it gets pages in a group of its own
+  _(group 17)_.
 
 ### Add expense reads and sends only what it needs (group 15)
 
@@ -553,6 +554,49 @@ doesn't show.
   time. It is always paid: what isn't paid yet stays under A bill, as
   **+ Another bill**.
 
+### Paid to on every expense, and a quicker To pay (group 16)
+
+Asked for by the user on 28 Dec 2026, from the review of Phase 5: whom an
+expense was paid to could only be chosen from Contacts, and only on a bill
+already paid; To pay asked the server at every click; Show more had to be
+pressed; and a bill entered had **Give money to a member** where an Estimated
+one had not.
+
+- **Paid to is on every expense,** always optional: groceries, a bill paid or
+  not paid yet, household things and something else. It offers **No one
+  named**, the home's current contacts and, for the owner and managers,
+  **+ Someone new**.
+- **Someone new** has a name and, if known, a phone. They are saved to
+  Contacts as Other, from today, in the expense's own request: both or
+  neither. Their other details are added on Contacts. A member chooses from
+  the list, as only the owner and managers add contacts.
+- **A bill not paid yet keeps whom it is owed to.** It starts as the bill
+  type's usual contact, can be changed on the bill's page, and is what its
+  payment starts with. A later change of the usual contact doesn't change
+  bills already added.
+- **Save it to our bills for next time** also keeps whom it was paid to, as
+  that bill's usual contact.
+- **No one named means no one.** Until now the server put the bill's usual
+  contact back, and an edit or a correction kept the old one.
+- **To pay is kept for a minute,** as every other list is. Our own saves have
+  it read again at once. A bill someone else paid may show for up to a minute;
+  the server still refuses to pay more than is left.
+- **The next 30 expenses load as the end of the list comes near.** Show more
+  stays under the table, for the keyboard and for when a read fails.
+- **Give money to a member** is also on this month's Estimated lines. It is
+  given for the bill by name, so the member reports the real price (B68). The
+  line stays on To pay until the bill is paid. An earlier month's Estimated
+  line doesn't have it: its payment would count in the month it is paid.
+
+### Funds' list comes in pages (group 17)
+
+Agreed with the user on 28 Dec 2026, after group 16.
+
+- **Funds shows the latest 30 money movements** and loads the next as group
+  16's Expenses does.
+- **Its filters ask the server,** which looks through the whole month, as
+  Expenses' do.
+
 ### History
 
 - Every new kind, bill change, correction, return, refund, resend and
@@ -591,6 +635,10 @@ these replace them. Entry page, Return or exchange and Reject stay.
 | Expenses (group 13) | `WebExpenses.html` | The first three cards follow the filters, and their notes say when what they add up isn't counted. The cards themselves aren't in the mockup (group 10); their look doesn't change. |
 | Expenses (group 14) | `WebExpenses.html` | **Show more** under the table, centred, in the look of our second button; it says "Loading…" and can't be pressed while it reads. The mockup has no such button: the user agreed (28 Dec 2026). |
 | Add expense (group 15) | none: the choices aren't in the mockups (group 10) | A fourth choice, **Something else**, after Household things: **What was it?** (e.g. "Eid party"), then the amount, date, who paid, paid from and receipt. The owner and managers also have **Save it to our bills for next time** with its type, which starts at Other. No Which bill?, Is it paid? or Paid to. The user agreed to the choice (28 Dec 2026); the fields are to approve at Gate 2. |
+| Add expense (group 16) | none: `WebExpenses.html` and `WebPayBill.html` have no Paid to | **Paid to (optional)** on every choice, also with Not paid yet. **+ Someone new** is last in the drop-down, for the owner and managers, and opens **Name** and **Phone (optional)** under it. The user agreed (28 Dec 2026); the fields are to approve at Gate 2. |
+| Bill page, entry page (group 16) | `WebEntryHistory.html` | Editing a bill not paid yet has Paid to. Groceries' entry page shows Paid to when someone is named. |
+| To pay (group 16) | `WebBillsToPay.html` | This month's Estimated lines have **Give money to a member**, as the entered ones; replaces "Estimated lines have no Give to a member" (group 4). |
+| Expenses, Funds (groups 16 and 17) | `WebExpenses.html`, `WebGroceryFund.html` | The next 30 rows load near the end of the list, with "Loading…" on **Show more** meanwhile. |
 | Add expense       | `WebExpenses.html`, `WebPayBill.html`, `WebIPaid.html`, `colivo-design/mobile/Bazar.html` | One popup (`?add=`) for groceries, bills and household things, instead of four forms. **+ Another bill** and **Save it to our bills for next time** are new. "Given money + my pocket" goes: "Anything above it comes from your pocket." stands under the fund's part. The mockup's worked-out "From my pocket: ৳190" is left out: the web never subtracts money. The fund's part starts empty, with "Up to ৳1,500. Leave empty to use all you can.". A bill has **Paid to**, which the mockup lacks (FR-111); household things don't. Ends with "Gave rent or money to someone at home? Use Funds ›". The bills, their type, who paid and paid from are drop-downs, not the mockup's pills; the total of priced items shows in the Amount box, and the first item row starts empty; Cancel is below the Funds line. Opened from money I hold or was given (Home's "I spent from the fund", **Spend ›** and **Pay ›**), Paid from starts at that money. |
 | Funds             | `WebGroceryFund.html`                                                                     | One page at `/funds`, in the nav for everyone. A card per fund with its holders replaces the stat cards, Who holds the funds and With shoppers; one list replaces Money put in and Waiting to be confirmed. Spent from the fund goes: Expenses filtered by Paid from shows it. My turn to confirm shows at the top with Home's words and buttons (Confirm, Not received), not the mockup's "Yes, I got it". Money given to me shows with Home's card (Spend ›, Pay ›, Hand back ›), for the owner and managers too, not the mockup's "Hand it back". The list can also be narrowed to one person, and says "added by" when someone else recorded it. After a save the list goes back to All.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Move money        | `WebIPaid.html`, `WebGiveMoney.html`, `WebHandover.html`, `WebPayments.html`              | One popup (`?move=`) instead of five forms. **Something else** and **+ Another bill** are new. People, bills, the bill's type and the method are drop-downs, not the mockup's pills; a bill reads "Cook · ৳1,500 to pay", as in Add expense. The mockup leaves out moving cash into the other fund; it stays, for the owner and managers (FR-105), as **Where does it go?** (Same fund, or the other one). The −/+ ৳50 buttons and the explanation boxes of the old pages go; the API refuses more than is held. `fund` and `bill` in the address open it on the right one. A refund says "Not an expense: it gives a member back money they paid in. It lowers the home fund and what they have paid, once they confirm they got it." Ends with "Paid a shop, the landlord or a company? Use Expenses ›".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -699,6 +747,22 @@ entry's month; null when the entry isn't a bill paid. Request bodies don't
 change: they carry only what was typed. **Something else** is sent as
 **+ Another bill** is: Household with its name as `note`, or `new_bill`.
 
+**Group 16.** No endpoint is added:
+
+| Method | Path | Request | Response |
+| ------ | ---- | ------- | -------- |
+| POST | `/entries/groceries`, `/entries/bills` _(changed)_ | Gain `new_paid_to?` (`name`, `phone?`); groceries gain `paid_to_contact_id?` | 201 as before. 403 `new_paid_to` from a member or fund keeper; 404 another home's contact; 400 one who left; 422 both fields, or a phone that isn't one |
+| PUT, POST | `/entries/{entry_id}`, `/entries/{entry_id}/corrections` _(changed)_ | The same two, for groceries and bills | As above |
+| POST, PUT | `/bills`, `/bills/{bill_id}` _(changed)_ | The same two | As above |
+
+On a new bill or payment, `paid_to_contact_id` left out means the usual
+contact (for a payment of a bill the home owes, that bill's); `null` means no
+one. In an edit or a correction, left out means unchanged. `EntryOut.paid_to`
+is also filled for groceries, and `BillOut.paid_to` is the bill's own.
+
+**Group 17.** `GET /entries/moves` gains the list's filters and `cursor?`, and
+answers at most 30 with `next_cursor`, by group 14's rules.
+
 ## Data model changes
 
 Agreed with the user at Gate 0 on 22 Dec 2026. The full schema and the ER
@@ -741,6 +805,13 @@ diagram are in [data-model.md](../data-model.md); the decision is under
 - **Group 14 adds one index,** `entry(home_id, occurred_on, created_at, id)`,
   and changes no column (agreed with the user on 28 Dec 2026).
 - **Group 15 changes no table and needs no migration** (28 Dec 2026).
+- **Group 16** (agreed with the user on 28 Dec 2026): new
+  `bill.paid_to_contact_id` (FK `contact`, null = no one), filled in the
+  migration from each bill's category, so To pay reads as before;
+  `entry.paid_to_contact_id` is allowed on groceries too. Rejected: the payee
+  as plain text (no phone, and one person under two spellings).
+- **Group 17 changes no table and needs no migration:** group 14's index
+  serves Funds' list.
 
 ## Decisions
 
@@ -821,7 +892,7 @@ diagram are in [data-model.md](../data-model.md); the decision is under
 | Pages | A cursor on day, time made and id; 30 rows | User's choice. Page numbers repeat or skip rows when an expense is added meanwhile, and get slower further down |
 | Who works out the cards | The server, for the filters chosen | User's choice; it replaces group 13's adding up on the web, which needed the whole month loaded |
 | How many requests | Rows, cards and spendable money apart | Each is read only when it changes: Show more and a tab need no totals, and only the form needs spendable money. Rejected: one answer with everything, which works out the bills to pay again at every filter |
-| Loading more | A Show more button | User's choice. Works with a keyboard, and the page's end stays reachable. Rejected: loading while scrolling |
+| Loading more _(changed in group 16)_ | A Show more button | User's choice. Works with a keyboard, and the page's end stays reachable. Rejected: loading while scrolling |
 | Cost | A filter or tab makes a request, where it was at once | Kept for a minute, as every read is |
 | The index | Not partial, no kind in it | Every home's month is read in this order, Funds' too |
 
@@ -834,8 +905,20 @@ diagram are in [data-model.md](../data-model.md); the decision is under
 | Who can pay | Names come with the spendable money | One request instead of two, and the form no longer reads everyone's phone, room and photo link for a list of names |
 | What a saved expense answers | As before, with `to_pay` and without the funds | The funds are 12.6 of its 13.9 KB, and Expenses doesn't show them; Funds reads its cash again when next opened. Decisions keep `funds`: Home shows them. Rejected: an answer with the row's fields only, which saves about 0.6 KB more and needs a second answer to keep, and 29 tests changed instead of 2 |
 | How Still to pay is updated | `to_pay` in the answer | The same way as `spent`; replaces reading all the bills to pay for two numbers |
-| To pay | Still read each time it opens (B74) | It is where bills are chosen to be paid |
+| To pay _(kept for a minute since group 16)_ | Still read each time it opens (B74) | It is where bills are chosen to be paid |
 | A new kind of expense | A fourth choice, **Something else** | User's choice. Rejected: a button for each kind saved, which grows without end and needs one more request to open |
+
+**Groups 16 and 17** (28 Dec 2026):
+
+| Decision | Choice | Why |
+| -------- | ------ | --- |
+| Someone not in Contacts | A new contact, saved with the expense | User agreed. Rejected: plain text on the expense, with no phone and no reuse |
+| Who adds someone new | The owner and managers | User agreed: as on Contacts. Rejected: anyone, as a rejected expense would leave its contact behind |
+| Whom an unpaid bill is owed to | Copied to the bill when it is added | The same rule as payments (FR-111), and "no one" can be said. Rejected: null meaning the usual contact, where "no one" can't be told apart |
+| How fresh To pay is | Kept for a minute | User's choice; replaces B74's read at every opening. The server's checks don't change |
+| Loading more | On scrolling, with Show more kept | User's choice; replaces group 14's button alone. The button keeps the keyboard way and the retry |
+| Money for an Estimated line | Given for the bill's name, with no `bill` row | The real price counts (B68). Rejected: adding the bill at its estimate, which would cap the payment. Cost: the line doesn't say money was given for it |
+| Funds' pages | A group of their own | The user agreed: they need backend work of their own |
 
 ## Constraints
 

@@ -383,6 +383,52 @@ Added on 28 Dec 2026, from the manual checks. B89 and B91 replace B85.
   required. The owner and managers can save it to our bills in the same save;
   a member isn't offered it. [web]
 
+### Paid to on every expense, and a quicker To pay (group 16)
+
+Added on 28 Dec 2026, from the user's review. B97 replaces B74's read of the
+bills to pay at every opening; B98 adds to B86; B96 replaces group 4's "no Give
+to a member on Estimated lines".
+
+- B96 — Whoever holds home fund cash can give a member money for an Estimated
+  line of this month: Give money opens on the bill's name. When the member pays
+  it, the form opens on that bill and the real price counts. An earlier month's
+  Estimated line doesn't offer it. [web]
+- B97 — To pay opened again within a minute asks for nothing. After our own bill
+  added, changed, removed or paid, or a payment decided, it is right without
+  waiting. [web]
+- B98 — The next 30 expenses load when the end of the list comes near, once for
+  each page, and stop when there are none left. If they can't be read, it says
+  so and nothing more is asked for until Show more is pressed. [web]
+- B99 — Groceries, a bill paid, household things and something else can each
+  name whom they were paid to, or no one; it shows on the entry's page and in
+  its history, and can be changed in an edit or a correction. A contact who
+  left is refused (400), another home's isn't found (404). [backend] [web]
+- B100 — No one named is kept: on a bill with a usual contact, and when an edit
+  or a correction takes the contact off. A payment that says nothing about it
+  gets the usual contact. [backend] [web]
+- B101 — The owner or a manager names someone new, with a phone or without, in
+  the expense's or the bill's own save: they are in Contacts from then on, as
+  Other. A refused save adds no contact, and a retry adds one only once. Anyone
+  else is refused (403) and isn't offered it. [backend] [web]
+- B102 — A bill not paid yet keeps whom it is owed to: the usual contact unless
+  another or no one is chosen. To pay shows them, its payment starts with them,
+  and it can be changed on the bill's page. Changing the usual contact later
+  leaves it as it is. A payment that starts with someone who left starts with no
+  one. [backend] [web]
+- B103 — A bill saved to our bills with an expense or a bill not paid yet has
+  whom it was paid to as its usual contact. [backend] [web]
+
+### Funds' list comes in pages (group 17)
+
+Added on 28 Dec 2026.
+
+- B104 — A month's money movements come 30 at a time, latest first, by B82's
+  rules. [backend]
+- B105 — Funds' filters are looked for in the whole month by the server; the
+  last choice wins. [backend] [web]
+- B106 — Funds loads the next 30 as B98 says, and a saved or decided movement
+  shows at its place without reading the list. [web]
+
 ### Across the phase
 
 - B50 — Every endpoint answers another home's bills, entries, funds,
@@ -429,7 +475,7 @@ checks above run again once group 15 is built.
 
 ## Manual checks
 
-Run these after group 15, on the new pages. Where a step of groups 2 to 8
+Run these after group 17, on the new pages. Where a step of groups 2 to 8
 names a page that has gone:
 
 | The step says                                   | Use                                    |
@@ -511,6 +557,15 @@ names a page that has gone:
      from the All tab: one request, and the cards are right. As Rabbi, add
      Something else "Eid party" ৳500 and save it to our bills: it is in the
      list, and under Bill types.
+   - Group 16: as Rabbi, add groceries paid to **+ Someone new** "Karim Store":
+     Karim Store is on Contacts. Add a bill "Water", not paid yet, owed to
+     Karim Store: To pay says so, and Mark paid starts with them. On a bill with
+     a usual contact choose No one named: its page names no one. As Maruf,
+     + Someone new isn't there. Open To pay twice within a minute: the Network
+     tab shows one `to-pay`. Give Maruf money for an Estimated line; as Maruf,
+     Pay › opens on that bill. Scroll down a month with more than 30 expenses:
+     the rest load by themselves.
+   - Group 17: the same scroll on Funds, then a filter whose rows are all old.
    - Ask someone who hasn't used Colivo to add groceries, pay their rent and
      hand over cash without help. Note where they stop.
    - Enter Rabbi's October 2026 groceries, internet bill and rent: Home's I

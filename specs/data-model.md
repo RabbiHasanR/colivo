@@ -683,6 +683,16 @@ _Added on 24 Dec 2026 (Phase 5 groups 10 and 11, built 27 Dec 2026), no schema c
   guessed amount, which would cap that payment.
 - **A payment in with its own words** is `paid_for = general` with a `note`.
 
+_Planned on 28 Dec 2026 (Phase 5 group 16), agreed with the user:_
+
+- **Any expense may name whom it was paid to:** `entry.paid_to_contact_id` is
+  allowed on groceries as well as bills.
+- **A bill not paid yet keeps whom it is owed to** in `bill.paid_to_contact_id`,
+  copied from its category when it is added; null is no one. A later change of
+  the category's contact leaves it as it is.
+- **Someone new is a `contact` row** (kind `other`), written in the same
+  transaction as the expense. Rejected: the payee as plain text.
+
 ### Current home per request _(agreed 22 Nov 2026)_
 
 A person can be active in several homes (Phase 1b, replacing FR-85). The
@@ -1041,6 +1051,7 @@ erDiagram
   bill |o--o{ entry : "paid by, money given for"
   bill_category |o--o{ entry : "a bill paid"
   contact |o--o{ entry : "paid to"
+  contact |o--o{ bill : "owed to (group 16, planned)"
   entry |o--o{ entry : "return, correction (original_id)"
   attachment |o--o| entry : "taken-instead receipt"
 
@@ -1314,6 +1325,7 @@ erDiagram
     numeric amount
     date due_on
     text note
+    uuid paid_to_contact_id FK
     uuid created_by FK
     timestamptz removed_at
   }
@@ -2015,7 +2027,7 @@ columns are null on them.
 | transaction_ref    | text          | yes  | —       | CHECK 1–40 characters after trim; CHECK `transaction_ref IS NULL OR method IS NOT NULL`                                             | 2     | "TrxID 8K2Q…"                                                         |
 | bill_category_id   | uuid          | yes  | —       | FK `bill_category`; CHECK `(kind = 'bill') = (bill_category_id IS NOT NULL)`                                                        | 3     | Which bill was paid                                                   |
 | bill_id            | uuid          | yes  | —       | FK `bill`; CHECK `bill_id IS NULL OR kind = 'bill'` (group 4: `OR kind = 'give'`)                                                   | 3     | The owed bill this pays, or the bill money was given for              |
-| paid_to_contact_id | uuid          | yes  | —       | FK `contact`; CHECK `paid_to_contact_id IS NULL OR kind = 'bill'`                                                                   | 3     | FR-111: whom it was paid to; past payments never change               |
+| paid_to_contact_id | uuid          | yes  | —       | FK `contact`; CHECK `paid_to_contact_id IS NULL OR kind = 'bill'` _(planned, group 16: `kind IN ('bill', 'grocery')`)_                                                                   | 3     | FR-111: whom it was paid to; past payments never change               |
 | original_id        | uuid          | yes  | —       | FK `entry`; CHECK `kind <> 'return' OR original_id IS NOT NULL`                                                                     | 6     | The chain's first entry, for a return (6) or a correction (7)         |
 | returned           | numeric(12,2) | yes  | —       | CHECK `(kind = 'return') = (returned IS NOT NULL)`, `returned > 0`                                                                  | 6     | Value given back to the shop                                          |
 | taken              | numeric(12,2) | yes  | —       | CHECK `(kind = 'return') = (taken IS NOT NULL)`, `taken >= 0`, `amount = returned - taken`                                          | 6     | Value taken instead; `amount` is the money back                       |
@@ -2060,6 +2072,7 @@ Edited in place and removed with `removed_at`; every change is in
 | amount           | numeric(12,2) | no   | —       | CHECK `amount > 0`                  | What the home owes                                 |
 | due_on           | date          | yes  | —       | —                                   | "Due 5 Nov"                                        |
 | note             | text          | yes  | —       | CHECK 1–200 characters after trim   | "October salary"                                   |
+| paid_to_contact_id | uuid        | yes  | —       | FK `contact`                        | Whom it is owed to; null is no one _(planned, group 16)_ |
 | created_by       | uuid          | no   | —       | FK `membership`                     | Who added it                                       |
 | removed_at       | timestamptz   | yes  | —       | —                                   | Added by mistake; only while nothing is paid on it |
 
@@ -2109,3 +2122,4 @@ Edited in place and removed with `removed_at`; every change is in
 | Phase 5 (24 Dec 2026)     | Planned (groups 10 and 11, Expenses and Funds): no new table, column or migration; `entry_item` also on bills paid on the spot, `entry.note` on general payments and on money given from the home fund, one-off bills under Household. Rejected: a bill with no category, a `bill` row for money given for a one-off bill                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Phase 5 (27 Dec 2026)     | Built (groups 10 and 11) as planned, with no migration. A new bill saved with a bill paid, a bill owed or money given is an ordinary `bill_category` row, written in the same transaction as the entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Phase 5 (28 Dec 2026)     | Planned (group 14, a long month in pages): index `entry(home_id, occurred_on, created_at, id)`; no table or column changes. Rejected: page numbers (no index helps far pages), an index per filter (a month's rows are few once found) |
+| Phase 5 (28 Dec 2026)     | Planned (group 16, Paid to on every expense): `bill` gains `paid_to_contact_id`, filled from its category; `entry.paid_to_contact_id` allowed on groceries. Rejected: the payee as plain text, null on a bill meaning the category's contact |

@@ -672,7 +672,97 @@ Added on 28 Dec 2026, asked for by the user, before the merge
 - Every existing test that lists the form's or a save's requests, or reads
   `funds` from a saved expense, is listed in `tests.md` for approval at Gate 2.
 
-## 16. Verify again and document
+## 16. Paid to on every expense, and a quicker To pay (slice 14)
+
+Added on 28 Dec 2026, asked for by the user, before the merge
+([requirements.md → Paid to on every expense, and a quicker To pay](requirements.md#paid-to-on-every-expense-and-a-quicker-to-pay-group-16)).
+
+- **Behaviours:** B96–B103. B96 to B98 are web only and come first; B99 to B103
+  then go backend → contract → web.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_groceries_paid_to_someone_new_put_them_in_contacts`;
+  web `web/tests/acceptance/add-expense-test.ts` › an expense is paid to
+  someone new.
+- **Tables:** `bill` gains `paid_to_contact_id`; `entry`'s `paid_to_kind` CHECK
+  allows groceries. One migration.
+
+### Web first: B96 to B98
+
+- `components/expenses/to-pay-tab.gts`, `components/bills/to-pay-row.gts`: Give
+  money on this month's Estimated lines, by name.
+- `components/funds/move-money-dialog.gts`, `components/funds/give-form.gts`,
+  `controllers/authenticated/funds.ts`: Give money opens on a bill's name.
+- `services/bills.ts`, `data/builders/bills.ts`: To pay uses the cached read;
+  `getBillsToPayAgain` goes if nothing else needs it.
+- `components/expenses/expenses-page.gts`: the end of the list, once near the
+  screen, asks for the next rows. A small modifier on the browser's
+  `IntersectionObserver`; no new dependency.
+
+### Backend
+
+- Migration `<rev>_paid_to.py`: the column, filled from each bill's category,
+  and the CHECK. The way down takes the contact off groceries first.
+- `ledger/schemas.py`: `new_paid_to` on groceries, bills paid, bills not paid
+  yet, their edits and corrections; `paid_to_contact_id` where it is missing.
+- `ledger/service.py`: one function works out whom something is paid to (sent,
+  someone new, the usual contact, or no one), used by every save. A field left
+  out and one sent as `null` are told apart by `model_fields_set`.
+- `contacts/service.py`: adding a contact without committing, as
+  `create_bill` does, so it is saved with the expense.
+- `bills/service.py`: `save_new_bill` takes the usual contact.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `components/expenses/paid-to.gts` (new): the drop-down with Someone new's
+  name and phone, shared by the groceries form, the bill form and the bill's
+  edit.
+- `add-expense-dialog.gts`: every choice reads the contacts when it is first
+  chosen. Groceries then make one more request than B89 and B90 say; it is kept
+  for a minute.
+- `components/expenses/entry-page.gts`: Paid to on groceries.
+- `services/contacts.ts`: someone new marks the contacts stale.
+- `scripts/screens.mjs`: Paid to, Someone new.
+- **End-to-end:** no new journey; every earlier one still passes.
+
+### To settle at the design sketch
+
+- Existing tests that change: B74's read at every opening, B89's and B90's
+  requests, and the Estimated line with no Give money are listed in `tests.md`
+  for approval at Gate 2.
+
+## 17. Funds' list comes in pages (slice 15)
+
+Added on 28 Dec 2026, agreed with the user
+([requirements.md → Funds' list comes in pages](requirements.md#funds-list-comes-in-pages-group-17)).
+
+- **Behaviours:** B104–B106.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_a_long_month_of_moves_comes_in_pages`;
+  web `web/tests/acceptance/funds-test.ts` › a long month of moves comes in
+  pages.
+- **Tables:** none.
+
+### Backend
+
+- `ledger/router.py`, `ledger/service.py`, `ledger/schemas.py`:
+  `GET /entries/moves` takes the filters and the cursor, with group 14's
+  functions.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `services/entries.ts`, `components/funds/funds-page.gts`: the filters ask the
+  service; the next rows load as on Expenses.
+- `scripts/screens.mjs`: a long month of moves.
+
+## 18. Verify again and document
 
 - Run [validation.md](validation.md) in full, `/security-review` included,
   then the manual checks with the user on the new pages.
@@ -694,8 +784,8 @@ thing, now fixed: a popup opened from a table row cut its text off. Also
 fixed: a rejected payment could be sent again after its bill was removed
 (T28.19)._
 
-**Left, once group 15 is built:** the automated checks again, a
-`/security-review` of `GET /entries/moves` and groups 14 and 15's endpoints, the layout check of Expenses and
-Funds, every manual check (groups 12's to 15's included), the `specs/tech-stack.md`
+**Left, once group 17 is built:** the automated checks again, a
+`/security-review` of `GET /entries/moves` and groups 14 to 17's endpoints, the layout check of Expenses and
+Funds, every manual check (groups 12's to 17's included), the `specs/tech-stack.md`
 line and `specs/roadmap.md`'s "as built" note for group 12, then
 `/changelog`.
