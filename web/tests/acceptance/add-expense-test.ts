@@ -15,9 +15,14 @@ import {
   startingBills,
 } from 'colivo-web/tests/helpers/bill-categories';
 import {
+  COOK,
+  COOK_BILL_ID,
+  COOK_BILL_REF,
   type BillPaymentFields,
+  billsToPay,
   billsToPayApi,
   payBillApi,
+  toPayLine,
 } from 'colivo-web/tests/helpers/bills';
 import { contactsApi } from 'colivo-web/tests/helpers/contacts';
 import {
@@ -26,10 +31,13 @@ import {
   entriesApi,
   entriesMonth,
   entry,
+  spendableApi,
+  spends,
   spent,
   summaryApi,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
+import { owner } from 'colivo-web/tests/helpers/members';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 
@@ -144,4 +152,80 @@ module('Acceptance | add expense', function (hooks) {
       'Which bill? offers Water filter',
     );
   });
+
+  test.todo(
+    'acceptance: Add expense asks only for what the choice needs, and a save makes one request',
+    async function (assert) {
+      // GIVEN December owes the cook ৳2,500; Rabbi (owner) opens Expenses
+      // WHEN  he opens + Add expense, chooses A bill, pays the cook with a
+      //       receipt and saves, then opens the form on A bill again
+      // THEN  the form asks only for who can pay, and A bill for our bills, the
+      //       contacts and the bills to pay; the save is one request, after
+      //       which the cards, the list and To pay's number are right; opened
+      //       again, only the bills to pay are asked for, as he paid one
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        loggedInAs('owner'),
+        ...uploadsApi(),
+        ...contactsApi([]),
+        ...billCategoriesApi([billCategory(), ...startingBills]),
+        billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
+        spendableApi([spends(owner)]),
+        summaryApi({ to_pay: { total: '2500.00', count: 1 } }),
+        payBillApi((fields) => {
+          worker.use(log.handler, billsToPayApi());
+          return {
+            ...entry({
+              id: fields.id,
+              kind: 'bill',
+              amount: '2500.00',
+              pocket_part: '2500.00',
+              member: { id: ME_ID, name: owner.name },
+              note: null,
+              bill_category: COOK,
+              bill: COOK_BILL_REF,
+              status: 'confirmed',
+            }),
+            spent: spent('0.00', '2500.00'),
+            to_pay: { total: '0.00', count: 0 },
+          };
+        }),
+      );
+      await visit('/expenses');
+      assert.dom('[data-test-expenses-tab="to-pay"]').hasText('To pay · 1');
+      log.clear();
+
+      await click('[data-test-add-expense]');
+      assert.deepEqual(await log.sent(), ['GET entries/spendable']);
+      log.clear();
+      await click('[data-test-expense-for="bill"]');
+      assert.deepEqual((await log.sent()).sort(), [
+        'GET bill-categories',
+        'GET bills/to-pay',
+        'GET contacts?status=current',
+      ]);
+      await select('[data-test-expense-bill]', COOK_BILL_ID);
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      log.clear();
+      await click('[data-test-save-expense]');
+
+      assert.deepEqual(await log.sent(), ['POST entries/bills']);
+      assert.dom('[data-test-spent="bills"]').includesText('৳2,500');
+      assert.dom('[data-test-spent="to-pay"]').includesText('৳0');
+      assert.dom('[data-test-expenses-tab="to-pay"]').hasText('To pay');
+      assert
+        .dom('[data-test-entry]')
+        .exists({ count: 1 })
+        .includesText('Cook')
+        .includesText('৳2,500');
+      log.clear();
+
+      await click('[data-test-add-expense]');
+      await click('[data-test-expense-for="bill"]');
+      assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
+    },
+  );
 });
