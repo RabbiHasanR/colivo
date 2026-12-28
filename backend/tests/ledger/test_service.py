@@ -71,6 +71,7 @@ from app.modules.ledger.schemas import (
     ReturnIn,
     SavedEntryOut,
     SpendableOut,
+    ToPaySummaryOut,
 )
 from tests.accounts.test_api import member_of_old_fort
 from tests.conftest import MovableClock, a_file, new_member
@@ -4982,7 +4983,6 @@ def test_someone_who_left_isnt_listed_among_who_can_pay(
         "put in",
         "give",
         "hand over",
-        "buy from the fund",
         "confirm",
         "reject",
         "withdraw",
@@ -4996,9 +4996,9 @@ def test_a_change_answers_the_funds_as_a_fresh_read_does(
     """
     GIVEN Rabbi (owner) holds ৳1,500 of the grocery fund and gave Maruf ৳500,
           of which Maruf's ৳100 of groceries wait
-    WHEN  Rabbi puts ৳2,000 in, gives Maruf ৳500, hands Hijam ৳1,000, buys
-          for ৳450 from the fund, or confirms, rejects or deletes Maruf's
-          groceries; or Maruf withdraws them; or Rabbi's give is sent twice
+    WHEN  Rabbi puts ৳2,000 in, gives Maruf ৳500, hands Hijam ৳1,000, or
+          confirms, rejects or deletes Maruf's groceries; or Maruf withdraws
+          them; or Rabbi's give is sent twice
     THEN  the answer has the grocery fund, exactly as reading it again does
     """
     rabbi, maruf = flat.rabbi, flat.maruf
@@ -5025,11 +5025,6 @@ def test_a_change_answers_the_funds_as_a_fresh_read_does(
         case "hand over":
             sent = handover(funds.grocery.id, flat.hijam)
             answer, _ = service.record_handover(session, rabbi, sent, now)
-        case "buy from the fund":
-            shopping = groceries(
-                a_receipt(session, rabbi), paid_from=PaidFrom.GROCERY_FUND
-            )
-            answer, _ = service.record_groceries(session, rabbi, shopping, now)
         case "confirm":
             answer = confirm(session, rabbi, bought.id, now)
         case "reject":
@@ -5115,21 +5110,6 @@ def test_a_move_between_the_funds_answers_both(
         (FundKind.GROCERY, 1700),
         (FundKind.HOME, 300),
     ]
-
-
-def test_groceries_from_the_pocket_answer_no_funds(
-    session: Session, flat: Flat, funds: Funds, clock: MovableClock
-) -> None:
-    """
-    GIVEN Maruf bought groceries with his own money
-    WHEN  he records them
-    THEN  the answer has no funds: none changed
-    """
-    entry, _ = service.record_groceries(
-        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
-    )
-
-    assert entry.funds is None
 
 
 def test_an_entry_dated_last_month_answers_that_months_funds(
@@ -11831,3 +11811,129 @@ def test_a_summary_names_everyone_who_paid_whatever_the_filters(
         (flat.maruf.id, "Maruf"),
         (flat.rabbi.id, "Rabbi Hasan"),
     ]
+
+
+# What a saved expense answers (Phase 5, group 15).
+
+
+@pytest.mark.parametrize(
+    ("change", "total", "count"),
+    [
+        ("pay the owed bill", "1500.00", 2),
+        ("pay the estimated one on the spot", "1500.00", 1),
+        ("send twice", "1500.00", 2),
+        ("edit", "1900.00", 2),
+        ("confirm", "2500.00", 2),
+        ("reject", "3500.00", 2),
+        ("withdraw", "3500.00", 2),
+        ("correct", "1900.00", 2),
+    ],
+)
+def test_a_bill_paid_answers_what_is_still_to_pay_as_a_fresh_read_does(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    change: str,
+    total: str,
+    count: int,
+) -> None:
+    """
+    GIVEN Our Flat owes the cook ৳2,500 and its Internet is estimated at
+          ৳1,000; Maruf's ৳1,000 toward the cook's bill waits
+    WHEN  Rabbi (owner) pays ৳1,000 more of the cook's bill, once or twice
+          with one id, or ৳1,050 of Internet; or confirms or rejects Maruf's,
+          or corrects it to ৳1,600; or Maruf edits it to ৳1,600 or withdraws it
+    THEN  the answer says what November still has to pay, and of how many
+          bills, as its cards do
+    """
+    rabbi, maruf = flat.rabbi, flat.maruf
+    cook = cooks_bill(session, flat, clock)
+    internet = a_category(
+        session, flat.home_id, "Internet", default_estimate=Decimal(1000)
+    )
+
+    def pocket(payer: Membership) -> BillPaymentIn:
+        paid = toward(session, payer, cook, "1000")
+        return paid.model_copy(update={"paid_from": PaidFrom.POCKET})
+
+    marufs, _ = service.record_bill_payment(session, maruf, pocket(maruf), clock())
+    now = clock()
+
+    match change:
+        case "pay the owed bill":
+            answer, _ = service.record_bill_payment(session, rabbi, pocket(rabbi), now)
+        case "pay the estimated one on the spot":
+            on_the_spot = bill_paid(a_receipt(session, rabbi), internet)
+            answer, _ = service.record_bill_payment(session, rabbi, on_the_spot, now)
+        case "send twice":
+            sent = pocket(rabbi)
+            service.record_bill_payment(session, rabbi, sent, now)
+            answer, _ = service.record_bill_payment(session, rabbi, sent, now)
+        case "edit":
+            edit = bill_paid_edited(
+                marufs.receipt_id, "1600", paid_from=PaidFrom.POCKET
+            )
+            answer = service.edit_bill_payment(session, maruf, marufs.id, edit, now)
+        case "confirm":
+            answer = confirm(session, rabbi, marufs.id, now)
+        case "reject":
+            reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+            answer = service.reject_entry(session, rabbi, marufs.id, reason, now)
+        case "withdraw":
+            answer = service.withdraw_entry(session, maruf, marufs.id, now)
+        case _:
+            confirm(session, rabbi, marufs.id, now)
+            correction = BillCorrectionIn(
+                id=uuid.uuid7(),
+                kind="bill",
+                occurred_on=TODAY,
+                amount=Decimal(1600),
+                receipt_id=a_receipt(session, rabbi).id,
+                paid_from=PaidFrom.POCKET,
+                reason="Receipt says 1,600",
+            )
+            answer, _ = service.record_correction(
+                session, rabbi, marufs.id, correction, now
+            )
+
+    cards = service.month_summary(session, rabbi, date(2026, 11, 1), now)
+    assert answer.to_pay == cards.to_pay
+    assert cards.to_pay == ToPaySummaryOut(total=Decimal(total), count=count)
+
+
+@pytest.mark.parametrize("sends", [1, 2])
+@pytest.mark.parametrize("bought", ["pocket", "grocery fund", "bill"])
+def test_a_saved_expense_answers_no_funds(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    bought: str,
+    sends: int,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund and ৳3,000 of the
+          home fund, and Our Flat owes the cook ৳2,500
+    WHEN  he records groceries from his pocket or the grocery fund, or ৳1,000
+          of the cook's bill from the home fund, once or twice with one id
+    THEN  the answer has no funds, as Expenses shows none, and only the
+          bill's says what is still to pay
+    """
+    rabbi = flat.rabbi
+    holding(session, funds, rabbi, "2000", clock)
+    holds_home_fund(session, funds, rabbi, "3000", clock)
+    cook = cooks_bill(session, flat, clock)
+    source = PaidFrom.POCKET if bought == "pocket" else PaidFrom.GROCERY_FUND
+    shopping = groceries(a_receipt(session, rabbi), paid_from=source)
+    paid = toward(session, rabbi, cook, "1000")
+
+    def send() -> SavedEntryOut:
+        if bought == "bill":
+            return service.record_bill_payment(session, rabbi, paid, clock())[0]
+        return service.record_groceries(session, rabbi, shopping, clock())[0]
+
+    *_, answer = [send() for _ in range(sends)]
+
+    assert answer.funds is None
+    assert (answer.to_pay is not None) == (bought == "bill")

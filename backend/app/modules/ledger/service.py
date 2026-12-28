@@ -923,7 +923,7 @@ def record_groceries(
         ) or lines_of(session, saved.id) != sent_lines(data):
             raise HTTPException(409, ID_USED)
         out = entry_out(session, saved, recorder)
-        return saved_out(session, saved, out, recorder), False
+        return expense_out(session, saved, out, recorder), False
     staff = recorder.role in STAFF
     # A member records another's groceries from that member's pocket only (B32).
     if buyer.id != recorder.id and not staff and data.paid_from != PaidFrom.POCKET:
@@ -956,7 +956,7 @@ def record_groceries(
     replace_items(session, entry.id, sent_lines(data))
     session.commit()
     out = entry_out(session, entry, recorder)
-    return saved_out(session, entry, out, recorder), True
+    return expense_out(session, entry, out, recorder), True
 
 
 def edit_groceries(
@@ -3156,6 +3156,32 @@ def replace_version(session: Session, correction: Entry, decider: Membership) ->
     session.flush()
 
 
+def expense_out(
+    session: Session, entry: Entry, out: EntryOut, viewer: Membership
+) -> SavedEntryOut:
+    """An entry just saved, with what its month spent and still has to pay.
+
+    A new expense answers with no more: Expenses shows no funds (Phase 5, B93).
+
+    Args:
+        session: The database session.
+        entry: The entry.
+        out: The same entry, as ``viewer`` sees it.
+        viewer: Who saved it.
+
+    Returns:
+        The entry; what its month spent, for groceries and bills paid; and
+        what it still has to pay, for a bill paid.
+    """
+    month = month_start(entry.occurred_on)
+    spent = to_pay = None
+    if entry.kind in (EntryKind.GROCERY, EntryKind.BILL):
+        spent = spent_in(session, entry.home_id, month)
+    if entry.kind == EntryKind.BILL:
+        to_pay = to_pay_summary(*still_owed(session, viewer, month))
+    return SavedEntryOut(**dict(out), funds=None, spent=spent, to_pay=to_pay)
+
+
 def saved_out(
     session: Session,
     entry: Entry,
@@ -3163,7 +3189,7 @@ def saved_out(
     viewer: Membership,
     old_fund_id: uuid.UUID | None = None,
 ) -> SavedEntryOut:
-    """An entry just saved or decided, with what it changed (B61).
+    """An entry just saved or decided, with the funds it changed too (B61).
 
     Args:
         session: The database session.
@@ -3173,22 +3199,18 @@ def saved_out(
         old_fund_id: The fund that paid it before an edit.
 
     Returns:
-        The entry, what its month spent for groceries and bills paid; and
-        its funds as ``home_funds`` answers them for its month, none when no
-        fund changed.
+        What ``expense_out`` answers, and its funds as ``home_funds`` answers
+        them for its month, none when no fund changed.
     """
-    month = month_start(entry.occurred_on)
-    spends = entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
-    spent = spent_in(session, entry.home_id, month) if spends else None
+    saved = expense_out(session, entry, out, viewer)
     changed = [entry.fund_id, entry.to_fund_id, old_fund_id]
     funds = session.exec(
         select(Fund).where(col(Fund.id).in_(changed)).order_by(Fund.kind)
     ).all()
-    return SavedEntryOut(
-        **dict(out),
-        funds=funds_out(session, funds, viewer, month) if funds else None,
-        spent=spent,
-    )
+    if funds:
+        month = month_start(entry.occurred_on)
+        saved.funds = funds_out(session, funds, viewer, month)
+    return saved
 
 
 def confirmed_groceries(session: Session, home_id: uuid.UUID, month: date) -> Decimal:
@@ -4252,7 +4274,7 @@ def record_bill_payment(
             or not same_new_bill(session, saved.bill_category_id, data.new_bill)
         ):
             raise HTTPException(409, ID_USED)
-        return saved_out(
+        return expense_out(
             session, saved, entry_out(session, saved, recorder), recorder
         ), False
     if payer.status != MembershipStatus.ACTIVE:
@@ -4311,7 +4333,7 @@ def record_bill_payment(
     replace_items(session, entry.id, sent_lines(data))
     session.commit()
     out = entry_out(session, entry, recorder)
-    return saved_out(session, entry, out, recorder), True
+    return expense_out(session, entry, out, recorder), True
 
 
 def edit_bill_payment(

@@ -3998,7 +3998,7 @@ def test_a_bill_of_another_homes_category_is_404(
     assert session.exec(select(Bill)).all() == []
 
 
-def test_a_bill_paid_from_the_home_fund_answers_201_with_its_bill_and_fund(
+def test_a_bill_paid_from_the_home_fund_answers_201_with_its_bill(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -4011,8 +4011,8 @@ def test_a_bill_paid_from_the_home_fund_answers_201_with_its_bill_and_fund(
           bill is paid to Link3
     WHEN  he sends POST /api/v1/entries/bills for the ৳1,050 internet top-up
           he paid today from that cash
-    THEN  it answers 201: confirmed, Internet, paid to Link3, with the home
-          fund as it is now (Hijam holds ৳5,620)
+    THEN  it answers 201: confirmed, Internet, paid to Link3; and he holds
+          ৳5,620 of the home fund now
     """
     log_in_member(client, redis_client, clock, flat.hijam)
     client.post(
@@ -4059,7 +4059,7 @@ def test_a_bill_paid_from_the_home_fund_answers_201_with_its_bill_and_fund(
         "Internet",
         "Link3",
     )
-    [home_fund] = entry["funds"]
+    [_, home_fund] = client.get("/api/v1/funds").json()["data"]
     assert home_fund["kind"] == "home"
     assert {each["name"]: each["cash"] for each in home_fund["holders"]}[
         "Hijam Shusil"
@@ -5755,10 +5755,6 @@ def test_expenses_are_asked_for_by_type_paid_from_and_status(
 # Add expense reads and sends only what it needs (Phase 5, group 15).
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="acceptance: add expense reads and sends only what it needs",
-)
 def test_a_saved_bill_answers_what_is_still_to_pay_and_no_funds(
     client: TestClient,
     session: Session,

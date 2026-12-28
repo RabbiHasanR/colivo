@@ -758,10 +758,14 @@ class SavedEntryOut(EntryOut):
     """
 
     # The funds it changed, as they are now, with the entry's month's money;
-    # none when it is all from the pocket.
+    # none when it is all from the pocket, and for a new expense, as Expenses
+    # shows no funds (Phase 5, B93).
     funds: list[FundOut] | None
     # What its month spent, for groceries and bills paid; none for other kinds.
     spent: SpentOut | None
+    # What its month still has to pay, for a bill paid (Phase 5, B93); none
+    # for other kinds, which change no bill.
+    to_pay: ToPaySummaryOut | None
 
 
 class KeepersIn(BaseModel):
