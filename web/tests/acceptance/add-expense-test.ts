@@ -24,13 +24,16 @@ import {
   payBillApi,
   toPayLine,
 } from 'colivo-web/tests/helpers/bills';
-import { contactsApi } from 'colivo-web/tests/helpers/contacts';
+import { contact, contactsApi } from 'colivo-web/tests/helpers/contacts';
 import {
   ME_ID,
   RECEIPT_ID,
+  type GroceryFields,
   entriesApi,
   entriesMonth,
   entry,
+  entryApi,
+  saveGroceriesApi,
   spendableApi,
   spends,
   spent,
@@ -225,4 +228,69 @@ module('Acceptance | add expense', function (hooks) {
     await click('[data-test-expense-for="bill"]');
     assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
   });
+
+  test.todo(
+    'acceptance: an expense is paid to someone new',
+    async function (assert) {
+      // GIVEN Karim Store isn't among the contacts; Rabbi (owner) opens
+      //       + Add expense on Groceries
+      // WHEN  he adds ৳450 of rice with a receipt, paid to + Someone new, Karim
+      //       Store, 01911-223344, and saves
+      // THEN  one save carries the name and phone; the entry's page names Karim
+      //       Store; the form, opened again, offers them
+      const log = requestLog();
+      const sent: GroceryFields[] = [];
+      const karim = contact({
+        id: '01a1fd00-0000-7000-8000-0000000001c9',
+        kind: 'other',
+        name: 'Karim Store',
+      });
+      worker.use(
+        log.handler,
+        loggedInAs('owner'),
+        ...uploadsApi(),
+        ...contactsApi([]),
+        spendableApi([spends(owner)]),
+        saveGroceriesApi((fields) => {
+          const saved = entry({
+            id: fields.id,
+            member: { id: ME_ID, name: owner.name },
+            note: 'Rice',
+            paid_to: { id: karim.id, name: karim.name },
+            status: 'confirmed',
+          });
+          worker.use(...contactsApi([karim]), entryApi(saved));
+          return saved;
+        }, sent),
+      );
+      await visit('/expenses');
+      await click('[data-test-add-expense]');
+      await fillIn('[data-test-groceries-items]', 'Rice');
+      await fillIn('[data-test-groceries-amount]', '450');
+      await select('[data-test-paid-to]', 'new');
+      await fillIn('[data-test-paid-to-name]', 'Karim Store');
+      await fillIn('[data-test-paid-to-phone]', '01911223344');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      log.clear();
+
+      await click('[data-test-save-groceries]');
+
+      assert.deepEqual(
+        (await log.sent()).filter((request) => !request.startsWith('GET ')),
+        ['POST entries/groceries'],
+      );
+      assert.deepEqual(
+        sent.map(({ new_paid_to }) => new_paid_to),
+        [{ name: 'Karim Store', phone: '01911223344' }],
+      );
+      await click('[data-test-add-expense]');
+      assert
+        .dom(`[data-test-paid-to] option[value="${karim.id}"]`)
+        .hasText('Karim Store');
+      await visit(`/expenses/entries/${sent[0]!.id}`);
+      assert.dom('[data-test-entry-facts]').includesText('Karim Store');
+    },
+  );
 });
