@@ -1091,9 +1091,9 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › Add expense asks 
 - [x] T93.1 unit — `test_a_bill_paid_answers_what_is_still_to_pay_as_a_fresh_read_does` (parameterised: toward an owed bill, on the spot, which takes away its Estimated line, edited, confirmed, rejected, withdrawn, corrected, sent twice) ✅
 - [x] T93.2 unit — `test_a_saved_expense_answers_no_funds` (parameterised: groceries from the pocket and from a fund, a bill from the home fund, each sent twice) ✅
 - [ ] T93.3 unit — groceries answer nothing about the bills to pay _(not selected: checked with T93.2)_
-- [x] T93.4 web unit — service: after a bill paid is saved, confirmed, rejected or withdrawn, the card says what the answer does, with only that request (parameterised; with To pay opened before, and never opened)
-- [x] T93.5 web unit — service: a bill paid dated in another month has the cards on screen read again, once
-- [x] T93.6 web acceptance — an Estimated line marked paid from To pay sends the bill and its payment, then reads the list only
+- [x] T93.4 web unit — service: after a bill paid is saved, confirmed, rejected or withdrawn, the card says what the answer does, with only that request (parameterised; with To pay opened before, and never opened) ✅
+- [x] T93.5 web unit — service: a bill paid dated in another month has the cards on screen read again, once ✅
+- [x] T93.6 web acceptance — an Estimated line marked paid from To pay sends the bill and its payment, then reads the list only ✅
 - [x] T93.7 web acceptance — a bill added with To pay open shows there, with one read of the bills to pay _(added while building: the read moved from the save to the page)_ ✅
 
 ### B94 — Refused, as something changed meanwhile
