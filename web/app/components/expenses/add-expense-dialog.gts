@@ -12,6 +12,7 @@ import type { Bill, BillsToPay } from '../../services/bills';
 import type ContactsService from '../../services/contacts';
 import type EntriesService from '../../services/entries';
 import type { Entry, MemberSpendable } from '../../services/entries';
+import type { Payee } from '../../utils/paid-to';
 import { eq } from '../../utils/template';
 import { choiceClasses } from '../ui/choice-classes';
 import FormDialog from '../ui/form-dialog';
@@ -30,7 +31,6 @@ const KINDS = [
 /** What A bill chooses from. */
 interface BillChoices {
   categories: BillCategory[];
-  contacts: Array<{ id: string; name: string }>;
   toPay: BillsToPay;
 }
 
@@ -55,8 +55,8 @@ interface AddExpenseDialogSignature {
 /**
  * Add expense (Phase 5, B54): the one form for groceries, a bill, household
  * things or something else (B95), showing only the fields of the choice made.
- * It reads who can pay as it opens, and what a choice offers once it is made
- * (B89, B90). Money someone at home still has is Move money's (B73).
+ * It reads who can pay and be paid as it opens, and what a choice offers once
+ * it is made (B89, B90). Money someone at home still has is Move money's (B73).
  */
 export default class AddExpenseDialog extends Component<AddExpenseDialogSignature> {
   @service declare billCategories: BillCategoriesService;
@@ -72,6 +72,8 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
 
   /** Who can pay, and what each of them can spend. */
   @tracked whoCanPay: MemberSpendable[] = [];
+  /** Whom any of them can be paid to (B99). */
+  @tracked paidTo: Payee[] = [];
   @tracked billChoices: BillChoices | null = null;
 
   /** Where Paid from starts, for what it opened on only. */
@@ -87,13 +89,20 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
     this.whoCanPay = await this.entries.spendableBy();
   };
 
-  readBillChoices = async (): Promise<void> => {
-    const [categories, contacts, toPay] = await Promise.all([
-      this.billCategories.list(),
+  readPeople = async (): Promise<void> => {
+    const [contacts] = await Promise.all([
       this.contacts.list(),
+      this.readWhoCanPay(),
+    ]);
+    this.paidTo = contacts;
+  };
+
+  readBillChoices = async (): Promise<void> => {
+    const [categories, toPay] = await Promise.all([
+      this.billCategories.list(),
       this.bills.toPayNow(),
     ]);
-    this.billChoices = { categories, contacts, toPay };
+    this.billChoices = { categories, toPay };
   };
 
   /**
@@ -140,12 +149,13 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
             {{/each}}
           </div>
         </fieldset>
-        <LoadingCard @title="Add expense" @load={{this.readWhoCanPay}}>
+        <LoadingCard @title="Add expense" @load={{this.readPeople}}>
           {{#if (eq this.kind "groceries")}}
             <AddGroceries
               @from={{this.from}}
               @members={{this.whoCanPay}}
               @spendableBy={{this.whoCanPay}}
+              @contacts={{this.paidTo}}
               @onRefused={{this.readAgain}}
               @onSaved={{@onSaved}}
             />
@@ -158,7 +168,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
                 @members={{this.whoCanPay}}
                 @spendableBy={{this.whoCanPay}}
                 @categories={{this.billChoices.categories}}
-                @contacts={{this.billChoices.contacts}}
+                @contacts={{this.paidTo}}
                 @toPay={{this.billChoices.toPay}}
                 @onRefused={{this.readAgain}}
                 @onSaved={{@onSaved}}
@@ -176,6 +186,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
                 @members={{this.whoCanPay}}
                 @spendableBy={{this.whoCanPay}}
                 @categories={{categories}}
+                @contacts={{this.paidTo}}
                 @onRefused={{this.readAgain}}
                 @onSaved={{@onSaved}}
               />
@@ -191,6 +202,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
                 @members={{this.whoCanPay}}
                 @spendableBy={{this.whoCanPay}}
                 @categories={{categories}}
+                @contacts={{this.paidTo}}
                 @onRefused={{this.readAgain}}
                 @onSaved={{@onSaved}}
               />

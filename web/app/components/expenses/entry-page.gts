@@ -31,6 +31,7 @@ import {
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, monthName, monthOf } from '../../utils/months';
 import { firstName } from '../../utils/names';
+import type { Payee } from '../../utils/paid-to';
 import { isMove, moveFactsText, moveText } from '../../utils/moves';
 import { paymentFactsText, purposeText } from '../../utils/payments';
 import PutInForm from '../funds/put-in-form';
@@ -83,11 +84,10 @@ export default class EntryPage extends Component {
 
   /** The form to edit it (B41) or correct it (Phase 5 B39) is open. */
   @tracked editing = false;
-  /** What a bill paid on the spot chooses from: bills and contacts (B42). */
-  @tracked billChoices: {
-    categories: BillCategory[];
-    contacts: Array<{ id: string; name: string }>;
-  } = { categories: [], contacts: [] };
+  /** Our bills, for a bill paid on the spot (B42). */
+  @tracked categories: BillCategory[] = [];
+  /** Whom an expense can be paid to (B42, B99). */
+  @tracked paidTo: Payee[] = [];
   /** The funds, while a payment is edited: who can get it (B8). */
   @tracked fundsNow: Fund[] = [];
   /** The delete dialog is open (B42). */
@@ -169,8 +169,9 @@ export default class EntryPage extends Component {
   }
 
   /**
-   * "12 Oct 2026 · bought by Maruf · paid from their pocket"; a bill's
-   * "paid by Maruf to Rahima"; or a payment's: whom it was paid to, how,
+   * "12 Oct 2026 · bought by Maruf from Karim Store · paid from their
+   * pocket"; a bill's
+   * "paid by Maruf to Rahima Begum"; or a payment's: whom it was paid to, how,
    * and its transaction ID; else who had the money and has it now.
    */
   get facts(): string {
@@ -183,8 +184,10 @@ export default class EntryPage extends Component {
     }
     const paidFrom = paidFromText(entry, this.myId).toLowerCase();
     const who = firstName(entry.member.name);
-    const to = entry.paid_to ? ` to ${firstName(entry.paid_to.name)}` : '';
-    const what = this.isBill ? `paid by ${who}${to}` : `bought by ${who}`;
+    const payee = entry.paid_to?.name;
+    const what = this.isBill
+      ? `paid by ${who}${payee ? ` to ${payee}` : ''}`
+      : `bought by ${who}${payee ? ` from ${payee}` : ''}`;
     return `${formatDate(entry.occurred_on)} · ${what} · paid from ${paidFrom}`;
   }
 
@@ -241,16 +244,16 @@ export default class EntryPage extends Component {
 
   /**
    * What the form chooses from is read as it opens: a payment's holders
-   * (B8), and for a bill paid on the spot the bills and contacts (B42).
+   * (B8), whom an expense can be paid to, and for a bill paid on the spot
+   * our bills (B42). An owed bill's payment keeps both.
    */
   @action async edit(open: boolean): Promise<void> {
     if (open && this.isPayment) this.fundsNow = await this.funds.list();
-    if (open && this.isBill && !this.entry?.bill) {
-      const [categories, contacts] = await Promise.all([
-        this.billCategories.list(),
+    if (open && !this.isPayment && !this.entry?.bill) {
+      [this.categories, this.paidTo] = await Promise.all([
+        this.isBill ? this.billCategories.list() : [],
         this.contacts.list(),
       ]);
-      this.billChoices = { categories, contacts };
     }
     this.editing = open;
   }
@@ -559,14 +562,18 @@ export default class EntryPage extends Component {
           <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
             <BillForm
               @entry={{this.entry}}
-              @categories={{this.billChoices.categories}}
-              @contacts={{this.billChoices.contacts}}
+              @categories={{this.categories}}
+              @contacts={{this.paidTo}}
               @onSaved={{this.saved}}
             />
           </FormDialog>
         {{else}}
           <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
-            <AddGroceries @entry={{this.entry}} @onSaved={{this.saved}} />
+            <AddGroceries
+              @entry={{this.entry}}
+              @contacts={{this.paidTo}}
+              @onSaved={{this.saved}}
+            />
           </FormDialog>
         {{/if}}
       {{/if}}

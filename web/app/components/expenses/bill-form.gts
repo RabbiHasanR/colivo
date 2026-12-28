@@ -49,6 +49,12 @@ import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
 import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, formatMonth } from '../../utils/months';
+import {
+  paidToFields,
+  type PaidToTyped,
+  type Payee,
+  UNTOUCHED,
+} from '../../utils/paid-to';
 import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import FilePicker from '../files/file-picker';
@@ -65,6 +71,7 @@ import AnotherBill, {
   type NewBill,
 } from './another-bill';
 import ItemLines, { type ItemLine } from './item-lines';
+import PaidTo from './paid-to';
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
@@ -74,12 +81,6 @@ const PAID = [
   { paid: true, value: 'yes', label: 'Yes, paid' },
   { paid: false, value: 'no', label: 'Not paid yet' },
 ];
-
-/** Someone who can pay a bill, or be paid one. */
-interface Person {
-  id: string;
-  name: string;
-}
 
 /** A bill category to choose: one of our bills, or an entry's own. */
 type Category = Pick<BillCategory, 'id' | 'name' | 'starting'> &
@@ -100,13 +101,13 @@ interface BillFormSignature {
     /** A bill paid to edit, fix and send again, or correct; none is new. */
     entry?: Entry;
     /** The home's current members, who may have paid it. */
-    members?: Person[];
+    members?: Array<{ id: string; name: string }>;
     /** What each member can spend now; those with nothing left out. */
     spendableBy?: MemberSpendable[];
     /** The home's bills (bill categories) that are not removed. */
     categories?: BillCategory[];
     /** The home's current contacts, whom it may have been paid to. */
-    contacts?: Person[];
+    contacts?: Payee[];
     /** What the home still owes now, for a new one. */
     toPay?: BillsToPay;
     /** The current time; tests fix it. */
@@ -155,7 +156,7 @@ export default class BillForm extends Component<BillFormSignature> {
   @tracked typedPayer: string | null = null;
   @tracked source: BillPaymentFields['paid_from'] = 'pocket';
   @tracked sharedPart = '';
-  @tracked typedPaidTo: string | null = null;
+  @tracked paidTo: PaidToTyped = UNTOUCHED;
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
   /** Why it is corrected (B39). */
@@ -185,7 +186,6 @@ export default class BillForm extends Component<BillFormSignature> {
       price: amountToType(price),
     }));
     if (!this.hasLines) this.typedAmount = amountToType(entry.amount);
-    this.typedPaidTo = entry.paid_to?.id ?? '';
     this.setPaidFrom(sourceOf(entry));
     if (this.fromFund && (this.sourceKept || hasPocketPart(entry))) {
       this.sharedPart = amountToType(entry.shared_part);
@@ -379,11 +379,11 @@ export default class BillForm extends Component<BillFormSignature> {
     );
   }
 
-  /** Whom a bill was paid to: household things and something else don't
-   * say; an owed bill's payment keeps whom it says. */
+  /** Asked once the bill is chosen; an owed bill's payment, changed, keeps
+   * whom it says. */
   get asksPaidTo(): boolean {
     const { entry } = this.args;
-    return entry ? !entry.bill : this.asksBill && this.choice !== '';
+    return entry ? !entry.bill : !this.asksBill || this.choice !== '';
   }
 
   /** The months a bill can be for: the home's first month to this one. */
@@ -473,24 +473,17 @@ export default class BillForm extends Component<BillFormSignature> {
     );
   }
 
-  /** Whom it was paid to: chosen, else the bill's own Paid to (FR-111). */
-  get paidTo(): string {
-    const own = this.line?.paid_to ?? this.category?.paid_to;
-    return this.typedPaidTo ?? own?.id ?? '';
-  }
-
-  get paidToOptions(): SelectOption[] {
-    const contacts = this.args.contacts ?? [];
-    // Whom an entry was paid to may have left since.
-    const own = this.args.entry?.paid_to;
-    const left = own && !contacts.some(({ id }) => id === own.id);
-    return [
-      { value: '', label: 'No one named' },
-      ...(left ? [...contacts, own] : contacts).map(({ id, name }) => ({
-        value: id,
-        label: name,
-      })),
-    ];
+  /**
+   * Whom Paid to starts with: whom an entry was paid to, or a bill to pay is
+   * owed to (B102), or the bill's usual contact (FR-111), unless they left.
+   */
+  get startingPaidTo(): Payee | null {
+    const { entry } = this.args;
+    const kept = entry?.bill?.id ?? entry?.bill_category?.id;
+    if (entry && kept === this.choice) return entry.paid_to;
+    const { line } = this;
+    const usual = line ? line.paid_to : this.category?.paid_to;
+    return usual && !usual.left ? usual : null;
   }
 
   get fieldErrors(): Record<string, string[]> {
@@ -509,7 +502,7 @@ export default class BillForm extends Component<BillFormSignature> {
   /** Another bill is paid to its own contact, and starts at what is left. */
   @action choose(value: string): void {
     this.choice = value;
-    this.typedPaidTo = null;
+    this.paidTo = UNTOUCHED;
     if (this.line) this.typedAmount = null;
   }
 
@@ -561,8 +554,8 @@ export default class BillForm extends Component<BillFormSignature> {
     this.sharedPart = value;
   }
 
-  @action setPaidTo(value: string): void {
-    this.typedPaidTo = value;
+  @action setPaidTo(paidTo: PaidToTyped): void {
+    this.paidTo = paidTo;
   }
 
   @action uploaded(file: UploadedFile): void {
@@ -635,6 +628,7 @@ export default class BillForm extends Component<BillFormSignature> {
       month: this.month,
       amount: this.amount,
       ...(this.dueOn ? { due_on: this.dueOn } : {}),
+      ...paidToFields(this.paidTo, this.startingPaidTo),
     });
   }
 
@@ -659,7 +653,9 @@ export default class BillForm extends Component<BillFormSignature> {
       kind: 'bill' as const,
       ...this.spent,
       ...(this.hasLines ? {} : { note: this.note || null }),
-      paid_to_contact_id: this.paidTo || null,
+      // Left out, it would keep whom it was paid to before.
+      paid_to_contact_id: null,
+      ...paidToFields(this.paidTo, this.startingPaidTo),
     };
     if (!this.correcting) return this.entries.edit(entry.id, fields);
     return this.entries.correct(entry.id, {
@@ -694,9 +690,7 @@ export default class BillForm extends Component<BillFormSignature> {
       ...(this.payer !== this.myId ? { member_id: this.payer } : {}),
       ...paysFor,
       ...this.spent,
-      ...(this.asksPaidTo && this.paidTo
-        ? { paid_to_contact_id: this.paidTo }
-        : {}),
+      ...paidToFields(this.paidTo, this.startingPaidTo),
     });
   }
 
@@ -889,20 +883,13 @@ export default class BillForm extends Component<BillFormSignature> {
           </Field>
         {{/if}}
         {{#if this.asksPaidTo}}
-          <Field
-            @label="Paid to"
-            @errors={{get this.fieldErrors "paid_to_contact_id"}}
-            data-test-field="paid_to_contact_id"
-            as |id|
-          >
-            <Select
-              id={{id}}
-              @options={{this.paidToOptions}}
-              @value={{this.paidTo}}
-              @onChange={{this.setPaidTo}}
-              data-test-expense-paid-to
-            />
-          </Field>
+          <PaidTo
+            @contacts={{@contacts}}
+            @starting={{this.startingPaidTo}}
+            @paidTo={{this.paidTo}}
+            @onChange={{this.setPaidTo}}
+            @errors={{this.fieldErrors}}
+          />
         {{/if}}
         <FilePicker
           @purpose="receipt"
@@ -928,6 +915,13 @@ export default class BillForm extends Component<BillFormSignature> {
             data-test-expense-due
           />
         </Field>
+        <PaidTo
+          @contacts={{@contacts}}
+          @starting={{this.startingPaidTo}}
+          @paidTo={{this.paidTo}}
+          @onChange={{this.setPaidTo}}
+          @errors={{this.fieldErrors}}
+        />
         {{#unless this.isAnother}}
           <Field
             @label="Note (optional)"

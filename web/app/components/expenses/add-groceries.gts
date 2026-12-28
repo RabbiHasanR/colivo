@@ -42,6 +42,12 @@ import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
 import { amountToType } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
+import {
+  paidToFields,
+  type PaidToTyped,
+  type Payee,
+  UNTOUCHED,
+} from '../../utils/paid-to';
 import { checksRefusal, entryRefusal, type Refusal } from '../../utils/refusal';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
@@ -51,6 +57,7 @@ import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import TextInput from '../ui/text-input';
 import ItemLines, { type ItemLine } from './item-lines';
+import PaidTo from './paid-to';
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
@@ -67,6 +74,8 @@ interface AddGroceriesSignature {
     members?: Buyer[];
     /** What each member can spend now; those with nothing left out (B60). */
     spendableBy?: MemberSpendable[];
+    /** The home's current contacts, whom they may have been paid to. */
+    contacts?: Payee[];
     /** The money it opens from, by its Paid from value: "grocery_fund". */
     from?: string | null;
     /** The current time; tests fix it. */
@@ -98,6 +107,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   @tracked items = '';
   /** Priced items instead of the amount and items written out (B38). */
   @tracked lines: ItemLine[] = [];
+  @tracked paidTo: PaidToTyped = UNTOUCHED;
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
   /** Why an edit was made, for its history row (B41). */
@@ -259,6 +269,10 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     this.sharedPart = value;
   }
 
+  @action setPaidTo(paidTo: PaidToTyped): void {
+    this.paidTo = paidTo;
+  }
+
   @action setReason(value: string): void {
     this.reason = value;
   }
@@ -304,6 +318,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       ...reasonCheck(this.args.entry, this.reason),
     });
     if (this.refusal || !this.receipt) return;
+    const { entry } = this.args;
     const fields = {
       occurred_on: this.date,
       ...(this.hasLines
@@ -316,8 +331,8 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       ...(this.fromFund && this.sharedPart
         ? { shared_part: this.sharedPart }
         : {}),
+      ...paidToFields(this.paidTo, entry?.paid_to),
     };
-    const { entry } = this.args;
     let saved: Entry;
     try {
       if (entry && corrects(entry)) {
@@ -362,6 +377,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     this.sharedPart = '';
     this.items = '';
     this.lines = [];
+    this.paidTo = UNTOUCHED;
     this.receipt = null;
   }
 
@@ -467,6 +483,13 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           />
         </Field>
       {{/if}}
+      <PaidTo
+        @contacts={{@contacts}}
+        @starting={{@entry.paid_to}}
+        @paidTo={{this.paidTo}}
+        @onChange={{this.setPaidTo}}
+        @errors={{this.fieldErrors}}
+      />
       <FilePicker
         @purpose="receipt"
         @look="required"

@@ -15,6 +15,7 @@ import {
 } from '../data/builders/bills';
 import type { Doc } from '../data/builders/request';
 import { DEFAULT_TIME_ZONE, thisMonth } from '../utils/months';
+import type ContactsService from './contacts';
 import type EntriesService from './entries';
 import type HomeSummaryService from './home-summary';
 import type Store from './store';
@@ -32,6 +33,7 @@ export type {
 
 /** The bills the home owes (Phase 5, group 3). */
 export default class BillsService extends Service {
+  @service declare contacts: ContactsService;
   @service declare entries: EntriesService;
   @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
@@ -90,6 +92,7 @@ export default class BillsService extends Service {
   /** Change a bill (B18): its page, with its new history, is read again. */
   async edit(id: string, fields: BillEditFields): Promise<void> {
     await this.store.request<Doc<Bill>>(editBill(id, fields));
+    this.contacts.addedWith(fields);
     await Promise.all([this.changed(), this.open(id)]);
   }
 
@@ -106,6 +109,7 @@ export default class BillsService extends Service {
   async add(fields: BillFields): Promise<Bill> {
     const { content } = await this.store.request<Doc<Bill>>(addBill(fields));
     if (fields.new_bill) this.store.markStale('bill-category');
+    this.contacts.addedWith(fields);
     this.markStale();
     return content.data;
   }

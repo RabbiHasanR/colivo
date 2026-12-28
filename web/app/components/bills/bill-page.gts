@@ -7,6 +7,7 @@ import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
 import type { BillPage as Page } from '../../services/bills';
+import type ContactsService from '../../services/contacts';
 import type SessionService from '../../services/session';
 import {
   billPaidText,
@@ -20,6 +21,12 @@ import { historyReason, historyText } from '../../utils/entries';
 import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, formatMonth } from '../../utils/months';
 import { firstName } from '../../utils/names';
+import {
+  paidToFields,
+  type PaidToTyped,
+  type Payee,
+  UNTOUCHED,
+} from '../../utils/paid-to';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import Button from '../ui/button';
 import Card from '../ui/card';
@@ -31,6 +38,7 @@ import ScrollBox from '../ui/scroll-box';
 import Tag from '../ui/tag';
 import TextInput from '../ui/text-input';
 import EntryStatus from '../expenses/entry-status';
+import PaidTo from '../expenses/paid-to';
 
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
@@ -55,6 +63,7 @@ interface BillPageSignature {
  */
 export default class BillPage extends Component<BillPageSignature> {
   @service declare bills: BillsService;
+  @service declare contacts: ContactsService;
   @service declare session: SessionService;
 
   @tracked editing = false;
@@ -62,6 +71,9 @@ export default class BillPage extends Component<BillPageSignature> {
   @tracked amount = '';
   @tracked dueOn = '';
   @tracked note = '';
+  @tracked paidTo: PaidToTyped = UNTOUCHED;
+  /** Whom it can be owed to, read as Edit opens (B102). */
+  @tracked payees: Payee[] = [];
   @tracked reason = '';
   @tracked refusal: Refusal | null = null;
 
@@ -85,7 +97,7 @@ export default class BillPage extends Component<BillPageSignature> {
   change = (row: HistoryRow): string => historyText(row, false);
 
   /** Edit starts from the bill as it is. */
-  @action edit(open: boolean): void {
+  @action async edit(open: boolean): Promise<void> {
     const { bill } = this;
     this.refusal = null;
     this.reason = '';
@@ -93,6 +105,8 @@ export default class BillPage extends Component<BillPageSignature> {
       this.amount = amountToType(bill.amount);
       this.dueOn = bill.due_on ?? '';
       this.note = bill.note ?? '';
+      this.paidTo = UNTOUCHED;
+      this.payees = await this.contacts.list();
     }
     this.editing = open;
   }
@@ -115,6 +129,10 @@ export default class BillPage extends Component<BillPageSignature> {
     this.note = value;
   }
 
+  @action setPaidTo(paidTo: PaidToTyped): void {
+    this.paidTo = paidTo;
+  }
+
   @action setReason(value: string): void {
     this.reason = value;
   }
@@ -129,6 +147,7 @@ export default class BillPage extends Component<BillPageSignature> {
         due_on: this.dueOn || null,
         note: this.note || null,
         reason: this.reason || null,
+        ...paidToFields(this.paidTo, this.bill.paid_to),
       });
     } catch (error) {
       this.refusal = refusalFrom(error);
@@ -302,6 +321,13 @@ export default class BillPage extends Component<BillPageSignature> {
                 data-test-edit-bill-due
               />
             </Field>
+            <PaidTo
+              @contacts={{this.payees}}
+              @starting={{this.bill.paid_to}}
+              @paidTo={{this.paidTo}}
+              @onChange={{this.setPaidTo}}
+              @errors={{this.fieldErrors}}
+            />
             <Field
               @label="Note (optional)"
               @errors={{get this.fieldErrors "note"}}

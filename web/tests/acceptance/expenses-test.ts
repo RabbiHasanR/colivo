@@ -587,8 +587,8 @@ module('Acceptance | expenses', function (hooks) {
     // WHEN  he presses + Add expense, then chooses Household things, A bill
     //       and Something else
     // THEN  Expenses asks only for the entries and the cards; the form for
-    //       who can pay; Household things for our bills; A bill for the
-    //       contacts and the bills to pay; Something else for nothing more
+    //       who can pay and the contacts; Household things for our bills; A
+    //       bill for the bills to pay; Something else for nothing more
     const log = requestLog();
     worker.use(log.handler, loggedInAs('owner'));
     await visit('/expenses');
@@ -600,16 +600,16 @@ module('Acceptance | expenses', function (hooks) {
     log.clear();
 
     await click('[data-test-add-expense]');
-    assert.deepEqual(await log.sent(), ['GET entries/spendable']);
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET contacts?status=current',
+      'GET entries/spendable',
+    ]);
     log.clear();
     await click('[data-test-expense-for="household"]');
     assert.deepEqual(await log.sent(), ['GET bill-categories']);
     log.clear();
     await click('[data-test-expense-for="bill"]');
-    assert.deepEqual((await log.sent()).sort(), [
-      'GET bills/to-pay',
-      'GET contacts?status=current',
-    ]);
+    assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
     log.clear();
     await click('[data-test-expense-for="other"]');
     assert.deepEqual(await log.sent(), []);
@@ -638,8 +638,8 @@ module('Acceptance | expenses', function (hooks) {
     // GIVEN Rabbi (owner) has To pay open on this month, named in the
     //       address; it has the cook's bill
     // WHEN  he opens + Add expense on A bill
-    // THEN  only our bills and the contacts are asked for, and Which bill?
-    //       lists the cook's bill
+    // THEN  A bill asks only for our bills, and Which bill? lists the cook's
+    //       bill
     const month = thisMonth(new Date(), DEFAULT_TIME_ZONE);
     const log = requestLog();
     worker.use(
@@ -653,10 +653,7 @@ module('Acceptance | expenses', function (hooks) {
 
     await click('[data-test-expense-for="bill"]');
 
-    assert.deepEqual((await log.sent()).sort(), [
-      'GET bill-categories',
-      'GET contacts?status=current',
-    ]);
+    assert.deepEqual(await log.sent(), ['GET bill-categories']);
     assert.dom('[data-test-expense-bill]').includesText('Cook · ৳2,500 to pay');
   });
 

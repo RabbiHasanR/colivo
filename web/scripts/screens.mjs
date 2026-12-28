@@ -1943,6 +1943,15 @@ const PAGES = [
     ...asMember('expense-household', '/expenses?add=household'),
     height: 1000,
   },
+  // Phase 5, group 16: Paid to on every expense, and someone new.
+  {
+    name: 'expense-someone-new',
+    path: '/expenses?add=groceries',
+    loggedIn: true,
+    height: 1100,
+    api: ADDS,
+    select: ['[data-test-expense-paid-to]', 'new'],
+  },
   // Phase 5, group 15: Something else, saved to our bills by the owner.
   {
     name: 'expense-other',

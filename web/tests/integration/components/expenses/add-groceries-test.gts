@@ -6,6 +6,7 @@ import {
   find,
   findAll,
   render,
+  select,
   triggerEvent,
   typeIn,
 } from '@ember/test-helpers';
@@ -13,6 +14,7 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, me } from 'colivo-web/tests/helpers/accounts';
+import { rahima } from 'colivo-web/tests/helpers/contacts';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   HIJAM,
@@ -871,5 +873,72 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       { paid_from, with_pocket, shared_part },
       { paid_from: 'grocery_fund', with_pocket: true, shared_part: '300' },
     );
+  });
+
+  for (const [role, offered] of [
+    ['owner', true],
+    ['manager', true],
+    ['member', false],
+  ] as const) {
+    test(`someone new to pay is offered to the owner and managers (${role})`, async function (assert) {
+      // GIVEN Rahima is one of the contacts; I am the ${role}
+      // WHEN  I open Paid to, and choose + Someone new where it is offered
+      // THEN  Rahima is offered to everyone; + Someone new, last, only to the
+      //       owner and managers, and it asks a name and an optional phone
+      const contacts = [rahima];
+      this.owner.lookup('service:session').me = me(role);
+      await render(
+        <template><AddGroceries @contacts={{contacts}} /></template>,
+      );
+
+      assert.deepEqual(
+        findAll('[data-test-expense-paid-to] option').map((each) =>
+          each.textContent?.trim(),
+        ),
+        ['No one named', 'Rahima Begum', ...(offered ? ['+ Someone new'] : [])],
+      );
+      assert.dom('[data-test-expense-paid-to-name]').doesNotExist();
+      if (!offered) return;
+      await select('[data-test-expense-paid-to]', 'new');
+      assert.dom('[data-test-field="paid_to_name"] label').hasText('Name');
+      assert
+        .dom('[data-test-field="paid_to_phone"] label')
+        .hasText('Phone (optional)');
+    });
+  }
+
+  test("a phone that isn't one shows under Phone, and what was typed stays", async function (assert) {
+    // GIVEN Rabbi (owner) typed ৳450 of groceries paid to + Someone new,
+    //       Karim Store, with the phone "019"
+    // WHEN  he saves, and the API refuses the phone
+    // THEN  Phone says so; Karim Store and "019" stay
+    worker.use(
+      ...uploadsApi(),
+      http.post('*/api/v1/entries/groceries', () =>
+        HttpResponse.json(
+          {
+            success: false,
+            message: 'Invalid input',
+            errors: [
+              'body.new_paid_to.phone: Value error, Enter a phone number.',
+            ],
+          },
+          { status: 422 },
+        ),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await render(<template><AddGroceries /></template>);
+    await select('[data-test-expense-paid-to]', 'new');
+    await fillIn('[data-test-expense-paid-to-name]', 'Karim Store');
+    await fillIn('[data-test-expense-paid-to-phone]', '019');
+
+    await saveMarufs();
+
+    assert
+      .dom('[data-test-field="paid_to_phone"] [data-test-field-error]')
+      .includesText('Enter a phone number.');
+    assert.dom('[data-test-expense-paid-to-name]').hasValue('Karim Store');
+    assert.dom('[data-test-expense-paid-to-phone]').hasValue('019');
   });
 });

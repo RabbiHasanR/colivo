@@ -1,6 +1,6 @@
 import { module, test } from 'qunit';
 import { http, HttpResponse } from 'msw';
-import { click, fillIn, findAll, render } from '@ember/test-helpers';
+import { click, fillIn, findAll, render, select } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
@@ -15,6 +15,11 @@ import {
   editBillApi,
   removeBillApi,
 } from 'colivo-web/tests/helpers/bills';
+import {
+  contactsApi,
+  rahima,
+  speedNet,
+} from 'colivo-web/tests/helpers/contacts';
 import { HIJAM, entry, historyRow } from 'colivo-web/tests/helpers/entries';
 import BillPage from 'colivo-web/components/bills/bill-page';
 
@@ -72,9 +77,11 @@ module('Integration | Component | bills/bill-page', function (hooks) {
     //       "December salary", why "New rate", and saves
     // THEN  the page lists Hijam's ৳1,000 and the history ("Amount ৳2,000 →
     //       ৳2,500 · Due date — → 31 Dec", "Raise from December"; Created);
-    //       PUT /bills/<id> carries 2800, 5 Jan, the note and why
+    //       PUT /bills/<id> carries 2800, 5 Jan, the note, why and
+    //       Rahima, whom it is still owed to
     const sent: BillEditFields[] = [];
     worker.use(
+      ...contactsApi([rahima]),
       billApi(cooks),
       editBillApi((fields) => bill({ amount: String(fields.amount) }), sent),
     );
@@ -104,6 +111,7 @@ module('Integration | Component | bills/bill-page', function (hooks) {
         due_on: '2027-01-05',
         note: 'December salary',
         reason: 'New rate',
+        paid_to_contact_id: rahima.id,
       },
     ]);
   });
@@ -159,5 +167,29 @@ module('Integration | Component | bills/bill-page', function (hooks) {
     await render(<template><BillPage /></template>);
 
     assert.dom('h1').hasText('Door lock repair · December 2026');
+  });
+
+  test('Edit changes whom the bill is owed to', async function (assert) {
+    // GIVEN the cook's bill is owed to Rahima Begum; SpeedNet is a contact too
+    // WHEN  the owner presses Edit, picks SpeedNet as Paid to, and saves
+    // THEN  Paid to started with Rahima; the edit sends SpeedNet
+    const sent: BillEditFields[] = [];
+    worker.use(
+      ...contactsApi([rahima, speedNet]),
+      billApi(cooks),
+      editBillApi(() => bill(), sent),
+    );
+    await this.owner.lookup('service:bills').open(COOK_BILL_ID);
+    await render(<template><BillPage /></template>);
+
+    await click('[data-test-edit-bill]');
+    assert.dom('[data-test-expense-paid-to]').hasValue(rahima.id);
+    await select('[data-test-expense-paid-to]', speedNet.id);
+    await click('[data-test-save-bill-edit]');
+
+    assert.deepEqual(
+      sent.map(({ paid_to_contact_id }) => paid_to_contact_id),
+      [speedNet.id],
+    );
   });
 });

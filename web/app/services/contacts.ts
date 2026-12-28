@@ -69,6 +69,11 @@ export default class ContactsService extends Service {
     return content.data;
   }
 
+  /** Someone new was saved with an expense or a bill: they are listed next (B101). */
+  addedWith(fields: object): void {
+    if ('new_paid_to' in fields) this.store.markStale('contact');
+  }
+
   async update(id: string, changes: ContactChanges): Promise<Contact> {
     const { content } = await this.store.request<Doc<Contact>>(
       updateContact(id, changes),

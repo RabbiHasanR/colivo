@@ -4,6 +4,7 @@ import {
   fillIn,
   findAll,
   render,
+  select,
   settled,
   triggerEvent,
 } from '@ember/test-helpers';
@@ -332,7 +333,10 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       history: [],
       spendable: { grocery_fund: '500.00', given: '0.00', home_fund: '0.00' },
     });
-    worker.use(editEntryApi({ ...mine, amount: '450.00' }, sent));
+    worker.use(
+      ...contactsApi([]),
+      editEntryApi({ ...mine, amount: '450.00' }, sent),
+    );
     this.owner.lookup('service:session').me = me('member');
     this.owner.lookup('service:entries').opened = mine;
     await render(<template><EntryPage /></template>);
@@ -386,6 +390,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
     });
     worker.use(
+      ...contactsApi([]),
       ...uploadsApi(),
       editEntryApi(
         {
@@ -653,7 +658,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     //       Begum from his pocket
     // WHEN  I (a member) open it
     // THEN  the eyebrow reads "Bill entry · December", the title "Cook",
-    //       and the facts "12 Dec 2026 · paid by Maruf to Rahima · paid
+    //       and the facts "12 Dec 2026 · paid by Maruf to Rahima Begum · paid
     //       from their pocket"
     this.owner.lookup('service:session').me = me('member');
     this.owner.lookup('service:entries').opened = entry({
@@ -674,7 +679,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     assert
       .dom('[data-test-entry-facts]')
       .hasText(
-        '12 Dec 2026 · paid by Maruf to Rahima · paid from their pocket',
+        '12 Dec 2026 · paid by Maruf to Rahima Begum · paid from their pocket',
       );
   });
 
@@ -863,6 +868,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       history: [],
     });
     worker.use(
+      ...contactsApi([]),
       correctEntryApi(() => correctionEntry()),
       entryApi({
         ...eggs,
@@ -1007,5 +1013,44 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     await render(<template><EntryPage /></template>);
 
     assert.dom('[data-test-entry-note]').hasText('December salary');
+  });
+
+  test('groceries say whom they were paid to, and Edit starts with them', async function (assert) {
+    // GIVEN my ৳450 of groceries of 12 Dec, paid to Karim Store, wait; Karim
+    //       Store has left the contacts since
+    // WHEN  I open them, press Edit, take Karim Store off and save
+    // THEN  the page says they were bought from Karim Store; Paid to starts
+    //       with them; the edit sends no one
+    const sent: GroceryEditFields[] = [];
+    const karim = {
+      id: '01a1fd00-0000-7000-8000-0000000001c9',
+      name: 'Karim Store',
+    };
+    const mine = entry({
+      member: { id: ME_ID, name: 'Maruf' },
+      paid_to: karim,
+      can_edit: true,
+      history: [],
+      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+    });
+    worker.use(...contactsApi([rahima]), editEntryApi(mine, sent));
+    this.owner.lookup('service:session').me = me('member');
+    this.owner.lookup('service:entries').opened = mine;
+    await render(<template><EntryPage /></template>);
+    assert
+      .dom('[data-test-entry-facts]')
+      .hasText(
+        '12 Dec 2026 · bought by Maruf from Karim Store · paid from my pocket',
+      );
+
+    await click('[data-test-edit-entry]');
+    assert.dom('[data-test-expense-paid-to]').hasValue(karim.id);
+    await select('[data-test-expense-paid-to]', '');
+    await click('[data-test-save-groceries]');
+
+    assert.deepEqual(
+      sent.map(({ paid_to_contact_id }) => paid_to_contact_id),
+      [null],
+    );
   });
 });

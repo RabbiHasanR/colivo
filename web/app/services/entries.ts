@@ -58,6 +58,7 @@ import { linesLeft } from '../utils/bills';
 import { monthOf } from '../utils/months';
 import { isMove } from '../utils/moves';
 import type BillsService from './bills';
+import type ContactsService from './contacts';
 import type { BillsToPay } from './bills';
 import type FundsService from './funds';
 import type HomeSummaryService from './home-summary';
@@ -140,6 +141,7 @@ const rowsOf = (asked: Asked): ExpensesQuery => {
 /** Money recorded in the home (Phase 4): groceries in group 2. */
 export default class EntriesService extends Service {
   @service declare bills: BillsService;
+  @service declare contacts: ContactsService;
   @service declare funds: FundsService;
   @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
@@ -500,6 +502,7 @@ export default class EntriesService extends Service {
   /** Record groceries (B1, B2): Home's summary, if shown, is read again. */
   async saveGroceries(fields: GroceryFields): Promise<Entry> {
     const saved = await this.sendExpense(saveGroceries(fields));
+    this.contacts.addedWith(fields);
     await Promise.all([this.fundsChanged(saved), this.homeSummary.changed()]);
     await this.showSaved(saved);
     if (saved.status === 'confirmed') this.totalsChanged();
@@ -519,6 +522,7 @@ export default class EntriesService extends Service {
     const { content } = await this.store.request<Doc<SavedEntry>>(
       editEntry(id, fields),
     );
+    this.contacts.addedWith(fields);
     const edited = content.data;
     // A bill paid waits on its bill, so what is left of it changes (B28).
     if (edited.kind === 'bill') this.bills.markStale();
@@ -573,6 +577,7 @@ export default class EntriesService extends Service {
    */
   async payBill(fields: BillPaymentFields): Promise<Entry> {
     const saved = await this.sendExpense(saveBillPayment(fields));
+    this.contacts.addedWith(fields);
     if (fields.new_bill) this.store.markStale('bill-category');
     this.bills.markStale();
     await Promise.all([this.fundsChanged(saved), this.homeSummary.changed()]);
@@ -607,6 +612,7 @@ export default class EntriesService extends Service {
     const { content } = await this.store.request<Doc<SavedEntry>>(
       correctEntry(entryId, fields),
     );
+    this.contacts.addedWith(fields);
     const saved = content.data;
     if (saved.status === 'waiting') {
       await this.open(entryId);

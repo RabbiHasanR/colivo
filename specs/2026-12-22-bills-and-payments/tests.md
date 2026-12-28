@@ -1165,14 +1165,14 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 - [x] T99.3 integration — another home's contact on groceries is 404 ✅
 - [x] T99.4 unit — a changed contact on groceries is in their history (parameterised: edit, correction) ✅
 - [x] T99.5 unit — the database allows Paid to on groceries and bills only ✅
-- [x] T99.6 web integration — each choice has Paid to and sends it
-- [x] T99.7 web integration — groceries' page shows whom they were paid to, and Edit starts with them
+- [x] T99.6 web integration — each choice has Paid to and sends it ✅
+- [x] T99.7 web integration — groceries' page shows whom they were paid to, and Edit starts with them ✅
 
 ### B100 — No one named is kept
 
 - [x] T100.1 unit — a bill with a usual contact, sent `null`, names no one; left out, it names the usual one ✅
 - [x] T100.2 unit — an edit and a correction take the contact off; left out, they keep it (parameterised) ✅
-- [x] T100.3 web integration — No one named on a bill with a usual contact sends `null`
+- [x] T100.3 web integration — No one named on a bill with a usual contact sends `null` ✅
 
 ### B101 — Someone new
 
@@ -1180,8 +1180,8 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 - [x] T101.2 unit — a refused save adds no contact ✅
 - [x] T101.3 integration — a member or fund keeper is refused (403) on groceries, a bill paid, an edit and a correction (parameterised) ✅
 - [x] T101.4 integration — a contact and someone new together are 422 ✅
-- [x] T101.5 web integration — the owner and managers are offered it, with Name and Phone; a member isn't
-- [x] T101.6 web integration — a bad phone shows under Phone, and what was typed stays
+- [x] T101.5 web integration — the owner and managers are offered it, with Name and Phone; a member isn't ✅
+- [x] T101.6 web integration — a bad phone shows under Phone, and what was typed stays ✅
 - [ ] T101.7 web — the contacts are read again _(not selected: in the web acceptance test)_
 
 ### B102 — An unpaid bill keeps whom it is owed to
@@ -1191,8 +1191,8 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 - [x] T102.3 unit — its payment gets the bill's contact, or no one if they left ✅
 - [x] T102.4 unit — an edit changes it, with history ✅
 - [x] T102.5 integration — another home's contact on a new bill is 404 ✅
-- [x] T102.6 web integration — Not paid yet asks and sends it
-- [x] T102.7 web integration — the bill's page changes it
+- [x] T102.6 web integration — Not paid yet asks and sends it ✅
+- [x] T102.7 web integration — the bill's page changes it ✅
 - [ ] T102.8 — the migration fills old bills _(not selected: checked by hand on a copy of the development database)_
 
 ### B103 — A saved bill's usual contact

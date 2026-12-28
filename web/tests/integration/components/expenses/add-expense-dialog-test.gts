@@ -28,10 +28,12 @@ import {
   payBillApi,
   toPayLine,
 } from 'colivo-web/tests/helpers/bills';
-import { contactsApi } from 'colivo-web/tests/helpers/contacts';
+import { contactsApi, speedNet } from 'colivo-web/tests/helpers/contacts';
 import {
+  type GroceryFields,
   type MemberSpendable,
   entry,
+  saveGroceriesApi,
   spendableApi,
   spends,
 } from 'colivo-web/tests/helpers/entries';
@@ -66,9 +68,9 @@ module(
       // WHEN  he looks at Groceries, then A bill, choosing Internet, then
       //       Household things, then Something else
       // THEN  groceries and household things ask what was bought and have
-      //       no bill; a bill asks which one, then what it was and whom it
-      //       was paid to; Household isn't among the bills; something else
-      //       asks what it was, and has no bill or whom it was paid to
+      //       no bill; a bill asks which one, then what it was; Household
+      //       isn't among the bills; something else asks what it was, and
+      //       has no bill; each asks whom it was paid to, a bill once chosen
       worker.use(
         ...billCategoriesApi([internet, household, landlordRent]),
         ...contactsApi([]),
@@ -93,6 +95,7 @@ module(
         'Date',
         'Who paid?',
         'Paid from',
+        'Paid to (optional)',
       ];
       assert.deepEqual(fields(), bought);
       await click('[data-test-expense-for="bill"]');
@@ -117,7 +120,7 @@ module(
         'Date',
         'Who paid?',
         'Paid from',
-        'Paid to',
+        'Paid to (optional)',
       ]);
       await click('[data-test-expense-for="household"]');
       assert.deepEqual(fields(), bought);
@@ -128,9 +131,73 @@ module(
         'Date',
         'Who paid?',
         'Paid from',
+        'Paid to (optional)',
       ]);
       assert.dom('[data-test-expense-paid]').doesNotExist();
     });
+
+    for (const [kind, form] of [
+      ['groceries', 'groceries'],
+      ['bill', 'expense'],
+      ['household', 'expense'],
+      ['other', 'expense'],
+    ] as const) {
+      test(`each choice can say whom it was paid to, and sends it (${kind})`, async function (assert) {
+        // GIVEN SpeedNet is one of the contacts; Rabbi (owner) has Add
+        //       expense open on this choice
+        // WHEN  he picks SpeedNet as Paid to, adds the amount and a receipt,
+        //       and saves
+        // THEN  Paid to started at No one named; the save says SpeedNet
+        const sent: Array<GroceryFields | BillPaymentFields> = [];
+        worker.use(
+          ...uploadsApi(),
+          ...billCategoriesApi([internet, household]),
+          ...contactsApi([speedNet]),
+          billsToPayApi(),
+          spendableApi([spends(owner)]),
+          saveGroceriesApi((fields) => {
+            sent.push(fields);
+            return entry({ id: fields.id });
+          }),
+          payBillApi((fields) => {
+            sent.push(fields);
+            return entry({ id: fields.id, kind: 'bill' });
+          }),
+        );
+        (this.owner as unknown as { setupRouter(): void }).setupRouter();
+        this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+        await render(
+          <template>
+            <AddExpenseDialog
+              @kind={{kind}}
+              @onClose={{noop}}
+              @onSaved={{noop}}
+              @onAdded={{noop}}
+            />
+          </template>,
+        );
+        if (kind === 'bill') {
+          await select('[data-test-expense-bill]', internet.id);
+        }
+
+        assert.dom('[data-test-expense-paid-to]').hasValue('');
+        await select('[data-test-expense-paid-to]', speedNet.id);
+        await fillIn(`[data-test-${form}-amount]`, '450');
+        await triggerEvent('[data-test-receipt] input', 'change', {
+          files: [pngFile('receipt.png')],
+        });
+        await click(
+          kind === 'groceries'
+            ? '[data-test-save-groceries]'
+            : '[data-test-save-expense]',
+        );
+
+        assert.deepEqual(
+          sent.map(({ paid_to_contact_id }) => paid_to_contact_id),
+          [speedNet.id],
+        );
+      });
+    }
 
     test('it points to Move money for money given to someone at home', async function (assert) {
       // GIVEN Rabbi (owner) opens Add expense
@@ -203,19 +270,19 @@ module(
     });
 
     test("when A bill can't be read it says so, and Groceries can still be used", async function (assert) {
-      // GIVEN Rabbi (owner) has Add expense open, and the contacts can't be
+      // GIVEN Rabbi (owner) has Add expense open, and our bills can't be
       //       read
       // WHEN  he chooses A bill, then Groceries
       // THEN  A bill says it couldn't be loaded, with Try again; the
       //       groceries form shows
       worker.use(
-        http.get('*/api/v1/contacts', () =>
+        http.get('*/api/v1/bill-categories', () =>
           HttpResponse.json(
             { success: false, message: 'Failed', errors: ['Failed'] },
             { status: 500 },
           ),
         ),
-        ...billCategoriesApi([internet]),
+        ...contactsApi([]),
         billsToPayApi(),
         spendableApi([spends(owner)]),
       );
@@ -314,6 +381,7 @@ module(
         const had = { grocery_fund: '2000.00', given: '2000.00' };
         worker.use(
           ...uploadsApi(),
+          ...contactsApi([]),
           spendableApi([spends(owner, had)]),
           http.post('*/api/v1/entries/groceries', () => {
             worker.use(spendableApi([spends(owner, left)]));

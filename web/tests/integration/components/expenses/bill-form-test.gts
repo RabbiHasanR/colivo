@@ -118,7 +118,8 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
     //       November, due 30 Nov, "November salary", and saves
     // THEN  the form asks no receipt, date, payer or Paid from, and says it
     //       becomes an expense when someone pays it; one POST /bills
-    //       carries what was typed; the form answers with the bill added
+    //       carries what was typed and Rahima, the cook's usual contact; the
+    //       form answers with the bill added
     const sent: BillFields[] = [];
     const added: Bill[] = [];
     const nothingOwed = billsToPay();
@@ -150,6 +151,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
         'Amount (৳)',
         'Month',
         'Due date (optional)',
+        'Paid to (optional)',
         'Note (optional)',
       ],
     );
@@ -175,6 +177,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
           amount: '2500',
           due_on: '2026-11-30',
           note: 'November salary',
+          paid_to_contact_id: paidToRahima.id,
         },
       ],
     );
@@ -1166,4 +1169,79 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       assert.deepEqual(names, typed ? [typed] : []);
     });
   }
+
+  test('No one named on a bill with a usual contact is sent as no one', async function (assert) {
+    // GIVEN the cook is usually paid to Rahima Begum
+    // WHEN  the owner pays the cook, chooses No one named, and saves
+    // THEN  the save says no one, so her name isn't put back
+    const sent: BillPaymentFields[] = [];
+    const nothingOwed = billsToPay();
+    worker.use(
+      ...uploadsApi(),
+      payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await render(
+      <template>
+        <BillForm
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{nothingOwed}}
+          @now={{now}}
+        />
+      </template>,
+    );
+    await select('[data-test-expense-bill]', cook.id);
+    await fillIn('[data-test-expense-amount]', '2500');
+    await select('[data-test-expense-paid-to]', '');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      sent.map(({ paid_to_contact_id }) => paid_to_contact_id),
+      [null],
+    );
+  });
+
+  test('Not paid yet asks whom the bill is owed to, starting with its usual contact, and sends them', async function (assert) {
+    // GIVEN the cook is usually paid to Rahima Begum
+    // WHEN  the owner adds the cook's bill as Not paid yet, owed to
+    //       + Someone new, Selina, with no phone
+    // THEN  Paid to started with Rahima; the bill is sent with Selina
+    const sent: BillFields[] = [];
+    const nothingOwed = billsToPay();
+    worker.use(addBillApi((fields) => bill({ id: fields.id }), sent));
+    this.owner.lookup('service:session').me = me('owner');
+    await render(
+      <template>
+        <BillForm
+          @members={{members}}
+          @categories={{categories}}
+          @contacts={{contacts}}
+          @toPay={{nothingOwed}}
+          @now={{now}}
+        />
+      </template>,
+    );
+    await select('[data-test-expense-bill]', cook.id);
+    await click('[data-test-expense-paid="no"]');
+    assert.dom('[data-test-expense-paid-to]').hasValue(paidToRahima.id);
+    await fillIn('[data-test-expense-amount]', '2500');
+    await select('[data-test-expense-paid-to]', 'new');
+    await fillIn('[data-test-expense-paid-to-name]', 'Selina');
+
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      sent.map(({ new_paid_to, paid_to_contact_id }) => [
+        new_paid_to,
+        paid_to_contact_id,
+      ]),
+      [[{ name: 'Selina' }, undefined]],
+    );
+  });
 });
