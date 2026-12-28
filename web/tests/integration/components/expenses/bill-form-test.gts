@@ -388,7 +388,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       );
       this.owner.lookup('service:session').me = me('member');
       const spendableBy = [
-        spends({ id: ME_ID }, { given_for_bills: '1500.00' }),
+        spends({ id: ME_ID, name: 'Maruf' }, { given_for_bills: '1500.00' }),
       ];
       await render(
         <template>

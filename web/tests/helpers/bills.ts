@@ -129,7 +129,10 @@ export function payBillApi(
   return http.post('*/api/v1/entries/bills', async ({ request }) => {
     const fields = (await request.json()) as BillPaymentFields;
     sent.push(fields);
-    return answer({ funds: null, spent: null, ...saved(fields) }, 201);
+    return answer(
+      { funds: null, spent: null, to_pay: null, ...saved(fields) },
+      201,
+    );
   });
 }
 

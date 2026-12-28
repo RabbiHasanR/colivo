@@ -245,8 +245,9 @@ export const schemas = [
     can_confirm: true,
     can_withdraw: true,
     // What its month spent, in the answer of a save that changed it (Phase 5,
-    // group 10).
+    // group 10), and what it still has to pay, after a bill paid (group 15).
     spent: true,
+    to_pay: true,
     // Why it was deleted, what the viewer may do, its history and what its
     // buyer can spend on it, on its page (group 9).
     delete_reason: true,

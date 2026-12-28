@@ -6306,7 +6306,7 @@
           "Ledger"
         ],
         "summary": "Spendable By",
-        "description": "What each member can spend now, for Add expense; those with some (B60, B85).",
+        "description": "Who can pay and what each can spend now, for Add expense (B60, B89).",
         "operationId": "spendable_by_api_v1_entries_spendable_get",
         "parameters": [
           {
@@ -14137,10 +14137,14 @@
       },
       "MemberSpendableOut": {
         "properties": {
-          "member_id": {
+          "id": {
             "type": "string",
             "format": "uuid",
-            "title": "Member Id"
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "grocery_fund": {
             "type": "string",
@@ -14161,14 +14165,15 @@
         },
         "type": "object",
         "required": [
-          "member_id",
+          "id",
+          "name",
           "grocery_fund",
           "given",
           "home_fund",
           "given_for_bills"
         ],
         "title": "MemberSpendableOut",
-        "description": "What a member can spend now of each shared source (B60).\n\nCash locked in a handover isn't counted."
+        "description": "Someone who can pay, and what they can spend of each shared source (B60).\n\nCash locked in a handover isn't counted."
       },
       "MemberUpdateIn": {
         "properties": {
@@ -15999,6 +16004,16 @@
                 "type": "null"
               }
             ]
+          },
+          "to_pay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToPaySummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -16047,7 +16062,8 @@
           "can_edit",
           "can_delete",
           "funds",
-          "spent"
+          "spent",
+          "to_pay"
         ],
         "title": "SavedEntryOut",
         "description": "An entry just saved or decided, and what it changed (B61).\n\nSo the page shows the new cash without reading the funds again."

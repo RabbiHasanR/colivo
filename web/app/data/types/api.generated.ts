@@ -1829,7 +1829,7 @@ export interface paths {
         };
         /**
          * Spendable By
-         * @description What each member can spend now, for Add expense; those with some (B60, B85).
+         * @description Who can pay and what each can spend now, for Add expense (B60, B89).
          */
         get: operations["spendable_by_api_v1_entries_spendable_get"];
         put?: never;
@@ -4633,16 +4633,18 @@ export interface components {
         };
         /**
          * MemberSpendableOut
-         * @description What a member can spend now of each shared source (B60).
+         * @description Someone who can pay, and what they can spend of each shared source (B60).
          *
          *     Cash locked in a handover isn't counted.
          */
         MemberSpendableOut: {
             /**
-             * Member Id
+             * Id
              * Format: uuid
              */
-            member_id: string;
+            id: string;
+            /** Name */
+            name: string;
             /** Grocery Fund */
             grocery_fund: string;
             /** Given */
@@ -5382,6 +5384,7 @@ export interface components {
             /** Funds */
             funds: components["schemas"]["FundOut"][] | null;
             spent: components["schemas"]["SpentOut"] | null;
+            to_pay: components["schemas"]["ToPaySummaryOut"] | null;
         };
         /**
          * ServiceStatus

@@ -186,8 +186,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     const own = this.args.entry?.spendable;
     if (own) return own;
     const { grocery_fund, given, home_fund } =
-      this.args.spendableBy?.find((each) => each.member_id === this.boughtBy) ??
-      {};
+      this.args.spendableBy?.find((each) => each.id === this.boughtBy) ?? {};
     return { grocery_fund, given, home_fund };
   }
 

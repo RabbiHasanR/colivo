@@ -366,7 +366,9 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
         saveGroceriesApi((fields) => entry({ id: fields.id }), sent),
       );
       this.owner.lookup('service:session').me = me('member');
-      const spendableBy = [spends({ id: ME_ID }, { grocery_fund: '140.00' })];
+      const spendableBy = [
+        spends({ id: ME_ID, name: 'Rabbi' }, { grocery_fund: '140.00' }),
+      ];
       await render(
         <template><AddGroceries @spendableBy={{spendableBy}} /></template>,
       );

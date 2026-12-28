@@ -421,8 +421,7 @@ export default class BillForm extends Component<BillFormSignature> {
     const own = this.args.entry?.spendable;
     if (own) return own;
     const { home_fund, given_for_bills } =
-      this.args.spendableBy?.find((each) => each.member_id === this.payer) ??
-      {};
+      this.args.spendableBy?.find((each) => each.id === this.payer) ?? {};
     return { home_fund, given: given_for_bills };
   }
 

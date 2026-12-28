@@ -194,11 +194,12 @@ export type MemberSpendable = Schemas['MemberSpendableOut'];
 
 /** What someone can spend now (B60): nothing, unless `fields` has some. */
 export function spends(
-  { id }: { id: string },
+  { id, name }: { id: string; name: string },
   fields: Partial<MemberSpendable> = {},
 ): MemberSpendable {
   return {
-    member_id: id,
+    id,
+    name,
     grocery_fund: '0.00',
     given: '0.00',
     home_fund: '0.00',
@@ -215,6 +216,7 @@ const savedAnswer = (saved: Saved, status = 200) => {
   const data: SavedEntry = {
     funds: null,
     spent: null,
+    to_pay: null,
     ...saved,
   };
   return answer(data, status);
