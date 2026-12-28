@@ -1662,12 +1662,13 @@ const homeCards = (answer) =>
     ].map((path) => [path, answer]),
   );
 
-/** What each member can spend, from the sample funds (group 14). */
+/** Who can pay, A to Z, and what each can spend, from the sample funds. */
 function spendableBy([grocery, home]) {
   const of = (people, id) =>
     people.find((each) => each.id === id)?.can_spend ?? '0.00';
-  return [RABBI, HIJAM, MARUF].map(([id]) => ({
-    member_id: id,
+  return [HIJAM, MARUF, RABBI].map(([id, name]) => ({
+    id,
+    name,
     grocery_fund: of(grocery.holders, id),
     given: of(grocery.with_shoppers, id),
     home_fund: of(home.holders, id),
@@ -1940,6 +1941,20 @@ const PAGES = [
   },
   {
     ...asMember('expense-household', '/expenses?add=household'),
+    height: 1000,
+  },
+  // Phase 5, group 15: Something else, saved to our bills by the owner.
+  {
+    name: 'expense-other',
+    path: '/expenses?add=other',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+    fill: ['[data-test-expense-bill-name]', 'Eid party'],
+    then: '[data-test-expense-save-bill]',
+  },
+  {
+    ...asMember('expense-other', '/expenses?add=other'),
     height: 1000,
   },
   // Phase 4, group 2: Expenses' groceries, the reject dialog, and Meals'
