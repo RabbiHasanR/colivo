@@ -22,7 +22,9 @@ from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Rol
 from app.modules.bills import service as bills_service
 from app.modules.bills.models import Bill, BillCategory, StartingBill
 from app.modules.bills.schemas import NewBillIn
-from app.modules.contacts.models import Contact
+from app.modules.contacts import service as contacts_service
+from app.modules.contacts.models import Contact, HomeContactKind, MethodKind
+from app.modules.contacts.schemas import ContactIn, ContactMethodIn
 from app.modules.files.models import Attachment, AttachmentPurpose
 from app.modules.files.service import file_url, is_receipt, ready_attachment
 from app.modules.history import service as history
@@ -70,6 +72,7 @@ from app.modules.ledger.constants import (
     METHOD_NEEDED,
     MORE_THAN_BILL_LEFT,
     MORE_THAN_LEFT_TO_RETURN,
+    NEW_PAID_TO_FOR_STAFF,
     NEW_RECEIPT,
     NEW_RECEIPT_NEEDED,
     NO_PURPOSE,
@@ -165,6 +168,7 @@ from app.modules.ledger.schemas import (
     MemberRef,
     MemberSpendableOut,
     MovesOut,
+    NewPaidToIn,
     PaidFrom,
     PaidOut,
     PaidToFields,
@@ -878,29 +882,73 @@ def set_keepers(
 
 
 def payee_of(
-    session: Session, home_id: uuid.UUID, data: PaidToFields, kept: uuid.UUID | None
+    session: Session,
+    saver: Membership,
+    data: PaidToFields,
+    kept: uuid.UUID | None,
+    now: datetime,
 ) -> uuid.UUID | None:
-    """Whom something is paid to, once saved (Phase 5, B99, B100).
+    """Whom something is paid to, once saved (Phase 5, B99 to B101).
+
+    Someone new is added to Contacts, not committed: saved with it or not at
+    all.
 
     Args:
         session: The database session.
-        home_id: The home.
+        saver: Who saves it.
         data: What was sent.
         kept: Whom it is paid to when that says nothing: the contact it has
             now, or a new one's usual contact.
+        now: The current time.
 
     Returns:
         The contact, or None for no one.
 
     Raises:
         HTTPException: 404 for another home's contact; 400 for one who left,
-            unless they are the one it has.
+            unless they are the one it has; 403 for someone new from a member.
     """
+    if data.new_paid_to is not None:
+        if saver.role not in STAFF:
+            raise HTTPException(403, NEW_PAID_TO_FOR_STAFF)
+        return add_payee(session, saver, data.new_paid_to, now)
     if "paid_to_contact_id" not in data.model_fields_set:
         return kept
     if data.paid_to_contact_id != kept:
-        bills_service.check_paid_to(session, home_id, data.paid_to_contact_id)
+        bills_service.check_paid_to(session, saver.home_id, data.paid_to_contact_id)
     return data.paid_to_contact_id
+
+
+def add_payee(
+    session: Session, editor: Membership, someone: NewPaidToIn, now: datetime
+) -> uuid.UUID:
+    """Add someone new to Contacts, as Other from today (Phase 5, B101).
+
+    Args:
+        session: The database session.
+        editor: The owner or manager adding them.
+        someone: Their name, and phone if known.
+        now: The current time.
+
+    Returns:
+        The new contact's id; not committed.
+    """
+    methods = []
+    if someone.phone is not None:
+        methods.append(
+            ContactMethodIn(kind=MethodKind.PHONE, value=someone.phone, is_primary=True)
+        )
+    contact = contacts_service.create_contact(
+        session,
+        editor,
+        ContactIn(
+            kind=HomeContactKind.OTHER,
+            name=someone.name,
+            started_on=home_today(session, editor.home_id, now),
+            methods=methods,
+        ),
+    )
+    return contact.id
 
 
 def record_groceries(
@@ -979,7 +1027,7 @@ def record_groceries(
         receipt_id=data.receipt_id,
         status=EntryStatus.CONFIRMED if staff else EntryStatus.WAITING,
         created_by=recorder.id,
-        paid_to_contact_id=payee_of(session, recorder.home_id, data, None),
+        paid_to_contact_id=payee_of(session, recorder, data, None, now),
     )
     session.add(entry)
     replace_items(session, entry.id, sent_lines(data))
@@ -1040,7 +1088,7 @@ def edit_groceries(
     shared, fund_id, source = spend(
         session, editor.home_id, buyer.id, data, own, FundKind.GROCERY
     )
-    payee = payee_of(session, editor.home_id, data, entry.paid_to_contact_id)
+    payee = payee_of(session, editor, data, entry.paid_to_contact_id, now)
     old = edit_values(session, entry, lines_of(session, entry.id))
     if again:
         reopen(entry)
@@ -4350,7 +4398,7 @@ def record_bill_payment(
         session, recorder.home_id, payer.id, data, None, FundKind.HOME
     )
     usual = category.paid_to_contact_id if category is not None else None
-    payee = payee_of(session, recorder.home_id, data, usual)
+    payee = payee_of(session, recorder, data, usual, now)
     if category is None:
         # Last of all, so a refused payment saves no new bill (B58).
         assert data.new_bill is not None
@@ -4442,7 +4490,7 @@ def edit_bill_payment(
     shared, fund_id, source = spend(
         session, editor.home_id, payer.id, data, None if again else entry, FundKind.HOME
     )
-    payee = payee_of(session, editor.home_id, data, entry.paid_to_contact_id)
+    payee = payee_of(session, editor, data, entry.paid_to_contact_id, now)
     old = bill_payment_values(session, entry, lines_of(session, entry.id))
     if again:
         reopen(entry)
@@ -5244,7 +5292,7 @@ def record_correction(
         correction.holder_id = data.holder_id
     if isinstance(data, PaidToFields):
         correction.paid_to_contact_id = payee_of(
-            session, sender.home_id, data, entry.paid_to_contact_id
+            session, sender, data, entry.paid_to_contact_id, now
         )
     if staff:
         replace_version(session, correction, sender)

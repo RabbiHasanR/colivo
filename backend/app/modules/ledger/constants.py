@@ -135,5 +135,7 @@ BILL_HAS_PAYMENTS = "Something is paid or waiting on this bill; it can't be remo
 BILL_ALREADY_REMOVED = "This bill is already removed."
 # A member records the bills they paid; the owner or a manager anyone's (B24).
 NOT_YOUR_BILL = "Only the owner or a manager records a bill someone else paid."
+# Contacts are theirs too: whom an expense is paid to (Phase 5, B101).
+NEW_PAID_TO_FOR_STAFF = "Only the owner or a manager adds someone new to Contacts."
 # Anyone pays a one-off; our bills are the owner's and managers' (Phase 5, B59).
 NEW_BILL_FOR_STAFF = "Only the owner or a manager saves a new bill to our bills."

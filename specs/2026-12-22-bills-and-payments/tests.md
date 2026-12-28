@@ -1176,10 +1176,10 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 
 ### B101 — Someone new
 
-- [x] T101.1 unit — they are saved as Other, from today, with or without a phone, and in the history
-- [x] T101.2 unit — a refused save adds no contact
-- [x] T101.3 integration — a member or fund keeper is refused (403) on groceries, a bill paid, an edit and a correction (parameterised)
-- [x] T101.4 integration — a contact and someone new together are 422
+- [x] T101.1 unit — they are saved as Other, from today, with or without a phone, and in the history ✅
+- [x] T101.2 unit — a refused save adds no contact ✅
+- [x] T101.3 integration — a member or fund keeper is refused (403) on groceries, a bill paid, an edit and a correction (parameterised) ✅
+- [x] T101.4 integration — a contact and someone new together are 422 ✅
 - [x] T101.5 web integration — the owner and managers are offered it, with Name and Phone; a member isn't
 - [x] T101.6 web integration — a bad phone shows under Phone, and what was typed stays
 - [ ] T101.7 web — the contacts are read again _(not selected: in the web acceptance test)_

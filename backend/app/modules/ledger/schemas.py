@@ -8,6 +8,7 @@ from enum import StrEnum
 from typing import Annotated, Literal, Self
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     Field,
@@ -16,6 +17,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.core.schemas import ShortText
+from app.modules.accounts.contact import phone_alone
 from app.modules.accounts.models import Role
 from app.modules.bills.models import BillClass, StartingBill
 from app.modules.bills.schemas import BillPaidToOut, NewBillIn
@@ -100,14 +103,37 @@ class ExpenseFilters:
     status: ListedStatus | None = None
 
 
+class NewPaidToIn(BaseModel):
+    """Someone new to pay, saved to Contacts as Other (Phase 5, B101)."""
+
+    name: ShortText
+    phone: Annotated[str, AfterValidator(phone_alone)] | None = None
+
+
 class PaidToFields(BaseModel):
-    """Whom something is paid to (FR-111; Phase 5, B99, B100).
+    """Whom something is paid to (FR-111; Phase 5, B99 to B101).
 
     Left out, it is the bill's usual contact, or stays as it was in an edit or a
     correction; sent as none, it is no one.
     """
 
     paid_to_contact_id: uuid.UUID | None = None
+    # Instead of a contact, from the owner or a manager.
+    new_paid_to: NewPaidToIn | None = None
+
+    @model_validator(mode="after")
+    def one_payee(self) -> Self:
+        """Check that a contact and someone new aren't both sent (B101).
+
+        Returns:
+            The same fields.
+
+        Raises:
+            ValueError: When both are.
+        """
+        if self.paid_to_contact_id is not None and self.new_paid_to is not None:
+            raise ValueError("Send a contact or someone new, not both.")
+        return self
 
 
 class SpendFields(PaidToFields):

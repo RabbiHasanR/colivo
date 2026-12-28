@@ -316,17 +316,14 @@ def contact_out(session: Session, contact: Contact) -> ContactOut:
     )
 
 
-def add_contact(
-    session: Session, editor: Membership, data: ContactIn, now: datetime
-) -> Contact:
-    """Add someone the home deals with (FR-109), kept in the history.
+def create_contact(session: Session, editor: Membership, data: ContactIn) -> Contact:
+    """Create someone the home deals with, kept in the history (not committed).
 
     Args:
         session: The database session.
         editor: The owner or manager adding them.
         data: Their kind, name, start, account ID, note, phones and emails,
             and the uploaded photo and documents.
-        now: The current time.
 
     Returns:
         The new contact.
@@ -366,6 +363,27 @@ def add_contact(
         action=ChangeAction.CREATE,
         new_values=data.model_dump(mode="json"),
     )
+    return contact
+
+
+def add_contact(
+    session: Session, editor: Membership, data: ContactIn, now: datetime
+) -> Contact:
+    """Add someone the home deals with (FR-109), kept in the history.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager adding them.
+        data: Their details, as ``create_contact`` takes them.
+        now: The current time.
+
+    Returns:
+        The new contact.
+
+    Raises:
+        HTTPException: As ``create_contact`` does.
+    """
+    contact = create_contact(session, editor, data)
     session.commit()
     session.refresh(contact)
     return contact

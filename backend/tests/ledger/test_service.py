@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException
 from app.modules.accounts.models import Membership, MembershipStatus, Role
 from app.modules.bills.models import Bill, BillCategory, BillClass, StartingBill
 from app.modules.bills.schemas import NewBillIn
-from app.modules.contacts.models import Contact, HomeContactKind
+from app.modules.contacts.models import Contact, ContactMethod, HomeContactKind
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.files.service import is_receipt
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
@@ -64,6 +64,7 @@ from app.modules.ledger.schemas import (
     LineIn,
     ListedStatus,
     MemberRef,
+    NewPaidToIn,
     PaidFrom,
     PendingCorrectionOut,
     RefundIn,
@@ -12123,3 +12124,81 @@ def test_a_changed_bill_paid_can_name_no_one(
         )
 
     assert (saved.paid_to and saved.paid_to.name) == paid_to
+
+
+@pytest.mark.parametrize(
+    ("phone", "saved_phones"),
+    [({"phone": "01911223344"}, ["+8801911223344"]), ({}, [])],
+    ids=["with a phone", "without"],
+)
+def test_someone_new_is_saved_to_contacts_with_the_expense(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    phone: dict[str, str],
+    saved_phones: list[str],
+) -> None:
+    """
+    GIVEN Our Flat has no contacts
+    WHEN  Rabbi records groceries paid to someone new, Karim Store, with a
+          phone or without
+    THEN  Karim Store is a contact of the home, Other, from today, with that
+          phone as the primary one, added by Rabbi in its history; the
+          groceries are paid to them
+    """
+    data = groceries(
+        a_receipt(session, flat.rabbi), new_paid_to={"name": "Karim Store"} | phone
+    )
+
+    entry, _ = service.record_groceries(session, flat.rabbi, data, clock())
+
+    contact = session.exec(select(Contact)).one()
+    assert (contact.name, contact.kind, contact.home_id, contact.started_on) == (
+        "Karim Store",
+        HomeContactKind.OTHER,
+        flat.home_id,
+        TODAY,
+    )
+    methods = session.exec(select(ContactMethod)).all()
+    assert [each.value for each in methods] == saved_phones
+    assert all(each.is_primary for each in methods)
+    change = session.exec(
+        select(ChangeLog).where(ChangeLog.entity == ChangeEntity.CONTACT)
+    ).one()
+    assert (change.entity_id, change.action, change.changed_by) == (
+        contact.id,
+        ChangeAction.CREATE,
+        flat.rabbi.id,
+    )
+    assert entry.paid_to is not None
+    assert entry.paid_to.id == contact.id
+
+
+def test_a_refused_save_adds_no_contact(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Our Flat already has a bill called Internet
+    WHEN  Rabbi records a bill paid to someone new, saved to our bills as
+          another Internet
+    THEN  it is refused (409), and Contacts has no one new
+    """
+    a_category(session, flat.home_id, "Internet", BillClass.PREPAID)
+    data = BillPaymentIn(
+        id=uuid.uuid7(),
+        occurred_on=TODAY,
+        amount=Decimal("1050.00"),
+        receipt_id=a_receipt(session, flat.rabbi).id,
+        paid_from=PaidFrom.POCKET,
+        new_bill=NewBillIn(name="Internet", bill_class=BillClass.PREPAID),
+        new_paid_to=NewPaidToIn(name="Karim Store"),
+    )
+    session.commit()
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_bill_payment(session, flat.rabbi, data, clock())
+    # As a refused request ends.
+    session.rollback()
+
+    assert refused.value.status_code == 409
+    assert session.exec(select(Contact)).all() == []

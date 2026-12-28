@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from app.modules.accounts.constants import HOME_HEADER
 from app.modules.accounts.models import Membership, MembershipPeriod, Role
 from app.modules.bills.models import Bill, BillCategory, BillClass
-from app.modules.contacts.models import HomeContactKind
+from app.modules.contacts.models import Contact, HomeContactKind
 from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
@@ -41,6 +41,7 @@ from tests.ledger.test_service import (
     groceries,
     holds_home_fund,
     household,
+    marufs_confirmed,
     shusil_keeps_the_home_fund,
     toward,
 )
@@ -5796,7 +5797,6 @@ def test_a_saved_bill_answers_what_is_still_to_pay_and_no_funds(
 # Paid to on every expense (Phase 5, group 16).
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: groceries are paid to someone new")
 def test_groceries_paid_to_someone_new_put_them_in_contacts(
     client: TestClient,
     session: Session,
@@ -5850,3 +5850,121 @@ def test_groceries_paid_to_another_homes_contact_answer_404(
 
     assert response.status_code == 404, response.text
     assert session.exec(select(Entry)).all() == []
+
+
+@pytest.mark.parametrize(
+    "save", ["groceries", "a bill paid", "an edit", "a correction"]
+)
+def test_someone_new_from_a_member_answers_403(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    save: str,
+) -> None:
+    """
+    GIVEN Maruf, a member, keeps both funds, and has groceries waiting and
+          groceries confirmed
+    WHEN  he saves groceries, a bill paid, an edit or a correction paid to
+          someone new
+    THEN  it answers 403 and Contacts has no one new
+    """
+    for fund in (funds.grocery, funds.home):
+        session.add(
+            FundKeeper(
+                home_id=flat.home_id,
+                fund_id=fund.id,
+                membership_id=flat.maruf.id,
+                started_on=TODAY,
+            )
+        )
+    waiting, _ = ledger.record_groceries(
+        session, flat.maruf, groceries(a_receipt(session, flat.maruf)), clock()
+    )
+    confirmed_id = marufs_confirmed(session, flat, clock)
+    internet = a_category(session, flat.home_id, "Internet", BillClass.PREPAID)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    entries = "/api/v1/entries"
+    method, path, body = {
+        "groceries": (
+            "POST",
+            f"{entries}/groceries",
+            groceries_body(flat.maruf, session),
+        ),
+        "a bill paid": (
+            "POST",
+            f"{entries}/bills",
+            bill_paid_body(
+                flat.maruf,
+                session,
+                bill_category_id=str(internet.id),
+                note="November top-up",
+                paid_from="pocket",
+            ),
+        ),
+        "an edit": (
+            "PUT",
+            f"{entries}/{waiting.id}",
+            correction_body(flat.maruf, session),
+        ),
+        "a correction": (
+            "POST",
+            f"{entries}/{confirmed_id}/corrections",
+            correction_body(flat.maruf, session),
+        ),
+    }[save]
+
+    response = client.request(
+        method, path, json=body | {"new_paid_to": {"name": "Karim Store"}}
+    )
+
+    assert response.status_code == 403, response.text
+    assert (
+        response.json()["message"]
+        == "Only the owner or a manager adds someone new to Contacts."
+    )
+    assert session.exec(select(Contact)).all() == []
+
+
+@pytest.mark.parametrize(
+    ("sent", "error"),
+    [
+        (
+            {"new_paid_to": {"name": "Karim Store"}, "paid_to_contact_id": True},
+            "body: Value error, Send a contact or someone new, not both.",
+        ),
+        (
+            {"new_paid_to": {"name": "Karim Store", "phone": "12"}},
+            "body.new_paid_to.phone: Value error, Enter a phone number.",
+        ),
+    ],
+    ids=["a contact and someone new", "a bad phone"],
+)
+def test_someone_new_who_cant_be_saved_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    sent: dict[str, Any],
+    error: str,
+) -> None:
+    """
+    GIVEN Karim Store is one of Our Flat's contacts
+    WHEN  Rabbi (owner) records groceries paid to that contact and to someone
+          new, or to someone new whose phone isn't one
+    THEN  it answers 422, saying which
+    """
+    karim = a_contact(session, flat.home_id, "Karim Store")
+    if "paid_to_contact_id" in sent:
+        sent = sent | {"paid_to_contact_id": str(karim.id)}
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(
+        "/api/v1/entries/groceries", json=groceries_body(flat.rabbi, session) | sent
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["errors"] == [error]
