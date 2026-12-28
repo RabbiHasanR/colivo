@@ -2296,6 +2296,9 @@ export interface components {
          *     On the spot, it may name another bill category.
          */
         BillCorrectionIn: {
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            new_paid_to?: components["schemas"]["NewPaidToIn"] | null;
             /** Amount */
             amount?: number | string | null;
             /** Lines */
@@ -2315,8 +2318,6 @@ export interface components {
             occurred_on: string;
             /** Note */
             note?: string | null;
-            /** Paid To Contact Id */
-            paid_to_contact_id?: string | null;
             /**
              * Receipt Id
              * Format: uuid
@@ -2342,6 +2343,9 @@ export interface components {
          * @description A bill the home owes as changed: never below what is paid or waiting (B18).
          */
         BillEditIn: {
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            new_paid_to?: components["schemas"]["NewPaidToIn"] | null;
             /** Amount */
             amount: number | string;
             /** Due On */
@@ -2356,6 +2360,9 @@ export interface components {
          * @description A bill the home owes, not paid yet (Phase 5, B10).
          */
         BillIn: {
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            new_paid_to?: components["schemas"]["NewPaidToIn"] | null;
             /**
              * Id
              * Format: uuid
@@ -2482,6 +2489,9 @@ export interface components {
          * @description A bill paid as edited: its payer and its bill never change (B28).
          */
         BillPaymentEditIn: {
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            new_paid_to?: components["schemas"]["NewPaidToIn"] | null;
             /** Amount */
             amount?: number | string | null;
             /** Lines */
@@ -2501,8 +2511,6 @@ export interface components {
             occurred_on: string;
             /** Note */
             note?: string | null;
-            /** Paid To Contact Id */
-            paid_to_contact_id?: string | null;
             /**
              * Receipt Id
              * Format: uuid
@@ -2521,6 +2529,9 @@ export interface components {
          * @description A bill paid: on the spot, or toward a bill the home owes (B11, B16).
          */
         BillPaymentIn: {
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            new_paid_to?: components["schemas"]["NewPaidToIn"] | null;
             /** Amount */
             amount?: number | string | null;
             /** Lines */
@@ -2540,8 +2551,6 @@ export interface components {
             occurred_on: string;
             /** Note */
             note?: string | null;
-            /** Paid To Contact Id */
-            paid_to_contact_id?: string | null;
             /**
              * Receipt Id
              * Format: uuid
@@ -3589,6 +3598,9 @@ export interface components {
          * @description A correction of confirmed groceries: a new version (Phase 5, B39, B42).
          */
         GroceryCorrectionIn: {
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            new_paid_to?: components["schemas"]["NewPaidToIn"] | null;
             /** Amount */
             amount?: number | string | null;
             /** Lines */
@@ -3631,6 +3643,9 @@ export interface components {
          * @description Waiting groceries as edited: the buyer never changes (B41, FR-103).
          */
         GroceryEditIn: {
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            new_paid_to?: components["schemas"]["NewPaidToIn"] | null;
             /** Amount */
             amount?: number | string | null;
             /** Lines */
@@ -3668,6 +3683,9 @@ export interface components {
          * @description Groceries someone bought (FR-74, FR-75).
          */
         GroceryIn: {
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            new_paid_to?: components["schemas"]["NewPaidToIn"] | null;
             /** Amount */
             amount?: number | string | null;
             /** Lines */
@@ -4751,6 +4769,16 @@ export interface components {
              * Format: time
              */
             closes_at: string;
+        };
+        /**
+         * NewPaidToIn
+         * @description Someone new to pay, saved to Contacts as Other (Phase 5, B101).
+         */
+        NewPaidToIn: {
+            /** Name */
+            name: string;
+            /** Phone */
+            phone?: string | null;
         };
         /**
          * PaidFor

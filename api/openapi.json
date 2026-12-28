@@ -7898,6 +7898,28 @@
       },
       "BillCorrectionIn": {
         "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "amount": {
             "anyOf": [
               {
@@ -7970,18 +7992,6 @@
             ],
             "title": "Note"
           },
-          "paid_to_contact_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paid To Contact Id"
-          },
           "receipt_id": {
             "type": "string",
             "format": "uuid",
@@ -8030,6 +8040,28 @@
       },
       "BillEditIn": {
         "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "amount": {
             "anyOf": [
               {
@@ -8090,6 +8122,28 @@
       },
       "BillIn": {
         "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -8455,6 +8509,28 @@
       },
       "BillPaymentEditIn": {
         "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "amount": {
             "anyOf": [
               {
@@ -8526,18 +8602,6 @@
               }
             ],
             "title": "Note"
-          },
-          "paid_to_contact_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paid To Contact Id"
           },
           "receipt_id": {
             "type": "string",
@@ -8575,6 +8639,28 @@
       },
       "BillPaymentIn": {
         "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "amount": {
             "anyOf": [
               {
@@ -8646,18 +8732,6 @@
               }
             ],
             "title": "Note"
-          },
-          "paid_to_contact_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Paid To Contact Id"
           },
           "receipt_id": {
             "type": "string",
@@ -11475,6 +11549,28 @@
       },
       "GroceryCorrectionIn": {
         "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "amount": {
             "anyOf": [
               {
@@ -11583,6 +11679,28 @@
       },
       "GroceryEditIn": {
         "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "amount": {
             "anyOf": [
               {
@@ -11691,6 +11809,28 @@
       },
       "GroceryIn": {
         "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "amount": {
             "anyOf": [
               {
@@ -14397,6 +14537,33 @@
         ],
         "title": "NewMealSessionIn",
         "description": "A session the owner or a manager adds on Home rules (B50)."
+      },
+      "NewPaidToIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "NewPaidToIn",
+        "description": "Someone new to pay, saved to Contacts as Other (Phase 5, B101)."
       },
       "PaidFor": {
         "type": "string",
