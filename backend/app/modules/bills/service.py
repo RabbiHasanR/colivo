@@ -161,7 +161,10 @@ def create_bill(
 
 
 def save_new_bill(
-    session: Session, editor: Membership, new_bill: NewBillIn
+    session: Session,
+    editor: Membership,
+    new_bill: NewBillIn,
+    paid_to_contact_id: uuid.UUID | None = None,
 ) -> BillCategory:
     """Save a bill to our bills with what is paid, owed or given for it (B58, B69).
 
@@ -171,6 +174,8 @@ def save_new_bill(
         session: The database session.
         editor: The owner or manager saving it.
         new_bill: Its name and group.
+        paid_to_contact_id: Whom it was paid, or is owed, to: its usual
+            contact from now on (B103).
 
     Returns:
         The new bill.
@@ -178,7 +183,11 @@ def save_new_bill(
     Raises:
         HTTPException: 409 for a name the home already uses.
     """
-    return create_bill(session, editor, BillCategoryIn(**dict(new_bill)))
+    return create_bill(
+        session,
+        editor,
+        BillCategoryIn(**dict(new_bill), paid_to_contact_id=paid_to_contact_id),
+    )
 
 
 def add_bill(

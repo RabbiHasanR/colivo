@@ -4080,12 +4080,13 @@ def add_bill(
         return bill_out(session, saved, editor), False
     check_bill_month(session, editor.home_id, data.month, now)
     if data.new_bill is not None:
-        category = bills_service.save_new_bill(session, editor, data.new_bill)
+        payee = payee_of(session, editor, data, None, now)
+        category = bills_service.save_new_bill(session, editor, data.new_bill, payee)
     else:
         assert data.bill_category_id is not None
         category = category_of(session, editor.home_id, data.bill_category_id)
-    usual = bills_service.usual_payee(session, category.paid_to_contact_id)
-    payee = payee_of(session, editor, data, usual, now)
+        usual = bills_service.usual_payee(session, category.paid_to_contact_id)
+        payee = payee_of(session, editor, data, usual, now)
     bill = Bill(
         id=data.id,
         home_id=editor.home_id,
@@ -4413,7 +4414,7 @@ def record_bill_payment(
     if category is None:
         # Last of all, so a refused payment saves no new bill (B58).
         assert data.new_bill is not None
-        category = bills_service.save_new_bill(session, recorder, data.new_bill)
+        category = bills_service.save_new_bill(session, recorder, data.new_bill, payee)
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,

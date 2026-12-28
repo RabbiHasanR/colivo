@@ -12346,3 +12346,42 @@ def test_an_edit_changes_whom_a_bill_is_owed_to_and_the_history_keeps_both(
         )
     ).all()
     assert [(each.old_values, each.new_values) for each in history] == changes
+
+
+@pytest.mark.parametrize("paid", [True, False], ids=["paid", "not paid yet"])
+@pytest.mark.parametrize("someone_new", [True, False], ids=["someone new", "a contact"])
+def test_a_bill_saved_to_our_bills_keeps_whom_it_was_paid_to_as_usual(
+    session: Session, flat: Flat, clock: MovableClock, paid: bool, someone_new: bool
+) -> None:
+    """
+    GIVEN Our Flat has no Gas bill, and Karim Store is one of its contacts
+    WHEN  Rabbi records a gas bill paid, or not paid yet, to Karim Store or to
+          someone new, Selina, and saves Gas to our bills
+    THEN  Gas is usually paid to them from then on
+    """
+    store = karim_store(session, flat)
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "amount": Decimal("980.00"),
+        "new_bill": NewBillIn(name="Gas", bill_class=BillClass.POSTPAID),
+    } | (
+        {"new_paid_to": NewPaidToIn(name="Selina")}
+        if someone_new
+        else {"paid_to_contact_id": store.id}
+    )
+
+    if paid:
+        data = BillPaymentIn(
+            occurred_on=TODAY,
+            receipt_id=a_receipt(session, flat.rabbi).id,
+            paid_from=PaidFrom.POCKET,
+            **fields,
+        )
+        service.record_bill_payment(session, flat.rabbi, data, clock())
+    else:
+        owed = BillIn(month=date(2026, 11, 1), **fields)
+        service.add_bill(session, flat.rabbi, owed, clock())
+
+    gas = session.exec(select(BillCategory)).one()
+    usual = session.get_one(Contact, gas.paid_to_contact_id)
+    assert usual.name == ("Selina" if someone_new else "Karim Store")

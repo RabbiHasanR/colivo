@@ -1197,7 +1197,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 
 ### B103 — A saved bill's usual contact
 
-- [x] T103.1 unit — saved with a payment or an unpaid bill, it keeps the contact, someone new included (parameterised)
+- [x] T103.1 unit — saved with a payment or an unpaid bill, it keeps the contact, someone new included (parameterised) ✅
 - [ ] T103.2 web _(not selected: the server does it; T99.6 checks the request)_
 
 ### Choices (approved at Gate 2)
