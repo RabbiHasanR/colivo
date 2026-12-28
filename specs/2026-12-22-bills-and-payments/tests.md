@@ -1098,8 +1098,9 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › Add expense asks 
 
 ### B94 — Refused, as something changed meanwhile
 
-- [x] T94.1 web integration — someone else paid the bill: the refusal shows, the amount and receipt stay, and the bill is no longer in Which bill?
-- [x] T94.2 web integration — someone else spent the fund: the refusal shows, what was typed stays, and Paid from says what is left
+- [x] T94.1 web integration — someone else paid the bill: the refusal shows, the amount and receipt stay, and the bill is no longer in Which bill? ✅
+- [x] T94.2 web integration — someone else spent the fund: the refusal shows, what was typed stays, and Paid from says what is left (parameterised while building: some left, or none, when it goes back to the pocket) ✅
+- [x] T94.3 web integration — an Estimated line whose payment is refused stays chosen, as the bill it became, and isn't added twice _(added while building: reading the bills again gives it a bill of its own)_ ✅
 
 ### B95 — Something else
 

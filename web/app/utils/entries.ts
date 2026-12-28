@@ -87,6 +87,14 @@ export function startingSource(
   return start?.value ?? 'pocket';
 }
 
+/** Whether `value` is still one of a drop-down's `choices` (Phase 5, B94). */
+export function isOffered(
+  choices: ReadonlyArray<{ value: string }>,
+  value: string,
+): boolean {
+  return choices.some((each) => each.value === value);
+}
+
 /** Under a fund's part: what it can be, and what pays the rest (B61). */
 export function partHint(mine: boolean, cash: string | undefined): string {
   const [who, whose] = mine ? ['you', 'your'] : ['they', 'their'];

@@ -17,6 +17,7 @@ import {
   corrects,
   GROCERY_SOURCES,
   hasPocketPart,
+  isOffered,
   itemsText,
   KEEPS_SOURCE_HINT,
   keepsSource,
@@ -72,6 +73,8 @@ interface AddGroceriesSignature {
     now?: Date;
     /** Groceries to edit (B41) or correct (Phase 5 B39), not new ones. */
     entry?: Entry;
+    /** Reads again what new ones can be paid from, once they are refused. */
+    onRefused?: () => Promise<void>;
     /** Called once the groceries are saved, with them as saved. */
     onSaved?: (saved: Entry) => void;
   };
@@ -343,6 +346,9 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       // answer was lost is saved once (B9).
       this.refusal = entryRefusal(error, 'grocery');
       if (!this.refusal) throw error;
+      // Someone else may have spent the money meanwhile (Phase 5, B94).
+      await this.args.onRefused?.();
+      if (!isOffered(this.paidFrom, this.source)) this.setPaidFrom('pocket');
       return;
     }
     this.startAfresh();

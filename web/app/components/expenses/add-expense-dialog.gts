@@ -70,6 +70,10 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
     ? this.args.kind
     : 'groceries';
 
+  /** Who can pay, and what each of them can spend. */
+  @tracked whoCanPay: MemberSpendable[] = [];
+  @tracked billChoices: BillChoices | null = null;
+
   /** Where Paid from starts, for what it opened on only. */
   get from(): string | null | undefined {
     return this.kind === this.args.kind ? this.args.from : null;
@@ -79,16 +83,28 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
     this.kind = kind;
   }
 
-  /** Who can pay, and what each of them can spend. */
-  readWhoCanPay = (): Promise<MemberSpendable[]> => this.entries.spendableBy();
+  readWhoCanPay = async (): Promise<void> => {
+    this.whoCanPay = await this.entries.spendableBy();
+  };
 
-  readBillChoices = async (): Promise<BillChoices> => {
+  readBillChoices = async (): Promise<void> => {
     const [categories, contacts, toPay] = await Promise.all([
       this.billCategories.list(),
       this.contacts.list(),
       this.bills.toPayNow(),
     ]);
-    return { categories, contacts, toPay };
+    this.billChoices = { categories, contacts, toPay };
+  };
+
+  /**
+   * A save was refused: what changed meanwhile is read again and put under
+   * what was typed (B94). What can't be read stays as it was.
+   */
+  readAgain = async (): Promise<void> => {
+    await Promise.allSettled([
+      this.readWhoCanPay(),
+      this.kind === 'bill' ? this.readBillChoices() : null,
+    ]);
   };
 
   /** Household things and something else are saved under one of our bills. */
@@ -124,33 +140,27 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
             {{/each}}
           </div>
         </fieldset>
-        <LoadingCard
-          @title="Add expense"
-          @load={{this.readWhoCanPay}}
-          as |whoCanPay|
-        >
+        <LoadingCard @title="Add expense" @load={{this.readWhoCanPay}}>
           {{#if (eq this.kind "groceries")}}
             <AddGroceries
               @from={{this.from}}
-              @members={{whoCanPay}}
-              @spendableBy={{whoCanPay}}
+              @members={{this.whoCanPay}}
+              @spendableBy={{this.whoCanPay}}
+              @onRefused={{this.readAgain}}
               @onSaved={{@onSaved}}
             />
           {{else if (eq this.kind "bill")}}
-            <LoadingCard
-              @title="A bill"
-              @load={{this.readBillChoices}}
-              as |choices|
-            >
+            <LoadingCard @title="A bill" @load={{this.readBillChoices}}>
               <BillForm
                 @bill={{@bill}}
                 @name={{@name}}
                 @from={{this.from}}
-                @members={{whoCanPay}}
-                @spendableBy={{whoCanPay}}
-                @categories={{choices.categories}}
-                @contacts={{choices.contacts}}
-                @toPay={{choices.toPay}}
+                @members={{this.whoCanPay}}
+                @spendableBy={{this.whoCanPay}}
+                @categories={{this.billChoices.categories}}
+                @contacts={{this.billChoices.contacts}}
+                @toPay={{this.billChoices.toPay}}
+                @onRefused={{this.readAgain}}
                 @onSaved={{@onSaved}}
                 @onAdded={{@onAdded}}
               />
@@ -163,9 +173,10 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
             >
               <BillForm
                 @household={{true}}
-                @members={{whoCanPay}}
-                @spendableBy={{whoCanPay}}
+                @members={{this.whoCanPay}}
+                @spendableBy={{this.whoCanPay}}
                 @categories={{categories}}
+                @onRefused={{this.readAgain}}
                 @onSaved={{@onSaved}}
               />
             </LoadingCard>
@@ -177,9 +188,10 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
             >
               <BillForm
                 @other={{true}}
-                @members={{whoCanPay}}
-                @spendableBy={{whoCanPay}}
+                @members={{this.whoCanPay}}
+                @spendableBy={{this.whoCanPay}}
                 @categories={{categories}}
+                @onRefused={{this.readAgain}}
                 @onSaved={{@onSaved}}
               />
             </LoadingCard>

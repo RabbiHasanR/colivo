@@ -1,6 +1,13 @@
 import { module, test } from 'qunit';
 import { http, HttpResponse } from 'msw';
-import { click, findAll, render, select } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  findAll,
+  render,
+  select,
+  triggerEvent,
+} from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
@@ -10,11 +17,28 @@ import {
   household,
   landlordRent,
 } from 'colivo-web/tests/helpers/bill-categories';
-import { billsToPayApi } from 'colivo-web/tests/helpers/bills';
+import {
+  COOK_BILL_ID,
+  type BillFields,
+  type BillPaymentFields,
+  addBillApi,
+  bill,
+  billsToPay,
+  billsToPayApi,
+  payBillApi,
+  toPayLine,
+} from 'colivo-web/tests/helpers/bills';
 import { contactsApi } from 'colivo-web/tests/helpers/contacts';
-import { spendableApi, spends } from 'colivo-web/tests/helpers/entries';
+import {
+  type MemberSpendable,
+  entry,
+  spendableApi,
+  spends,
+} from 'colivo-web/tests/helpers/entries';
+import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import { owner } from 'colivo-web/tests/helpers/members';
 import AddExpenseDialog from 'colivo-web/components/expenses/add-expense-dialog';
+import { lineId } from 'colivo-web/utils/bills';
 
 const internet = billCategory({
   id: '01a1fd00-0000-7000-8000-0000000000d2',
@@ -215,6 +239,184 @@ module(
 
       assert.dom('[data-test-load-error]').doesNotExist();
       assert.dom('[data-test-add-groceries]').exists();
+    });
+
+    /** A save the API refuses, saying `message`. */
+    const refused = (message: string) =>
+      HttpResponse.json(
+        { success: false, message, errors: [message] },
+        { status: 400 },
+      );
+
+    test('refused as someone else paid the bill, the form keeps what it had and no longer offers the bill', async function (assert) {
+      // GIVEN the cook's ৳2,500 is to pay; Rabbi (owner) has it chosen, with
+      //       a receipt, and Hijam pays it meanwhile
+      // WHEN  he saves
+      // THEN  the refusal shows; the amount and the receipt stay; the bill
+      //       is no longer in Which bill?, and none is chosen
+      const message = "Can't pay more than is left of this bill.";
+      worker.use(
+        ...uploadsApi(),
+        ...billCategoriesApi([internet]),
+        ...contactsApi([]),
+        billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
+        spendableApi([spends(owner)]),
+        http.post('*/api/v1/entries/bills', () => {
+          worker.use(billsToPayApi());
+          return refused(message);
+        }),
+      );
+      (this.owner as unknown as { setupRouter(): void }).setupRouter();
+      this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+      await render(
+        <template>
+          <AddExpenseDialog
+            @kind="bill"
+            @bill={{COOK_BILL_ID}}
+            @onClose={{noop}}
+            @onSaved={{noop}}
+            @onAdded={{noop}}
+          />
+        </template>,
+      );
+      assert.dom('[data-test-expense-bill]').hasValue(COOK_BILL_ID);
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+
+      await click('[data-test-save-expense]');
+
+      assert.dom('[data-test-expense-error]').hasText(message);
+      assert.dom('[data-test-expense-amount]').hasValue('2500');
+      assert.dom('[data-test-receipt]').includesText('receipt.png');
+      assert.dom(`option[value="${COOK_BILL_ID}"]`).doesNotExist();
+      assert.dom('[data-test-expense-bill]').hasValue('');
+    });
+
+    for (const [what, from, left, paidFrom, label] of [
+      [
+        'some of the fund is left',
+        'grocery_fund',
+        { grocery_fund: '500.00' },
+        'grocery_fund',
+        '৳500',
+      ],
+      ['none of the money given is left', 'given', {}, 'pocket', 'pocket'],
+    ] as Array<[string, string, Partial<MemberSpendable>, string, string]>) {
+      test(`refused as the money was spent meanwhile, what was typed stays and Paid from says what is left (${what})`, async function (assert) {
+        // GIVEN Rabbi (owner) had ৳2,000 of the grocery fund and ৳2,000
+        //       given to him, and typed ৳1,500 of fish from one of them; it
+        //       is spent meanwhile
+        // WHEN  he saves
+        // THEN  the refusal shows; the fish and ৳1,500 stay; Paid from says
+        //       what is left, or is his pocket when it is no longer offered
+        const message = "Can't save: not enough money.";
+        const had = { grocery_fund: '2000.00', given: '2000.00' };
+        worker.use(
+          ...uploadsApi(),
+          spendableApi([spends(owner, had)]),
+          http.post('*/api/v1/entries/groceries', () => {
+            worker.use(spendableApi([spends(owner, left)]));
+            return refused(message);
+          }),
+        );
+        (this.owner as unknown as { setupRouter(): void }).setupRouter();
+        this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+        await render(
+          <template>
+            <AddExpenseDialog
+              @kind="groceries"
+              @from={{from}}
+              @onClose={{noop}}
+              @onSaved={{noop}}
+              @onAdded={{noop}}
+            />
+          </template>,
+        );
+        assert.dom('[data-test-groceries-paid-from]').hasValue(from);
+        await fillIn('[data-test-groceries-items]', 'Fish');
+        await fillIn('[data-test-groceries-amount]', '1500');
+        await triggerEvent('[data-test-receipt] input', 'change', {
+          files: [pngFile('receipt.png')],
+        });
+
+        await click('[data-test-save-groceries]');
+
+        assert.dom('[data-test-add-groceries]').includesText(message);
+        assert.dom('[data-test-groceries-items]').hasValue('Fish');
+        assert.dom('[data-test-groceries-amount]').hasValue('1500');
+        assert.dom('[data-test-groceries-paid-from]').hasValue(paidFrom);
+        assert
+          .dom(`[data-test-groceries-paid-from] option[value="${paidFrom}"]`)
+          .includesText(label);
+        // What the next save would send is what the form shows.
+        assert
+          .dom('[data-test-groceries-shared-part]')
+          .exists({ count: paidFrom === 'pocket' ? 0 : 1 });
+      });
+    }
+
+    test('an Estimated line whose payment is refused stays chosen, as the bill it became', async function (assert) {
+      // GIVEN Rabbi (owner) marks Gas paid, Estimated ৳1,080, at ৳1,000 from
+      //       the home fund; its bill is added, then its payment refused, as
+      //       the money was spent meanwhile
+      // WHEN  he saves again
+      // THEN  the bill chosen is the one added; the payment is toward it,
+      //       and no second bill is added
+      const gas = toPayLine({
+        bill_id: null,
+        name: 'Gas',
+        amount: '1080.00',
+        estimated: true,
+      });
+      const added: BillFields[] = [];
+      const paid: BillPaymentFields[] = [];
+      worker.use(
+        ...uploadsApi(),
+        ...billCategoriesApi([internet]),
+        ...contactsApi([]),
+        billsToPayApi(billsToPay({ lines: [gas], total: '1080.00' })),
+        spendableApi([spends(owner, { home_fund: '2000.00' })]),
+        addBillApi((fields) => {
+          const now = { ...gas, bill_id: fields.id, estimated: false };
+          worker.use(billsToPayApi(billsToPay({ lines: [now] })));
+          return bill({ id: fields.id, name: 'Gas' });
+        }, added),
+        http.post(
+          '*/api/v1/entries/bills',
+          () => refused("Can't save: not enough money."),
+          { once: true },
+        ),
+        payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), paid),
+      );
+      (this.owner as unknown as { setupRouter(): void }).setupRouter();
+      this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+      await render(
+        <template>
+          <AddExpenseDialog
+            @kind="bill"
+            @bill={{lineId gas}}
+            @onClose={{noop}}
+            @onSaved={{noop}}
+            @onAdded={{noop}}
+          />
+        </template>,
+      );
+      await fillIn('[data-test-expense-amount]', '1000');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      await click('[data-test-save-expense]');
+      assert.dom('[data-test-expense-error]').exists();
+      assert.dom('[data-test-expense-bill]').hasValue(added[0]!.id);
+
+      await click('[data-test-save-expense]');
+
+      assert.strictEqual(added.length, 1);
+      assert.deepEqual(
+        paid.map(({ bill_id, amount }) => ({ bill_id, amount })),
+        [{ bill_id: added[0]!.id, amount: '1000' }],
+      );
     });
   },
 );

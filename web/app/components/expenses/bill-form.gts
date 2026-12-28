@@ -26,6 +26,7 @@ import {
   BILL_SOURCES,
   corrects,
   hasPocketPart,
+  isOffered,
   KEEPS_SOURCE_HINT,
   keepsSource,
   linesSum,
@@ -115,6 +116,8 @@ interface BillFormSignature {
      * our bills with it is called, if one was.
      */
     onSaved?: (saved: Entry, newBill?: string) => void;
+    /** Reads again what a new one chooses from, once it is refused. */
+    onRefused?: () => Promise<void>;
     /** Called once a bill not paid yet is added; the form waits for it. */
     onAdded?: (added: Bill, newBill?: string) => unknown;
   };
@@ -599,7 +602,24 @@ export default class BillForm extends Component<BillFormSignature> {
       // with the next try (NFR-08).
       this.refusal = entryRefusal(error, 'bill');
       if (!this.refusal) throw error;
+      await this.chooseAgain();
     }
+  }
+
+  /**
+   * Refused, as someone else may have paid the bill or spent the money: the
+   * choices are read again, and one no longer offered is let go (B94).
+   */
+  private async chooseAgain(): Promise<void> {
+    // It may be what was left of a bill that is paid now: it stays.
+    this.typedAmount = this.amount;
+    await this.args.onRefused?.();
+    if (!isOffered(this.billOptions, this.choice)) {
+      // An Estimated line is the bill it became.
+      const added = this.addedBillId ?? '';
+      this.choice = isOffered(this.billOptions, added) ? added : '';
+    }
+    if (!isOffered(this.paidFrom, this.source)) this.setPaidFrom('pocket');
   }
 
   /** The new bill it is for, or the bill category it goes under and what

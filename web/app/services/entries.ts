@@ -477,12 +477,29 @@ export default class EntriesService extends Service {
     this.waiting = this.waiting.filter((each) => each.id !== id);
   }
 
+  /**
+   * Send a new expense. When the API refuses it, someone else may have spent
+   * the money or paid the bill meanwhile: what Add expense offers is read
+   * again when next asked for (Phase 5, B94).
+   */
+  private async sendExpense(
+    save: ReturnType<typeof saveGroceries | typeof saveBillPayment>,
+  ): Promise<SavedEntry> {
+    try {
+      const { content } = await this.store.request<Doc<SavedEntry>>(save);
+      return content.data;
+    } catch (error) {
+      if (error instanceof ApiError && error.kind === 'rule') {
+        this.store.markStale('spendable');
+        this.store.markStale('bills-to-pay');
+      }
+      throw error;
+    }
+  }
+
   /** Record groceries (B1, B2): Home's summary, if shown, is read again. */
   async saveGroceries(fields: GroceryFields): Promise<Entry> {
-    const { content } = await this.store.request<Doc<SavedEntry>>(
-      saveGroceries(fields),
-    );
-    const saved = content.data;
+    const saved = await this.sendExpense(saveGroceries(fields));
     await Promise.all([this.fundsChanged(saved), this.homeSummary.changed()]);
     await this.showSaved(saved);
     if (saved.status === 'confirmed') this.totalsChanged();
@@ -555,10 +572,7 @@ export default class EntriesService extends Service {
    * (B58), are read when next shown.
    */
   async payBill(fields: BillPaymentFields): Promise<Entry> {
-    const { content } = await this.store.request<Doc<SavedEntry>>(
-      saveBillPayment(fields),
-    );
-    const saved = content.data;
+    const saved = await this.sendExpense(saveBillPayment(fields));
     if (fields.new_bill) this.store.markStale('bill-category');
     this.bills.markStale();
     await Promise.all([this.fundsChanged(saved), this.homeSummary.changed()]);
