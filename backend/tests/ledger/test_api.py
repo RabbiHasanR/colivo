@@ -5750,3 +5750,48 @@ def test_expenses_are_asked_for_by_type_paid_from_and_status(
     names = [each["member"]["name"] for each in kept.json()["data"]["entries"]]
     assert names == ["Maruf"]
     assert (moved.status_code, deleted.status_code) == (422, 422)
+
+
+# Add expense reads and sends only what it needs (Phase 5, group 15).
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="acceptance: add expense reads and sends only what it needs",
+)
+def test_a_saved_bill_answers_what_is_still_to_pay_and_no_funds(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Our Flat owes the cook ৳2,500, and Rabbi (owner) holds ৳3,000 of the
+          home fund
+    WHEN  he reads who can pay, then sends ৳1,000 of the cook's bill paid from
+          that cash
+    THEN  everyone is listed by name, him with ৳3,000; the bill's answer says
+          November spent ৳1,000 on bills and still has 1 to pay, ৳1,500, and
+          has no funds
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    cook = cooks_bill(session, flat, clock)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    who_can_pay = client.get("/api/v1/entries/spendable")
+    paid = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(flat.rabbi, session, amount="1000.00", bill_id=str(cook)),
+    )
+
+    assert who_can_pay.status_code == 200, who_can_pay.text
+    assert [
+        (each["name"], each["home_fund"]) for each in who_can_pay.json()["data"]
+    ] == [("Hijam Shusil", "0.00"), ("Maruf", "0.00"), ("Rabbi Hasan", "3000.00")]
+    assert paid.status_code == 201, paid.text
+    answer = paid.json()["data"]
+    assert answer["spent"]["bills"] == "1000.00"
+    assert answer["to_pay"] == {"total": "1500.00", "count": 1}
+    assert answer["funds"] is None
