@@ -17,8 +17,8 @@ import type {
 import type SessionService from '../../services/session';
 import {
   ANOTHER_BILL,
+  billsToChoose,
   lineId,
-  linesLeft,
   toPayChoiceText,
 } from '../../utils/bills';
 import { todayIn } from '../../utils/dates';
@@ -221,16 +221,10 @@ export default class BillForm extends Component<BillFormSignature> {
     return sendsAgain(this.args.entry) && !this.receipt;
   }
 
-  /**
-   * The bills to pay of this month and earlier ones. An Estimated line has
-   * no bill yet: it is there only when it is the one marked paid (B60).
-   */
+  /** The bills to pay of this month and earlier ones. */
   get owed(): ToPayLine[] {
     const { toPay, bill } = this.args;
-    if (!toPay) return [];
-    return linesLeft(toPay).filter(
-      (line) => line.bill_id !== null || lineId(line) === bill,
-    );
+    return toPay ? billsToChoose(toPay, bill) : [];
   }
 
   /**

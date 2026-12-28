@@ -47,11 +47,20 @@ export default class ToPayTab extends Component<ToPayTabSignature> {
    * which only the owner and managers do.
    */
   marksPaid = (line: ToPayLine): boolean =>
-    this.session.isOwnerOrManager || this.givesMoney(line);
+    this.session.isOwnerOrManager || (this.holdsFund && line.bill_id !== null);
 
-  /** Whoever holds home fund cash can give some for a bill entered. */
+  /**
+   * Whoever holds home fund cash can give some for a bill entered, or for an
+   * Estimated one of this month: the payment of an earlier one would count in
+   * the month it is paid (B96).
+   */
   givesMoney = (line: ToPayLine): boolean =>
-    Boolean(this.toPay?.can_pay) && line.bill_id !== null;
+    this.holdsFund &&
+    (line.bill_id !== null || line.month === this.toPay?.months.at(-1));
+
+  get holdsFund(): boolean {
+    return Boolean(this.toPay?.can_pay);
+  }
 
   <template>
     <LoadingCard @title="To pay" @load={{this.read}} @show={{this.show}}>

@@ -20,7 +20,7 @@ interface ToPayRowSignature {
     line: ToPayLine;
     /** I can record it paid (B60). */
     marksPaid: boolean;
-    /** I can give a member money for it, from the home fund I hold (B23). */
+    /** I can give a member money for it, from the home fund I hold (B23, B96). */
     givesMoney: boolean;
   };
 }
@@ -79,7 +79,7 @@ const ToPayRow: TOC<ToPayRowSignature> = <template>
         {{#if @givesMoney}}
           <LinkTo
             @route="authenticated.funds"
-            @query={{hash bill=@line.bill_id move="give" month=null}}
+            @query={{hash bill=(lineId @line) move="give" month=null}}
             class="text-sm font-semibold text-primary hover:text-primary-hover"
             data-test-give-to-member={{@line.name}}
           >Give money to a member</LinkTo>

@@ -147,42 +147,6 @@ module('Integration | Component | expenses/to-pay-tab', function (hooks) {
     assert.dom('[data-test-short-by]').doesNotExist();
   });
 
-  test('Give money to a member opens Move money on that bill, for a holder and a bill entered', async function (assert) {
-    // GIVEN December's To pay has the cook's ৳2,500 entered and
-    //       Landlord rent worked out
-    // WHEN  it shows to a home fund holder, then to a member
-    // THEN  for the holder, Cook's Give money to a member opens Give money
-    //       on Funds, on the cook's bill, and Landlord rent has none; for
-    //       the member, there is none
-    (this.owner as unknown as { setupRouter(): void }).setupRouter();
-    const lines = [
-      toPayLine(),
-      toPayLine({
-        bill_id: null,
-        bill_category: {
-          id: '01a1fd00-0000-7000-8000-0000000000d9',
-          name: 'Landlord rent',
-          bill_class: 'rent',
-          starting: 'landlord_rent',
-        },
-        amount: '15645.00',
-        estimated: true,
-      }),
-    ];
-    worker.use(billsToPayApi(billsToPay({ lines, can_pay: true })));
-    await render(<template><ToPayTab /></template>);
-
-    assert
-      .dom('[data-test-give-to-member="Cook"]')
-      .hasAttribute('href', `/funds?bill=${COOK_BILL_ID}&move=give`);
-    assert.dom('[data-test-give-to-member="Landlord rent"]').doesNotExist();
-
-    worker.use(billsToPayApi(billsToPay({ lines, can_pay: false })));
-    await this.owner.lookup('service:bills').readToPay();
-    await settled();
-    assert.dom('[data-test-give-to-member]').doesNotExist();
-  });
-
   /** Landlord rent, worked out at ৳15,645: no bill entered yet. */
   const estimatedRent = toPayLine({
     bill_id: null,
@@ -194,6 +158,50 @@ module('Integration | Component | expenses/to-pay-tab', function (hooks) {
     },
     amount: '15645.00',
     estimated: true,
+  });
+
+  test("Give money to a member opens Move money on that bill, for a holder; an earlier month's Estimated one has none", async function (assert) {
+    // GIVEN our months are November and December; December's To pay has the
+    //       cook's ৳2,500 entered and Landlord rent Estimated
+    // WHEN  it shows to a home fund holder, then to a member; then November's
+    //       shows to the holder, Landlord rent Estimated there too
+    // THEN  for the holder, December's two open Give money on Funds, on that
+    //       bill, and November's has none, as its payment would count in
+    //       December; for the member, there is none
+    (this.owner as unknown as { setupRouter(): void }).setupRouter();
+    const lines = [toPayLine(), estimatedRent];
+    worker.use(billsToPayApi(billsToPay({ lines, can_pay: true })));
+    await render(<template><ToPayTab /></template>);
+
+    assert
+      .dom('[data-test-give-to-member="Cook"]')
+      .hasAttribute('href', `/funds?bill=${COOK_BILL_ID}&move=give`);
+    assert
+      .dom('[data-test-give-to-member="Landlord rent"]')
+      .hasAttribute(
+        'href',
+        `/funds?bill=${estimatedRent.bill_category.id}.2026-12-01&move=give`,
+      );
+
+    worker.use(billsToPayApi(billsToPay({ lines, can_pay: false })));
+    await this.owner.lookup('service:bills').readToPay();
+    await settled();
+    assert.dom('[data-test-give-to-member]').doesNotExist();
+
+    const november = '2026-11-01';
+    worker.use(
+      billsToPayApi(
+        billsToPay({
+          month: november,
+          lines: [{ ...estimatedRent, month: november }],
+          can_pay: true,
+        }),
+      ),
+    );
+    await this.owner.lookup('service:bills').readToPay(november);
+    await settled();
+    assert.dom('[data-test-to-pay-line="Landlord rent"]').exists();
+    assert.dom('[data-test-give-to-member]').doesNotExist();
   });
 
   const payers: Array<[string, Role, boolean, string[]]> = [

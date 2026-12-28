@@ -12,12 +12,13 @@ import type SessionService from '../../services/session';
 import {
   ANOTHER_BILL,
   billsToChoose,
+  lineId,
   toPayChoiceText,
 } from '../../utils/bills';
 import { todayIn } from '../../utils/dates';
 import { fundOf, heldBy, holdText } from '../../utils/funds';
 import { newId } from '../../utils/ids';
-import { amountToType } from '../../utils/money';
+import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { byName } from '../../utils/names';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
@@ -74,7 +75,7 @@ export default class GiveForm extends Component<GiveFormSignature> {
 
   readonly id = newId();
   @tracked typedPurpose: string | null = this.args.bill ? 'bill' : null;
-  /** Which bill?: a bill to pay's id, or another. */
+  /** Which bill?: a bill to pay's `lineId`, or another. */
   @tracked billId = this.args.bill ?? '';
   /** A bill that isn't in our bills (B67, B69). */
   @tracked another: AnotherBillTyped = BLANK_BILL;
@@ -113,12 +114,13 @@ export default class GiveForm extends Component<GiveFormSignature> {
 
   /** The bills to pay of this month and earlier ones. */
   get lines(): ToPayLine[] {
-    return this.args.toPay ? billsToChoose(this.args.toPay) : [];
+    const { toPay, bill } = this.args;
+    return toPay ? billsToChoose(toPay, bill) : [];
   }
 
   get line(): ToPayLine | undefined {
     return this.isBill
-      ? this.lines.find((each) => each.bill_id === this.billId)
+      ? this.lines.find((each) => lineId(each) === this.billId)
       : undefined;
   }
 
@@ -127,7 +129,7 @@ export default class GiveForm extends Component<GiveFormSignature> {
     return [
       { value: '', label: 'Choose the bill' },
       ...this.lines.map((line) => ({
-        value: line.bill_id ?? '',
+        value: lineId(line),
         label: toPayChoiceText(line, month),
       })),
       ANOTHER_BILL,
@@ -163,6 +165,13 @@ export default class GiveForm extends Component<GiveFormSignature> {
   /** The amount typed; a bill starts at what is left of it. */
   get amount(): string {
     return this.typedAmount ?? amountToType(this.line?.amount);
+  }
+
+  /** An Estimated bill is given for by name, so its real price counts (B96). */
+  get amountHint(): string | undefined {
+    return this.line?.estimated
+      ? `Estimated ${formatTaka(this.line.amount)}. The real price counts when it is paid.`
+      : undefined;
   }
 
   get date(): string {
@@ -205,9 +214,10 @@ export default class GiveForm extends Component<GiveFormSignature> {
     this.typedDate = value;
   }
 
-  /** What it is for: a bill to pay, a new bill, or words; none said, the
-   * API asks for it. */
+  /** What it is for: a bill to pay, a new bill, or words, an Estimated bill's
+   * name among them; none said, the API asks for it. */
   private get paysFor(): Pick<GiveFields, 'bill_id' | 'new_bill' | 'note'> {
+    if (this.line?.estimated) return { note: this.line.name };
     if (this.line) return { bill_id: this.line.bill_id };
     if (this.newBill) return { new_bill: this.newBill };
     const words = this.isAnother ? this.another.name : this.words;
@@ -322,6 +332,7 @@ export default class GiveForm extends Component<GiveFormSignature> {
         >
           <Field
             @label="Amount (৳)"
+            @hint={{this.amountHint}}
             @errors={{get this.fieldErrors "amount"}}
             data-test-field="amount"
             as |id|

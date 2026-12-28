@@ -1142,8 +1142,8 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 
 ### B96 — Give money for an Estimated line
 
-- [x] T96.1 web integration — a home fund holder is offered it on this month's Estimated line, not on an earlier month's; a member isn't
-- [x] T96.2 web integration — the form starts on that bill at its estimate, with the hint, and sends its name as `note`
+- [x] T96.1 web integration — a home fund holder is offered it on this month's Estimated line, not on an earlier month's; a member isn't ✅
+- [x] T96.2 web integration — the form starts on that bill at its estimate, with the hint, and sends its name as `note` ✅
 - [ ] T96.3 web — Pay › opens on that bill _(not selected: B68's tests check it)_
 
 ### B97 — To pay is kept for a minute

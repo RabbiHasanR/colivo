@@ -189,6 +189,50 @@ module('Integration | Component | funds/give-form', function (hooks) {
     assert.dom('[data-test-give-amount]').hasValue('1500');
   });
 
+  test('opened on an Estimated bill, it starts at the estimate and is sent by its name', async function (assert) {
+    // GIVEN Gas isn't entered yet, estimated at ৳1,080
+    // WHEN  Rabbi (owner) opens Give money on it from To pay, and gives
+    //       Maruf the money
+    // THEN  Which bill? is Gas, at ৳1,080; it says the real price counts;
+    //       the give says it is for "Gas", with no bill
+    const sent: GiveFields[] = [];
+    worker.use(saveGiveApi((fields) => giveEntry({ id: fields.id }), sent));
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+    const gas = `${toPay.lines[1]!.bill_category.id}.2026-12-01`;
+    await render(
+      <template>
+        <GiveForm
+          @funds={{funds}}
+          @members={{PEOPLE}}
+          @toPay={{toPay}}
+          @bill={{gas}}
+          @now={{now}}
+        />
+      </template>,
+    );
+
+    assert
+      .dom('[data-test-give-bill] option:checked')
+      .hasText('Gas · Estimated ৳1,080');
+    assert.dom('[data-test-give-amount]').hasValue('1080');
+    assert
+      .dom('[data-test-field="amount"]')
+      .includesText('Estimated ৳1,080. The real price counts when it is paid.');
+    await select('[data-test-give-to]', MARUF.id);
+    await click('[data-test-save-give]');
+
+    assert.deepEqual(sent, [
+      {
+        id: sent[0]!.id,
+        fund_id: HOME_FUND_ID,
+        member_id: MARUF.id,
+        occurred_on: '2026-12-12',
+        amount: '1080',
+        note: 'Gas',
+      },
+    ]);
+  });
+
   const purposes = [
     // [what it is for, the steps that say so, what is sent of it]
     [

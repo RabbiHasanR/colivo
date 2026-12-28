@@ -91,7 +91,7 @@ export function nowOursText(newBill: string | undefined): string {
 interface BillLine {
   bill_id: string | null;
   name: string;
-  bill_category: { bill_class: string };
+  bill_category: { id: string; bill_class: string };
   month: string;
   amount: string;
 }
@@ -106,18 +106,22 @@ export function linesLeft<T>(toPay: {
 
 /**
  * The bills money can be given for or paid toward (B23, B24): those with
- * something left; Estimated lines have no bill yet, so they aren't among
- * them.
+ * something left. An Estimated line has no bill yet: it is there only when
+ * the form opened on it, by its `lineId` (B60, B96).
  */
 export function billsToChoose<T extends BillLine>(
   toPay: Parameters<typeof linesLeft<T>>[0],
+  openedOn?: string | null,
 ): T[] {
-  return linesLeft(toPay).filter((line) => line.bill_id !== null);
+  return linesLeft(toPay).filter(
+    (line) => line.bill_id !== null || lineId(line) === openedOn,
+  );
 }
 
 /**
- * What Mark paid opens the form on (Phase 5, B60): the line's bill, or for
- * an Estimated one, which has none yet, its bill category and month.
+ * What Mark paid and Give money open on (Phase 5, B60, B96): the line's
+ * bill, or for an Estimated one, which has none yet, its bill category and
+ * month.
  */
 export function lineId(line: {
   bill_id: string | null;
