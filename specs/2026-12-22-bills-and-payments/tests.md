@@ -1148,8 +1148,8 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 
 ### B97 — To pay is kept for a minute
 
-- [x] T97.1 web acceptance — opened again, it asks for nothing
-- [x] T97.2 web unit — service: it is read again after our own fund move, groceries from a fund, rent change or fund keeper change (parameterised)
+- [x] T97.1 web acceptance — opened again, it asks for nothing ✅
+- [x] T97.2 web unit — service: it is read again after our own fund move, groceries from a fund, rent change or fund keeper change (parameterised; the landlord renamed too, added while building) ✅
 - [ ] T97.3 web — after a bill is added or paid _(not selected: T91 and T93 check it)_
 
 ### B98 — The next expenses load on scrolling

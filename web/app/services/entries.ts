@@ -683,9 +683,9 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * A save or a decision that moved a fund's cash: the funds, and what each
-   * member can spend, are read again when next shown (Phase 5, B91). The
-   * funds on screen take the answer's (B61); a new expense's has none (B93).
+   * A save or a decision that moved a fund's cash: the funds, what each
+   * member can spend, and To pay, which says what the home fund has, are read
+   * again when next shown (Phase 5, B91, B97). The funds on screen take the answer's (B61); a new expense's has none (B93).
    */
   private async fundsChanged({
     fund,
@@ -694,6 +694,7 @@ export default class EntriesService extends Service {
   }: SavedEntry): Promise<void> {
     if (!fund && !funds) return;
     this.store.markStale('spendable');
+    this.store.markStale('bills-to-pay');
     if (funds) await this.funds.showSaved(funds, monthOf(occurred_on));
     else this.store.markStale('fund');
   }

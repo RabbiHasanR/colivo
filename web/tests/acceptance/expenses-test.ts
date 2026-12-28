@@ -287,8 +287,8 @@ module('Acceptance | expenses', function (hooks) {
     // WHEN  Rabbi (owner) opens Expenses, then Groceries, then To pay, then
     //       All and To pay again
     // THEN  Expenses reads the entries and the cards, which say what is
-    //       still to pay; Groceries reads its rows; To pay reads the bills,
-    //       each time, and no entries
+    //       still to pay; Groceries reads its rows; To pay reads the bills
+    //       and no entries, and nothing within a minute of that
     const log = requestLog();
     worker.use(
       log.handler,
@@ -318,12 +318,11 @@ module('Acceptance | expenses', function (hooks) {
     await click('[data-test-expenses-tab="to-pay"]');
     assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
     assert.dom('[data-test-to-pay-line="Cook"]').includesText('৳2,500');
+    log.clear();
     await click('[data-test-expenses-tab="all"]');
     await click('[data-test-expenses-tab="to-pay"]');
-    assert.deepEqual(await log.sent(), [
-      'GET bills/to-pay',
-      'GET bills/to-pay',
-    ]);
+    assert.deepEqual(await log.sent(), []);
+    assert.dom('[data-test-to-pay-line="Cook"]').includesText('৳2,500');
   });
 
   test('To pay opened directly reads its bills and the cards, once each, and no entries', async function (assert) {

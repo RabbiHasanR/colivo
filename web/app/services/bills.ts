@@ -5,7 +5,6 @@ import {
   editBill,
   getBill,
   getBillsToPay,
-  getBillsToPayAgain,
   removeBill,
   type Bill,
   type BillEditFields,
@@ -54,7 +53,7 @@ export default class BillsService extends Service {
   async toPayIn(month?: string): Promise<BillsToPay> {
     const isThisMonth = month === thisMonth(new Date(), DEFAULT_TIME_ZONE);
     const { content } = await this.store.request<Doc<BillsToPay>>(
-      getBillsToPayAgain(isThisMonth ? undefined : month),
+      getBillsToPay(isThisMonth ? undefined : month),
     );
     return { ...content.data };
   }
@@ -66,8 +65,9 @@ export default class BillsService extends Service {
     this.entries.showStillToPay(toPay);
   }
 
-  /** Read a month's bills to pay and put them on screen. */
+  /** Read a month's bills to pay again now, kept or not, for the screen. */
   async readToPay(month?: string): Promise<void> {
+    this.store.markStale('bills-to-pay');
     this.showToPay(await this.toPayIn(month), month);
   }
 

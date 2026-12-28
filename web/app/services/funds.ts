@@ -69,6 +69,8 @@ export default class FundsService extends Service {
     const { content } = await this.store.request<Doc<Fund>>(
       saveKeepers(id, membershipIds),
     );
+    // To pay says who can pay from the home fund (Phase 5, B97).
+    this.store.markStale('bills-to-pay');
     return content.data;
   }
 }

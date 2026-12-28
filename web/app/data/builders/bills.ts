@@ -18,19 +18,10 @@ const BILL: Records = { resource: 'bill' };
 /** What is left to pay in a month, named by the month. */
 const TO_PAY: Records = { resource: 'bills-to-pay', id: 'month' };
 
-/** Bills to pay for a month, or this month (B13), to choose from (B91). */
+/** Bills to pay for a month, or this month (B13), kept for a minute (B97). */
 export function getBillsToPay(month?: string) {
   const path = month ? `bills/to-pay?month=${month}` : 'bills/to-pay';
   return readRequest(path, TO_PAY);
-}
-
-/**
- * The same, always read from the API: To pay shows what is owed now, and
- * anyone may have paid a bill meanwhile (B74).
- */
-export function getBillsToPayAgain(month?: string) {
-  const read = getBillsToPay(month);
-  return { ...read, cacheOptions: { ...read.cacheOptions, reload: true } };
 }
 
 /**

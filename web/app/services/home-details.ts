@@ -67,8 +67,7 @@ export default class HomeDetailsService extends Service {
       const { started_on } = landlord;
       this.store.updateIfRead('contact', landlord.id, { started_on });
     }
-    // The landlord's rent changes the rooms table's gap: read when next shown.
-    if (changes.rent) this.store.markStale('room');
+    if (changes.rent) this.rentChanged();
     return content.data;
   }
 
@@ -77,9 +76,17 @@ export default class HomeDetailsService extends Service {
     const { content } = await this.store.request<Doc<HomeDetails>>(
       changeRent(change),
     );
-    // From this month it changes the rooms table's gap and share.
-    this.store.markStale('room');
+    this.rentChanged();
     return content.data;
+  }
+
+  /**
+   * The landlord's rent changes the rooms table's gap and share, and what is
+   * to pay (Phase 5, B97): both are read when next shown.
+   */
+  private rentChanged(): void {
+    this.store.markStale('room');
+    this.store.markStale('bills-to-pay');
   }
 
   /** Remove a rent change that hasn't started (B101). */
@@ -110,9 +117,11 @@ export default class HomeDetailsService extends Service {
       setLandlord(fields),
     );
     this.showLandlord(content.data.id);
-    // Contacts lists them at once; Bills' "Paid to" is read when next shown.
+    // Contacts lists them at once; the "Paid to" of our bills and of the bills
+    // to pay is read when next shown.
     this.store.addToList(listContacts(), 'contact', content.data.id);
     this.store.markStale('bill-category');
+    this.store.markStale('bills-to-pay');
     return content.data;
   }
 

@@ -25,8 +25,7 @@ interface ToPayTabSignature {
  * Expenses → To pay (colivo-design/web/WebBillsToPay.html; Phase 5, B60):
  * what the home still owes in a month, then from earlier months, their
  * total, and how much the home fund is short by (B15), all as the server
- * works them out (B13). It reads them each time it opens, as anyone may
- * have paid one meanwhile (B74).
+ * works them out (B13). They are kept for a minute, as every list is (B97).
  */
 export default class ToPayTab extends Component<ToPayTabSignature> {
   @service declare bills: BillsService;
