@@ -510,8 +510,48 @@ all sent at once.
   correction or a return, which changes another row, reads the list again
   from its first page.
 - **To pay reads no expenses:** it reads its bills and the cards.
-- **+ Add expense reads what each member can spend** when it opens.
+- **+ Add expense reads what each member can spend** when it opens _(kept for
+  a minute since group 15)_.
 - **Funds' list stays whole for now;** it gets pages in a group of its own.
+
+### Add expense reads and sends only what it needs (group 15)
+
+Asked for by the user on 28 Dec 2026, from the manual checks: + Add expense
+made five requests each time it opened, whatever was being added; saving a
+bill or household things read the bills to pay again; and a kind of expense
+that is neither had no clear place. Measured on the user's home: the answer to
+groceries paid from a fund is 13.9 KB, 12.6 KB of it the funds, which Expenses
+doesn't show; its row is 0.6 KB.
+
+- **The form opens with one request:** who can pay, and what each of them can
+  spend. Groceries need nothing else.
+- **Each choice reads its own the first time it is chosen:** A bill reads our
+  bills, the contacts and the bills to pay; Household things and Something
+  else read our bills only.
+- **What was read is kept for a minute,** as every read is: opening the form
+  again, or going back to a choice, asks for nothing. After that the form
+  still opens at once and reads again behind it.
+- **What someone can spend may be up to a minute old,** if another person
+  spent meanwhile. A save or decision of our own that moves a fund's cash has
+  it read again. The server checks every save, so an old amount can only lead
+  to a refusal; the form then says so, keeps what was typed and reads its
+  choices again.
+- **A save makes one request.** Its answer has the new row, what the month
+  spent and what is still to pay. The other reads that stay:
+  - the list, when the form was opened from To pay, which had not read it;
+  - the cards, with a filter on (group 14), or when the expense is of another
+    month than the one on screen;
+  - the bills to pay, when a bill not paid yet is added: it opens To pay.
+- **An Estimated line marked paid** still makes two saves (group 10), with no
+  read between them.
+- **Bills to pay already on screen aren't read again** for the form, also when
+  the address names this month.
+- **Something else** is a fourth choice, for what is neither groceries, a bill
+  nor for the house: its name in one's own words, an amount and a receipt. It
+  is an expense like **+ Another bill**'s: under Household, by its own name,
+  shared equally. The owner and managers can save it to our bills for next
+  time. It is always paid: what isn't paid yet stays under A bill, as
+  **+ Another bill**.
 
 ### History
 
@@ -550,6 +590,7 @@ these replace them. Entry page, Return or exchange and Reject stay.
 | Expenses (group 12) | `WebExpenses.html` | The amount of a rejected or withdrawn expense is grey and struck through, which the mockup doesn't show: the user took the amounts for a wrong total (27 Dec 2026). The status tag still says why. Nothing else on the page changes. |
 | Expenses (group 13) | `WebExpenses.html` | The first three cards follow the filters, and their notes say when what they add up isn't counted. The cards themselves aren't in the mockup (group 10); their look doesn't change. |
 | Expenses (group 14) | `WebExpenses.html` | **Show more** under the table, centred, in the look of our second button; it says "Loading…" and can't be pressed while it reads. The mockup has no such button: the user agreed (28 Dec 2026). |
+| Add expense (group 15) | none: the choices aren't in the mockups (group 10) | A fourth choice, **Something else**, after Household things: **What was it?** (e.g. "Eid party"), then the amount, date, who paid, paid from and receipt. The owner and managers also have **Save it to our bills for next time** with its type, which starts at Other. No Which bill?, Is it paid? or Paid to. The user agreed to the choice (28 Dec 2026); the fields are to approve at Gate 2. |
 | Add expense       | `WebExpenses.html`, `WebPayBill.html`, `WebIPaid.html`, `colivo-design/mobile/Bazar.html` | One popup (`?add=`) for groceries, bills and household things, instead of four forms. **+ Another bill** and **Save it to our bills for next time** are new. "Given money + my pocket" goes: "Anything above it comes from your pocket." stands under the fund's part. The mockup's worked-out "From my pocket: ৳190" is left out: the web never subtracts money. The fund's part starts empty, with "Up to ৳1,500. Leave empty to use all you can.". A bill has **Paid to**, which the mockup lacks (FR-111); household things don't. Ends with "Gave rent or money to someone at home? Use Funds ›". The bills, their type, who paid and paid from are drop-downs, not the mockup's pills; the total of priced items shows in the Amount box, and the first item row starts empty; Cancel is below the Funds line. Opened from money I hold or was given (Home's "I spent from the fund", **Spend ›** and **Pay ›**), Paid from starts at that money. |
 | Funds             | `WebGroceryFund.html`                                                                     | One page at `/funds`, in the nav for everyone. A card per fund with its holders replaces the stat cards, Who holds the funds and With shoppers; one list replaces Money put in and Waiting to be confirmed. Spent from the fund goes: Expenses filtered by Paid from shows it. My turn to confirm shows at the top with Home's words and buttons (Confirm, Not received), not the mockup's "Yes, I got it". Money given to me shows with Home's card (Spend ›, Pay ›, Hand back ›), for the owner and managers too, not the mockup's "Hand it back". The list can also be narrowed to one person, and says "added by" when someone else recorded it. After a save the list goes back to All.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Move money        | `WebIPaid.html`, `WebGiveMoney.html`, `WebHandover.html`, `WebPayments.html`              | One popup (`?move=`) instead of five forms. **Something else** and **+ Another bill** are new. People, bills, the bill's type and the method are drop-downs, not the mockup's pills; a bill reads "Cook · ৳1,500 to pay", as in Add expense. The mockup leaves out moving cash into the other fund; it stays, for the owner and managers (FR-105), as **Where does it go?** (Same fund, or the other one). The −/+ ৳50 buttons and the explanation boxes of the old pages go; the API refuses more than is held. `fund` and `bill` in the address open it on the right one. A refund says "Not an expense: it gives a member back money they paid in. It lowers the home fund and what they have paid, once they confirm they got it." Ends with "Paid a shop, the landlord or a company? Use Expenses ›".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -645,6 +686,19 @@ sends it back as it is and never reads it. A `member_id` of another home keeps
 nothing. `EntryRowOut` and `EntryOut` lose `counted`, and `SavedEntryOut` loses
 `spendable_by`: nothing reads them any more.
 
+**Group 15.** No endpoint is added:
+
+| Method | Path | Request | Response |
+| ------ | ---- | ------- | -------- |
+| GET | `/entries/spendable` _(changed)_ | — | 200 every current member, A to Z, those with nothing to spend included. Each gains `name` |
+| POST | `/entries/groceries`, `/entries/bills` _(changed)_ | as before | 201, or 200 for a retry, `SavedExpenseOut`: an `EntryRowOut` with `spent` and `to_pay`. Loses `funds` and the fields only an entry's page shows |
+| POST, PUT | the other saves and decisions of an entry _(changed)_ | as before | `SavedEntryOut` gains `to_pay` |
+
+`to_pay` is the `total` and `count` that `GET /entries/summary` answers for the
+entry's month; null when the entry isn't a bill paid. Request bodies don't
+change: they carry only what was typed. **Something else** is sent as
+**+ Another bill** is: Household with its name as `note`, or `new_bill`.
+
 ## Data model changes
 
 Agreed with the user at Gate 0 on 22 Dec 2026. The full schema and the ER
@@ -686,6 +740,7 @@ diagram are in [data-model.md](../data-model.md); the decision is under
 - **Groups 12 and 13 change no table and need no migration** (27 Dec 2026).
 - **Group 14 adds one index,** `entry(home_id, occurred_on, created_at, id)`,
   and changes no column (agreed with the user on 28 Dec 2026).
+- **Group 15 changes no table and needs no migration** (28 Dec 2026).
 
 ## Decisions
 
@@ -769,6 +824,18 @@ diagram are in [data-model.md](../data-model.md); the decision is under
 | Loading more | A Show more button | User's choice. Works with a keyboard, and the page's end stays reachable. Rejected: loading while scrolling |
 | Cost | A filter or tab makes a request, where it was at once | Kept for a minute, as every read is |
 | The index | Not partial, no kind in it | Every home's month is read in this order, Funds' too |
+
+**Group 15** (28 Dec 2026):
+
+| Decision | Choice | Why |
+| -------- | ------ | --- |
+| When the form reads | Each choice its own, when first chosen | User's choice. Rejected: one answer with every choice's data, which groceries don't need and which would repeat our bills and contacts, already kept for their own pages |
+| How fresh spendable money is | Kept for a minute | User's choice; it replaces B85's read at every opening. The server's checks don't change, so nothing can be overspent |
+| Who can pay | Names come with the spendable money | One request instead of two, and the form no longer reads everyone's phone, room and photo link for a list of names |
+| What a saved expense answers | Its row, `spent` and `to_pay` | Expenses shows nothing else. Funds reads its cash again when next opened. Decisions keep `funds`: Home shows them |
+| How Still to pay is updated | `to_pay` in the answer | The same way as `spent`; replaces reading all the bills to pay for two numbers |
+| To pay | Still read each time it opens (B74) | It is where bills are chosen to be paid |
+| A new kind of expense | A fourth choice, **Something else** | User's choice. Rejected: a button for each kind saved, which grows without end and needs one more request to open |
 
 ## Constraints
 

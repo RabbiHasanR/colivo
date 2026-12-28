@@ -617,7 +617,62 @@ Added on 28 Dec 2026, asked for by the user, before the merge
 - `scripts/screens.mjs`: the new answers; a long month.
 - **End-to-end:** no new journey; every earlier one still passes.
 
-## 15. Verify again and document
+## 15. Add expense reads and sends only what it needs (slice 13)
+
+Added on 28 Dec 2026, asked for by the user, before the merge
+([requirements.md → Add expense reads and sends only what it needs](requirements.md#add-expense-reads-and-sends-only-what-it-needs-group-15)).
+
+- **Behaviours:** B89–B95.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_a_saved_bill_answers_its_row_and_what_is_still_to_pay`;
+  web `web/tests/acceptance/add-expense-test.ts` › Add expense asks only for
+  what the choice needs, and a save makes one request.
+- **Tables:** none.
+
+### Backend
+
+- `ledger/schemas.py`: `MemberSpendableOut` gains `name`; `SavedExpenseOut`
+  (`EntryRowOut` with `spent` and `to_pay`); `SavedEntryOut` gains `to_pay`.
+- `ledger/service.py`: `spendable_by` keeps every current member;
+  `record_groceries` and `record_bill_payment` answer `SavedExpenseOut`, a
+  retry included, and no longer work out the funds. What is still to pay comes
+  from `still_owed` and `to_pay_summary`, as the cards' does.
+- `ledger/router.py`: the two saves' response types.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `data/builders/entries.ts`, `data/builders/bills.ts`, `data/schemas.ts`:
+  spendable money and the bills to pay become cached reads, each with a type of
+  its own to mark stale. To pay's tab still reads each time (`reload`).
+- `components/expenses/add-expense-dialog.gts`: reads who can pay as it opens;
+  each choice's form is in a loading card that reads its own. **Something
+  else** joins the choices.
+- `components/expenses/bill-form.gts`: opens on a thing named in one's own
+  words, without Which bill?, Is it paid? or Paid to.
+- `services/bills.ts`: `toPayNow` uses the bills on screen when they are this
+  month's, however the month was asked for. `changed` takes `to_pay` from the
+  answer and reads the bills only where they are shown.
+- `services/entries.ts`: a save or a decision puts `to_pay` on the cards; one
+  that moves a fund's cash marks spendable money and the funds stale; a refused
+  save marks the form's choices stale.
+- `services/members.ts`: a member added, renamed, deactivated or reactivated
+  marks who can pay stale.
+- `scripts/screens.mjs`: the new answers; Something else.
+- **End-to-end:** no new journey; every earlier one still passes.
+
+### To settle at the design sketch
+
+- How the form shows choices read again after a refusal without losing what was
+  typed.
+- How an Estimated line's bill is added without reading the bills to pay.
+- Every existing test that lists the form's or a save's requests, or reads
+  `funds` from a saved expense, is listed in `tests.md` for approval at Gate 2.
+
+## 16. Verify again and document
 
 - Run [validation.md](validation.md) in full, `/security-review` included,
   then the manual checks with the user on the new pages.
@@ -639,8 +694,8 @@ thing, now fixed: a popup opened from a table row cut its text off. Also
 fixed: a rejected payment could be sent again after its bill was removed
 (T28.19)._
 
-**Left, once group 14 is built:** the automated checks again, a
-`/security-review` of `GET /entries/moves` and group 14's endpoints, the layout check of Expenses and
-Funds, every manual check (groups 12's to 14's included), the `specs/tech-stack.md`
+**Left, once group 15 is built:** the automated checks again, a
+`/security-review` of `GET /entries/moves` and groups 14 and 15's endpoints, the layout check of Expenses and
+Funds, every manual check (groups 12's to 15's included), the `specs/tech-stack.md`
 line and `specs/roadmap.md`'s "as built" note for group 12, then
 `/changelog`.

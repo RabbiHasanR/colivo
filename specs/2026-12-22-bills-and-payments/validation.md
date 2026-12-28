@@ -343,7 +343,7 @@ no request".
   month by the server, together with the cursor. [backend] [web]
 - B84 — The cards come from their own answer, for the filters chosen; Still to
   pay and who paid something don't depend on them. [backend] [web]
-- B85 — What each member can spend is read when + Add expense opens, and only
+- B85 — _(replaced by B89 and B91 in group 15)_ What each member can spend is read when + Add expense opens, and only
   then. [backend] [web]
 - B86 — Show more adds the next 30 under the rows on screen and goes when
   there are none left. If it can't read them, it says so and can be pressed
@@ -353,6 +353,34 @@ no request".
 - B88 — A saved or decided expense shows at its place, or leaves the list,
   without reading the list; the cards are right after it, whatever the filter.
   [web]
+
+### Add expense reads and sends only what it needs (group 15)
+
+Added on 28 Dec 2026, from the manual checks. B89 and B91 replace B85.
+
+- B89 — + Add expense opens with one request: every current member's name and
+  what they can spend. Groceries need no other. [backend] [web]
+- B90 — A bill reads our bills, the contacts and the bills to pay when it is
+  first chosen; Household things and Something else read our bills only.
+  [web]
+- B91 — Opened or chosen again within a minute, they are asked for nothing.
+  After our own save or decision that moves a fund's cash, what each member can
+  spend is read again when the form next opens. [web]
+- B92 — Bills to pay on screen for this month aren't read again by the form,
+  whether or not the address names the month. [web]
+- B93 — Saving groceries, a bill paid or household things makes one request.
+  Its answer has the row, what its month spent and, for a bill paid, what is
+  still to pay, and no funds; the cards and To pay's number are right after it.
+  So they are after a bill paid is confirmed, rejected or withdrawn, without
+  reading the bills to pay. The list is read only when it wasn't on screen, and
+  the cards only with a filter on or for another month. [backend] [web]
+- B94 — A save refused because someone else paid the bill or spent the money
+  meanwhile says so and keeps what was typed, and the form's choices are read
+  again. [web]
+- B95 — **Something else** records an expense by the name typed: under
+  Household, shared equally and shown by that name everywhere. A name is
+  required. The owner and managers can save it to our bills in the same save;
+  a member isn't offered it. [web]
 
 ### Across the phase
 
@@ -390,17 +418,17 @@ test is ✅, each unticked test has its reason, and no `xfail` or
 403 for a member naming another buyer, the exact fields of `EntryOut`,
 `FundOut` and `/home/summary`, and `GET /entries` listing every row) is
 named in `tests.md` with what changed and why, and was approved at Gate 2.
-Groups 1, 9 and 15 have no behaviours of their own. The web tests of the
+Groups 1, 9 and 16 have no behaviours of their own. The web tests of the
 pages groups 10 and 11 replace are each listed with where their behaviour is
 tested now; none is dropped without that.
 
 Group 12 (B74 to B78) was approved at Gate 2 on 27 Dec 2026, and groups 13 (B79
-to B81) and 14 (B82 to B88) on 28 Dec 2026; the automated checks above run
-again once group 14 is built.
+to B81) and 14 (B82 to B88) on 28 Dec 2026. Group 15 (B89 to B95) is still to
+be approved there; the automated checks above run again once it is built.
 
 ## Manual checks
 
-Run these after group 14, on the new pages. Where a step of groups 2 to 8
+Run these after group 15, on the new pages. Where a step of groups 2 to 8
 names a page that has gone:
 
 | The step says                                   | Use                                    |
@@ -476,6 +504,12 @@ names a page that has gone:
      Show more; press it until it goes: no row is there twice. Choose a member
      whose expenses are all old: they show at once. In the Network tab, Show
      more asks only for `entries`, and To pay doesn't ask for it at all.
+   - Group 15: with the Network tab open, press + Add expense: only `spendable`
+     is asked for. Choose A bill: `bill-categories`, `contacts` and `to-pay`.
+     Close it and open it again within a minute: nothing. Save household things
+     from the All tab: one request, and the cards are right. As Rabbi, add
+     Something else "Eid party" ৳500 and save it to our bills: it is in the
+     list, and under Bill types.
    - Ask someone who hasn't used Colivo to add groceries, pay their rent and
      hand over cash without help. Note where they stop.
    - Enter Rabbi's October 2026 groceries, internet bill and rent: Home's I

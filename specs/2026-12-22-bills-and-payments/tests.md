@@ -296,7 +296,7 @@ Web acceptance: `web/tests/acceptance/fix-and-resend-test.ts` › a member fixes
 - [ ] T28.14 web — Withdraw on a rejected entry _(not selected: the button follows `can_withdraw`, covered by Phase 4's entry-actions tests; T28.4 sets the flag)_
 - [x] T28.17 web unit — a bill paid confirmed, rejected or withdrawn has the bills on screen read again ✅ _(added 24 Dec: they kept showing the old amounts)_
 - [x] T28.18 unit — `test_a_bill_paid_edited_to_name_a_contact_the_home_cant_pay_is_refused` (another home's → 404; one who left → 400) ✅ _(added in the security review: the edit didn't check whom it was paid to)_
-- [x] T28.19 unit — `test_a_rejected_payment_of_a_bill_removed_since_isnt_sent_again` (400 "This bill was removed."; it stays rejected) ✅ _(added in group 15, asked for by the user: it could be sent again and confirmed on the removed bill)_
+- [x] T28.19 unit — `test_a_rejected_payment_of_a_bill_removed_since_isnt_sent_again` (400 "This bill was removed."; it stays rejected) ✅ _(added in group 16, then the last one, asked for by the user: it could be sent again and confirmed on the removed bill)_
 
 ### B29 — Sending again with the old receipt is refused (400); only the sender can (403)
 
@@ -990,7 +990,7 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › a long month comes i
 - [x] T82.2 unit — `test_rows_made_at_the_same_moment_are_split_between_pages` (the id decides) ✅
 - [x] T82.3 integration — a cursor that isn't ours answers 400 ✅
 - [x] T82.4 unit — `test_a_page_takes_the_same_queries_however_many_entries_follow_it` ✅
-- [ ] T82.5 unit — the index is used _(not selected: Postgres chooses, and with few rows it doesn't; checked by hand with EXPLAIN in group 15)_
+- [ ] T82.5 unit — the index is used _(not selected: Postgres chooses, and with few rows it doesn't; checked by hand with EXPLAIN in group 16)_
 
 ### B83 — Filters on the server
 
