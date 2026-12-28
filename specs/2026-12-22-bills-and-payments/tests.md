@@ -1132,3 +1132,87 @@ Web:
 - `services/entries`: "a confirmed bill's save sets what the month spent from the answer…" no longer expects `GET bills/to-pay`. The two "a decision on a bill paid…" tests become T93.4. "groceries from the home fund have the bills to pay on screen read again…" (T60.8) goes: To pay reads them each time it opens, which its own test checks.
 
 Any other test found to need a change while building is brought to the user first.
+
+## Group 16 — Paid to on every expense, and a quicker To pay
+
+_Approved at Gate 2 (28 Dec 2026). B96 to B98 are web only and built first._
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_groceries_paid_to_someone_new_put_them_in_contacts` (Rabbi saves groceries paid to a new "Karim Store" with a phone: the entry names them, they are on Contacts as Other, and the same save sent again adds no one)
+Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is paid to someone new (Rabbi adds groceries paid to + Someone new: one save, the entry's page names Karim Store, and the form then offers them)
+
+### B96 — Give money for an Estimated line
+
+- [x] T96.1 web integration — a home fund holder is offered it on this month's Estimated line, not on an earlier month's; a member isn't
+- [x] T96.2 web integration — the form starts on that bill at its estimate, with the hint, and sends its name as `note`
+- [ ] T96.3 web — Pay › opens on that bill _(not selected: B68's tests check it)_
+
+### B97 — To pay is kept for a minute
+
+- [x] T97.1 web acceptance — opened again, it asks for nothing
+- [x] T97.2 web unit — service: it is read again after our own fund move, groceries from a fund, rent change or fund keeper change (parameterised)
+- [ ] T97.3 web — after a bill is added or paid _(not selected: T91 and T93 check it)_
+
+### B98 — The next expenses load on scrolling
+
+- [x] T98.1 web integration — near the end of the list the next page loads once, and the button goes on the last page
+- [x] T98.2 web integration — far from the end, nothing is asked for until it is scrolled to
+- [x] T98.3 web integration — after a failed read it says so and waits for a press
+
+### B99 — Every expense can name whom it was paid to
+
+- [x] T99.1 unit — groceries keep the contact, or no one
+- [x] T99.2 unit — groceries refuse a contact who left (400)
+- [x] T99.3 integration — another home's contact on groceries is 404
+- [x] T99.4 unit — a changed contact on groceries is in their history (parameterised: edit, correction)
+- [x] T99.5 unit — the database allows Paid to on groceries and bills only
+- [x] T99.6 web integration — each choice has Paid to and sends it
+- [x] T99.7 web integration — groceries' page shows whom they were paid to, and Edit starts with them
+
+### B100 — No one named is kept
+
+- [x] T100.1 unit — a bill with a usual contact, sent `null`, names no one; left out, it names the usual one
+- [x] T100.2 unit — an edit and a correction take the contact off; left out, they keep it (parameterised)
+- [x] T100.3 web integration — No one named on a bill with a usual contact sends `null`
+
+### B101 — Someone new
+
+- [x] T101.1 unit — they are saved as Other, from today, with or without a phone, and in the history
+- [x] T101.2 unit — a refused save adds no contact
+- [x] T101.3 integration — a member or fund keeper is refused (403) on groceries, a bill paid, an edit and a correction (parameterised)
+- [x] T101.4 integration — a contact and someone new together are 422
+- [x] T101.5 web integration — the owner and managers are offered it, with Name and Phone; a member isn't
+- [x] T101.6 web integration — a bad phone shows under Phone, and what was typed stays
+- [ ] T101.7 web — the contacts are read again _(not selected: in the web acceptance test)_
+
+### B102 — An unpaid bill keeps whom it is owed to
+
+- [x] T102.1 unit — it starts as the usual contact, or the one or no one sent
+- [x] T102.2 unit — changing the usual contact later leaves it as it is
+- [x] T102.3 unit — its payment gets the bill's contact, or no one if they left
+- [x] T102.4 unit — an edit changes it, with history
+- [x] T102.5 integration — another home's contact on a new bill is 404
+- [x] T102.6 web integration — Not paid yet asks and sends it
+- [x] T102.7 web integration — the bill's page changes it
+- [ ] T102.8 — the migration fills old bills _(not selected: checked by hand on a copy of the development database)_
+
+### B103 — A saved bill's usual contact
+
+- [x] T103.1 unit — saved with a payment or an unpaid bill, it keeps the contact, someone new included (parameterised)
+- [ ] T103.2 web _(not selected: the server does it; T99.6 checks the request)_
+
+### Choices (approved at Gate 2)
+
+- The form sends the contact it shows, so what is seen is what is saved. It leaves the field out only when no one is shown and it wasn't touched.
+- Contacts load as Add expense opens, beside who can pay: every choice needs them.
+- Give money for an Estimated line starts at the estimate, which can be changed.
+- Two contacts may have the same name, as on Contacts.
+- To pay's read, kept or not, says what Still to pay is, so the card and the table agree.
+
+### Tests that change (approved at Gate 2)
+
+- `test_models.py`: `test_the_database_refuses_bill_fields_on_other_kinds` uses money put in for Paid to, not groceries. Tests that make a `Bill` row directly may set its contact.
+- `to-pay-tab-test.gts`: Give money to a member opens Move money on that bill (T96.1: Landlord rent has it too).
+- `expenses-page-test.gts`: Show more reads the next page (T98.1: by itself); when Show more can't read (T98.3: the first read is by itself).
+- `expenses-test.ts`: a long month comes in pages (no press); the bills to pay are read only when To pay opens (T97.1); Add expense asks for who can pay, and each choice for its own (the contacts at opening).
+- `add-expense-test.ts`: Add expense asks only for what the choice needs (the same).
+- `add-expense-dialog-test.gts`: each choice shows only its own fields (Paid to in each); when A bill can't be read (our bills fail, not the contacts).
