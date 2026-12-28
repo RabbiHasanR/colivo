@@ -1160,11 +1160,11 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 
 ### B99 — Every expense can name whom it was paid to
 
-- [x] T99.1 unit — groceries keep the contact, or no one
-- [x] T99.2 unit — groceries refuse a contact who left (400)
-- [x] T99.3 integration — another home's contact on groceries is 404
-- [x] T99.4 unit — a changed contact on groceries is in their history (parameterised: edit, correction)
-- [x] T99.5 unit — the database allows Paid to on groceries and bills only
+- [x] T99.1 unit — groceries keep the contact, or no one ✅
+- [x] T99.2 unit — groceries refuse a contact who left (400) ✅
+- [x] T99.3 integration — another home's contact on groceries is 404 ✅
+- [x] T99.4 unit — a changed contact on groceries is in their history (parameterised: edit, correction) ✅
+- [x] T99.5 unit — the database allows Paid to on groceries and bills only ✅
 - [x] T99.6 web integration — each choice has Paid to and sends it
 - [x] T99.7 web integration — groceries' page shows whom they were paid to, and Edit starts with them
 

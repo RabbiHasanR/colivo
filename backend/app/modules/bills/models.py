@@ -103,6 +103,9 @@ class Bill(TableBase, table=True):
     due_on: date | None = None
     # "October salary".
     note: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # Whom it is owed to; none is no one. Its category's contact when added, and
+    # a later change of that leaves it as it is (Phase 5, B102).
+    paid_to_contact_id: uuid.UUID | None = Field(default=None, foreign_key="contact.id")
     # Who added it.
     created_by: uuid.UUID = Field(foreign_key="membership.id")
     # Added by mistake: removed while nothing is paid or waiting on it.

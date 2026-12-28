@@ -5826,3 +5826,27 @@ def test_groceries_paid_to_someone_new_put_them_in_contacts(
         (each["name"], each["kind"], [method["shown"] for method in each["methods"]])
         for each in contacts
     ] == [("Karim Store", "other", ["01911-223344"])]
+
+
+def test_groceries_paid_to_another_homes_contact_answer_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Old Fort, another home, has a shop among its contacts
+    WHEN  Maruf (member of Our Flat) records groceries paid to that shop
+    THEN  it answers 404 and nothing is saved
+    """
+    theirs = a_contact(session, member_of_old_fort(session).home_id, "Their shop")
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = groceries(a_receipt(session, flat.maruf)).model_dump(
+        mode="json", exclude_unset=True
+    ) | {"paid_to_contact_id": str(theirs.id)}
+
+    response = client.post("/api/v1/entries/groceries", json=body)
+
+    assert response.status_code == 404, response.text
+    assert session.exec(select(Entry)).all() == []

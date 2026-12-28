@@ -393,26 +393,36 @@ def test_only_money_put_in_has_a_members_confirmation(
         (EntryKind.BILL, {"receipt_id": None}, "ck_entry_receipt"),
         (EntryKind.BILL, {"holder_id": "maruf"}, "ck_entry_holder"),
         (EntryKind.GROCERY, {"bill_id": "bill"}, "ck_entry_bill_kind"),
-        (EntryKind.GROCERY, {"paid_to_contact_id": "contact"}, "ck_entry_paid_to_kind"),
+        (
+            EntryKind.FUND_IN,
+            {
+                "paid_to_contact_id": "contact",
+                "fund_id": "fund",
+                "holder_id": "rabbi",
+                "note": None,
+            },
+            "ck_entry_paid_to_kind",
+        ),
     ],
     ids=[
         "a bill paid without its category",
         "a bill paid without a receipt",
         "a bill paid with a holder",
         "groceries paying a bill",
-        "groceries with a Paid to",
+        "money put in with a Paid to",
     ],
 )
 def test_the_database_refuses_bill_fields_on_other_kinds(
     session: Session,
     flat: Flat,
+    funds: Funds,
     kind: EntryKind,
     changes: dict[str, Any],
     check: str,
 ) -> None:
     """
-    GIVEN Maruf's ৳450 bill paid for the cook, or his ৳450 groceries, with
-          one bill rule broken
+    GIVEN Maruf's ৳450 bill paid for the cook, his ৳450 groceries or money he
+          put in, with one bill rule broken
     WHEN  it is saved
     THEN  the database refuses it, naming the rule broken
     """
@@ -428,6 +438,8 @@ def test_the_database_refuses_bill_fields_on_other_kinds(
     session.flush()
     named = {
         "maruf": flat.maruf.id,
+        "rabbi": flat.rabbi.id,
+        "fund": funds.grocery.id,
         "bill": bill.id,
         "contact": a_contact(session, flat.home_id).id,
     }

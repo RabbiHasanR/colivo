@@ -246,8 +246,9 @@ class Entry(TableBase, table=True):
         CheckConstraint(
             "(status = 'deleted') = (delete_reason IS NOT NULL)", name="deleted"
         ),
-        # A bill paid names its bill; only bills have a bill and Paid to (B19),
-        # and money given names the bill it is for (B23).
+        # A bill paid names its bill; only bills have a bill (B19), and money
+        # given names the bill it is for (B23). Only what left the home, bills
+        # and groceries, has a Paid to (B99).
         CheckConstraint(
             "(kind = 'bill') = (bill_category_id IS NOT NULL)", name="bill_category"
         ),
@@ -255,7 +256,8 @@ class Entry(TableBase, table=True):
             "bill_id IS NULL OR kind IN ('bill', 'give')", name="bill_kind"
         ),
         CheckConstraint(
-            "paid_to_contact_id IS NULL OR kind = 'bill'", name="paid_to_kind"
+            "paid_to_contact_id IS NULL OR kind IN ('bill', 'grocery')",
+            name="paid_to_kind",
         ),
         # A return names its entry, what went back, what was taken and why;
         # nothing else does. Its amount is the money back, and something

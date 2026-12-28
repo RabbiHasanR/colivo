@@ -13,7 +13,7 @@ from starlette.exceptions import HTTPException
 from app.modules.accounts.models import Membership, MembershipStatus, Role
 from app.modules.bills.models import Bill, BillCategory, BillClass, StartingBill
 from app.modules.bills.schemas import NewBillIn
-from app.modules.contacts.models import HomeContactKind
+from app.modules.contacts.models import Contact, HomeContactKind
 from app.modules.files.models import Attachment, AttachmentPurpose, AttachmentStatus
 from app.modules.files.service import is_receipt
 from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
@@ -11937,3 +11937,108 @@ def test_a_saved_expense_answers_no_funds(
 
     assert answer.funds is None
     assert (answer.to_pay is not None) == (bought == "bill")
+
+
+# Paid to on every expense (Phase 5, group 16).
+
+
+def karim_store(session: Session, flat: Flat, **changes: Any) -> Contact:
+    """Karim Store, a shop among Our Flat's contacts."""
+    return a_contact(
+        session, flat.home_id, "Karim Store", HomeContactKind.OTHER, **changes
+    )
+
+
+@pytest.mark.parametrize("named", [True, False], ids=["a contact", "no one"])
+def test_groceries_say_whom_they_were_paid_to_or_no_one(
+    session: Session, flat: Flat, clock: MovableClock, named: bool
+) -> None:
+    """
+    GIVEN Karim Store is one of Our Flat's contacts
+    WHEN  Maruf records ৳450 of groceries paid to Karim Store, or to no one
+          named
+    THEN  they say Karim Store, or no one
+    """
+    store = karim_store(session, flat)
+    paid_to = {"paid_to_contact_id": store.id} if named else {}
+
+    entry, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        groceries(a_receipt(session, flat.maruf), **paid_to),
+        clock(),
+    )
+
+    assert (entry.paid_to and entry.paid_to.name) == ("Karim Store" if named else None)
+
+
+def test_groceries_paid_to_a_contact_who_left_are_refused(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Karim Store left Our Flat's contacts on 10 Nov
+    WHEN  Maruf records groceries paid to Karim Store
+    THEN  it is refused (400) and nothing is saved
+    """
+    store = karim_store(session, flat, ended_on=date(2026, 11, 10))
+    data = groceries(a_receipt(session, flat.maruf), paid_to_contact_id=store.id)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Karim Store has left; choose a current contact.",
+    )
+    assert session.get(Entry, data.id) is None
+
+
+@pytest.mark.parametrize("how", ["edited", "corrected"])
+def test_a_change_of_whom_groceries_were_paid_to_is_in_their_history(
+    session: Session, flat: Flat, clock: MovableClock, how: str
+) -> None:
+    """
+    GIVEN Maruf's ৳450 of groceries name no one, waiting or confirmed
+    WHEN  Rabbi (owner) edits, or corrects, them to say Karim Store
+    THEN  they say Karim Store, and the history has Paid to from no one to
+          Karim Store, and nothing else changed
+    """
+    store = karim_store(session, flat)
+    entry_id = maruf_waiting(session, flat, clock)
+    receipt_id = session.get_one(Entry, entry_id).receipt_id
+    assert receipt_id is not None
+    if how == "edited":
+        saved = service.edit_groceries(
+            session,
+            flat.rabbi,
+            entry_id,
+            edited(receipt_id, paid_to_contact_id=store.id),
+            clock(),
+        )
+    else:
+        confirm(session, flat.rabbi, entry_id, clock())
+        saved, _ = service.record_correction(
+            session,
+            flat.rabbi,
+            entry_id,
+            a_correction(
+                session,
+                flat.rabbi,
+                amount=Decimal("450.00"),
+                items="Potatoes, onions, eggs",
+                receipt_id=receipt_id,
+                paid_to_contact_id=store.id,
+            ),
+            clock(),
+        )
+
+    assert saved.paid_to is not None and saved.paid_to.name == "Karim Store"
+    [change] = session.exec(
+        select(ChangeLog).where(
+            ChangeLog.entity_id == saved.id, col(ChangeLog.old_values).is_not(None)
+        )
+    ).all()
+    assert (change.old_values, change.new_values) == (
+        {"paid_to": None},
+        {"paid_to": "Karim Store"},
+    )

@@ -100,7 +100,17 @@ class ExpenseFilters:
     status: ListedStatus | None = None
 
 
-class SpendFields(BaseModel):
+class PaidToFields(BaseModel):
+    """Whom something is paid to (FR-111; Phase 5, B99, B100).
+
+    Left out, it is the bill's usual contact, or stays as it was in an edit or a
+    correction; sent as none, it is no one.
+    """
+
+    paid_to_contact_id: uuid.UUID | None = None
+
+
+class SpendFields(PaidToFields):
     """How much was spent and from where, with a split with the pocket (FR-69, FR-98).
 
     Groceries and bills paid share these rules.
@@ -400,7 +410,7 @@ class EntryField(StrEnum):
     METHOD = "method"
     TRANSACTION_REF = "transaction_ref"
     HOLDER = "holder"
-    # A bill paid: whom it was paid to, by name.
+    # Groceries or a bill paid: whom they were paid to, by name.
     PAID_TO = "paid_to"
     # A bill paid on the spot, corrected: its bill category, by name.
     BILL_CATEGORY = "bill_category"
@@ -874,8 +884,6 @@ class BillPaymentFields(SpendFields):
     occurred_on: date
     # What it was: household things say it, or their priced items do (B55).
     note: Note | None = None
-    # Whom it was paid to; none means the category's contact (FR-111).
-    paid_to_contact_id: uuid.UUID | None = None
     receipt_id: uuid.UUID
 
     @model_validator(mode="after")

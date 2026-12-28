@@ -167,6 +167,7 @@ from app.modules.ledger.schemas import (
     MovesOut,
     PaidFrom,
     PaidOut,
+    PaidToFields,
     PaidToRef,
     PendingCorrectionOut,
     RefundIn,
@@ -876,6 +877,32 @@ def set_keepers(
     return answer
 
 
+def payee_of(
+    session: Session, home_id: uuid.UUID, data: PaidToFields, kept: uuid.UUID | None
+) -> uuid.UUID | None:
+    """Whom something is paid to, once saved (Phase 5, B99, B100).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        data: What was sent.
+        kept: Whom it is paid to when that says nothing: the contact it has
+            now, or a new one's usual contact.
+
+    Returns:
+        The contact, or None for no one.
+
+    Raises:
+        HTTPException: 404 for another home's contact; 400 for one who left,
+            unless they are the one it has.
+    """
+    if "paid_to_contact_id" not in data.model_fields_set:
+        return kept
+    if data.paid_to_contact_id != kept:
+        bills_service.check_paid_to(session, home_id, data.paid_to_contact_id)
+    return data.paid_to_contact_id
+
+
 def record_groceries(
     session: Session, recorder: Membership, data: GroceryIn, now: datetime
 ) -> tuple[SavedEntryOut, bool]:
@@ -898,9 +925,10 @@ def record_groceries(
     Raises:
         HTTPException: 400 for a member who left, a member's groceries for
             someone else not from their pocket, a day after today or before
-            the first month, or a receipt not uploaded, for something else
-            or already used; 404 for another home's member or receipt; 409
-            for an id saved with other details.
+            the first month, a receipt not uploaded, for something else or
+            already used, or a contact who left; 404 for another home's
+            member, receipt or contact; 409 for an id saved with other
+            details.
     """
     # Two sends of one save wait for each other on the buyer's row, so the
     # second finds the first's entry (NFR-08).
@@ -951,6 +979,7 @@ def record_groceries(
         receipt_id=data.receipt_id,
         status=EntryStatus.CONFIRMED if staff else EntryStatus.WAITING,
         created_by=recorder.id,
+        paid_to_contact_id=payee_of(session, recorder.home_id, data, None),
     )
     session.add(entry)
     replace_items(session, entry.id, sent_lines(data))
@@ -1011,6 +1040,7 @@ def edit_groceries(
     shared, fund_id, source = spend(
         session, editor.home_id, buyer.id, data, own, FundKind.GROCERY
     )
+    payee = payee_of(session, editor.home_id, data, entry.paid_to_contact_id)
     old = edit_values(session, entry, lines_of(session, entry.id))
     if again:
         reopen(entry)
@@ -1019,6 +1049,7 @@ def edit_groceries(
     entry.pocket_part = data.total - shared
     entry.shared_from, entry.fund_id = source, fund_id
     entry.note, entry.receipt_id = data.items, data.receipt_id
+    entry.paid_to_contact_id = payee
     lines = sent_lines(data)
     new = edit_values(session, entry, lines)
     changed = [field for field in new if new[field] != old[field]]
@@ -1167,10 +1198,24 @@ def edit_values(session: Session, entry: Entry, lines: list[LineOut]) -> dict[st
         EntryField.AMOUNT: f"{entry.amount:.2f}",
         EntryField.ITEMS: entry.note,
         EntryField.LINES: line_values(lines),
+        EntryField.PAID_TO: payee_name(session, entry.paid_to_contact_id),
         EntryField.RECEIPT: str(entry.receipt_id),
         EntryField.PAID_FROM: paid_from_of(session, entry),
         EntryField.SHARED_PART: f"{entry.amount - entry.pocket_part:.2f}",
     }
+
+
+def payee_name(session: Session, contact_id: uuid.UUID | None) -> str | None:
+    """Whom something is paid to, as the history shows it.
+
+    Args:
+        session: The database session.
+        contact_id: The contact, if any.
+
+    Returns:
+        Their name, or None for no one.
+    """
+    return session.get_one(Contact, contact_id).name if contact_id else None
 
 
 def line_values(lines: list[LineOut]) -> list[dict[str, str]]:
@@ -4447,9 +4492,6 @@ def bill_payment_values(
         Each field an edit can change, by its ``EntryField`` name, as JSON;
         whom it was paid to by name, as the history shows it.
     """
-    paid_to = entry.paid_to_contact_id and session.get_one(
-        Contact, entry.paid_to_contact_id
-    )
     category = session.get_one(BillCategory, entry.bill_category_id)
     return {
         # A rejected entry sent again changes it (B28).
@@ -4458,7 +4500,7 @@ def bill_payment_values(
         EntryField.AMOUNT: f"{entry.amount:.2f}",
         EntryField.NOTE: entry.note,
         EntryField.LINES: line_values(lines),
-        EntryField.PAID_TO: paid_to.name if paid_to else None,
+        EntryField.PAID_TO: payee_name(session, entry.paid_to_contact_id),
         # Only a correction changes it (Phase 5, B42).
         EntryField.BILL_CATEGORY: category.name,
         EntryField.RECEIPT: str(entry.receipt_id),
@@ -5195,6 +5237,9 @@ def record_correction(
     lines = [] if isinstance(data, FundInCorrectionIn) else sent_lines(data)
     if isinstance(data, GroceryCorrectionIn):
         correction.note = data.items
+        correction.paid_to_contact_id = payee_of(
+            session, sender.home_id, data, entry.paid_to_contact_id
+        )
     elif isinstance(data, BillCorrectionIn):
         correction.note = data.note
         correction.bill_category_id = data.bill_category_id or entry.bill_category_id
