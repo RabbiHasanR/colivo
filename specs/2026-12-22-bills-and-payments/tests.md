@@ -1064,9 +1064,9 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › Add expense asks 
 
 ### B89 — One request to open the form
 
-- [x] T89.1 unit — `test_each_member_can_spend_the_cash_they_hold_and_were_given` (changed: everyone is listed by name, A to Z, Babu with nothing)
-- [x] T89.2 unit — `test_someone_who_left_isnt_listed_among_who_can_pay`
-- [x] T89.3 integration — another home's cash and members are never in it (changed: `test_cash_held_in_another_home_is_never_in_this_homes_spendable`)
+- [x] T89.1 unit — `test_each_member_can_spend_the_cash_they_hold_and_were_given` (changed: everyone is listed by name, A to Z, Babu with nothing) ✅
+- [x] T89.2 unit — `test_someone_who_left_isnt_listed_among_who_can_pay` ✅
+- [x] T89.3 integration — another home's cash and members are never in it (changed: `test_cash_held_in_another_home_is_never_in_this_homes_spendable`) ✅
 - [ ] T89.4 web integration — Who paid? lists them, me first _(not selected: the form's own tests check it, and the acceptance test the request)_
 
 ### B90 — Each choice reads its own

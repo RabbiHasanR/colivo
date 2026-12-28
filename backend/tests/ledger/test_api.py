@@ -3571,8 +3571,8 @@ def test_giving_money_answers_the_funds_as_they_are_now(
     GIVEN Maruf keeps the grocery fund and holds ৳2,000 of it
     WHEN  he gives Hijam ৳500 for groceries
     THEN  the answer has the grocery fund as it is now: he holds ৳2,000, ৳500
-          of it locked until Hijam confirms; read apart, only he can
-          spend, ৳1,500
+          of it locked until Hijam confirms; read apart, he can spend
+          ৳1,500, and the others nothing
     """
     maruf_holds_2000(session, clock, flat, funds)
     log_in_member(client, redis_client, clock, flat.maruf)
@@ -3587,15 +3587,15 @@ def test_giving_money_answers_the_funds_as_they_are_now(
     [maruf] = [each for each in grocery["holders"] if each["name"] == "Maruf"]
     assert (maruf["cash"], maruf["locked"]) == ("2000.00", "500.00")
     assert grocery["with_shoppers"] == []
-    none = "0.00"
+    nothing = dict.fromkeys(
+        ("grocery_fund", "given", "home_fund", "given_for_bills"), "0.00"
+    )
     assert spendable.json()["data"] == [
-        {
-            "member_id": str(flat.maruf.id),
-            "grocery_fund": "1500.00",
-            "given": none,
-            "home_fund": none,
-            "given_for_bills": none,
-        },
+        {"id": str(flat.hijam.id), "name": "Hijam Shusil"} | nothing,
+        {"id": str(flat.maruf.id), "name": "Maruf"}
+        | nothing
+        | {"grocery_fund": "1500.00"},
+        {"id": str(flat.rabbi.id), "name": "Rabbi Hasan"} | nothing,
     ]
 
 
@@ -3611,7 +3611,7 @@ def test_cash_held_in_another_home_is_never_in_this_homes_spendable(
     GIVEN Karim (manager of "Old Fort") holds ৳1,000 of Old Fort's grocery
           fund, and Maruf ৳2,000 of Our Flat's
     WHEN  Maruf reads what each member of Our Flat can spend
-    THEN  only his own ৳2,000 can be spent there
+    THEN  only its own members are listed, and only his ৳2,000 can be spent
     """
     karim = member_of_old_fort(session)
     karim.role = Role.MANAGER
@@ -3635,8 +3635,8 @@ def test_cash_held_in_another_home_is_never_in_this_homes_spendable(
 
     assert response.status_code == 200, response.text
     assert [
-        (each["member_id"], each["grocery_fund"]) for each in response.json()["data"]
-    ] == [(str(flat.maruf.id), "2000.00")]
+        (each["name"], each["grocery_fund"]) for each in response.json()["data"]
+    ] == [("Hijam Shusil", "0.00"), ("Maruf", "2000.00"), ("Rabbi Hasan", "0.00")]
 
 
 def test_a_member_then_the_holder_confirm_money_someone_else_put_in(

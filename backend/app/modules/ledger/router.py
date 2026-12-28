@@ -278,7 +278,7 @@ def month_entries(
 def spendable_by(
     membership: CurrentMemberDep, session: SessionDep
 ) -> list[MemberSpendableOut]:
-    """What each member can spend now, for Add expense; those with some (B60, B85)."""
+    """Who can pay and what each can spend now, for Add expense (B60, B89)."""
     return service.spendable_by(session, membership.home_id)
 
 

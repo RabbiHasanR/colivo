@@ -2824,34 +2824,32 @@ def spendable_on(session: Session, entry: Entry) -> SpendableOut:
 
 
 def spendable_by(session: Session, home_id: uuid.UUID) -> list[MemberSpendableOut]:
-    """What each member can spend now from each shared source (B60).
+    """Who can pay, and what each can spend from each shared source (B60, B89).
 
     Args:
         session: The database session.
         home_id: The home.
 
     Returns:
-        The members with some, A to Z.
+        The home's current members, A to Z, those with nothing to spend
+        included.
     """
     rows = session.exec(select(Fund).where(Fund.home_id == home_id))
     funds = {fund.kind: fund.id for fund in rows}
     grocery, home = funds.get(FundKind.GROCERY), funds.get(FundKind.HOME)
     held = held_by_member(session, list(funds.values()))
     given = given_by_member(session, list(funds.values()))
-    everyone = [
-        MemberSpendableOut(
-            member_id=member_id,
-            grocery_fund=held[grocery, member_id],
-            given=given[grocery, member_id],
-            home_fund=held[home, member_id],
-            given_for_bills=given[home, member_id],
-        )
-        for member_id in members_of(session, home_id)
-    ]
     return [
-        each
-        for each in everyone
-        if each.grocery_fund + each.given + each.home_fund + each.given_for_bills
+        MemberSpendableOut(
+            id=member.id,
+            name=member.name,
+            grocery_fund=held[grocery, member.id],
+            given=given[grocery, member.id],
+            home_fund=held[home, member.id],
+            given_for_bills=given[home, member.id],
+        )
+        for member in members_of(session, home_id).values()
+        if member.status == MembershipStatus.ACTIVE
     ]
 
 

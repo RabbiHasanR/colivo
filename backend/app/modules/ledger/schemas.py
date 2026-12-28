@@ -444,12 +444,13 @@ class SpendableOut(BaseModel):
 
 
 class MemberSpendableOut(BaseModel):
-    """What a member can spend now of each shared source (B60).
+    """Someone who can pay, and what they can spend of each shared source (B60).
 
     Cash locked in a handover isn't counted.
     """
 
-    member_id: uuid.UUID
+    id: uuid.UUID
+    name: str
     grocery_fund: Decimal
     # Grocery money given to them.
     given: Decimal

@@ -4926,10 +4926,10 @@ def test_each_member_can_spend_the_cash_they_hold_and_were_given(
           ৳2,000, gave Maruf ৳500 and hands ৳1,000 over, not confirmed yet;
           Babu has nothing
     WHEN  what each member can spend is read
-    THEN  it says so for each source: Hijam ৳100 for bills, Shusil ৳500, as
-          the cash handed over is locked; Babu isn't listed
+    THEN  everyone is listed by name, A to Z, with each source: Babu nothing,
+          Hijam ৳100 for bills, Shusil ৳500, as the cash handed over is locked
     """
-    new_member(session, flat.home_id, "Babu", "+8801711445566")
+    babu = new_member(session, flat.home_id, "Babu", "+8801711445566")
     rabbi_holds_300_of_the_home_fund(session, flat, funds, clock)
     cook = cooks_bill(session, flat, clock)
     for_the_cook = for_bill(funds, flat.hijam, cook, amount="100")
@@ -4942,7 +4942,8 @@ def test_each_member_can_spend_the_cash_they_hold_and_were_given(
 
     assert [
         (
-            each.member_id,
+            each.id,
+            each.name,
             each.grocery_fund,
             each.given,
             each.home_fund,
@@ -4950,11 +4951,29 @@ def test_each_member_can_spend_the_cash_they_hold_and_were_given(
         )
         for each in spendable
     ] == [
-        (flat.hijam.id, 0, 0, 0, 100),
-        (flat.maruf.id, 0, 500, 0, 0),
-        (flat.rabbi.id, 1700, 0, 200, 0),
-        (shusil.id, 500, 0, 0, 0),
+        (babu.id, "Babu", 0, 0, 0, 0),
+        (flat.hijam.id, "Hijam Shusil", 0, 0, 0, 100),
+        (flat.maruf.id, "Maruf", 0, 500, 0, 0),
+        (flat.rabbi.id, "Rabbi Hasan", 1700, 0, 200, 0),
+        (shusil.id, "Shusil", 500, 0, 0, 0),
     ]
+
+
+def test_someone_who_left_isnt_listed_among_who_can_pay(
+    session: Session, flat: Flat
+) -> None:
+    """
+    GIVEN Babu lived in Our Flat and has left
+    WHEN  who can pay is read
+    THEN  only Hijam, Maruf and Rabbi are listed
+    """
+    babu = new_member(session, flat.home_id, "Babu", "+8801711445566")
+    babu.status = MembershipStatus.INACTIVE
+    session.add(babu)
+
+    listed = service.spendable_by(session, flat.home_id)
+
+    assert [each.name for each in listed] == ["Hijam Shusil", "Maruf", "Rabbi Hasan"]
 
 
 @pytest.mark.parametrize(
