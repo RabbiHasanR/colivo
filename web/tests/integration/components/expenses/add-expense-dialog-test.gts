@@ -39,10 +39,11 @@ module(
       // GIVEN our bills are Internet, Household and Landlord rent; Rabbi
       //       (owner) opens Add expense
       // WHEN  he looks at Groceries, then A bill, choosing Internet, then
-      //       Household things
+      //       Household things, then Something else
       // THEN  groceries and household things ask what was bought and have
       //       no bill; a bill asks which one, then what it was and whom it
-      //       was paid to; Household isn't among the bills
+      //       was paid to; Household isn't among the bills; something else
+      //       asks what it was, and has no bill or whom it was paid to
       worker.use(
         ...membersApi([owner]),
         ...billCategoriesApi([internet, household, landlordRent]),
@@ -96,6 +97,15 @@ module(
       ]);
       await click('[data-test-expense-for="household"]');
       assert.deepEqual(fields(), bought);
+      await click('[data-test-expense-for="other"]');
+      assert.deepEqual(fields(), [
+        'What was it?',
+        'Amount (৳)',
+        'Date',
+        'Who paid?',
+        'Paid from',
+      ]);
+      assert.dom('[data-test-expense-paid]').doesNotExist();
     });
 
     test('it points to Move money for money given to someone at home', async function (assert) {

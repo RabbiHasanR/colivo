@@ -764,6 +764,86 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
     );
   });
 
+  test('a member records something else by its name: it is sent under Household', async function (assert) {
+    // GIVEN I am a member; the form is open on Something else
+    // WHEN  I type "Locksmith", ৳800, add the receipt and save
+    // THEN  I am not asked whether to save it to our bills; one bill paid
+    //       is sent under Household, saying what it was
+    const sent: BillPaymentFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
+    );
+    this.owner.lookup('service:session').me = me('member');
+    await render(
+      <template>
+        <BillForm @other={{true}} @categories={{categories}} @now={{now}} />
+      </template>,
+    );
+    assert.dom('[data-test-expense-save-bill]').doesNotExist();
+
+    await fillIn('[data-test-expense-bill-name]', 'Locksmith');
+    await fillIn('[data-test-expense-amount]', '800');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      sent.map(({ bill_category_id, note, amount }) => ({
+        bill_category_id,
+        note,
+        amount,
+      })),
+      [{ bill_category_id: household.id, note: 'Locksmith', amount: '800' }],
+    );
+  });
+
+  test('the owner saves something else to our bills in the same save, its type starting at Other', async function (assert) {
+    // GIVEN I am the owner; the form is open on Something else
+    // WHEN  I type "Eid party", tick Save it to our bills, add ৳1,500 and
+    //       the receipt, and save
+    // THEN  its type starts at Other; one bill paid is sent, with the new
+    //       bill, and no bill category or note
+    const sent: BillPaymentFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner');
+    await render(
+      <template>
+        <BillForm @other={{true}} @categories={{categories}} @now={{now}} />
+      </template>,
+    );
+    await fillIn('[data-test-expense-bill-name]', 'Eid party');
+    await click('[data-test-expense-save-bill]');
+    assert.dom('[data-test-expense-bill-class]').hasValue('other');
+
+    await fillIn('[data-test-expense-amount]', '1500');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-expense]');
+
+    assert.deepEqual(
+      sent.map(({ bill_category_id, new_bill, note, amount }) => ({
+        bill_category_id,
+        new_bill,
+        note,
+        amount,
+      })),
+      [
+        {
+          bill_category_id: undefined,
+          new_bill: { name: 'Eid party', bill_class: 'other' },
+          note: undefined,
+          amount: '1500',
+        },
+      ],
+    );
+  });
+
   test("the server's refusal shows on the form, what was typed stays, and the next try sends the same id", async function (assert) {
     // GIVEN I am the owner; the server refuses a new bill called "Internet",
     //       as we already have one (409)

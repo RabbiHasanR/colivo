@@ -25,6 +25,7 @@ const KINDS = [
   { value: 'groceries', label: 'Groceries' },
   { value: 'bill', label: 'A bill' },
   { value: 'household', label: 'Household things' },
+  { value: 'other', label: 'Something else' },
 ];
 
 /** What the forms choose from. */
@@ -38,7 +39,7 @@ interface Choices {
 
 interface AddExpenseDialogSignature {
   Args: {
-    /** What it opens on: groceries, a bill or household things. */
+    /** What it opens on, one of `KINDS`. */
     kind: string;
     /** The bill to pay it opens on: Mark paid's (B60). */
     bill?: string | null;
@@ -55,9 +56,9 @@ interface AddExpenseDialogSignature {
 }
 
 /**
- * Add expense (Phase 5, B54): the one form for groceries, a bill or
- * household things, showing only the fields of the choice made. It reads
- * what they choose from as it opens. Money someone at home still has is Move
+ * Add expense (Phase 5, B54): the one form for groceries, a bill, household
+ * things or something else (B95), showing only the fields of the choice made.
+ * It reads what they choose from as it opens. Money someone at home still has is Move
  * money's (B73).
  */
 export default class AddExpenseDialog extends Component<AddExpenseDialogSignature> {
@@ -149,7 +150,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
               @onSaved={{@onSaved}}
               @onAdded={{@onAdded}}
             />
-          {{else}}
+          {{else if (eq this.kind "household")}}
             <BillForm
               @household={{true}}
               @members={{choices.members}}
@@ -157,6 +158,14 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
               @categories={{choices.categories}}
               @contacts={{choices.contacts}}
               @toPay={{choices.toPay}}
+              @onSaved={{@onSaved}}
+            />
+          {{else}}
+            <BillForm
+              @other={{true}}
+              @members={{choices.members}}
+              @spendableBy={{choices.spendableBy}}
+              @categories={{choices.categories}}
               @onSaved={{@onSaved}}
             />
           {{/if}}

@@ -38,14 +38,17 @@ interface AnotherBillSignature {
   Args: {
     bill: AnotherBillTyped;
     onChange: (bill: AnotherBillTyped) => void;
+    /** It names something else, which isn't a bill (B95). */
+    other?: boolean;
     /** The form's field errors. */
     errors: Record<string, string[]>;
   };
 }
 
 /**
- * + Another bill (Phase 5, B57, B67): what it is called and, for the owner
- * and managers, whether to save it to our bills (B58, B69).
+ * + Another bill (Phase 5, B57, B67), or something else (B95): what it is
+ * called and, for the owner and managers, whether to save it to our bills
+ * (B58, B69).
  */
 export default class AnotherBill extends Component<AnotherBillSignature> {
   @service declare session: SessionService;
@@ -70,14 +73,14 @@ export default class AnotherBill extends Component<AnotherBillSignature> {
 
   <template>
     <Field
-      @label="What is the bill?"
+      @label={{if @other "What was it?" "What is the bill?"}}
       @errors={{this.nameErrors}}
       data-test-field="bill_name"
       as |id|
     >
       <TextInput
         id={{id}}
-        placeholder="e.g. plumber, water bill"
+        placeholder={{if @other "e.g. Eid party" "e.g. plumber, water bill"}}
         maxlength="40"
         @value={{@bill.name}}
         @onInput={{this.setName}}

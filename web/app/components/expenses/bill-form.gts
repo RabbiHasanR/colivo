@@ -88,6 +88,8 @@ interface BillFormSignature {
   Args: {
     /** Things bought for the home, not one of its bills. */
     household?: boolean;
+    /** Something else, named in one's own words, always paid (B95). */
+    other?: boolean;
     /** The bill to pay it opens on, by its `lineId` (B60). */
     bill?: string | null;
     /** The words it opens on: what money was given for (B68). */
@@ -119,11 +121,11 @@ interface BillFormSignature {
 }
 
 /**
- * Add expense's form for a bill or household things (Phase 5, B54): one of
- * the bills to pay, or one of our bills paid on the spot, with a receipt;
- * or, for the owner and managers, a bill not paid yet. Each keeps its id
- * until it is saved, so a retry saves it once. With an entry, it changes it
- * instead (B28, B39).
+ * Add expense's form for a bill, household things or something else (Phase 5,
+ * B54, B95): one of the bills to pay, or one of our bills paid on the spot,
+ * with a receipt; or, for the owner and managers, a bill not paid yet. Each
+ * keeps its id until it is saved, so a retry saves it once. With an entry, it
+ * changes it instead (B28, B39).
  */
 export default class BillForm extends Component<BillFormSignature> {
   @service declare bills: BillsService;
@@ -166,6 +168,10 @@ export default class BillForm extends Component<BillFormSignature> {
     if (!entry) {
       this.setPaidFrom(startingSource(args.from, this.paidFrom));
       if (args.name) this.openOn(args.name);
+      if (args.other) {
+        this.choice = ANOTHER_BILL.value;
+        this.another = { ...BLANK_BILL, billClass: 'other' };
+      }
       return;
     }
     this.choice = entry.bill?.id ?? entry.bill_category?.id ?? '';
@@ -239,13 +245,12 @@ export default class BillForm extends Component<BillFormSignature> {
   }
 
   /**
-   * Which bill?: not asked of household things, until they are corrected
-   * to one of our bills (B42).
+   * Which bill?: not asked of something else, nor of household things until
+   * they are corrected to one of our bills (B42).
    */
   get asksBill(): boolean {
-    return this.args.entry
-      ? this.correcting || !this.isHousehold
-      : !this.args.household;
+    const { entry, household, other } = this.args;
+    return entry ? this.correcting || !this.isHousehold : !household && !other;
   }
 
   /** An edit keeps its bill; a correction on the spot may change it (B42). */
@@ -321,12 +326,13 @@ export default class BillForm extends Component<BillFormSignature> {
 
   /**
    * Is it paid?: the owner and managers can add a bill not paid yet. A bill
-   * already to pay is being paid, as are household things.
+   * already to pay is being paid, as are household things and something else.
    */
   get asksIfPaid(): boolean {
     return (
       this.session.isOwnerOrManager &&
       !this.args.entry &&
+      !this.args.other &&
       !this.isHousehold &&
       !this.line
     );
@@ -376,11 +382,11 @@ export default class BillForm extends Component<BillFormSignature> {
     );
   }
 
-  /** Whom a bill was paid to: household things don't say; an owed bill's
-   * payment keeps whom it says. */
+  /** Whom a bill was paid to: household things and something else don't
+   * say; an owed bill's payment keeps whom it says. */
   get asksPaidTo(): boolean {
-    const { entry, household } = this.args;
-    return entry ? !entry.bill : !household && this.choice !== '';
+    const { entry } = this.args;
+    return entry ? !entry.bill : this.asksBill && this.choice !== '';
   }
 
   /** The months a bill can be for: the home's first month to this one. */
@@ -708,6 +714,7 @@ export default class BillForm extends Component<BillFormSignature> {
         <AnotherBill
           @bill={{this.another}}
           @onChange={{this.setAnother}}
+          @other={{@other}}
           @errors={{this.fieldErrors}}
         />
       {{/if}}

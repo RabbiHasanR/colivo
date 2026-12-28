@@ -11,7 +11,10 @@ export default class AuthenticatedExpensesIndexController extends Controller {
   /** 'all', 'groceries' or 'bills'. */
   @tracked tab = 'all';
 
-  /** What Add expense opens on: 'groceries', 'bill' or 'household'; none is closed. */
+  /**
+   * What Add expense opens on: 'groceries', 'bill', 'household' or 'other';
+   * none is closed.
+   */
   @tracked add: string | null = null;
 
   /** The bill to pay the form opens on: Mark paid's (B60). */

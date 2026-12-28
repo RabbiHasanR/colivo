@@ -1101,9 +1101,9 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › Add expense asks 
 
 ### B95 — Something else
 
-- [x] T95.1 web integration — its fields: What was it?, Amount, Date, Who paid?, Paid from (extends "each choice of What was it for? shows only its own fields")
-- [x] T95.2 web integration — a member's "Locksmith" is sent under Household with its name, and saving it to our bills isn't offered
-- [x] T95.3 web integration — the owner saves "Eid party" to our bills in the same save, its type starting at Other
+- [x] T95.1 web integration — its fields: What was it?, Amount, Date, Who paid?, Paid from (extends "each choice of What was it for? shows only its own fields") ✅
+- [x] T95.2 web integration — a member's "Locksmith" is sent under Household with its name, and saving it to our bills isn't offered ✅
+- [x] T95.3 web integration — the owner saves "Eid party" to our bills in the same save, its type starting at Other ✅
 - [ ] T95.4 unit — it shows by its own name, is refused with no name, and a name already in our bills is refused _(not selected: sent as + Another bill, which T55, T57.1 and T59 test)_
 
 ### Choices (approved at Gate 2)
