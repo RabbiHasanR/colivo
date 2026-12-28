@@ -3025,11 +3025,9 @@ def check_bill_correction(
 
     Raises:
         HTTPException: 400 for household things that don't say what they were,
-            another category or priced items on a payment toward a bill, a
-            removed category or a contact who left; 404 for another home's.
+            another category or priced items on a payment toward a bill, or
+            a removed category; 404 for another home's.
     """
-    if data.paid_to_contact_id != entry.paid_to_contact_id:
-        bills_service.check_paid_to(session, entry.home_id, data.paid_to_contact_id)
     if data.bill_category_id in (None, entry.bill_category_id):
         category = session.get_one(BillCategory, entry.bill_category_id)
     elif entry.bill_id is not None:
@@ -4339,7 +4337,6 @@ def record_bill_payment(
     elif data.bill_category_id is not None:
         category = category_of(session, recorder.home_id, data.bill_category_id)
         check_says_what(category, data)
-    bills_service.check_paid_to(session, recorder.home_id, data.paid_to_contact_id)
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "A bill paid")
     ready_attachment(
         session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
@@ -4352,6 +4349,8 @@ def record_bill_payment(
     shared, fund_id, source = spend(
         session, recorder.home_id, payer.id, data, None, FundKind.HOME
     )
+    usual = category.paid_to_contact_id if category is not None else None
+    payee = payee_of(session, recorder.home_id, data, usual)
     if category is None:
         # Last of all, so a refused payment saves no new bill (B58).
         assert data.new_bill is not None
@@ -4372,7 +4371,7 @@ def record_bill_payment(
         created_by=recorder.id,
         bill_category_id=category.id,
         bill_id=data.bill_id,
-        paid_to_contact_id=data.paid_to_contact_id or category.paid_to_contact_id,
+        paid_to_contact_id=payee,
     )
     session.add(entry)
     replace_items(session, entry.id, sent_lines(data))
@@ -4434,8 +4433,6 @@ def edit_bill_payment(
             raise HTTPException(400, MORE_THAN_BILL_LEFT)
     else:
         check_says_what(session.get_one(BillCategory, entry.bill_category_id), data)
-    if data.paid_to_contact_id != entry.paid_to_contact_id:
-        bills_service.check_paid_to(session, editor.home_id, data.paid_to_contact_id)
     if data.receipt_id != entry.receipt_id:
         ready_attachment(
             session, editor.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
@@ -4445,6 +4442,7 @@ def edit_bill_payment(
     shared, fund_id, source = spend(
         session, editor.home_id, payer.id, data, None if again else entry, FundKind.HOME
     )
+    payee = payee_of(session, editor.home_id, data, entry.paid_to_contact_id)
     old = bill_payment_values(session, entry, lines_of(session, entry.id))
     if again:
         reopen(entry)
@@ -4452,8 +4450,7 @@ def edit_bill_payment(
     entry.pocket_part = data.total - shared
     entry.shared_from, entry.fund_id = source, fund_id
     entry.note, entry.receipt_id = data.note, data.receipt_id
-    if data.paid_to_contact_id is not None:
-        entry.paid_to_contact_id = data.paid_to_contact_id
+    entry.paid_to_contact_id = payee
     lines = sent_lines(data)
     new = bill_payment_values(session, entry, lines)
     changed = [field for field in new if new[field] != old[field]]
@@ -5237,20 +5234,18 @@ def record_correction(
     lines = [] if isinstance(data, FundInCorrectionIn) else sent_lines(data)
     if isinstance(data, GroceryCorrectionIn):
         correction.note = data.items
-        correction.paid_to_contact_id = payee_of(
-            session, sender.home_id, data, entry.paid_to_contact_id
-        )
     elif isinstance(data, BillCorrectionIn):
         correction.note = data.note
         correction.bill_category_id = data.bill_category_id or entry.bill_category_id
-        correction.paid_to_contact_id = (
-            data.paid_to_contact_id or entry.paid_to_contact_id
-        )
     else:
         correction.paid_for, correction.note = data.paid_for, data.note
         correction.method = data.method
         correction.transaction_ref = data.transaction_ref
         correction.holder_id = data.holder_id
+    if isinstance(data, PaidToFields):
+        correction.paid_to_contact_id = payee_of(
+            session, sender.home_id, data, entry.paid_to_contact_id
+        )
     if staff:
         replace_version(session, correction, sender)
     session.add(correction)

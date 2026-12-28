@@ -1170,8 +1170,8 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 
 ### B100 — No one named is kept
 
-- [x] T100.1 unit — a bill with a usual contact, sent `null`, names no one; left out, it names the usual one
-- [x] T100.2 unit — an edit and a correction take the contact off; left out, they keep it (parameterised)
+- [x] T100.1 unit — a bill with a usual contact, sent `null`, names no one; left out, it names the usual one ✅
+- [x] T100.2 unit — an edit and a correction take the contact off; left out, they keep it (parameterised) ✅
 - [x] T100.3 web integration — No one named on a bill with a usual contact sends `null`
 
 ### B101 — Someone new

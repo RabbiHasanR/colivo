@@ -12042,3 +12042,84 @@ def test_a_change_of_whom_groceries_were_paid_to_is_in_their_history(
         {"paid_to": None},
         {"paid_to": "Karim Store"},
     )
+
+
+@pytest.mark.parametrize(
+    ("sent", "paid_to"),
+    [({"paid_to_contact_id": None}, None), ({}, "Link3")],
+    ids=["no one named", "nothing said"],
+)
+def test_a_bill_paid_to_no_one_named_doesnt_get_its_usual_contact(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    sent: dict[str, Any],
+    paid_to: str | None,
+) -> None:
+    """
+    GIVEN Our Flat's Internet bill is usually paid to Link3
+    WHEN  Rabbi records it paid to no one named, or says nothing about it
+    THEN  it names no one; or, with nothing said, Link3
+    """
+    internet = an_internet_bill(session, flat)
+
+    entry, _ = service.record_bill_payment(
+        session,
+        flat.rabbi,
+        bill_paid(a_receipt(session, flat.rabbi), internet, **sent),
+        clock(),
+    )
+
+    assert (entry.paid_to and entry.paid_to.name) == paid_to
+
+
+@pytest.mark.parametrize("how", ["edited", "corrected"])
+@pytest.mark.parametrize(
+    ("sent", "paid_to"),
+    [({"paid_to_contact_id": None}, None), ({}, "Link3")],
+    ids=["no one named", "nothing said"],
+)
+def test_a_changed_bill_paid_can_name_no_one(
+    session: Session,
+    flat: Flat,
+    clock: MovableClock,
+    how: str,
+    sent: dict[str, Any],
+    paid_to: str | None,
+) -> None:
+    """
+    GIVEN Maruf's internet top-up paid to Link3, waiting or confirmed
+    WHEN  Rabbi (owner) edits, or corrects, it to no one named, or says
+          nothing about it
+    THEN  it names no one; or, with nothing said, still Link3
+    """
+    internet = an_internet_bill(session, flat)
+    paid, _ = service.record_bill_payment(
+        session,
+        flat.maruf,
+        bill_paid(a_receipt(session, flat.maruf), internet),
+        clock(),
+    )
+    fields: dict[str, Any] = {
+        "kind": "bill",
+        "occurred_on": TODAY,
+        "amount": Decimal("1050.00"),
+        "note": "November top-up",
+        "receipt_id": paid.receipt_id,
+        "paid_from": PaidFrom.POCKET,
+        "reason": "Wrong name",
+    }
+    if how == "edited":
+        data = BillPaymentEditIn(**(fields | sent))
+        saved = service.edit_bill_payment(session, flat.rabbi, paid.id, data, clock())
+    else:
+        confirm(session, flat.rabbi, paid.id, clock())
+        saved, _ = service.record_correction(
+            session,
+            flat.rabbi,
+            paid.id,
+            BillCorrectionIn(id=uuid.uuid7(), **(fields | sent)),
+            clock(),
+        )
+
+    assert (saved.paid_to and saved.paid_to.name) == paid_to
