@@ -36,7 +36,7 @@ export default class ToPayTab extends Component<ToPayTabSignature> {
     return this.bills.toPay;
   }
 
-  read = (): Promise<BillsToPay> => this.bills.openToPay(this.args.month);
+  read = (): Promise<BillsToPay> => this.bills.toPayIn(this.args.month);
 
   show = (toPay: BillsToPay): void =>
     this.bills.showToPay(toPay, this.args.month);

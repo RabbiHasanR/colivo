@@ -1060,7 +1060,7 @@ No behaviour loses its test. Any other test found to need a change while buildin
 _Approved at Gate 2 (28 Dec 2026)._
 
 Backend acceptance: `backend/tests/ledger/test_api.py::test_a_saved_bill_answers_what_is_still_to_pay_and_no_funds` (Cook's ৳2,500 is owed and Rabbi holds ৳3,000 of the home fund; who can pay names every current member, Rabbi with ৳3,000; he pays ৳1,000 of Cook from it: the answer says ৳1,000 spent on bills, ৳1,500 and 1 bill still to pay, and has no funds) ✅
-Web acceptance: `web/tests/acceptance/add-expense-test.ts` › Add expense asks only for what the choice needs, and a save makes one request (Rabbi opens Expenses, then + Add expense: only who can pay is asked for; A bill asks for our bills, the contacts and the bills to pay; he pays Cook: one request, and the cards, the list and To pay's number are right; opened again on A bill, only the bills to pay are asked for, as he paid one)
+Web acceptance: `web/tests/acceptance/add-expense-test.ts` › Add expense asks only for what the choice needs, and a save makes one request (Rabbi opens Expenses, then + Add expense: only who can pay is asked for; A bill asks for our bills, the contacts and the bills to pay; he pays Cook: one request, and the cards, the list and To pay's number are right; opened again on A bill, only the bills to pay are asked for, as he paid one) ✅
 
 ### B89 — One request to open the form
 
@@ -1094,6 +1094,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › Add expense asks 
 - [x] T93.4 web unit — service: after a bill paid is saved, confirmed, rejected or withdrawn, the card says what the answer does, with only that request (parameterised; with To pay opened before, and never opened)
 - [x] T93.5 web unit — service: a bill paid dated in another month has the cards on screen read again, once
 - [x] T93.6 web acceptance — an Estimated line marked paid from To pay sends the bill and its payment, then reads the list only
+- [x] T93.7 web acceptance — a bill added with To pay open shows there, with one read of the bills to pay _(added while building: the read moved from the save to the page)_ ✅
 
 ### B94 — Refused, as something changed meanwhile
 

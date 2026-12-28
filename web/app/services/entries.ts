@@ -54,9 +54,11 @@ import {
   rowsOn,
   type EntryFilters,
 } from '../utils/entries';
+import { linesLeft } from '../utils/bills';
 import { monthOf } from '../utils/months';
 import { isMove } from '../utils/moves';
 import type BillsService from './bills';
+import type { BillsToPay } from './bills';
 import type FundsService from './funds';
 import type HomeSummaryService from './home-summary';
 import type Store from './store';
@@ -88,9 +90,9 @@ export type {
 } from '../data/builders/entries';
 
 /**
- * Whether an entry changes the bills to pay on screen: a bill paid does,
- * and groceries from the home fund change what is free to pay them with
- * (Phase 5, B60).
+ * Whether an entry changes the bills to pay on Home: a bill paid does, and
+ * groceries from the home fund change what is free to pay them with (Phase
+ * 5, B60).
  */
 const changesBills = (entry: { kind: string; fund: string | null }): boolean =>
   entry.kind === 'bill' || (entry.kind === 'grocery' && entry.fund === 'home');
@@ -362,8 +364,8 @@ export default class EntriesService extends Service {
     this.leaveWaiting(seen.id);
     await Promise.all([
       this.fundsChanged(confirmed),
-      // A bill paid's is read again with the bills, below.
-      confirmed.kind === 'bill' ? undefined : this.homeSummary.changed(),
+      // Those that change the bills to pay have it read again below.
+      changesBills(confirmed) ? undefined : this.homeSummary.changed(),
     ]);
     this.totalsChanged();
     await this.decided(confirmed);
@@ -409,15 +411,29 @@ export default class EntriesService extends Service {
     if (this.opened?.id === entry.id) this.opened = { ...entry };
   }
 
+  /** The bills to pay were just read: their month's card says the same (B74). */
+  showStillToPay(toPay: BillsToPay): void {
+    const { summary } = this;
+    if (!summary || summary.month !== toPay.month) return;
+    const count = linesLeft(toPay).length;
+    this.summary = { ...summary, to_pay: { total: toPay.total, count } };
+  }
+
   /**
-   * The month on screen takes what an answer about it says it spent (B37); the
-   * cards of the filters chosen are read again (Phase 5, B88).
+   * The month on screen takes what an answer about it says it spent (B37) and
+   * still has to pay (Phase 5, B93). A bill paid in another month may be one
+   * this month still had to pay, so its cards are read again. So are those of
+   * the filters chosen (B88).
    */
-  private async showSpent({ spent, occurred_on }: SavedEntry): Promise<void> {
+  private async showSpent(saved: SavedEntry): Promise<void> {
+    const { spent, to_pay } = saved;
     if (!spent) return;
     const { summary, filtered, shown } = this;
-    if (summary?.month === monthOf(occurred_on)) {
-      this.summary = { ...summary, spent };
+    if (summary?.month === monthOf(saved.occurred_on)) {
+      this.summary = { ...summary, spent, to_pay: to_pay ?? summary.to_pay };
+    } else if (to_pay && shown) {
+      const now = await this.readSummary({ month: shown.month });
+      if (this.shown === shown) this.summary = now;
     }
     if (!filtered || !shown) return;
     const now = await this.readSummary(cardsOf(shown));
@@ -467,11 +483,7 @@ export default class EntriesService extends Service {
       saveGroceries(fields),
     );
     const saved = content.data;
-    await Promise.all([
-      this.fundsChanged(saved),
-      // Which reads Home's summary again too.
-      changesBills(saved) ? this.bills.changed() : this.homeSummary.changed(),
-    ]);
+    await Promise.all([this.fundsChanged(saved), this.homeSummary.changed()]);
     await this.showSaved(saved);
     if (saved.status === 'confirmed') this.totalsChanged();
     return saved;
@@ -491,14 +503,12 @@ export default class EntriesService extends Service {
       editEntry(id, fields),
     );
     const edited = content.data;
+    // A bill paid waits on its bill, so what is left of it changes (B28).
+    if (edited.kind === 'bill') this.bills.markStale();
     this.showOpened(edited);
     this.leaveMonth(id);
     await this.showSaved(edited);
-    await Promise.all([
-      this.fundsChanged(edited),
-      // A bill paid waits on its bill: the bills are read again (B28).
-      edited.kind === 'bill' ? this.bills.changed() : undefined,
-    ]);
+    await this.fundsChanged(edited);
     return edited;
   }
 
@@ -540,9 +550,9 @@ export default class EntriesService extends Service {
 
   /**
    * Record a bill paid (Phase 5, B11, B16): its cash leaves the funds at
-   * once, it joins the month on screen, and the bills and Home's summary
-   * are read again where shown. A bill saved to our bills with it is on
-   * their list when next shown (B58).
+   * once, and it joins the month on screen, whose cards take the answer's
+   * totals (B93). The bills to pay, and a bill saved to our bills with it
+   * (B58), are read when next shown.
    */
   async payBill(fields: BillPaymentFields): Promise<Entry> {
     const { content } = await this.store.request<Doc<SavedEntry>>(
@@ -550,7 +560,8 @@ export default class EntriesService extends Service {
     );
     const saved = content.data;
     if (fields.new_bill) this.store.markStale('bill-category');
-    await Promise.all([this.fundsChanged(saved), this.bills.changed()]);
+    this.bills.markStale();
+    await Promise.all([this.fundsChanged(saved), this.homeSummary.changed()]);
     await this.showSaved(saved);
     return saved;
   }
@@ -587,11 +598,9 @@ export default class EntriesService extends Service {
       await this.open(entryId);
       return saved;
     }
+    if (saved.kind === 'bill') this.bills.markStale();
     this.leaveMonth(entryId);
-    await Promise.all([
-      this.fundsChanged(saved),
-      saved.kind === 'bill' ? this.bills.changed() : this.homeSummary.changed(),
-    ]);
+    await Promise.all([this.fundsChanged(saved), this.homeSummary.changed()]);
     await this.showSaved(saved);
     this.totalsChanged();
     return saved;
@@ -600,10 +609,11 @@ export default class EntriesService extends Service {
   /**
    * What else a decision changed: a correction's or a return's entry, so the
    * month on screen is read again (Phase 5, B40, B36), else what the month
-   * spent; a bill, or what is free to pay them with, so the bills to pay and
-   * Home's summary are read again.
+   * spent and still has to pay (B93); a bill, or what is free to pay them
+   * with, so Home's summary is read again.
    */
   private async decided(entry: SavedEntry): Promise<void> {
+    if (entry.kind === 'bill') this.bills.markStale();
     if (changesItsEntry(entry)) {
       this.store.markStale('entry');
       if (this.shown) await this.show({ ...this.shown }, true);
@@ -612,7 +622,7 @@ export default class EntriesService extends Service {
       this.store.markStale(PART_OF_MONTH);
       await this.showSpent(entry);
     }
-    if (changesBills(entry)) await this.bills.changed();
+    if (changesBills(entry)) await this.homeSummary.changed();
   }
 
   /**

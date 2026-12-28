@@ -217,8 +217,8 @@ module('Unit | Service | entries', function (hooks) {
     // GIVEN December's entries were read: ৳800 spent on groceries
     // WHEN  the owner pays the ৳1,050 internet bill, saved confirmed, the
     //       answer saying December spent ৳800 on groceries, ৳1,050 on bills
-    // THEN  the month says so, with the bill in its list; the bills to pay
-    //       are read once, for Still to pay, and the entries aren't again
+    // THEN  the month says so, with the bill in its list; nothing is read
+    //       again
     const log = requestLog();
     const internet = entry({
       kind: 'bill',
@@ -230,7 +230,6 @@ module('Unit | Service | entries', function (hooks) {
       log.handler,
       entriesApi(),
       summaryApi({ spent: spent('800.00') }),
-      billsToPayApi(),
       payBillApi(() => ({ ...internet, spent: spent('800.00', '1050.00') })),
     );
     const entries = entriesService(this.owner);
@@ -256,10 +255,7 @@ module('Unit | Service | entries', function (hooks) {
       entries.month?.entries.map((each) => each.id),
       [ENTRY_ID],
     );
-    assert.deepEqual(await log.sent(), [
-      'POST entries/bills',
-      'GET bills/to-pay',
-    ]);
+    assert.deepEqual(await log.sent(), ['POST entries/bills']);
   });
 
   test('confirming an entry of the month on screen sets its total from the answer, with no second read', async function (assert) {
@@ -1269,67 +1265,107 @@ module('Unit | Service | entries', function (hooks) {
     });
   }
 
-  for (const decision of ['confirm', 'reject', 'withdraw'] as const) {
-    test(`a decision on a bill paid has the bills to pay on screen read again (${decision})`, async function (assert) {
-      // GIVEN December's bills to pay are on screen, and Maruf's ৳1,000 toward the
-      //       cook's bill waits
-      // WHEN  it is confirmed, rejected or withdrawn
-      // THEN  the decision is sent and the bills are read again, once
-      const log = requestLog();
-      const paid = entry({ kind: 'bill', bill: COOK_BILL_REF });
-      worker.use(
-        log.handler,
-        billsToPayApi(billsToPay({ lines: [toPayLine()] })),
-        decideEntryApi(paid),
-      );
-      const entries = entriesService(this.owner);
-      const bills = this.owner.lookup('service:bills');
-      await bills.readToPay();
-      log.clear();
+  /** ৳1,000 toward the cook's bill of December. */
+  const cookPayment = {
+    id: ENTRY_ID,
+    bill_id: COOK_BILL_ID,
+    occurred_on: '2026-12-12',
+    amount: '1000',
+    paid_from: 'pocket' as const,
+    with_pocket: false,
+    receipt_id: RECEIPT_ID,
+  };
 
-      if (decision === 'confirm') await entries.confirm(paid);
-      if (decision === 'reject') {
-        await entries.reject(ENTRY_ID, { reason: 'amount_mismatch' });
-      }
-      if (decision === 'withdraw') await entries.withdraw(ENTRY_ID);
+  for (const [what, act, sent] of [
+    ['saved', (entries) => entries.payBill(cookPayment), 'POST entries/bills'],
+    [
+      'confirmed',
+      (entries) => entries.confirm(entry()),
+      `POST entries/${ENTRY_ID}/confirm`,
+    ],
+    [
+      'rejected',
+      (entries) => entries.reject(ENTRY_ID, { reason: 'amount_mismatch' }),
+      `POST entries/${ENTRY_ID}/reject`,
+    ],
+    [
+      'withdrawn',
+      (entries) => entries.withdraw(ENTRY_ID),
+      `POST entries/${ENTRY_ID}/withdraw`,
+    ],
+  ] as Array<[string, (entries: EntriesService) => Promise<unknown>, string]>) {
+    for (const opened of [true, false]) {
+      test(`once a bill paid is ${what}, what is still to pay is the answer's, with no other request (To pay ${opened ? 'opened before' : 'never opened'})`, async function (assert) {
+        // GIVEN Expenses shows December, with ৳2,500 still to pay, one bill;
+        //       To pay was opened before, or never
+        // WHEN  ৳1,000 toward the cook's bill is saved, confirmed, rejected
+        //       or withdrawn, the answer saying ৳1,500 is still to pay
+        // THEN  only that is sent, and December says ৳1,500
+        const log = requestLog();
+        const paid = {
+          ...entry({ kind: 'bill', bill: COOK_BILL_REF }),
+          spent: spent('0.00', '1000.00'),
+          to_pay: { total: '1500.00', count: 1 },
+        };
+        worker.use(
+          log.handler,
+          entriesApi(),
+          summaryApi({ to_pay: { total: '2500.00', count: 1 } }),
+          billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
+          payBillApi(() => paid),
+          decideEntryApi(paid),
+        );
+        const entries = entriesService(this.owner);
+        await entries.openMonth();
+        if (opened) await this.owner.lookup('service:bills').readToPay();
+        log.clear();
 
-      assert.deepEqual(await log.sent(), [
-        `POST entries/${ENTRY_ID}/${decision}`,
-        'GET bills/to-pay',
-      ]);
-    });
+        await act(entries);
+
+        assert.deepEqual(await log.sent(), [sent]);
+        assert.deepEqual(entries.summary?.to_pay, {
+          total: '1500.00',
+          count: 1,
+        });
+      });
+    }
   }
 
-  for (const decision of ['confirm', 'reject', 'withdraw'] as const) {
-    test(`a decision on a bill paid has what is still to pay read, though To pay never opened (${decision})`, async function (assert) {
-      // GIVEN Expenses shows December, with Maruf's ৳1,000 toward the cook's
-      //       bill waiting; To pay was never opened
-      // WHEN  it is confirmed, rejected or withdrawn
-      // THEN  the decision is sent and the bills to pay are read, once
-      const log = requestLog();
-      const paid = entry({ kind: 'bill', bill: COOK_BILL_REF });
-      worker.use(
-        log.handler,
-        entriesApi(entriesMonth({ entries: [paid] })),
-        billsToPayApi(),
-        decideEntryApi(paid),
-      );
-      const entries = entriesService(this.owner);
-      await entries.openMonth();
-      log.clear();
+  test('a bill paid dated in another month has the cards on screen read again, once', async function (assert) {
+    // GIVEN Expenses shows December, with ৳2,500 still to pay
+    // WHEN  that bill is paid, dated 30 Nov, the answer saying what November
+    //       spent and still has to pay
+    // THEN  December's cards are read again, once: ৳0 is still to pay
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      entriesApi(),
+      summaryApi({ to_pay: { total: '2500.00', count: 1 } }),
+      payBillApi(() => {
+        worker.use(log.handler, summaryApi());
+        return {
+          ...entry({
+            kind: 'bill',
+            bill: COOK_BILL_REF,
+            occurred_on: '2026-11-30',
+          }),
+          spent: spent('0.00', '2500.00'),
+          to_pay: { total: '700.00', count: 1 },
+        };
+      }),
+    );
+    const entries = entriesService(this.owner);
+    await entries.openMonth();
+    log.clear();
 
-      if (decision === 'confirm') await entries.confirm(paid);
-      if (decision === 'reject') {
-        await entries.reject(ENTRY_ID, { reason: 'amount_mismatch' });
-      }
-      if (decision === 'withdraw') await entries.withdraw(ENTRY_ID);
+    await entries.payBill({ ...cookPayment, occurred_on: '2026-11-30' });
 
-      assert.deepEqual(await log.sent(), [
-        `POST entries/${ENTRY_ID}/${decision}`,
-        'GET bills/to-pay',
-      ]);
-    });
-  }
+    assert.deepEqual(await log.sent(), [
+      'POST entries/bills',
+      'GET entries/summary',
+    ]);
+    assert.deepEqual(entries.summary?.to_pay, { total: '0.00', count: 0 });
+  });
 
   test('once a bill is added, a month read before is read again when next opened', async function (assert) {
     // GIVEN November was read on Expenses, then December
@@ -1360,37 +1396,6 @@ module('Unit | Service | entries', function (hooks) {
       'GET entries/summary?month=2026-11-01',
     ]);
   });
-
-  for (const what of ['saved', 'withdrawn'] as const) {
-    test(`groceries from the home fund have the bills to pay on screen read again, as less is free to spend (${what})`, async function (assert) {
-      // GIVEN December's bills to pay, and what the home fund has for them,
-      //       are on screen
-      // WHEN  ৳450 of groceries from the home fund are ${what}
-      // THEN  the bills to pay are read again, once
-      const log = requestLog();
-      const bought = entry({
-        fund: 'home',
-        shared_from: 'held',
-        shared_part: '450.00',
-        pocket_part: '0.00',
-      });
-      worker.use(
-        log.handler,
-        billsToPayApi(),
-        saveGroceriesApi(() => bought),
-        decideEntryApi({ ...bought, status: 'withdrawn' }),
-      );
-      const entries = entriesService(this.owner);
-      await this.owner.lookup('service:bills').readToPay();
-      log.clear();
-
-      if (what === 'saved') await entries.saveGroceries(groceries());
-      if (what === 'withdrawn') await entries.withdraw(ENTRY_ID);
-
-      const reads = (await log.sent()).filter((each) => each.startsWith('GET'));
-      assert.deepEqual(reads, ['GET bills/to-pay']);
-    });
-  }
 
   test('a refund sends only its save; it joins the moves on screen and the funds take the answer', async function (assert) {
     // GIVEN December's moves and the funds are on screen

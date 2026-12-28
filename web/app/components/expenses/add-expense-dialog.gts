@@ -47,8 +47,8 @@ interface AddExpenseDialogSignature {
     onClose: () => void;
     /** Called once an expense is saved, and the new bill's name, if any. */
     onSaved: (saved: Entry, newBill?: string) => void;
-    /** Called once a bill not paid yet is added. */
-    onAdded: (added: Bill, newBill?: string) => void;
+    /** Called once a bill not paid yet is added; the form waits for it. */
+    onAdded: (added: Bill, newBill?: string) => unknown;
   };
 }
 

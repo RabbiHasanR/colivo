@@ -115,8 +115,8 @@ interface BillFormSignature {
      * our bills with it is called, if one was.
      */
     onSaved?: (saved: Entry, newBill?: string) => void;
-    /** Called once a bill not paid yet is added. */
-    onAdded?: (added: Bill, newBill?: string) => void;
+    /** Called once a bill not paid yet is added; the form waits for it. */
+    onAdded?: (added: Bill, newBill?: string) => unknown;
   };
 }
 
@@ -592,7 +592,7 @@ export default class BillForm extends Component<BillFormSignature> {
         this.args.onSaved?.(saved, this.newBill?.name);
       } else {
         const added = await this.add();
-        this.args.onAdded?.(added, this.newBill?.name);
+        await this.args.onAdded?.(added, this.newBill?.name);
       }
     } catch (error) {
       // Not saved: the form keeps what was typed, and the same id goes

@@ -46,9 +46,6 @@ export default class BillsService extends Service {
   /** The month asked for when `toPay` was read. */
   private toPayAsked: string | undefined;
 
-  /** Whether `toPay` was read just before To pay opens. */
-  justRead = false;
-
   /**
    * Read what the home owes in a month (its 1st), or this month (B13). This
    * month is asked for in one way, though the address may name it, so Add
@@ -62,21 +59,11 @@ export default class BillsService extends Service {
     return { ...content.data };
   }
 
-  /**
-   * The bills to pay as To pay opens: read each time, as anyone may have
-   * paid one meanwhile (B74), unless adding a bill opened it, which just had
-   * them read (B77).
-   */
-  async openToPay(month?: string): Promise<BillsToPay> {
-    const { toPay, justRead } = this;
-    this.justRead = false;
-    return justRead && toPay ? toPay : this.toPayIn(month);
-  }
-
-  /** Put a month's bills to pay on screen. */
+  /** Put a month's bills to pay on screen; the cards say what is left too. */
   showToPay(toPay: BillsToPay, month?: string): void {
     this.toPayAsked = month;
     this.toPay = toPay;
+    this.entries.showStillToPay(toPay);
   }
 
   /** Read a month's bills to pay and put them on screen. */
@@ -113,25 +100,32 @@ export default class BillsService extends Service {
   }
 
   /**
-   * Add a bill not paid yet (B10): what it changes is read again. One saved
-   * to our bills with it is on their list when next shown (B58).
+   * Add a bill not paid yet (B10): what it changes is read again when next
+   * shown. One saved to our bills with it is on their list then too (B58).
    */
   async add(fields: BillFields): Promise<Bill> {
     const { content } = await this.store.request<Doc<Bill>>(addBill(fields));
     if (fields.new_bill) this.store.markStale('bill-category');
-    await this.changed();
+    this.markStale();
     return content.data;
   }
 
   /**
-   * A bill or a bill paid changed: the bills to pay and Home's summary,
-   * where shown, are read again. Expenses always shows what is still to pay
-   * in its month, To pay opened or not (B77); the other months read say it
-   * too, so they are read again when next opened.
+   * A bill or a bill paid changed: the bills to pay, and the months of
+   * Expenses, which say what is still to pay, are read again when next shown.
    */
-  async changed(): Promise<void> {
+  markStale(): void {
     this.store.markStale('entry');
     this.store.markStale('bills-to-pay');
+  }
+
+  /**
+   * A bill changed on its page: the bills to pay and Home's summary, where
+   * shown, are read again now. Expenses always shows what is still to pay in
+   * its month, To pay opened or not (B77).
+   */
+  private async changed(): Promise<void> {
+    this.markStale();
     const { summary, asked } = this.entries;
     const shown = summary ? asked.month : this.toPayAsked;
     await Promise.all([

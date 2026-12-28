@@ -17,7 +17,7 @@ import type {
 } from '../../services/entries';
 import type SessionService from '../../services/session';
 import { ApiError } from '../../utils/api-error';
-import { linesLeft, nowOursText } from '../../utils/bills';
+import { nowOursText } from '../../utils/bills';
 import { dayMonth } from '../../utils/dates';
 import {
   billNote,
@@ -128,16 +128,11 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   }
 
   /**
-   * What is left to pay, for the card and the tab: as the month's cards say,
-   * or its bills to pay once those are read (B74).
+   * What the month has left to pay, for the card and the tab, whatever the
+   * filters (B74).
    */
   get stillToPay(): MonthSummary['to_pay'] {
-    const { summary } = this.entries;
-    const { toPay } = this.bills;
-    if (toPay && toPay.month === summary?.month) {
-      return { total: toPay.total, count: linesLeft(toPay).length };
-    }
-    return summary?.to_pay ?? { total: '0', count: 0 };
+    return this.entries.summary?.to_pay ?? { total: '0', count: 0 };
   }
 
   /** The filters chosen, kept while Expenses is open (Phase 5, B83). */
@@ -284,12 +279,14 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     this.closeOnto('all');
   }
 
-  /** A bill added, not paid yet: it waits on To pay. */
-  @action billAdded(bill: Bill, newBill?: string): void {
+  /**
+   * A bill added, not paid yet: it waits on To pay, which reads its bills as
+   * it opens, or now if it is on screen.
+   */
+  @action async billAdded(bill: Bill, newBill?: string): Promise<void> {
     const what = `${bill.name} ${formatTaka(bill.amount)}`;
     this.saved = `${what} is on To pay.${nowOursText(newBill)}`;
-    // Adding it read the bills to pay; if To pay is open, it shows them.
-    this.bills.justRead = !this.showsToPay;
+    if (this.showsToPay) await this.bills.readToPay(this.args.month);
     this.closeOnto('to-pay');
   }
 
