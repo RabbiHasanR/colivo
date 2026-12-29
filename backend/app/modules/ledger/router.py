@@ -241,14 +241,16 @@ def month_moves(
     session: SessionDep,
     clock: ClockDep,
     month: date | None = None,
+    cursor: str | None = None,
 ) -> MovesOut:
-    """A month's money put in, given, handed over and refunded: Funds (B76).
+    """A page of a month's money put in, given, handed over and refunded: Funds.
 
-    Latest first; this month's when none is asked for.
+    The latest, or the ones after `cursor` (B76, B104). By its 1st; this
+    month's when none is asked for.
     """
     now = clock()
     chosen = month_or_this(session, membership.home_id, month, now)
-    return service.month_moves(session, membership, chosen, now)
+    return service.month_moves(session, membership, chosen, now, cursor)
 
 
 @router.get("/entries")

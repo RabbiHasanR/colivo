@@ -1226,8 +1226,8 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › a long month of moves c
 
 ### B104 — Pages
 
-- [x] T104.1 integration — a cursor that isn't ours answers 400
-- [x] T104.2 unit — `people` names everyone who paid or got money that month, A to Z, whatever the filters or the page; not someone whose only move was deleted
+- [x] T104.1 integration — a cursor that isn't ours answers 400 ✅
+- [x] T104.2 unit — `people` names everyone who paid or got money that month, A to Z, whatever the filters or the page; not someone who only spent money ✅ _(corrected while building: it said "not someone whose only move was deleted", but only groceries can be deleted)_
 - [ ] T104.3 unit — a row added meanwhile, rows made at the same moment, and the number of queries _(not selected: the paging function is shared; T82.1, T82.2 and T82.4 check it)_
 
 ### B105 — Filters on the server

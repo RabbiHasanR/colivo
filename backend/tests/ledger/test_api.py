@@ -5618,7 +5618,7 @@ def test_a_months_lists_send_only_what_their_rows_need(
     assert (set(paid), set(put_in)) == (ROW_FIELDS, ROW_FIELDS)
     assert set(expenses) == {"month", "entries", "next_cursor"}
     assert set(cards) == {"month", "spent", "to_pay", "payers"}
-    assert set(moves) == {"month", "entries"}
+    assert set(moves) == {"month", "entries", "next_cursor", "people"}
 
 
 # A long month comes in pages (Phase 5, group 14).
@@ -6039,3 +6039,21 @@ def test_a_long_month_of_moves_comes_in_pages(
     assert givers(first) == [str(flat.rabbi.id)] * 30
     assert (givers(second), second["next_cursor"]) == ([str(flat.maruf.id)], None)
     assert (givers(marufs), marufs["next_cursor"]) == ([str(flat.maruf.id)], None)
+
+
+def test_a_moves_cursor_that_isnt_ours_answers_400(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he asks for the moves after a cursor the server never made
+    THEN  it answers 400 "Can't read more from here. Open the page again."
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries/moves", params={"cursor": "nonsense"})
+
+    assert (response.status_code, response.json()["message"]) == (
+        400,
+        "Can't read more from here. Open the page again.",
+    )

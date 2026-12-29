@@ -12385,3 +12385,36 @@ def test_a_bill_saved_to_our_bills_keeps_whom_it_was_paid_to_as_usual(
     gas = session.exec(select(BillCategory)).one()
     usual = session.get_one(Contact, gas.paid_to_contact_id)
     assert usual.name == ("Selina" if someone_new else "Karim Store")
+
+
+# Funds' list comes in pages (Phase 5, group 17).
+
+
+def test_a_months_moves_name_everyone_who_paid_or_got_money(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN in November Rabbi (owner) got ৳5,000 of rent, his own, and handed
+          Hijam ৳300 of it; then he put in 30 more. Maruf only bought
+          groceries
+    WHEN  Maruf reads the moves, then the page after them
+    THEN  both name Hijam and Rabbi, A to Z, and not Maruf
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    handed = handover(funds.home.id, flat.hijam, amount=Decimal(300))
+    service.record_handover(session, flat.rabbi, handed, clock())
+    maruf_waiting(session, flat, clock)
+    clock.advance(timedelta(hours=1))
+    for _ in range(30):
+        holding(session, funds, flat.rabbi, "100", clock)
+
+    first = service.month_moves(session, flat.maruf, NOVEMBER, clock())
+    second = service.month_moves(
+        session, flat.maruf, NOVEMBER, clock(), cursor=first.next_cursor
+    )
+
+    assert {each.holder.name for each in first.entries if each.holder} == {
+        flat.rabbi.name
+    }
+    named = [[each.name for each in page.people] for page in (first, second)]
+    assert named == [[flat.hijam.name, flat.rabbi.name]] * 2

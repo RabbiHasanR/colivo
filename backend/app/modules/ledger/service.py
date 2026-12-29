@@ -3934,6 +3934,34 @@ def after(cursor: str) -> ColumnElement[bool]:
     return tuple_(col(Entry.occurred_on), col(Entry.created_at), col(Entry.id)) < place
 
 
+def page_of(
+    session: Session, wanted: Sequence[ColumnElement[bool]], cursor: str | None
+) -> tuple[Sequence[Entry], str | None]:
+    """A page of a month's list, latest first (Phase 5, B82).
+
+    Args:
+        session: The database session.
+        wanted: What makes an entry one of the list.
+        cursor: The page before's, for the one after it.
+
+    Returns:
+        The entries, and the next page's cursor, none on the last.
+
+    Raises:
+        HTTPException: 400 for a cursor that isn't ours.
+    """
+    following = [] if cursor is None else [after(cursor)]
+    # One more than a page, to know whether another follows.
+    rows = session.exec(
+        select(Entry)
+        .where(*wanted, *following)
+        .order_by(*LATEST_FIRST)
+        .limit(PAGE_ROWS + 1)
+    ).all()
+    page = rows[:PAGE_ROWS]
+    return page, cursor_of(page[-1]) if len(rows) > PAGE_ROWS else None
+
+
 def month_entries(
     session: Session,
     viewer: Membership,
@@ -3968,17 +3996,11 @@ def month_entries(
         *listed_in(viewer.home_id, month, [kind] if kind else EXPENSES),
         *kept_by(viewer.home_id, filters),
     ]
-    if cursor is not None:
-        wanted.append(after(cursor))
-    # One more than a page, to know whether another follows.
-    rows = session.exec(
-        select(Entry).where(*wanted).order_by(*LATEST_FIRST).limit(PAGE_ROWS + 1)
-    ).all()
-    page = rows[:PAGE_ROWS]
+    page, next_cursor = page_of(session, wanted, cursor)
     return EntriesOut(
         month=month,
         entries=[*entries_out(session, page, viewer)],
-        next_cursor=cursor_of(page[-1]) if len(rows) > PAGE_ROWS else None,
+        next_cursor=next_cursor,
     )
 
 
@@ -4018,31 +4040,44 @@ def month_summary(
 
 
 def month_moves(
-    session: Session, viewer: Membership, month: date, now: datetime
+    session: Session,
+    viewer: Membership,
+    month: date,
+    now: datetime,
+    cursor: str | None = None,
 ) -> MovesOut:
-    """A month's money put in, given, handed over and refunded, for Funds.
+    """A page of a month's money put in, given, handed over and refunded.
 
-    Money still in someone's hands at home (Phase 5, B63, B76).
+    For Funds: money still in someone's hands at home (Phase 5, B63, B76,
+    B104).
 
     Args:
         session: The database session.
         viewer: Who is asking.
         month: The 1st of the month.
         now: The current time.
+        cursor: The page before's, for the one after it.
 
     Returns:
-        The month and its moves.
+        The moves, latest first, the next page's cursor, and everyone who
+        paid or got money that month.
 
     Raises:
-        HTTPException: 400 for a month the page doesn't offer.
+        HTTPException: 400 for a month the page doesn't offer, or a cursor
+            that isn't ours.
     """
     check_offered(session, viewer, month, now)
-    moves = session.exec(
-        select(Entry)
-        .where(*listed_in(viewer.home_id, month, MOVES))
-        .order_by(*LATEST_FIRST)
-    ).all()
-    return MovesOut(month=month, entries=[*entries_out(session, moves, viewer)])
+    listed = listed_in(viewer.home_id, month, MOVES)
+    page, next_cursor = page_of(session, listed, cursor)
+    between = select(Entry.member_id, Entry.holder_id).where(*listed).distinct()
+    named = {person for pair in session.exec(between) for person in pair}
+    members = members_of(session, viewer.home_id).values()
+    return MovesOut(
+        month=month,
+        entries=[*entries_out(session, page, viewer)],
+        next_cursor=next_cursor,
+        people=[MemberRef(id=m.id, name=m.name) for m in members if m.id in named],
+    )
 
 
 def add_bill(

@@ -685,11 +685,17 @@ class SummaryOut(BaseModel):
 
 
 class MovesOut(BaseModel):
-    """A month's money put in, given, handed over and refunded (Phase 5, B76)."""
+    """A page of a month's money put in, given, handed over and refunded.
+
+    Latest first (Phase 5, B76, B104).
+    """
 
     month: date
-    # Latest first.
     entries: list[EntryRowOut]
+    # Sent back for the next ones; none on the last page.
+    next_cursor: str | None
+    # Everyone who paid or got money that month, A to Z: Funds' Person filter.
+    people: list[MemberRef]
 
 
 class HolderRole(StrEnum):
