@@ -1,4 +1,5 @@
 import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
 import { click, findAll, render, select } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { me } from 'colivo-web/tests/helpers/accounts';
@@ -398,25 +399,40 @@ module('Integration | Component | funds/funds-page', function (hooks) {
   test('the fund tabs and the person filter work together', async function (assert) {
     // GIVEN this month Maruf paid rent into the home fund, Hijam gave him
     //       grocery money, cash moved from the grocery fund to the home
-    //       fund, and I (Rabbi) refunded Hijam
+    //       fund, and I (Rabbi) refunded Hijam; he paid rent on the 1st too,
+    //       too old for the latest rows
     // WHEN  I choose the Home fund tab, then Maruf
-    // THEN  the tab lists what touched the home fund; with Maruf, only what
-    //       he paid or got of it; Person offers everyone, me, then the
-    //       others A to Z
+    // THEN  the server is asked for each, and the tab lists what touched the
+    //       home fund; with Maruf, only what he paid or got of it; Person
+    //       offers everyone, me, then the month's others A to Z
     this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
-    this.owner.lookup('service:entries').moves = movesMonth({
-      entries: [
-        fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' }),
-        giveEntry({ id: 'give' }),
-        handoverEntry({
-          id: 'moved',
-          fund: 'grocery',
-          to_fund: 'home',
-          member: keeper(SHUSIL),
-        }),
-        refundEntry({ id: 'refund', holder: keeper(owner) }),
-      ],
+    const rent = fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' });
+    const moved = handoverEntry({
+      id: 'moved',
+      fund: 'grocery',
+      to_fund: 'home',
+      member: keeper(SHUSIL),
     });
+    const refund = refundEntry({ id: 'refund', holder: keeper(owner) });
+    const older = { ...rent, id: 'older', occurred_on: '2026-12-01' };
+    const kept: Record<string, Entry[]> = {
+      '': [rent, giveEntry({ id: 'give' }), moved, refund],
+      '?fund=home': [rent, moved, refund, older],
+      [`?fund=home&member_id=${MARUF.id}`]: [rent, older],
+    };
+    worker.use(
+      http.get('*/api/v1/entries/moves', ({ request }) =>
+        HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: movesMonth({
+            entries: kept[new URL(request.url).search],
+            people: [HIJAM, MARUF, keeper(owner), keeper(SHUSIL)],
+          }),
+        }),
+      ),
+    );
+    await this.owner.lookup('service:entries').openMoves();
     await render(<template><FundsPage /></template>);
     assert.deepEqual(texts('[data-test-fund-tab]'), [
       'All',
@@ -432,10 +448,43 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     ]);
 
     await click('[data-test-fund-tab="home"]');
-    assert.deepEqual(listed(), ['rent', 'moved', 'refund']);
+    assert.deepEqual(listed(), ['rent', 'moved', 'refund', 'older']);
 
     await select('[data-test-filter-person]', MARUF.id);
-    assert.deepEqual(listed(), ['rent']);
+    assert.deepEqual(listed(), ['rent', 'older']);
+  });
+
+  test("a filter that can't be read says so and goes back to what is on screen", async function (assert) {
+    // GIVEN Funds lists December's rent and money given, and the server then
+    //       fails
+    // WHEN  Rabbi (owner) chooses the Home fund tab
+    // THEN  it says so; All is chosen again, over the same rows
+    this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
+    const both = [
+      fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' }),
+      giveEntry({ id: 'give' }),
+    ];
+    worker.use(movesApi(movesMonth({ entries: both })));
+    await this.owner.lookup('service:entries').openMoves();
+    await render(<template><FundsPage /></template>);
+    worker.use(
+      http.get('*/api/v1/entries/moves', () =>
+        HttpResponse.json(
+          { success: false, message: 'Failed', errors: ['Failed'] },
+          { status: 500 },
+        ),
+      ),
+    );
+
+    await click('[data-test-fund-tab="home"]');
+
+    assert
+      .dom('[data-test-couldnt-read]')
+      .hasText("Couldn't load the money moves. Try again.");
+    assert
+      .dom('[data-test-fund-tab="all"]')
+      .hasAttribute('aria-pressed', 'true');
+    assert.deepEqual(listed(), ['rent', 'give']);
   });
 
   test('a row says who added it, when it was someone else', async function (assert) {

@@ -6,12 +6,18 @@ import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type { Entry, EntryRow } from '../../services/entries';
+import type { Entry, EntryRow, MovesMonth } from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
+import { ApiError } from '../../utils/api-error';
 import { nowOursText } from '../../utils/bills';
 import { homeFirst } from '../../utils/funds';
-import { movesOf, moveSavedText } from '../../utils/moves';
+import {
+  EVERY_MOVE,
+  movesOf,
+  moveSavedText,
+  type MoveFilters,
+} from '../../utils/moves';
 import MonthHeader from '../layout/month-header';
 import { buttonClasses } from '../ui/button';
 import FundCard from './fund-card';
@@ -46,10 +52,10 @@ export default class FundsPage extends Component<FundsPageSignature> {
   @service declare funds: FundsService;
   @service declare router: RouterService;
 
-  /** The fund whose moves are listed: a fund's kind, or 'all'. */
-  @tracked listed = 'all';
   /** What Move money last saved here, in words. */
   @tracked saved = '';
+  /** A filter's read failed, over these moves on screen. */
+  @tracked private failed: { over: MovesMonth | null } | null = null;
 
   get shown(): Fund[] {
     return homeFirst(this.funds.shown);
@@ -69,20 +75,40 @@ export default class FundsPage extends Component<FundsPageSignature> {
     return movesOf(this.entries.moves?.entries ?? [], this.waiting);
   }
 
+  /** A filter couldn't be read, said until other moves are on screen. */
+  get couldntFilter(): boolean {
+    return this.failed !== null && this.failed.over === this.entries.moves;
+  }
+
   /** Move money closed: the address no longer says it is open. */
   @action closeForm(): void {
     this.router.transitionTo({ queryParams: CLOSED });
   }
 
-  @action list(fund: string): void {
-    this.listed = fund;
+  @action async filterBy(
+    filter: keyof MoveFilters,
+    value: string,
+  ): Promise<void> {
+    const over = this.entries.moves;
+    this.failed = null;
+    try {
+      await this.entries.filterMoves(filter, value);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      this.failed = { over };
+    }
   }
 
-  /** Money saved: say whose turn it is, or that I have it, and list it. */
-  @action moneySaved(saved: Entry, newBill?: string): void {
+  /**
+   * Money saved: say whose turn it is, or that I have it, and list every
+   * fund's money again, still of the person chosen.
+   */
+  @action async moneySaved(saved: Entry, newBill?: string): Promise<void> {
     this.saved = `${moveSavedText(saved)}${nowOursText(newBill)}`;
-    this.listed = 'all';
     this.closeForm();
+    if (this.entries.movesAsked.fund !== EVERY_MOVE.fund) {
+      await this.filterBy('fund', EVERY_MOVE.fund);
+    }
   }
 
   <template>
@@ -119,8 +145,8 @@ export default class FundsPage extends Component<FundsPageSignature> {
     <MovesList
       @moves={{this.moves}}
       @funds={{this.shown}}
-      @fund={{this.listed}}
-      @onFund={{this.list}}
+      @onFilter={{this.filterBy}}
+      @couldntFilter={{this.couldntFilter}}
     />
     {{#if @move}}
       <MoveMoneyDialog

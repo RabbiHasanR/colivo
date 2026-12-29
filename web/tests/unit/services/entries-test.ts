@@ -43,6 +43,7 @@ import {
   entriesApi,
   entriesMonth,
   entry,
+  fundInEntry,
   entryApi,
   entryUpdatesApi,
   groceries,
@@ -1597,4 +1598,39 @@ module('Unit | Service | entries', function (hooks) {
       );
     });
   }
+
+  /** The home fund's rent, and the grocery fund's ৳500 given to Maruf. */
+  const rent = fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' });
+  const given = giveEntry({ id: 'given' });
+
+  test("two of Funds' filters chosen quickly show the last one's rows, whatever comes last", async function (assert) {
+    // GIVEN Funds shows December's moves; the server is slow to answer for
+    //       the home fund
+    // WHEN  the home fund is chosen, then at once the grocery fund
+    // THEN  it lists the grocery fund's, also once the home fund's came
+    worker.use(
+      http.get('*/api/v1/entries/moves', async ({ request }) => {
+        const fund = new URL(request.url).searchParams.get('fund');
+        if (fund === 'home') await delay(80);
+        return HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: movesMonth({ entries: [fund === 'home' ? rent : given] }),
+        });
+      }),
+    );
+    const entries = entriesService(this.owner);
+    await entries.openMoves();
+
+    await Promise.all([
+      entries.filterMoves('fund', 'home'),
+      entries.filterMoves('fund', 'grocery'),
+    ]);
+
+    assert.strictEqual(entries.movesAsked.fund, 'grocery');
+    assert.deepEqual(
+      entries.moves?.entries.map(({ id }) => id),
+      ['given'],
+    );
+  });
 });

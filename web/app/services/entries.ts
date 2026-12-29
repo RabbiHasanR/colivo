@@ -39,6 +39,7 @@ import {
   type MemberSpendable,
   type MonthSummary,
   type MovesMonth,
+  type MovesQuery,
   type RefundFields,
   type RejectFields,
   type ReturnFields,
@@ -56,7 +57,7 @@ import {
 } from '../utils/entries';
 import { linesLeft } from '../utils/bills';
 import { monthOf } from '../utils/months';
-import { isMove } from '../utils/moves';
+import { EVERY_MOVE, isMove, type MoveFilters } from '../utils/moves';
 import type BillsService from './bills';
 import type ContactsService from './contacts';
 import type { BillsToPay } from './bills';
@@ -81,6 +82,7 @@ export type {
   HandoverFields,
   MemberSpendable,
   MonthSummary,
+  MovesMonth,
   PaidFor,
   PaymentMethod,
   RefundFields,
@@ -138,6 +140,19 @@ const rowsOf = (asked: Asked): ExpensesQuery => {
   return { month, kind: kindOn(asked.tab), ...filters };
 };
 
+/** What Funds shows: a month, with its filters (Phase 5, B105). */
+interface MovesAsked extends MoveFilters {
+  /** The month's 1st; none for this month. */
+  month?: string;
+}
+
+/** What the API is asked for the moves (Phase 5, B105). */
+const movesQuery = ({ month, fund, person }: MovesAsked): MovesQuery => ({
+  month,
+  fund: fund === EVERY_MOVE.fund ? undefined : fund,
+  member_id: person,
+});
+
 /** Money recorded in the home (Phase 4): groceries in group 2. */
 export default class EntriesService extends Service {
   @service declare bills: BillsService;
@@ -167,7 +182,10 @@ export default class EntriesService extends Service {
   /** How many pages of `month` are loaded (Phase 5, B86). */
   private pages = 0;
 
-  /** The month on Funds: the money that moved, latest first (Phase 5, B76). */
+  /**
+   * The month on Funds: the money that moved that was asked for, latest
+   * first, as far as it is loaded (Phase 5, B76, B104).
+   */
   @tracked moves: MovesMonth | null = null;
 
   /**
@@ -186,8 +204,11 @@ export default class EntriesService extends Service {
   /** The entry on its page, with its history (B40); a plain copy. */
   @tracked opened: Entry | null = null;
 
-  /** The month asked for when `moves` was read. */
-  private movesAsked: string | undefined;
+  /** What Funds was last asked for: its filters show it at once. */
+  @tracked movesAsked: MovesAsked = EVERY_MOVE;
+
+  /** What `moves` was read for. */
+  private movesShown: MovesAsked | null = null;
 
   /**
    * The cards of the filters chosen, once they are read; the whole month's
@@ -302,16 +323,56 @@ export default class EntriesService extends Service {
 
   /** Read a month's money that moved, or this month's (Phase 5, B76). */
   async readMoves(month?: string): Promise<void> {
-    const { content } = await this.store.request<Doc<Entry[]>>(getMoves(month));
-    const meta = content.meta as Omit<MovesMonth, 'entries'>;
-    this.movesAsked = month;
-    this.moves = { ...meta, entries: [...content.data] };
+    await this.showMoves({ ...this.movesAsked, month });
   }
 
   /** A month's moves for Funds, as `openMonth` has Expenses' entries. */
   async openMoves(month?: string): Promise<void> {
-    if (this.moves && this.movesAsked === month) return;
+    if (this.moves && this.movesShown?.month === month) return;
     await this.readMoves(month);
+  }
+
+  /** Choose a fund or a person on Funds (Phase 5, B105). */
+  async filterMoves(filter: keyof MoveFilters, value: string): Promise<void> {
+    await this.showMoves({ ...this.movesAsked, [filter]: value });
+  }
+
+  /** Funds closed: nothing read for it is on screen, and its filters go. */
+  closeFunds(): void {
+    this.moves = null;
+    this.movesShown = null;
+    this.movesAsked = EVERY_MOVE;
+  }
+
+  /**
+   * Read the first page of the moves asked for, and put it on screen. The
+   * last choice wins; one that can't be read is taken back (Phase 5, B105).
+   */
+  private async showMoves(asked: MovesAsked): Promise<void> {
+    this.movesAsked = asked;
+    try {
+      const page = await this.readMovesPage(asked);
+      // Something else was chosen meanwhile.
+      if (this.movesAsked !== asked) return;
+      this.movesShown = asked;
+      this.moves = page;
+    } catch (error) {
+      if (this.movesAsked !== asked) return;
+      this.movesAsked = this.movesShown ?? EVERY_MOVE;
+      throw error;
+    }
+  }
+
+  /** Read a page of the moves asked for: the first, or after `cursor`. */
+  private async readMovesPage(
+    asked: MovesAsked,
+    cursor?: string,
+  ): Promise<MovesMonth> {
+    const { content } = await this.store.request<Doc<EntryRow[]>>(
+      getMoves(movesQuery(asked), cursor),
+    );
+    const meta = content.meta as Omit<MovesMonth, 'entries'>;
+    return { ...meta, entries: [...content.data] };
   }
 
   /** What each member can spend now, for Add expense (B60; Phase 5, B85). */
@@ -468,7 +529,11 @@ export default class EntriesService extends Service {
       this.month = { ...month, entries: month.entries.filter(others) };
     }
     if (moves && !moves.entries.every(others)) {
-      this.store.removeFromList(getMoves(this.movesAsked), 'entry', id);
+      this.store.removeFromList(
+        getMoves(movesQuery(this.movesAsked)),
+        'entry',
+        id,
+      );
       this.moves = { ...moves, entries: moves.entries.filter(others) };
     }
   }
@@ -637,7 +702,7 @@ export default class EntriesService extends Service {
     if (changesItsEntry(entry)) {
       this.store.markStale('entry');
       if (this.shown) await this.show({ ...this.shown }, true);
-      if (this.moves) await this.readMoves(this.movesAsked);
+      if (this.moves) await this.showMoves(this.movesAsked);
     } else {
       this.store.markStale(PART_OF_MONTH);
       await this.showSpent(entry);
@@ -761,7 +826,12 @@ export default class EntriesService extends Service {
       return;
     }
     const index = placeOf(entry, moves.entries);
-    this.store.addToList(getMoves(this.movesAsked), 'entry', entry.id, index);
+    this.store.addToList(
+      getMoves(movesQuery(this.movesAsked)),
+      'entry',
+      entry.id,
+      index,
+    );
     this.moves = {
       ...moves,
       entries: moves.entries.toSpliced(index, 0, entry),

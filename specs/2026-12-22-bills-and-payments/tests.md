@@ -1235,11 +1235,11 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › a long month of moves c
 - [x] T105.1 unit — each filter keeps only its moves (parameterised: a fund, money moved out of it or into it included; a person who paid; a person who got it; a fund and a person together) ✅
 - [x] T105.2 integration — the moves are asked for by fund; an unknown fund answers 422 ✅
 - [x] T105.3 integration — another home's member keeps nothing ✅
-- [x] T105.4 web unit — service: two filters chosen quickly show the last one's rows, whichever answer comes last
+- [x] T105.4 web unit — service: two filters chosen quickly show the last one's rows, whichever answer comes last ✅
 - [x] T105.5 web unit — service: rows of the next page that come once another filter is on are left out
-- [x] T105.6 web integration — a filter that can't be read says "Couldn't load the money moves. Try again.", and goes back to what is on screen
-- [x] T105.7 web acceptance — the filters stay when the month changes, and reset when Funds closes
-- [x] T105.8 web acceptance — after a save, the list is back on All with one read, and the person stays chosen
+- [x] T105.6 web integration — a filter that can't be read says "Couldn't load the money moves. Try again.", and goes back to what is on screen ✅
+- [x] T105.7 web acceptance — the filters stay when the month changes, and reset when Funds closes ✅
+- [x] T105.8 web acceptance — after a save, the list is back on All with one read, and the person stays chosen ✅
 
 ### B106 — The next rows, saves and decisions
 

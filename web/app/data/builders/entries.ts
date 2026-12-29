@@ -68,10 +68,18 @@ export interface ExpensesQuery {
 /** The cached reads of a tab or filter, or of a page after the first. */
 export const PART_OF_MONTH = 'part-of-month';
 
+/** What Funds is asked for, as the API names it (Phase 5, B105). */
+export interface MovesQuery {
+  /** The month's 1st; this month when none is given. */
+  month?: string;
+  fund?: string;
+  member_id?: string;
+}
+
 /** An address with what of `query` is given, and how its read is marked. */
-function expensesRead(
+function monthRead(
   path: string,
-  query: ExpensesQuery & { cursor?: string },
+  query: (ExpensesQuery | MovesQuery) & { cursor?: string },
 ) {
   const given = Object.entries(query).filter(([, value]) => value);
   const wholeMonth = given.every(([name]) => name === 'month');
@@ -88,7 +96,7 @@ function expensesRead(
  * (B6; Phase 5, B82).
  */
 export function getEntries(query: ExpensesQuery = {}, cursor?: string) {
-  const { path, types } = expensesRead('entries', { ...query, cursor });
+  const { path, types } = monthRead('entries', { ...query, cursor });
   return readRequest(path, { ...ENTRY, list: 'entries' }, types);
 }
 
@@ -98,7 +106,7 @@ export function getEntries(query: ExpensesQuery = {}, cursor?: string) {
  * changes them, so they are marked stale with the entries.
  */
 export function getSummary(query: ExpensesQuery = {}) {
-  const { path, types } = expensesRead('entries/summary', query);
+  const { path, types } = monthRead('entries/summary', query);
   return readRequest(path, { resource: 'payer', list: 'payers' }, types);
 }
 
@@ -107,12 +115,10 @@ export function getSpendable() {
   return readRequest('entries/spendable', { resource: 'spendable' });
 }
 
-/** A month's money that moved, for Funds, read as `getEntries` is (B76). */
-export function getMoves(month?: string) {
-  return readRequest(month ? `entries/moves?month=${month}` : 'entries/moves', {
-    ...ENTRY,
-    list: 'entries',
-  });
+/** A month's money that moved, for Funds, read as `getEntries` is (B76, B104). */
+export function getMoves(query: MovesQuery = {}, cursor?: string) {
+  const { path, types } = monthRead('entries/moves', { ...query, cursor });
+  return readRequest(path, { ...ENTRY, list: 'entries' }, types);
 }
 
 /** Record groceries (B1, B2): the answer is cached as an entry. */

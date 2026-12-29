@@ -1049,6 +1049,93 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-funds-month]').hasValue('2026-11-01');
   });
 
+  test("Funds' filters stay when the month changes and go when it closes", async function (assert) {
+    // GIVEN the owner chose the Home fund tab and Maruf on Funds
+    // WHEN  they open November's Funds, then Expenses, then Funds again
+    // THEN  November is asked for with both filters; Funds opened again
+    //       lists every fund's money, of everyone
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      movesApi(movesMonth({ people: [MARUF] })),
+      ...fundsApi(),
+    );
+    await visit('/funds');
+    await click('[data-test-fund-tab="home"]');
+    await select('[data-test-filter-person]', MARUF.id);
+    log.clear();
+
+    await visit('/funds?month=2026-11-01');
+    const november = (await log.sent()).filter((each) =>
+      each.startsWith('GET entries/moves'),
+    );
+    await visit('/expenses');
+    await visit('/funds');
+
+    assert.deepEqual(november, [
+      `GET entries/moves?month=2026-11-01&fund=home&member_id=${MARUF.id}`,
+    ]);
+    assert
+      .dom('[data-test-fund-tab="all"]')
+      .hasAttribute('aria-pressed', 'true');
+    assert.dom('[data-test-filter-person]').hasValue('');
+  });
+
+  test('once money is saved, the list is back on every fund, still of the person chosen', async function (assert) {
+    // GIVEN the owner chose the Grocery fund tab and Maruf on Funds
+    // WHEN  they put ৳1,000 of rent in the home fund
+    // THEN  the moves are read once, of every fund and Maruf's; Maruf stays
+    //       chosen
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      movesApi(movesMonth({ people: [MARUF] })),
+      ...membersApi([owner, MARUF]),
+      ...uploadsApi(),
+      billsToPayApi(),
+      ...fundsApi([
+        groceryFund(),
+        homeFund({
+          holders: [holder({ id: ME_ID, name: owner.name }, '0.00', 'owner')],
+        }),
+      ]),
+      saveFundInApi((fields) =>
+        entry({
+          id: fields.id,
+          kind: 'fund_in',
+          amount: '1000.00',
+          fund: 'home',
+          paid_for: 'rent',
+          status: 'confirmed',
+          waiting_for: null,
+        }),
+      ),
+    );
+    await visit('/funds');
+    await click('[data-test-fund-tab="grocery"]');
+    await select('[data-test-filter-person]', MARUF.id);
+    await click('[data-test-move-money]');
+    await select('[data-test-who-got-it]', ME_ID);
+    await fillIn('[data-test-payment-amount]', '1000');
+    await triggerEvent('[data-test-payment-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    log.clear();
+
+    await click('[data-test-save-payment]');
+
+    assert.deepEqual(
+      (await log.sent()).filter((each) => each.startsWith('GET entries/moves')),
+      [`GET entries/moves?member_id=${MARUF.id}`],
+    );
+    assert
+      .dom('[data-test-fund-tab="all"]')
+      .hasAttribute('aria-pressed', 'true');
+    assert.dom('[data-test-filter-person]').hasValue(MARUF.id);
+  });
+
   test('closing Move money stays on the month chosen', async function (assert) {
     // GIVEN the owner opened November's Funds
     // WHEN  they open Move money, then Cancel

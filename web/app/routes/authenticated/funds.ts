@@ -54,7 +54,7 @@ export default class AuthenticatedFundsRoute extends Route {
 
   /** What the services show is on screen: none once Funds closes. */
   override deactivate(): void {
-    this.entries.moves = null;
+    this.entries.closeFunds();
     this.funds.shown = null;
   }
 }

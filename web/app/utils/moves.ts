@@ -56,6 +56,28 @@ export function movesOf<T extends Move>(
   );
 }
 
+/** Funds' filters (Phase 5, B105): a fund's kind or 'all', and a person or ''. */
+export interface MoveFilters {
+  fund: string;
+  person: string;
+}
+
+export const EVERY_MOVE: MoveFilters = { fund: 'all', person: '' };
+
+/** The moves the filters keep, in their order (B63). */
+export function keptMoves<T extends Move>(
+  moves: readonly T[],
+  { fund, person }: MoveFilters,
+): T[] {
+  return moves.filter((move) => {
+    const { from, to } = moveBetween(move);
+    return (
+      (fund === 'all' || move.fund === fund || move.to_fund === fund) &&
+      (!person || from.id === person || to.id === person)
+    );
+  });
+}
+
 /** What a move was: "Rent", "Given for Plumber", "Handed back" (B63). */
 export function moveText(entry: Move): string {
   if (entry.kind === 'give') {
