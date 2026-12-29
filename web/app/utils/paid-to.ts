@@ -1,3 +1,5 @@
+import { kindLabel } from './contacts';
+
 /** What a save says of whom it is paid to. */
 interface PaidToFields {
   paid_to_contact_id?: string | null;
@@ -8,6 +10,15 @@ interface PaidToFields {
 export interface Payee {
   id: string;
   name: string;
+  /** Who they are to the home; an entry doesn't say it of its own. */
+  kind?: string;
+  /** They left since. */
+  left?: boolean;
+}
+
+/** Someone in Paid to: "Rahima (Cook)"; who left since, by name (B110). */
+export function payeeText({ name, kind, left }: Payee): string {
+  return kind && !left ? `${name} (${kindLabel(kind)})` : name;
 }
 
 /** Paid to as it is typed (Phase 5, B99 to B101). */

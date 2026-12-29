@@ -283,7 +283,7 @@ module('Acceptance | add expense', function (hooks) {
     await click('[data-test-add-expense]');
     assert
       .dom(`[data-test-expense-paid-to] option[value="${karim.id}"]`)
-      .hasText('Karim Store');
+      .hasText('Karim Store (Other)');
     await visit(`/expenses/entries/${sent[0]!.id}`);
     assert.dom('[data-test-entry-facts]').includesText('Karim Store');
   });

@@ -895,7 +895,11 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
         findAll('[data-test-expense-paid-to] option').map((each) =>
           each.textContent?.trim(),
         ),
-        ['No one named', 'Rahima Begum', ...(offered ? ['+ Someone new'] : [])],
+        [
+          'No one named',
+          'Rahima Begum (Cook)',
+          ...(offered ? ['+ Someone new'] : []),
+        ],
       );
       assert.dom('[data-test-expense-paid-to-name]').doesNotExist();
       if (!offered) return;

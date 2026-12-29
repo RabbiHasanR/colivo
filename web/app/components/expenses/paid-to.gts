@@ -5,6 +5,7 @@ import { service } from '@ember/service';
 import type SessionService from '../../services/session';
 import {
   paidToShown,
+  payeeText,
   SOMEONE_NEW,
   type PaidToTyped,
   type Payee,
@@ -39,9 +40,9 @@ export default class PaidTo extends Component<PaidToSignature> {
     const left = starting && !contacts.some(({ id }) => id === starting.id);
     return [
       { value: '', label: 'No one named' },
-      ...(left ? [...contacts, starting] : contacts).map(({ id, name }) => ({
-        value: id,
-        label: name,
+      ...(left ? [...contacts, starting] : contacts).map((payee) => ({
+        value: payee.id,
+        label: payeeText(payee),
       })),
       ...(this.session.isOwnerOrManager ? [SOMEONE_NEW] : []),
     ];
