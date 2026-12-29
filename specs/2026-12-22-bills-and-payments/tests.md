@@ -1318,15 +1318,15 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › Expenses asks once f
 
 ### B115 — The tab stays
 
-- [x] T115.1 web acceptance — a bill saved from Groceries: still on Groceries, the message links to All, and nothing is read (changes "once an expense is saved, Expenses says so and shows them all")
-- [x] T115.2 web integration — no link when the tab lists the expense, when a filter leaves it out, or when it is of another month (parameterised)
+- [x] T115.1 web acceptance — a bill saved from Groceries: still on Groceries, the message links to All, and nothing is read (changes "once an expense is saved, Expenses says so and shows them all") ✅
+- [x] T115.2 web integration — no link when the tab lists the expense, when a filter leaves it out, or when it is of another month (parameterised) ✅
 
 ### B116 — Paying from To pay
 
-- [x] T116.1 web acceptance — two bills paid one after the other: each leaves the list, with one read of the bills to pay and none of the expenses
-- [x] T116.2 web acceptance — an Estimated line marked paid sends the bill and its payment, then reads the bills to pay only (changes T93.6)
-- [x] T116.3 web acceptance — groceries from my pocket saved with To pay open read nothing
-- [x] T116.4 web integration — the bills to pay can't be read after a payment: the message says it is saved, and the list says it couldn't load, with Try again
+- [x] T116.1 web acceptance — two bills paid one after the other: each leaves the list, with one read of the bills to pay and none of the expenses ✅
+- [x] T116.2 web acceptance — an Estimated line marked paid sends the bill and its payment, then reads the bills to pay only (changes T93.6) ✅
+- [x] T116.3 web acceptance — groceries from my pocket saved with To pay open read nothing ✅
+- [x] T116.4 web integration — the bills to pay can't be read after a payment: the message says it is saved, and the list says it couldn't load, with Try again ✅
 
 ### B117 — Queries don't grow
 

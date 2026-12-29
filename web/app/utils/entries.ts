@@ -374,6 +374,28 @@ export interface EntryFilters {
 
 export const NO_FILTERS: EntryFilters = { member: '', source: '', status: '' };
 
+/**
+ * Whether an entry changes the bills to pay: a bill paid does, and so does
+ * anything spent from the home fund, which leaves less to pay them with
+ * (Phase 5, B60). Household things that no bill was owed for don't (B116).
+ */
+export function changesBills({
+  kind,
+  fund,
+  bill,
+  bill_category,
+}: {
+  kind: string;
+  fund: string | null;
+  bill: object | null;
+  bill_category: { starting: string | null } | null;
+}): boolean {
+  if (kind !== 'bill' && kind !== 'grocery') return false;
+  const paysBill =
+    kind === 'bill' && (bill || bill_category?.starting !== 'household');
+  return Boolean(paysBill) || fund === 'home';
+}
+
 /** The kind each of Expenses' tabs lists; the others list both (B52). */
 const TAB_KINDS: Record<string, string> = {
   groceries: 'grocery',

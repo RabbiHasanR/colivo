@@ -1,4 +1,5 @@
 import { module, test } from 'qunit';
+import { http, HttpResponse } from 'msw';
 import {
   click,
   currentURL,
@@ -12,11 +13,13 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import {
   billCategory,
+  household,
   paidToRahima,
   startingBills,
 } from 'colivo-web/tests/helpers/bill-categories';
 import {
   COOK,
+  COOK_BILL_REF,
   type BillFields,
   type BillPaymentFields,
   addBillApi,
@@ -32,6 +35,7 @@ import {
   entriesApi,
   entriesMonth,
   entry,
+  saveGroceriesApi,
   spent,
   summaryApi,
 } from 'colivo-web/tests/helpers/entries';
@@ -55,7 +59,7 @@ module('Acceptance | bills to pay', function (hooks) {
     //       saves; there, on To pay, he presses Mark paid on Cook, chooses
     //       the home fund, adds the receipt and saves
     // THEN  To pay opens, saying Cook is on it, to Rahima Begum, ৳2,500;
-    //       once paid, Cook is on All and no longer on To pay
+    //       once paid, To pay stays, without Cook, who is on All
     const added: BillFields[] = [];
     const paid: BillPaymentFields[] = [];
     worker.use(
@@ -153,19 +157,19 @@ module('Acceptance | bills to pay', function (hooks) {
       })),
       [{ bill_id: added[0]!.id, amount: '2500', paid_from: 'home_fund' }],
     );
-    assert.strictEqual(currentURL(), '/expenses');
-    assert.dom(`[data-test-entry="${paid[0]!.id}"]`).includesText('Cook');
-    await click('[data-test-expenses-tab="to-pay"]');
+    assert.strictEqual(currentURL(), '/expenses?tab=to-pay');
     assert.dom('[data-test-to-pay-line]').doesNotExist();
+    await click('[data-test-expenses-tab="all"]');
+    assert.dom(`[data-test-entry="${paid[0]!.id}"]`).includesText('Cook');
   });
 
-  test('an Estimated line marked paid sends its bill and the payment, then reads the list only', async function (assert) {
+  test('an Estimated line marked paid sends its bill and the payment, then reads the bills to pay only', async function (assert) {
     // GIVEN Rabbi (owner) has To pay open; December has gas, Estimated
     //       ৳1,080, and nothing else to pay
     // WHEN  he marks it paid at ৳1,000, with a receipt
-    // THEN  its bill is added and paid with no read between; Expenses then
-    //       reads the list, which To pay doesn't show; nothing is left to
-    //       pay, on the card and the tab
+    // THEN  its bill is added and paid with no read between; then the bills
+    //       to pay are read, not the expenses; nothing is left to pay, in the
+    //       list, on the card and the tab
     const log = requestLog();
     const gas = toPayLine({
       bill_id: null,
@@ -180,11 +184,19 @@ module('Acceptance | bills to pay', function (hooks) {
       summaryApi({ to_pay: { total: '1080.00', count: 1 } }),
       billsToPayApi(billsToPay({ lines: [gas], total: '1080.00' })),
       addBillApi((fields) => bill({ id: fields.id, amount: '1000.00' })),
-      payBillApi((fields) => ({
-        ...entry({ id: fields.id, kind: 'bill', status: 'confirmed' }),
-        spent: spent('0.00', '1000.00'),
-        to_pay: { total: '0.00', count: 0 },
-      })),
+      payBillApi((fields) => {
+        worker.use(log.handler, billsToPayApi());
+        return {
+          ...entry({
+            id: fields.id,
+            kind: 'bill',
+            bill: COOK_BILL_REF,
+            status: 'confirmed',
+          }),
+          spent: spent('0.00', '1000.00'),
+          to_pay: { total: '0.00', count: 0 },
+        };
+      }),
     );
     await visit('/expenses?tab=to-pay');
     await click('[data-test-mark-paid="Gas"]');
@@ -199,11 +211,117 @@ module('Acceptance | bills to pay', function (hooks) {
     assert.deepEqual(await log.sent(), [
       'POST bills',
       'POST entries/bills',
-      'GET entries',
+      'GET bills/to-pay',
     ]);
+    assert.dom('[data-test-to-pay-line]').doesNotExist();
     assert.dom('[data-test-spent="to-pay"]').includesText('৳0');
     assert.dom('[data-test-expenses-tab="to-pay"]').hasText('To pay');
   });
+
+  test('two bills are paid one after the other from To pay, each with one read of the bills to pay', async function (assert) {
+    // GIVEN December has the cook's ৳2,500 and ৳1,080 of gas to pay; Rabbi
+    //       (owner) has To pay open
+    // WHEN  he marks Cook paid from his pocket, then Gas
+    // THEN  after each save To pay stays open without that bill; the bills
+    //       to pay are read once, and the expenses never
+    const log = requestLog();
+    const gas = toPayLine({ bill_id: 'gas', name: 'Gas', amount: '1080.00' });
+    let left = [toPayLine(), gas];
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...uploadsApi(),
+      http.get('*/api/v1/bills/to-pay', () =>
+        HttpResponse.json({
+          success: true,
+          message: 'Bills to pay',
+          data: billsToPay({ lines: left }),
+        }),
+      ),
+      payBillApi((fields) => {
+        left = left.filter(({ bill_id }) => bill_id !== fields.bill_id);
+        return {
+          ...entry({
+            id: fields.id,
+            kind: 'bill',
+            bill: { ...COOK_BILL_REF, id: fields.bill_id! },
+            status: 'confirmed',
+          }),
+          spent: spent('0.00', '2500.00'),
+          to_pay: { total: '1080.00', count: left.length },
+        };
+      }),
+    );
+    await visit('/expenses?tab=to-pay');
+
+    for (const name of ['Cook', 'Gas']) {
+      await click(`[data-test-mark-paid="${name}"]`);
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      log.clear();
+      await click('[data-test-save-expense]');
+
+      assert.deepEqual(await log.sent(), [
+        'POST entries/bills',
+        'GET bills/to-pay',
+      ]);
+      assert.strictEqual(currentURL(), '/expenses?tab=to-pay');
+      assert.dom(`[data-test-to-pay-line="${name}"]`).doesNotExist();
+    }
+  });
+
+  for (const [what, open, field, save] of [
+    ['groceries', 'groceries', 'groceries-items', 'save-groceries'],
+    ['household things', 'household', 'expense-note', 'save-expense'],
+  ] as const) {
+    test(`${what} from my pocket saved with To pay open read nothing`, async function (assert) {
+      // GIVEN Rabbi (owner) has To pay open, with the cook's bill, and fills
+      //       in ৳450 of ${what} from his pocket
+      // WHEN  he saves
+      // THEN  the save is the only request, as no bill to pay changes; the
+      //       cook's bill is still listed
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        loggedInAs('owner'),
+        ...uploadsApi(),
+        billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
+        saveGroceriesApi(({ id }) => entry({ id, status: 'confirmed' })),
+        payBillApi(({ id }) =>
+          entry({
+            id,
+            kind: 'bill',
+            bill_category: {
+              id: household.id,
+              name: household.name,
+              bill_class: 'other',
+              starting: 'household',
+            },
+            status: 'confirmed',
+          }),
+        ),
+      );
+      await visit('/expenses?tab=to-pay');
+      await click('[data-test-add-expense]');
+      await click(`[data-test-expense-for="${open}"]`);
+      await fillIn(`[data-test-${field}]`, 'Bulbs');
+      await fillIn(
+        `[data-test-${open === 'groceries' ? 'groceries' : 'expense'}-amount]`,
+        '450',
+      );
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      log.clear();
+
+      await click(`[data-test-${save}]`);
+
+      assert.strictEqual((await log.sent()).length, 1);
+      assert.dom('[data-test-add-expense-dialog]').doesNotExist();
+      assert.dom('[data-test-to-pay-line="Cook"]').exists();
+    });
+  }
 
   test('a bill added with To pay open shows there, with one read of the bills to pay', async function (assert) {
     // GIVEN Rabbi (owner) has To pay open, with nothing to pay

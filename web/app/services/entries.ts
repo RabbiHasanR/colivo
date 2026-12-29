@@ -51,6 +51,7 @@ import type { Doc } from '../data/builders/request';
 import { ApiError } from '../utils/api-error';
 import {
   NO_FILTERS,
+  changesBills,
   isCorrection,
   kindOn,
   placeOf,
@@ -99,14 +100,6 @@ export type {
   ReturnFields,
   ReturnReason,
 } from '../data/builders/entries';
-
-/**
- * Whether an entry changes the bills to pay on Home: a bill paid does, and
- * groceries from the home fund change what is free to pay them with (Phase
- * 5, B60).
- */
-const changesBills = (entry: { kind: string; fund: string | null }): boolean =>
-  entry.kind === 'bill' || (entry.kind === 'grocery' && entry.fund === 'home');
 
 /**
  * Whether an entry changes another one's row: a correction does, waiting or

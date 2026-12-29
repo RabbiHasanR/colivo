@@ -21,6 +21,7 @@ import { nowOursText } from '../../utils/bills';
 import { dayMonth } from '../../utils/dates';
 import {
   billNote,
+  changesBills,
   expenseName,
   expenseType,
   notCountedText,
@@ -30,6 +31,7 @@ import {
   type EntryFilters,
 } from '../../utils/entries';
 import { formatTaka } from '../../utils/money';
+import { monthOf } from '../../utils/months';
 import { personOptions, firstName } from '../../utils/names';
 import { onOwnControl } from '../../utils/rows';
 import StatCard from '../home/stat-card';
@@ -110,6 +112,10 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
 
   /** What Add expense last saved here, in words. */
   @tracked saved = '';
+  /** The expense it says is saved; none for a bill not paid yet. */
+  @tracked private savedExpense: Entry | null = null;
+  /** How many times To pay opened anew, over a list it couldn't renew. */
+  @tracked private toPayOpenings = 0;
   /** A filter's read failed, over these rows on screen. */
   @tracked private failed: { over: EntriesMonth | null } | null = null;
 
@@ -128,6 +134,11 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
    */
   get stillToPay(): MonthSummary['to_pay'] {
     return this.entries.summary?.to_pay ?? { total: '0', count: 0 };
+  }
+
+  /** What To pay is open for: another opens it again, on the month's bills. */
+  get toPayKey(): string {
+    return `${this.args.month ?? ''}#${this.toPayOpenings}`;
   }
 
   /** The filters chosen, kept while Expenses is open (Phase 5, B83). */
@@ -247,16 +258,41 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     this.router.transitionTo({ queryParams: CLOSED });
   }
 
-  /** Add expense closed, on the tab where what was saved is. */
-  private closeOnto(tab: string): void {
-    this.router.transitionTo({ queryParams: { ...CLOSED, tab } });
+  /**
+   * Whether All lists what was saved and the tab on screen doesn't: not when
+   * a filter leaves it out, or it is of another month (B115).
+   */
+  get isInAllOnly(): boolean {
+    const { savedExpense: saved } = this;
+    const { summary } = this.entries;
+    if (!saved || summary?.month !== monthOf(saved.occurred_on)) return false;
+    const isOn = (tab: string) => rowsOn(tab, [saved], this.filters).length > 0;
+    return isOn('all') && (this.showsToPay || !isOn(this.args.tab));
   }
 
-  /** An expense saved: say so, and show it among them all. */
-  @action expenseSaved(entry: Entry, newBill?: string): void {
+  /**
+   * An expense saved: say so, on the tab as it is (B115). On To pay, the
+   * bills are read again if it changed them (B116).
+   */
+  @action async expenseSaved(entry: Entry, newBill?: string): Promise<void> {
     const what = `${expenseName(entry)} ${formatTaka(entry.amount)}`;
     this.saved = `${what} is saved.${nowOursText(newBill)}`;
-    this.closeOnto('all');
+    this.savedExpense = entry;
+    this.closeForm();
+    if (this.showsToPay && changesBills(entry)) await this.readToPayAgain();
+  }
+
+  /**
+   * Read the bills on To pay again; the list stays meanwhile. When they can't
+   * be read, To pay opens anew and says so, as a paid one would look unpaid.
+   */
+  private async readToPayAgain(): Promise<void> {
+    try {
+      await this.bills.readToPay(this.args.month);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      this.toPayOpenings += 1;
+    }
   }
 
   /**
@@ -266,8 +302,9 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   @action async billAdded(bill: Bill, newBill?: string): Promise<void> {
     const what = `${bill.name} ${formatTaka(bill.amount)}`;
     this.saved = `${what} is on To pay.${nowOursText(newBill)}`;
-    if (this.showsToPay) await this.bills.readToPay(this.args.month);
-    this.closeOnto('to-pay');
+    this.savedExpense = null;
+    if (this.showsToPay) await this.readToPayAgain();
+    this.router.transitionTo({ queryParams: { ...CLOSED, tab: 'to-pay' } });
   }
 
   <template>
@@ -286,9 +323,18 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     </MonthHeader>
     <p
       role="status"
-      class="rounded-field bg-primary-tint px-3.5 py-2.5 text-sm font-medium text-primary empty:hidden"
+      class="rounded-field bg-primary-tint px-3.5 py-2.5 text-sm font-medium text-primary
+        {{unless this.saved 'hidden'}}"
       data-test-saved
-    >{{this.saved}}</p>
+    >{{this.saved}}
+      {{#if this.isInAllOnly}}
+        <LinkTo
+          @route="authenticated.expenses.index"
+          @query={{hash tab="all"}}
+          class="font-semibold whitespace-nowrap underline hover:text-primary-hover"
+          data-test-see-in-all
+        >See it in All</LinkTo>
+      {{/if}}</p>
     <section aria-label="This month" class="flex flex-wrap gap-3">
       {{#each this.cards as |card|}}
         <StatCard
@@ -332,9 +378,8 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
       <FormError data-test-couldnt-read>{{COULDNT_READ}}</FormError>
     {{/if}}
     {{#if this.showsToPay}}
-      {{! Another month opens To pay again, on that month's bills. }}
-      {{#each (array @month) key="@identity" as |month|}}
-        <ToPayTab @month={{month}} />
+      {{#each (array this.toPayKey) key="@identity"}}
+        <ToPayTab @month={{@month}} />
       {{/each}}
     {{else}}
       <Card class="flex min-w-0 flex-col overflow-hidden">

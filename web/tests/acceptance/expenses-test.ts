@@ -452,12 +452,15 @@ module('Acceptance | expenses', function (hooks) {
     assert.strictEqual(currentURL(), '/expenses?add=groceries');
   });
 
-  test('once an expense is saved, Expenses says so and shows them all', async function (assert) {
+  test('once an expense is saved Expenses says so on the same tab, with a link to All, and reads nothing', async function (assert) {
     // GIVEN Rabbi (owner) is on Expenses → Groceries, adding household things
     // WHEN  he saves ৳360 of LED bulbs with a receipt
-    // THEN  the form closes, "LED bulbs ৳360 is saved." shows, and the tab
-    //       is All, where the bulbs are
+    // THEN  the form closes, still on Groceries; the save is the only
+    //       request; "LED bulbs ৳360 is saved." links to All, which has no
+    //       such link
+    const log = requestLog();
     worker.use(
+      log.handler,
       loggedInAs('owner'),
       ...uploadsApi(),
       payBillApi((fields) =>
@@ -478,11 +481,19 @@ module('Acceptance | expenses', function (hooks) {
       files: [pngFile('receipt.png')],
     });
 
+    log.clear();
+
     await click('[data-test-save-expense]');
 
     assert.dom('[data-test-add-expense-dialog]').doesNotExist();
-    assert.dom('[data-test-saved]').hasText('LED bulbs ৳360 is saved.');
+    assert.strictEqual(currentURL(), '/expenses?tab=groceries');
+    assert.deepEqual(await log.sent(), ['POST entries/bills']);
+    assert
+      .dom('[data-test-saved]')
+      .hasText('LED bulbs ৳360 is saved. See it in All');
+    await click('[data-test-see-in-all]');
     assert.strictEqual(currentURL(), '/expenses');
+    assert.dom('[data-test-saved]').hasText('LED bulbs ৳360 is saved.');
   });
 
   test('once a bill is saved to our bills, Expenses says so and the form offers it', async function (assert) {

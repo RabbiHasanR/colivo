@@ -6,7 +6,9 @@ import {
   find,
   findAll,
   render,
+  select,
   settled,
+  triggerEvent,
   waitFor,
   waitUntil,
 } from '@ember/test-helpers';
@@ -14,12 +16,24 @@ import { tracked } from '@glimmer/tracking';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
-import { household } from 'colivo-web/tests/helpers/bill-categories';
+import {
+  billCategory,
+  household,
+} from 'colivo-web/tests/helpers/bill-categories';
 import {
   COOK,
+  COOK_BILL_ID,
   COOK_BILL_REF,
+  addBillApi,
+  bill,
+  billsToPay,
   billsToPayApi,
+  payBillApi,
+  toPayLine,
 } from 'colivo-web/tests/helpers/bills';
+import { choicesApi } from 'colivo-web/tests/helpers/choices';
+import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
+import { owner } from 'colivo-web/tests/helpers/members';
 import {
   ENTRY_ID,
   HIJAM,
@@ -30,6 +44,8 @@ import {
   entriesMonth,
   entry,
   monthSummary,
+  spendableApi,
+  spends,
   spent,
   summaryApi,
 } from 'colivo-web/tests/helpers/entries';
@@ -624,5 +640,130 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
     await click('[data-test-confirm-entry="cook"]');
 
     assert.deepEqual(rows(), []);
+  });
+
+  for (const [what, tab, member, occurred_on] of [
+    ['the tab lists it', 'bills', '', '2026-12-12'],
+    ['a filter leaves it out', 'groceries', HIJAM.id, '2026-12-12'],
+    ['it is of another month', 'groceries', '', '2026-11-30'],
+  ] as const) {
+    test(`a saved expense has no link to All when ${what}`, async function (assert) {
+      // GIVEN December is on screen, on Groceries or on Bills and household,
+      //       for everyone or for Hijam only
+      // WHEN  Rabbi (owner) saves ৳360 of LED bulbs, on 12 Dec or 30 Nov
+      // THEN  the page says it is saved, with no link to All: it is on
+      //       screen, or All doesn't list it
+      worker.use(
+        ...uploadsApi(),
+        choicesApi(),
+        spendableApi([spends(owner)]),
+        entriesApi(),
+        payBillApi(({ id }) => ({ ...bulbs, id, occurred_on })),
+      );
+      this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+      this.owner.lookup('service:router').transitionTo = (() => {}) as never;
+      const entries = this.owner.lookup('service:entries');
+      await entries.openMonth(undefined, tab);
+      await entries.filterBy('member', member);
+      await render(
+        <template><ExpensesPage @tab={{tab}} @add="household" /></template>,
+      );
+      await fillIn('[data-test-expense-note]', 'LED bulbs');
+      await fillIn('[data-test-expense-amount]', '360');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+
+      await click('[data-test-save-expense]');
+
+      assert.dom('[data-test-saved]').hasText('LED bulbs ৳360 is saved.');
+    });
+  }
+
+  test("a bill paid is said to be saved when the bills to pay can't be read again", async function (assert) {
+    // GIVEN Rabbi (owner) has To pay open on the cook's bill, and fills in
+    //       its payment; the bills to pay can't be read from then on
+    // WHEN  he saves, then presses Try again once they can be read
+    // THEN  the page says it is saved, and To pay that it couldn't load, not
+    //       the cook's bill as if unpaid; then it lists what is left, nothing
+    worker.use(
+      ...uploadsApi(),
+      choicesApi(),
+      spendableApi([spends(owner)]),
+      entriesApi(),
+      billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
+      payBillApi(({ id }) => {
+        worker.use(
+          http.get('*/api/v1/bills/to-pay', () =>
+            HttpResponse.json(
+              { success: false, message: 'Failed', errors: ['Failed'] },
+              { status: 500 },
+            ),
+          ),
+        );
+        return { ...cook, id, amount: '2500.00', status: 'confirmed' };
+      }),
+    );
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+    this.owner.lookup('service:router').transitionTo = (() => {}) as never;
+    await this.owner.lookup('service:entries').openMonth(undefined, 'to-pay');
+    await render(
+      <template>
+        <ExpensesPage @tab="to-pay" @add="bill" @bill={{COOK_BILL_ID}} />
+      </template>,
+    );
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+
+    await click('[data-test-save-expense]');
+
+    assert.dom('[data-test-saved]').includesText('Cook ৳2,500 is saved.');
+    assert.dom('[data-test-load-error] h2').hasText('To pay');
+    assert.dom('[data-test-to-pay-line]').doesNotExist();
+    worker.use(billsToPayApi());
+    await click('[data-test-try-again]');
+    assert.dom('[data-test-load-error]').doesNotExist();
+    assert.dom('[data-test-to-pay-total]').includesText('৳0');
+  });
+
+  test("a bill added is said to be on To pay when the bills to pay can't be read again", async function (assert) {
+    // GIVEN Rabbi (owner) has To pay open and fills in ৳2,500 for Cook, not
+    //       paid yet; the bills to pay can't be read from then on
+    // WHEN  he saves
+    // THEN  the page says it is on To pay, whose list says it couldn't load,
+    //       and the form shows no error
+    worker.use(
+      choicesApi([billCategory()]),
+      spendableApi([spends(owner)]),
+      entriesApi(),
+      billsToPayApi(),
+      addBillApi(({ id }) => {
+        worker.use(
+          http.get('*/api/v1/bills/to-pay', () =>
+            HttpResponse.json(
+              { success: false, message: 'Failed', errors: ['Failed'] },
+              { status: 500 },
+            ),
+          ),
+        );
+        return bill({ id });
+      }),
+    );
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+    this.owner.lookup('service:router').transitionTo = (() => {}) as never;
+    await this.owner.lookup('service:entries').openMonth(undefined, 'to-pay');
+    await render(
+      <template><ExpensesPage @tab="to-pay" @add="bill" /></template>,
+    );
+    await select('[data-test-expense-bill]', COOK.id);
+    await click('[data-test-expense-paid="no"] input');
+    await fillIn('[data-test-expense-amount]', '2500');
+
+    await click('[data-test-save-expense]');
+
+    assert.dom('[data-test-saved]').hasText('Cook ৳2,500 is on To pay.');
+    assert.dom('[data-test-load-error] h2').hasText('To pay');
+    assert.dom('[data-test-expense-error]').doesNotExist();
   });
 });
