@@ -709,6 +709,7 @@ const API = {
     month: '2026-12-01',
     entries: GROCERIES,
     next_cursor: null,
+    spent: null,
   },
   // Phase 5, group 14: Expenses' cards, and who paid.
   'entries/summary': {
@@ -1683,6 +1684,20 @@ function spendableBy([grocery, home]) {
   }));
 }
 
+/** What Add expense chooses from (Phase 5, group 18): names, never phones. */
+function choicesFrom(contacts, bills) {
+  const asPayee = ({ id, name, kind }) => ({ id, name, kind });
+  return {
+    payees: contacts.map(asPayee),
+    bills: bills.map(({ id, name, starting, paid_to }) => ({
+      id,
+      name,
+      starting,
+      paid_to: paid_to && !paid_to.left ? asPayee(paid_to) : null,
+    })),
+  };
+}
+
 /** A member's Home settings page. */
 function asMember(name, path) {
   return { name: `member-${name}`, path, loggedIn: true, api: MEMBER };
@@ -1816,9 +1831,12 @@ const EXPENSES = {
     grocery('x5', '2026-12-01', 'Soap', MARUF, '90.00', 'withdrawn'),
   ],
 };
-/** Expenses with those rows, and what the server says was spent (group 14). */
+/**
+ * Expenses with those rows, and what the server says was spent: the month's
+ * in the summary, a filter's with its rows (groups 14 and 18).
+ */
 const spending = (total, groceries, bills, changes = {}) => ({
-  entries: { ...EXPENSES, ...changes },
+  entries: { ...EXPENSES, spent: { total, groceries, bills }, ...changes },
   'entries/summary': {
     ...API['entries/summary'],
     spent: { total, groceries, bills },
@@ -1890,6 +1908,26 @@ const PAGES = [
     api: ADDS,
   },
   asMember('expenses-to-pay', '/expenses?tab=to-pay'),
+  // Group 18: saved from a tab that doesn't list it.
+  {
+    name: 'expenses-saved',
+    path: '/expenses?tab=groceries&add=household',
+    loggedIn: true,
+    api: {
+      ...ADDS,
+      ...spending(...ALL_SPENDING),
+      files: { id: 'f9', url: '/api/v1/storage', fields: {} },
+      storage: null,
+      'entries/bills': EXPENSES.entries.find(({ id }) => id === 'x2'),
+    },
+    save: {
+      fields: [
+        ['[data-test-expense-note]', 'LED bulbs, extension cord'],
+        ['[data-test-expense-amount]', '620'],
+      ],
+      button: '[data-test-save-expense]',
+    },
+  },
   {
     name: 'expense-groceries',
     path: '/expenses?add=groceries',
@@ -2971,6 +3009,10 @@ async function answerApi(page, loggedIn, overrides = {}) {
   if (Array.isArray(answers.funds)) {
     answers['entries/spendable'] = spendableBy(answers.funds);
   }
+  answers['entries/choices'] = choicesFrom(
+    answers.contacts,
+    answers['bill-categories'],
+  );
   await page.route('**/api/v1/**', (route) => {
     const url = new URL(route.request().url());
     const past = url.searchParams.get('status') === 'past' ? '?past' : '';
@@ -3015,6 +3057,15 @@ async function waitForServer() {
   throw new Error(`The web app did not start on ${BASE}`);
 }
 
+/**
+ * Wait for what a click opens: the network can be idle since before it, so
+ * give the page a moment to draw or to ask for something.
+ */
+async function settle(page) {
+  await page.waitForTimeout(100);
+  await page.waitForLoadState('networkidle');
+}
+
 async function main() {
   await mkdir(OUT, { recursive: true });
   const server = spawn(
@@ -3030,7 +3081,7 @@ async function main() {
     await waitForServer();
     for (const one of PAGES.filter(({ name }) => name.includes(ONLY))) {
       const { name, path, loggedIn, click, fill, then, api } = one;
-      const { pass, upload, select } = one;
+      const { pass, upload, select, save } = one;
       const { widths = WIDTHS, height = 900, fullPage = true } = one;
       for (const width of widths) {
         const page = await browser.newPage({ viewport: { width, height } });
@@ -3044,14 +3095,14 @@ async function main() {
         if (held) await page.waitForSelector('[data-test-loading]');
         if (click) {
           await page.click(click);
-          await page.waitForLoadState('networkidle');
+          await settle(page);
         }
         if (fill) await page.fill(...fill);
         if (select) await page.selectOption(...select);
         // A click after the fill, e.g. Send code once the phone is typed.
         if (then) {
           await page.click(then);
-          await page.waitForLoadState('networkidle');
+          await settle(page);
         }
         if (upload) {
           const [input, name] = upload;
@@ -3061,6 +3112,18 @@ async function main() {
             buffer: Buffer.from('%'),
           });
           await page.waitForSelector('[data-test-pending-document]');
+        }
+        // A form filled in, with a receipt, and saved.
+        if (save) {
+          for (const field of save.fields) await page.fill(...field);
+          await page.setInputFiles('[data-test-receipt] input', {
+            name: 'receipt.png',
+            mimeType: 'image/png',
+            buffer: Buffer.from('%'),
+          });
+          await page.waitForLoadState('networkidle');
+          await page.click(save.button);
+          await page.waitForSelector('[data-test-saved]');
         }
         if (pass) await page.clock.fastForward(pass);
         const file = `${OUT}/${name}-${width}.png`;
