@@ -12,7 +12,7 @@ shared file bucket all run on one worker.
 import os
 import re
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -24,7 +24,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 from redis import Redis
-from sqlalchemy import Engine, make_url, text
+from sqlalchemy import Engine, event, make_url, text
 from sqlmodel import Session, create_engine
 
 from app.core.clock import get_clock
@@ -334,6 +334,24 @@ def attachment(uploader: Membership, **changes: Any) -> Attachment:
         "created_by": uploader.id,
     }
     return Attachment(**(fields | changes))
+
+
+def queries_of(session: Session, read: Callable[[], object]) -> int:
+    """How many queries ``read`` sends, with nothing kept from before it."""
+    session.expire_all()
+    sent: list[str] = []
+
+    def note(_c: object, _cur: object, statement: str, *_: object) -> None:
+        if statement.startswith("SELECT"):
+            sent.append(statement)
+
+    connection = session.connection()
+    event.listen(connection, "before_cursor_execute", note)
+    try:
+        read()
+    finally:
+        event.remove(connection, "before_cursor_execute", note)
+    return len(sent)
 
 
 def a_file(session: Session, uploader: Membership, **changes: Any) -> Attachment:

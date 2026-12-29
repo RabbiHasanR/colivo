@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 
 from sqlmodel import Session, col, func, select
@@ -23,7 +24,12 @@ from app.modules.bills.schemas import (
     NewBillIn,
 )
 from app.modules.contacts import service as contacts_service
-from app.modules.contacts.models import Contact, HomeContactKind, MethodKind
+from app.modules.contacts.models import (
+    Contact,
+    ContactMethod,
+    HomeContactKind,
+    MethodKind,
+)
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.models import Home
@@ -214,24 +220,40 @@ def add_bill(
     return bill
 
 
-def paid_to_out(session: Session, contact_id: uuid.UUID | None) -> BillPaidToOut | None:
-    """Describe whom a bill is paid to: name, primary phone, and if they left.
+def payees_out(
+    session: Session, contact_ids: Iterable[uuid.UUID | None]
+) -> dict[uuid.UUID, BillPaidToOut]:
+    """Describe whom bills are paid to: name, primary phone, and if they left.
+
+    Two queries, whatever the number of bills (Phase 5, B117), or none when
+    they name no one.
 
     Args:
         session: The database session.
-        contact_id: The bill's Paid to contact, if any.
+        contact_ids: The bills' Paid to contacts, None for a bill with none.
 
     Returns:
-        The contact as Bills & categories shows them, or None.
+        The contacts as Bills & categories shows them, by id.
     """
-    if contact_id is None:
-        return None
-    contact = session.get_one(Contact, contact_id)
-    phones = [
-        method
-        for method in contacts_service.methods_of(session, contact.id)
-        if method.kind == MethodKind.PHONE
-    ]
+    ids = {each for each in contact_ids if each is not None}
+    if not ids:
+        return {}
+    methods = contacts_service.methods_by_contact(session, ids)
+    contacts = session.exec(select(Contact).where(col(Contact.id).in_(ids)))
+    return {each.id: payee_out(each, methods[each.id]) for each in contacts}
+
+
+def payee_out(contact: Contact, methods: list[ContactMethod]) -> BillPaidToOut:
+    """Describe one contact a bill is paid to.
+
+    Args:
+        contact: The contact.
+        methods: Their phones and emails.
+
+    Returns:
+        The contact as Bills & categories shows them.
+    """
+    phones = [each for each in methods if each.kind == MethodKind.PHONE]
     primary = next((each for each in phones if each.is_primary), None)
     return BillPaidToOut(
         id=contact.id,
@@ -263,26 +285,43 @@ def visible_paid_to(
 
 
 def bill_out(session: Session, bill: BillCategory) -> BillCategoryOut:
-    """Describe a bill for Bills & categories.
+    """Describe a bill for Bills & categories, as ``bills_out`` does.
 
     Args:
         session: The database session.
         bill: The bill.
 
     Returns:
-        Its name, group, split, estimate, whom it is paid to, and whether it
-        can be removed.
+        The bill as shown.
     """
-    return BillCategoryOut(
-        id=bill.id,
-        name=bill.name,
-        bill_class=bill.bill_class,
-        split="by_room" if bill.bill_class == BillClass.RENT else "equal",
-        default_estimate=bill.default_estimate,
-        paid_to=paid_to_out(session, bill.paid_to_contact_id),
-        starting=bill.starting,
-        removable=bill.starting is None,
-    )
+    return bills_out(session, [bill])[0]
+
+
+def bills_out(session: Session, bills: Sequence[BillCategory]) -> list[BillCategoryOut]:
+    """Describe bills for Bills & categories, in the same order.
+
+    Args:
+        session: The database session.
+        bills: The bills.
+
+    Returns:
+        Each one's name, group, split, estimate, whom it is paid to, and
+        whether it can be removed.
+    """
+    payees = payees_out(session, [bill.paid_to_contact_id for bill in bills])
+    return [
+        BillCategoryOut(
+            id=bill.id,
+            name=bill.name,
+            bill_class=bill.bill_class,
+            split="by_room" if bill.bill_class == BillClass.RENT else "equal",
+            default_estimate=bill.default_estimate,
+            paid_to=bill.paid_to_contact_id and payees[bill.paid_to_contact_id],
+            starting=bill.starting,
+            removable=bill.starting is None,
+        )
+        for bill in bills
+    ]
 
 
 def list_bills(session: Session, home_id: uuid.UUID) -> list[BillCategoryOut]:
@@ -300,7 +339,7 @@ def list_bills(session: Session, home_id: uuid.UUID) -> list[BillCategoryOut]:
         .where(BillCategory.home_id == home_id, col(BillCategory.archived_at).is_(None))
         .order_by(func.lower(BillCategory.name))
     ).all()
-    return [bill_out(session, bill) for bill in bills]
+    return bills_out(session, bills)
 
 
 def list_bills_for(session: Session, viewer: Membership) -> list[BillCategoryOut]:

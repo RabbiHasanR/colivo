@@ -4300,6 +4300,7 @@ def bills_out(
         )
     }
     paid, waiting = paid_on_bills(session, [bill.id for bill in bills])
+    payees = bills_service.payees_out(session, [b.paid_to_contact_id for b in bills])
     answer = []
     for bill in bills:
         category = categories[bill.bill_category_id]
@@ -4314,7 +4315,7 @@ def bills_out(
                 due_on=bill.due_on,
                 note=bill.note,
                 paid_to=bills_service.visible_paid_to(
-                    bills_service.paid_to_out(session, bill.paid_to_contact_id),
+                    bill.paid_to_contact_id and payees[bill.paid_to_contact_id],
                     viewer,
                 ),
                 paid=paid[bill.id],
@@ -4875,8 +4876,7 @@ def worked_out(
     )
     entered = paid_on_the_spot | {bill.bill_category_id for bill in bills}
     rent = homes_service.home_rent_for(session, home_id, month)
-    lines = []
-    for category in session.exec(
+    categories = session.exec(
         select(BillCategory)
         .where(
             BillCategory.home_id == home_id,
@@ -4884,7 +4884,12 @@ def worked_out(
             col(BillCategory.id).not_in(entered),
         )
         .order_by(col(BillCategory.name))
-    ):
+    ).all()
+    payees = bills_service.payees_out(
+        session, [each.paid_to_contact_id for each in categories]
+    )
+    lines = []
+    for category in categories:
         if category.starting == StartingBill.LANDLORD_RENT:
             amount = rent.amount if rent else None
         else:
@@ -4900,7 +4905,7 @@ def worked_out(
                 due_on=None,
                 note=None,
                 paid_to=bills_service.visible_paid_to(
-                    bills_service.paid_to_out(session, category.paid_to_contact_id),
+                    category.paid_to_contact_id and payees[category.paid_to_contact_id],
                     viewer,
                 ),
                 amount=amount,
@@ -4908,28 +4913,6 @@ def worked_out(
             )
         )
     return lines
-
-
-def bills_of(session: Session, home_id: uuid.UUID, month: date) -> Sequence[Bill]:
-    """A month's bills the home owes, not removed, in the order added (B12, B13).
-
-    Args:
-        session: The database session.
-        home_id: The home.
-        month: The 1st of the month.
-
-    Returns:
-        The bills.
-    """
-    return session.exec(
-        select(Bill)
-        .where(
-            Bill.home_id == home_id,
-            Bill.month == month,
-            col(Bill.removed_at).is_(None),
-        )
-        .order_by(col(Bill.created_at), col(Bill.id))
-    ).all()
 
 
 def still_owed(
@@ -4946,23 +4929,32 @@ def still_owed(
         The month's lines, worked-out ones last, and the earlier months',
         oldest month first.
     """
-    bills = bills_of(session, viewer.home_id, month)
-    lines = [
-        *left_to_pay(session, viewer, bills),
-        *worked_out(session, viewer, month, bills),
-    ]
-    earlier_bills = session.exec(
+    # Earlier bills are kept for good: those with nothing left aren't read. The
+    # month's are, as a paid one has no Estimated line.
+    paid = (
+        select(func.coalesce(func.sum(Entry.amount), 0))
+        .where(Entry.bill_id == Bill.id, Entry.kind == EntryKind.BILL, COUNTED)
+        .correlate(Bill)
+        .scalar_subquery()
+    )
+    bills = session.exec(
         select(Bill)
         .where(
             Bill.home_id == viewer.home_id,
-            Bill.month < month,
+            Bill.month <= month,
             col(Bill.removed_at).is_(None),
+            or_(col(Bill.month) == month, Bill.amount > paid),
         )
         .order_by(col(Bill.month), col(Bill.created_at), col(Bill.id))
     ).all()
     by_month: dict[date, list[ToPayLine]] = defaultdict(list)
-    for line in left_to_pay(session, viewer, earlier_bills):
+    for line in left_to_pay(session, viewer, bills):
         by_month[line.month].append(line)
+    entered = [bill for bill in bills if bill.month == month]
+    lines = [
+        *by_month.pop(month, []),
+        *worked_out(session, viewer, month, entered),
+    ]
     earlier = [
         EarlierMonthOut(month=each, lines=month_lines)
         for each, month_lines in by_month.items()

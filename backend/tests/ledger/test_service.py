@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, event, text
+from sqlalchemy import Engine, text
 from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
@@ -76,7 +76,7 @@ from app.modules.ledger.schemas import (
     ToPaySummaryOut,
 )
 from tests.accounts.test_api import member_of_old_fort
-from tests.conftest import MovableClock, a_file, new_member
+from tests.conftest import MovableClock, a_file, new_member, queries_of
 from tests.ledger.conftest import Funds, a_category, a_contact
 from tests.meals.conftest import TODAY, Flat
 
@@ -4841,24 +4841,6 @@ def test_paid_by_leaves_out_what_did_not_count(
     assert (paid.total, paid.waiting) == (Decimal("0.00"), Decimal("0.00"))
 
 
-def queries_of(session: Session, read: Callable[[], object]) -> int:
-    """How many queries ``read`` sends, with nothing kept from before it."""
-    session.expire_all()
-    sent: list[str] = []
-
-    def note(_c: object, _cur: object, statement: str, *_: object) -> None:
-        if statement.startswith("SELECT"):
-            sent.append(statement)
-
-    connection = session.connection()
-    event.listen(connection, "before_cursor_execute", note)
-    try:
-        read()
-    finally:
-        event.remove(connection, "before_cursor_execute", note)
-    return len(sent)
-
-
 def test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holders(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
@@ -5827,6 +5809,20 @@ def toward(
     )
 
 
+def from_pocket(
+    session: Session, payer: Membership, bill_id: uuid.UUID, amount: str
+) -> BillPaymentIn:
+    """``amount`` paid today toward a bill from the pocket of ``payer``."""
+    return BillPaymentIn(
+        id=uuid.uuid7(),
+        occurred_on=TODAY,
+        amount=Decimal(amount),
+        bill_id=bill_id,
+        receipt_id=a_receipt(session, payer).id,
+        paid_from=PaidFrom.POCKET,
+    )
+
+
 def test_the_owner_marks_a_bill_paid_from_held_cash_saved_confirmed(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
@@ -6386,6 +6382,103 @@ def test_bills_to_pay_lists_earlier_months_unpaid_bills_by_month(
     assert [(line.bill_id, line.amount) for line in november.lines] == [
         (cook, Decimal("1500.00"))
     ]
+
+
+@pytest.mark.parametrize(
+    ("happened", "left"),
+    [
+        ("part paid", [Decimal("1500.00")]),
+        ("paid in full, waiting", []),
+        ("that payment rejected", [Decimal("2500.00")]),
+        ("removed", []),
+    ],
+)
+def test_an_earlier_bill_is_listed_while_something_is_left(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    happened: str,
+    left: list[Decimal],
+) -> None:
+    """
+    GIVEN November's cook ৳2,500: ৳1,000 of it is paid; or Maruf reported all
+          of it paid, which waits, or was rejected; or it was removed
+    WHEN  December's Bills to pay is read
+    THEN  the bill is listed from November with ৳1,500 or ৳2,500 left, and
+          isn't once nothing is left of it or it is removed
+    """
+    cook = cooks_bill(session, flat, clock)
+    if happened == "part paid":
+        part = from_pocket(session, flat.rabbi, cook, "1000")
+        service.record_bill_payment(session, flat.rabbi, part, clock())
+    elif happened == "removed":
+        why = BillRemoveIn(reason="Entered twice")
+        service.remove_bill(session, flat.rabbi, cook, why, clock())
+    else:
+        full = from_pocket(session, flat.maruf, cook, "2500")
+        service.record_bill_payment(session, flat.maruf, full, clock())
+        if happened == "that payment rejected":
+            reason = RejectIn(reason=RejectReason.OTHER)
+            service.reject_entry(session, flat.rabbi, full.id, reason, clock())
+    clock.now = datetime(2026, 12, 5, 4, 0, tzinfo=UTC)
+
+    to_pay = service.bills_to_pay(session, flat.maruf, date(2026, 12, 1), clock())
+
+    assert [line.amount for each in to_pay.earlier for line in each.lines] == left
+
+
+@pytest.mark.parametrize("read_name", ["the cards", "To pay"])
+@pytest.mark.parametrize("bills", ["paid", "not paid", "estimated"])
+def test_what_is_still_to_pay_takes_the_same_queries_however_many_bills(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    read_name: str,
+    bills: str,
+) -> None:
+    """
+    GIVEN one bill, paid to someone with a phone: November's, paid or not, or
+          one estimated every month; today is 5 Dec
+    WHEN  there are 4 more like it, each paid to someone else, and Expenses'
+          cards or To pay are read again
+    THEN  reading them takes as many queries as before
+    """
+    december = date(2026, 12, 1)
+    reads: dict[str, Callable[..., object]] = {
+        "the cards": service.month_summary,
+        "To pay": service.bills_to_pay,
+    }
+
+    def read() -> object:
+        return reads[read_name](session, flat.maruf, december, clock())
+
+    def add(number: int) -> None:
+        payee = a_contact(
+            session, flat.home_id, f"Payee {number}", phone=f"+880191122330{number}"
+        )
+        category = a_category(
+            session,
+            flat.home_id,
+            f"Bill {number}",
+            paid_to_contact_id=payee.id,
+            default_estimate=Decimal(2500) if bills == "estimated" else None,
+        )
+        if bills == "estimated":
+            return
+        bill, _ = service.add_bill(session, flat.rabbi, bill_in(category), clock())
+        if bills == "paid":
+            full = from_pocket(session, flat.rabbi, bill.id, "2500")
+            service.record_bill_payment(session, flat.rabbi, full, clock())
+
+    clock.now = datetime(2026, 12, 5, 4, 0, tzinfo=UTC)
+    add(0)
+    before = queries_of(session, read)
+    for number in range(1, 5):
+        add(number)
+
+    assert queries_of(session, read) == before
 
 
 def test_bills_to_pay_totals_the_month_and_the_earlier_ones(

@@ -1330,11 +1330,11 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › Expenses asks once f
 
 ### B117 — Queries don't grow
 
-- [x] T117.1 unit — `test_what_is_still_to_pay_takes_the_same_queries_however_many_bills_were_paid` (the cards and To pay; parameterised)
-- [x] T117.2 unit — `test_an_earlier_bill_is_listed_while_something_is_left` (parameterised: part paid, paid in full by a waiting payment, that payment rejected, removed) _(the first cases pin what it does now)_
-- [x] T117.3 unit — `test_reading_the_contacts_takes_the_same_queries_however_many` (each with phones, bills and documents)
-- [x] T117.4 unit — `test_reading_our_bills_takes_the_same_queries_however_many`
-- [x] T117.5 unit — the choices take the same queries however many contacts and bills
+- [x] T117.1 unit — `test_what_is_still_to_pay_takes_the_same_queries_however_many_bills` (the cards and To pay; parameterised: earlier bills paid, not paid, and Estimated lines, added while building: they looked their payee up one by one too) ✅
+- [x] T117.2 unit — `test_an_earlier_bill_is_listed_while_something_is_left` (parameterised: part paid, paid in full by a waiting payment, that payment rejected, removed) ✅ _(pins what it did before the change: every case passed on its first run)_
+- [x] T117.3 unit — `test_reading_the_contacts_takes_the_same_queries_however_many` (each with phones, bills and documents) ✅
+- [x] T117.4 unit — `test_reading_our_bills_takes_the_same_queries_however_many` ✅
+- [x] T117.5 unit — the choices take the same queries however many contacts and bills _(built with B107, which adds them)_
 
 ### Choices (approved at Gate 2)
 

@@ -1,4 +1,6 @@
 import uuid
+from collections import defaultdict
+from collections.abc import Collection, Sequence
 from datetime import date, datetime
 
 from sqlmodel import Session, col, func, select
@@ -57,13 +59,30 @@ def methods_of(session: Session, contact_id: uuid.UUID) -> list[ContactMethod]:
     Returns:
         The method rows.
     """
-    return list(
-        session.exec(
-            select(ContactMethod)
-            .where(ContactMethod.contact_id == contact_id)
-            .order_by(col(ContactMethod.created_at), col(ContactMethod.id))
-        ).all()
-    )
+    return methods_by_contact(session, [contact_id])[contact_id]
+
+
+def methods_by_contact(
+    session: Session, contact_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, list[ContactMethod]]:
+    """Several contacts' phones and emails, in one query.
+
+    Args:
+        session: The database session.
+        contact_ids: The contacts.
+
+    Returns:
+        Each contact's method rows in the order they were given, none for a
+        contact without any.
+    """
+    by_contact: dict[uuid.UUID, list[ContactMethod]] = defaultdict(list)
+    for method in session.exec(
+        select(ContactMethod)
+        .where(col(ContactMethod.contact_id).in_(contact_ids))
+        .order_by(col(ContactMethod.created_at), col(ContactMethod.id))
+    ):
+        by_contact[method.contact_id].append(method)
+    return by_contact
 
 
 def method_values(methods: list[ContactMethod]) -> list[dict[str, object]]:
@@ -269,26 +288,31 @@ def method_out(method: ContactMethod) -> ContactMethodOut:
     )
 
 
-def bills_paid_to(session: Session, contact_id: uuid.UUID) -> list[str]:
-    """The names of the home's bills paid to a contact, A to Z (FR-111).
+def bills_by_payee(
+    session: Session, contact_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, list[str]]:
+    """The names of the bills paid to several contacts, in one query (FR-111).
 
     Args:
         session: The database session.
-        contact_id: The contact.
+        contact_ids: The contacts.
 
     Returns:
-        The names of the active bills that name them as Paid to.
+        For each contact, the names of the active bills that name them as Paid
+        to, A to Z.
     """
-    return list(
-        session.exec(
-            select(BillCategory.name)
-            .where(
-                BillCategory.paid_to_contact_id == contact_id,
-                col(BillCategory.archived_at).is_(None),
-            )
-            .order_by(func.lower(BillCategory.name))
-        ).all()
-    )
+    names: dict[uuid.UUID, list[str]] = defaultdict(list)
+    for contact_id, name in session.exec(
+        select(BillCategory.paid_to_contact_id, BillCategory.name)
+        .where(
+            col(BillCategory.paid_to_contact_id).in_(contact_ids),
+            col(BillCategory.archived_at).is_(None),
+        )
+        .order_by(func.lower(BillCategory.name))
+    ):
+        assert contact_id is not None
+        names[contact_id].append(name)
+    return names
 
 
 def contact_out(session: Session, contact: Contact) -> ContactOut:
@@ -301,19 +325,41 @@ def contact_out(session: Session, contact: Contact) -> ContactOut:
     Returns:
         The contact and its phones and emails.
     """
-    return ContactOut(
-        id=contact.id,
-        kind=contact.kind,
-        name=contact.name,
-        account_ref=contact.account_ref,
-        note=contact.note,
-        started_on=contact.started_on,
-        ended_on=contact.ended_on,
-        methods=[method_out(each) for each in methods_of(session, contact.id)],
-        bills=bills_paid_to(session, contact.id),
-        photo_url=files_service.file_url(contact.home_id, contact.photo_id),
-        documents=documents_of(session, contact.id),
-    )
+    return contacts_out(session, [contact])[0]
+
+
+def contacts_out(session: Session, contacts: Sequence[Contact]) -> list[ContactOut]:
+    """Describe contacts, in the same order, as ``contact_out`` does one.
+
+    Three queries, whatever the number of contacts (Phase 5, B117).
+
+    Args:
+        session: The database session.
+        contacts: The contacts.
+
+    Returns:
+        The contacts with their phones, emails, bills and documents.
+    """
+    ids = [contact.id for contact in contacts]
+    methods = methods_by_contact(session, ids)
+    bills = bills_by_payee(session, ids)
+    documents = documents_by_contact(session, ids)
+    return [
+        ContactOut(
+            id=contact.id,
+            kind=contact.kind,
+            name=contact.name,
+            account_ref=contact.account_ref,
+            note=contact.note,
+            started_on=contact.started_on,
+            ended_on=contact.ended_on,
+            methods=[method_out(each) for each in methods[contact.id]],
+            bills=bills[contact.id],
+            photo_url=files_service.file_url(contact.home_id, contact.photo_id),
+            documents=documents[contact.id],
+        )
+        for contact in contacts
+    ]
 
 
 def create_contact(session: Session, editor: Membership, data: ContactIn) -> Contact:
@@ -605,7 +651,7 @@ def list_contacts(
         )
         .order_by(func.lower(Contact.name))
     ).all()
-    return [contact_out(session, each) for each in contacts]
+    return contacts_out(session, contacts)
 
 
 def list_contacts_for(
@@ -655,16 +701,35 @@ def documents_of(session: Session, contact_id: uuid.UUID) -> list[DocumentOut]:
     Returns:
         Each document's file: id, name, type and size.
     """
-    files = session.exec(
-        select(Attachment)
-        .join(ContactDocument, col(ContactDocument.attachment_id) == Attachment.id)
+    return documents_by_contact(session, [contact_id])[contact_id]
+
+
+def documents_by_contact(
+    session: Session, contact_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, list[DocumentOut]]:
+    """Several contacts' documents, in one query, as ``documents_of`` has them.
+
+    Args:
+        session: The database session.
+        contact_ids: The contacts.
+
+    Returns:
+        Each contact's documents, none for a contact without any.
+    """
+    documents: dict[uuid.UUID, list[DocumentOut]] = defaultdict(list)
+    for contact_id, file in session.exec(
+        select(ContactDocument.contact_id, Attachment)
+        .join(Attachment, col(ContactDocument.attachment_id) == Attachment.id)
         .where(
-            ContactDocument.contact_id == contact_id,
+            col(ContactDocument.contact_id).in_(contact_ids),
             col(ContactDocument.removed_at).is_(None),
         )
         .order_by(col(ContactDocument.created_at), col(ContactDocument.id))
-    ).all()
-    return [DocumentOut.model_validate(each, from_attributes=True) for each in files]
+    ):
+        documents[contact_id].append(
+            DocumentOut.model_validate(file, from_attributes=True)
+        )
+    return documents
 
 
 def contact_for_files(
