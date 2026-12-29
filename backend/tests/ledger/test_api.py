@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from app.modules.accounts.constants import HOME_HEADER
 from app.modules.accounts.models import Membership, MembershipPeriod, Role
 from app.modules.bills.models import Bill, BillCategory, BillClass
-from app.modules.contacts.models import Contact, HomeContactKind
+from app.modules.contacts.models import Contact, ContactDocument, HomeContactKind
 from app.modules.files.models import AttachmentPurpose
 from app.modules.homes.models import Home
 from app.modules.ledger import service as ledger
@@ -6107,3 +6107,55 @@ def test_another_homes_member_keeps_no_move(
     moves = response.json()["data"]
     assert moves["entries"] == []
     assert [each["name"] for each in moves["people"]] == ["Rabbi Hasan"]
+
+
+# Expenses asks for less, and stays fast (Phase 5, group 18).
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: Expenses asks for less, and stays fast"
+)
+def test_add_expenses_choices_are_names_only_and_a_filter_says_what_it_comes_to(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Rahima, the cook, has a phone and a document, and the Cook bill is
+          usually paid to her; Maruf spent ৳450 on groceries and Hijam ৳620
+    WHEN  Rabbi (owner) reads Add expense's choices, November's expenses, then
+          Maruf's only
+    THEN  the choices are Rahima's name and kind, and Cook with its usual payee,
+          and nothing more; Maruf's say they come to ৳450, the month's nothing
+    """
+    rahima = a_contact(session, flat.rabbi.home_id, phone="+8801911223344")
+    paper = a_file(session, flat.rabbi, purpose=AttachmentPurpose.CONTACT_DOCUMENT)
+    session.add(
+        ContactDocument(
+            home_id=flat.rabbi.home_id, contact_id=rahima.id, attachment_id=paper.id
+        )
+    )
+    cook = a_category(session, flat.rabbi.home_id, paid_to_contact_id=rahima.id)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    for buyer, amount in ((flat.maruf, "450"), (flat.hijam, "620")):
+        data = groceries(a_receipt(session, buyer), amount=Decimal(amount))
+        ledger.record_groceries(session, buyer, data, clock())
+        confirm(client, str(data.id))
+
+    choices = client.get("/api/v1/entries/choices")
+    month = client.get("/api/v1/entries").json()["data"]
+    only_maruf = {"member_id": str(flat.maruf.id)}
+    marufs = client.get("/api/v1/entries", params=only_maruf).json()["data"]
+
+    assert choices.status_code == 200, choices.text
+    payee = {"id": str(rahima.id), "name": "Rahima Begum", "kind": "cook"}
+    assert choices.json()["data"] == {
+        "payees": [payee],
+        "bills": [
+            {"id": str(cook.id), "name": "Cook", "starting": None, "paid_to": payee}
+        ],
+    }
+    assert month["spent"] is None
+    assert marufs["spent"] == {"total": "450.00", "groceries": "450.00", "bills": "0"}
