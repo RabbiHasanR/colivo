@@ -1,6 +1,6 @@
 import { module, test } from 'qunit';
 import { http, HttpResponse } from 'msw';
-import { click, findAll, render, select } from '@ember/test-helpers';
+import { click, findAll, render, select, settled } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { COOK_BILL_REF } from 'colivo-web/tests/helpers/bills';
@@ -496,6 +496,26 @@ module('Integration | Component | funds/funds-page', function (hooks) {
 
     await select('[data-test-filter-person]', MARUF.id);
     assert.deepEqual(listed(), ['rent', 'older']);
+  });
+
+  test('the person chosen is still named in a month they have no moves in', async function (assert) {
+    // GIVEN Rabbi (owner) chose Maruf in December's moves; November has none
+    //       of his
+    // WHEN  Funds shows November
+    // THEN  Person still reads Maruf, over an empty list
+    this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
+    const entries = this.owner.lookup('service:entries');
+    worker.use(movesApi(movesMonth({ people: [MARUF] })));
+    await entries.openMoves('2026-12-01');
+    await render(<template><FundsPage /></template>);
+    await select('[data-test-filter-person]', MARUF.id);
+    worker.use(movesApi(movesMonth({ month: '2026-11-01' })));
+
+    await entries.openMoves('2026-11-01');
+    await settled();
+
+    assert.dom('[data-test-filter-person]').hasValue(MARUF.id);
+    assert.dom('[data-test-filter-person] option:checked').hasText('Maruf');
   });
 
   test("a filter that can't be read says so and goes back to what is on screen", async function (assert) {

@@ -20,3 +20,28 @@ export function byName<T extends { name: string }>(list: readonly T[]): T[] {
     a.name.toLowerCase().localeCompare(b.name.toLowerCase()),
   );
 }
+
+interface Person {
+  id: string;
+  name: string;
+}
+
+/**
+ * What Who paid and Person offer: everyone, me, then each other person once,
+ * A to Z.
+ */
+export function personOptions(
+  people: readonly Person[],
+  myId: string,
+): Array<{ value: string; label: string }> {
+  const others = new Map(people.map((person) => [person.id, person]));
+  others.delete(myId);
+  return [
+    { value: '', label: 'Everyone' },
+    { value: myId, label: 'Me' },
+    ...byName([...others.values()]).map(({ id, name }) => ({
+      value: id,
+      label: name,
+    })),
+  ];
+}

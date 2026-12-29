@@ -219,6 +219,9 @@ export default class EntriesService extends Service {
   /** The entry on its page, with its history (B40); a plain copy. */
   @tracked opened: Entry | null = null;
 
+  /** The names of those chosen in Who paid and Person, by id. */
+  private chosenNames = new Map<string, string>();
+
   /** What Funds was last asked for: its filters show it at once. */
   @tracked movesAsked: MovesAsked = EVERY_MOVE;
 
@@ -247,6 +250,17 @@ export default class EntriesService extends Service {
    */
   async openMonth(month?: string, tab = 'all'): Promise<void> {
     await this.show({ ...this.asked, month, tab });
+  }
+
+  /** Someone chosen in a filter: named also in a month without them. */
+  rememberChosen({ value, label }: { value: string; label: string }): void {
+    this.chosenNames.set(value, label);
+  }
+
+  /** Who a filter is on, if it was chosen by name; none for everyone. */
+  chosenPerson(id: string): Array<{ id: string; name: string }> {
+    const name = this.chosenNames.get(id);
+    return id && name ? [{ id, name }] : [];
   }
 
   /** Choose who paid, paid from or a status on Expenses (Phase 5, B83). */

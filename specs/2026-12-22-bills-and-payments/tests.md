@@ -1023,6 +1023,7 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › a long month comes i
 - [x] T87.3 web unit — service: rows of the next page that come once another filter is on are left out ✅ _(added while building: the same rule for Show more)_
 - [x] T87.4 web integration — a filter that can't be read says so, and goes back to what is on screen ✅ _(added while building)_
 - [x] T87.5 web acceptance — that message goes once another tab's rows are on screen ✅ _(added while building)_
+- [x] T87.6 web integration — the payer chosen is still named in a month they paid nothing in ✅ _(added in group 17, asked for by the user)_
 
 ### B88 — After a save or a decision
 
@@ -1241,6 +1242,7 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › a long month of moves c
 - [x] T105.7 web acceptance — the filters stay when the month changes, and reset when Funds closes ✅
 - [x] T105.8 web acceptance — after a save, the list is back on All with one read, and the person stays chosen ✅
 - [x] T105.9 web unit — service: another month chosen, then at once the first again, shows the first ✅ _(added while building: the last choice wins for months too)_
+- [x] T105.10 web integration — the person chosen is still named in a month they have no moves in ✅ _(added after building, asked for by the user)_
 
 ### B106 — The next rows, saves and decisions
 

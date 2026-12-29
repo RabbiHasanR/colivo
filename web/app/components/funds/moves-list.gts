@@ -20,7 +20,7 @@ import {
   moveText,
   type MoveFilters,
 } from '../../utils/moves';
-import { byName, firstName } from '../../utils/names';
+import { firstName, personOptions } from '../../utils/names';
 import { onOwnControl } from '../../utils/rows';
 import { eq } from '../../utils/template';
 import EntryActions from '../expenses/entry-actions';
@@ -100,29 +100,15 @@ export default class MovesList extends Component<MovesListSignature> {
     ];
   }
 
-  /**
-   * Everyone, me, then each other person of the month's moves A to Z, one
-   * just saved included.
-   */
+  /** Everyone of the month's moves, one just saved and one chosen included. */
   get people(): SelectOption[] {
-    const others = new Map<string, string>();
     const listed = this.args.moves.flatMap((move) => {
       const { from, to } = moveBetween(move);
       return [from, to];
     });
-    for (const { id, name } of [
-      ...(this.entries.moves?.people ?? []),
-      ...listed,
-    ]) {
-      if (id !== this.myId) others.set(id, name);
-    }
-    return [
-      { value: '', label: 'Everyone' },
-      { value: this.myId, label: 'Me' },
-      ...byName([...others].map(([id, name]) => ({ id, name }))).map(
-        ({ id, name }) => ({ value: id, label: name }),
-      ),
-    ];
+    const inMonth = this.entries.moves?.people ?? [];
+    const chosen = this.entries.chosenPerson(this.filters.person);
+    return personOptions([...inMonth, ...listed, ...chosen], this.myId);
   }
 
   /**
@@ -131,6 +117,12 @@ export default class MovesList extends Component<MovesListSignature> {
    */
   get rows(): EntryRow[] {
     return keptMoves(this.args.moves, this.filters);
+  }
+
+  @action choosePerson(id: string): void {
+    const chosen = this.people.find(({ value }) => value === id);
+    if (chosen) this.entries.rememberChosen(chosen);
+    this.args.onFilter('person', id);
   }
 
   showMore = (): Promise<void> => this.entries.showMoreMoves();
@@ -164,7 +156,7 @@ export default class MovesList extends Component<MovesListSignature> {
         class="h-10! w-auto! text-sm!"
         @options={{this.people}}
         @value={{this.filters.person}}
-        @onChange={{fn @onFilter "person"}}
+        @onChange={{this.choosePerson}}
         data-test-filter-person
       />
     </div>

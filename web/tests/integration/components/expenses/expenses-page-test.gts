@@ -555,6 +555,29 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
     assert.dom('[data-test-couldnt-read]').doesNotExist();
   });
 
+  test('the payer chosen is still named in a month they paid nothing in', async function (assert) {
+    // GIVEN Rabbi (owner) chose Maruf in December's expenses; he paid none of
+    //       November's
+    // WHEN  Expenses shows November
+    // THEN  Who paid still reads Maruf, over an empty list
+    const entries = this.owner.lookup('service:entries');
+    this.owner.lookup('service:session').me = me('owner');
+    worker.use(entriesApi(), summaryApi({ payers: [MARUF] }));
+    await entries.openMonth('2026-12-01');
+    await render(<template><ExpensesPage @tab="all" /></template>);
+    await fillIn('[data-test-filter-member]', MARUF.id);
+    worker.use(
+      entriesApi(entriesMonth({ month: '2026-11-01' })),
+      summaryApi({ month: '2026-11-01' }),
+    );
+
+    await entries.openMonth('2026-11-01');
+    await settled();
+
+    assert.dom('[data-test-filter-member]').hasValue(MARUF.id);
+    assert.dom('[data-test-filter-member] option:checked').hasText('Maruf');
+  });
+
   test("a filter that can't be read says so and goes back to what is on screen", async function (assert) {
     // GIVEN December shows Rabbi's vegetables, and the server then fails
     // WHEN  Rabbi (owner) chooses Me in Who paid

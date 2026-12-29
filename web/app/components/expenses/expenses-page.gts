@@ -30,7 +30,7 @@ import {
   type EntryFilters,
 } from '../../utils/entries';
 import { formatTaka } from '../../utils/money';
-import { byName, firstName } from '../../utils/names';
+import { personOptions, firstName } from '../../utils/names';
 import { onOwnControl } from '../../utils/rows';
 import StatCard from '../home/stat-card';
 import { buttonClasses } from '../ui/button';
@@ -199,23 +199,12 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     return rowsOn(this.args.tab, this.expenses, this.filters);
   }
 
-  /**
-   * Who paid: everyone, me, then each other payer of the month A to Z, one
-   * just saved included.
-   */
+  /** Everyone who paid in the month, one just saved and one chosen included. */
   get payers(): SelectOption[] {
-    const others = new Map<string, string>();
     const paid = this.entries.summary?.payers ?? [];
-    for (const { id, name } of [...paid, ...this.expenses.map(payerOf)]) {
-      if (id !== this.myId) others.set(id, name);
-    }
-    return [
-      { value: '', label: 'Everyone' },
-      { value: this.myId, label: 'Me' },
-      ...byName([...others].map(([id, name]) => ({ id, name }))).map(
-        ({ id, name }) => ({ value: id, label: name }),
-      ),
-    ];
+    const listed = this.expenses.map(payerOf);
+    const chosen = this.entries.chosenPerson(this.filters.member);
+    return personOptions([...paid, ...listed, ...chosen], this.myId);
   }
 
   /** A filter couldn't be read, said until other rows are on screen. */
@@ -235,6 +224,12 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
       if (!(error instanceof ApiError)) throw error;
       this.failed = { over };
     }
+  }
+
+  @action async choosePayer(id: string): Promise<void> {
+    const chosen = this.payers.find(({ value }) => value === id);
+    if (chosen) this.entries.rememberChosen(chosen);
+    await this.filterBy('member', id);
   }
 
   showMore = (): Promise<void> => this.entries.showMore();
@@ -312,7 +307,7 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
           class={{FILTER}}
           @options={{this.payers}}
           @value={{this.filters.member}}
-          @onChange={{fn this.filterBy "member"}}
+          @onChange={{this.choosePayer}}
           data-test-filter-member
         />
         <Select
