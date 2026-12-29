@@ -1990,6 +1990,16 @@ const PAGES = [
   // fund says what it is for, and Something else asks for the words.
   { name: 'funds', path: '/funds', loggedIn: true, api: FUNDS_PAGE },
   { ...asMember('funds', '/funds'), height: 1300 },
+  // Phase 5, group 17: a month with more moves than one page.
+  {
+    name: 'funds-long',
+    path: '/funds',
+    loggedIn: true,
+    api: {
+      ...FUNDS_PAGE,
+      'entries/moves': { ...FUNDS_PAGE['entries/moves'], next_cursor: 'more' },
+    },
+  },
   {
     name: 'funds-put',
     path: '/funds?move=put',

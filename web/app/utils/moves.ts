@@ -38,18 +38,22 @@ export function isMove(entry: { kind: string }): boolean {
 }
 
 /**
- * The money that moved, latest first (B63): the month's, and what still
- * waits from any other month. A correction that waits is said on the entry
- * it corrects.
+ * The money that moved, latest first (B63): the month's as far as it is
+ * loaded, and what still waits from any other month, once the list reaches
+ * its day (B106). A correction that waits is said on the entry it corrects.
  */
 export function movesOf<T extends Move>(
-  month: readonly T[],
+  month: { entries: readonly T[]; next_cursor: string | null } | null,
   waiting: readonly T[],
 ): T[] {
-  const moves = month.filter(isMove);
+  const moves = month?.entries.filter(isMove) ?? [];
+  // No older day is reached while more rows are to come.
+  const reached = month?.next_cursor ? (moves.at(-1)?.occurred_on ?? '') : '';
   const others = waiting.filter(
     (entry) =>
-      !isCorrection(entry) && !moves.some((each) => each.id === entry.id),
+      !isCorrection(entry) &&
+      entry.occurred_on > reached &&
+      !moves.some((each) => each.id === entry.id),
   );
   return [...moves, ...others].sort((a, b) =>
     b.occurred_on.localeCompare(a.occurred_on),

@@ -30,6 +30,7 @@ import FormError from '../ui/form-error';
 import ScrollBox from '../ui/scroll-box';
 import { SEGMENT_TRACK, segmentClasses } from '../ui/segment-classes';
 import Select, { type SelectOption } from '../ui/select';
+import ShowMore from '../ui/show-more';
 import Tag from '../ui/tag';
 
 const HEAD =
@@ -131,6 +132,8 @@ export default class MovesList extends Component<MovesListSignature> {
   get rows(): EntryRow[] {
     return keptMoves(this.args.moves, this.filters);
   }
+
+  showMore = (): Promise<void> => this.entries.showMoreMoves();
 
   /** A click on a row opens its entry, unless on its own buttons. */
   @action openEntry(entry: EntryRow, event: Event): void {
@@ -234,5 +237,8 @@ export default class MovesList extends Component<MovesListSignature> {
         </table>
       </ScrollBox>
     </Card>
+    {{#if this.entries.moves.next_cursor}}
+      <ShowMore @onMore={{this.showMore}} @error={{COULDNT_READ}} />
+    {{/if}}
   </template>
 }

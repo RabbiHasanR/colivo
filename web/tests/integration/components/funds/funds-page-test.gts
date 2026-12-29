@@ -344,6 +344,50 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     assert.deepEqual(listed(), ['give', 'refund', 'november']);
   });
 
+  test("an older month's that waits is listed once the last page is loaded, a later month's at once", async function (assert) {
+    // GIVEN Funds shows November, with the page after its give far below what
+    //       is on screen; money of October and of December waits
+    // WHEN  Rabbi (owner) waits, then presses Show more
+    // THEN  first December's is above the give, with no word of October's;
+    //       then the next page follows the give, and October's is last
+    const give = giveEntry({ id: 'give', occurred_on: '2026-11-20' });
+    const refund = refundEntry({ id: 'refund', occurred_on: '2026-11-05' });
+    this.owner.lookup('service:funds').shown = [
+      homeFund({
+        waiting: [
+          handoverEntry({ id: 'october', occurred_on: '2026-10-28' }),
+          handoverEntry({ id: 'december', occurred_on: '2026-12-02' }),
+        ],
+      }),
+    ];
+    worker.use(
+      http.get('*/api/v1/entries/moves', ({ request }) => {
+        const more = new URL(request.url).searchParams.has('cursor');
+        return HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: movesMonth({
+            month: '2026-11-01',
+            entries: [more ? refund : give],
+            next_cursor: more ? null : 'more',
+          }),
+        });
+      }),
+    );
+    await this.owner.lookup('service:entries').openMoves('2026-11-01');
+    await render(
+      <template>
+        <div class="h-[4000px]"></div>
+        <FundsPage @month="2026-11-01" />
+      </template>,
+    );
+    assert.deepEqual(listed(), ['december', 'give']);
+
+    await click('[data-test-show-more]');
+
+    assert.deepEqual(listed(), ['december', 'give', 'refund', 'october']);
+  });
+
   test('what waits for me is at the top with its buttons, and what I sent has Withdraw', async function (assert) {
     // GIVEN Hijam hands me (Rabbi) ৳1,000 of the home fund, and I gave Maruf
     //       ৳500 of grocery money; both wait

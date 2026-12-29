@@ -1633,4 +1633,203 @@ module('Unit | Service | entries', function (hooks) {
       ['given'],
     );
   });
+
+  test('another month chosen on Funds, then at once the first again, shows the first', async function (assert) {
+    // GIVEN Funds shows December; the server is slow to answer for November
+    // WHEN  November is opened, then at once December
+    // THEN  Funds shows December, also once November's moves came
+    worker.use(
+      http.get('*/api/v1/entries/moves', async ({ request }) => {
+        const month = new URL(request.url).searchParams.get('month')!;
+        if (month === '2026-11-01') await delay(80);
+        return HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: movesMonth({ month }),
+        });
+      }),
+    );
+    const entries = entriesService(this.owner);
+    await entries.openMoves('2026-12-01');
+
+    await Promise.all([
+      entries.openMoves('2026-11-01'),
+      entries.openMoves('2026-12-01'),
+    ]);
+
+    assert.strictEqual(entries.moves?.month, '2026-12-01');
+  });
+
+  test("Funds' next rows that come once another filter is on are left out", async function (assert) {
+    // GIVEN Funds shows December's rent, with more to come, which the server
+    //       is slow to send
+    // WHEN  the next rows are asked for, then at once the grocery fund
+    // THEN  it lists only the grocery fund's, also once the others came
+    worker.use(
+      http.get('*/api/v1/entries/moves', async ({ request }) => {
+        const asked = new URL(request.url).searchParams;
+        if (asked.get('cursor')) await delay(80);
+        const grocery = asked.get('fund') === 'grocery';
+        return HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: movesMonth({
+            entries: [grocery ? given : rent],
+            next_cursor: grocery ? null : 'more',
+          }),
+        });
+      }),
+    );
+    const entries = entriesService(this.owner);
+    await entries.openMoves();
+
+    await Promise.all([
+      entries.showMoreMoves(),
+      entries.filterMoves('fund', 'grocery'),
+    ]);
+
+    assert.deepEqual(
+      entries.moves?.entries.map(({ id }) => id),
+      ['given'],
+    );
+  });
+
+  /** ৳500 given, as Move money sends it. */
+  const giving = {
+    id: ENTRY_ID,
+    fund_id: GROCERY_FUND_ID,
+    member_id: MARUF.id,
+    occurred_on: '2026-12-12',
+    amount: '500',
+  };
+
+  for (const [what, saved, joined] of [
+    ['one the filters keep joins at its place', {}, true],
+    ["another fund's doesn't join", { fund: 'home' }, false],
+    ["another person's doesn't join", { member: SHUSIL }, false],
+    [
+      "one older than the last row, with more to come, doesn't join",
+      { occurred_on: '2026-12-05' },
+      false,
+    ],
+  ] as Array<[string, Partial<Entry>, boolean]>) {
+    test(`money saved, with no read of the moves: ${what}`, async function (assert) {
+      // GIVEN Funds shows what Maruf paid or got of the grocery fund in
+      //       December: ৳500 of 10 Dec, with more to come
+      // WHEN  money given is saved: his of 12 Dec from the grocery fund or
+      //       from the home fund, Shusil's, or his of 5 Dec
+      // THEN  the moves aren't read again; only the first joins, on top
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        movesApi(
+          movesMonth({
+            entries: [{ ...given, occurred_on: '2026-12-10' }],
+            next_cursor: 'more',
+          }),
+        ),
+        saveGiveApi(() => giveEntry({ ...saved, id: ENTRY_ID })),
+      );
+      const entries = entriesService(this.owner);
+      await entries.openMoves();
+      await entries.filterMoves('fund', 'grocery');
+      await entries.filterMoves('person', MARUF.id);
+      log.clear();
+
+      await entries.give(giving);
+
+      assert.deepEqual(await log.sent(), ['POST entries/give']);
+      assert.deepEqual(
+        entries.moves?.entries.map(({ id }) => id),
+        joined ? [ENTRY_ID, 'given'] : ['given'],
+      );
+    });
+  }
+
+  for (const [what, change] of [
+    [
+      'a fund chosen',
+      (entries: EntriesService) => entries.filterMoves('fund', 'grocery'),
+    ],
+    [
+      'a second page loaded',
+      (entries: EntriesService) => entries.showMoreMoves(),
+    ],
+  ] as Array<[string, (entries: EntriesService) => Promise<void>]>) {
+    test(`after money is saved with ${what}, Funds reads its moves when next opened`, async function (assert) {
+      // GIVEN Funds shows December's moves, with ${what}
+      // WHEN  money given is saved, Funds closes and opens again
+      // THEN  its moves are read again: those kept from before lack it
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        http.get('*/api/v1/entries/moves', ({ request }) => {
+          const more = new URL(request.url).searchParams.has('cursor');
+          return HttpResponse.json({
+            success: true,
+            message: 'Entries',
+            data: movesMonth({
+              entries: [more ? rent : given],
+              next_cursor: more ? null : 'more',
+            }),
+          });
+        }),
+        saveGiveApi(() => giveEntry({ id: ENTRY_ID })),
+      );
+      const entries = entriesService(this.owner);
+      await entries.openMoves();
+      await change(entries);
+      await entries.give(giving);
+      entries.closeFunds();
+      log.clear();
+
+      await entries.openMoves();
+
+      assert.deepEqual(await log.sent(), ['GET entries/moves']);
+    });
+  }
+
+  test("a payment's confirmed correction has the first page of the moves read again, with the filters kept", async function (assert) {
+    // GIVEN Funds shows the home fund's December, two pages of it: Maruf's
+    //       rent, whose correction waits, and more rent
+    // WHEN  the correction is confirmed
+    // THEN  only the home fund's first page is read again, and is on screen
+    const log = requestLog();
+    const correction = fundInEntry({
+      id: CORRECTION_ID,
+      original_id: rent.id,
+      fund: 'home',
+    });
+    worker.use(
+      log.handler,
+      http.get('*/api/v1/entries/moves', ({ request }) => {
+        const more = new URL(request.url).searchParams.has('cursor');
+        return HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: movesMonth({
+            entries: [more ? { ...rent, id: 'older' } : rent],
+            next_cursor: more ? null : 'more',
+          }),
+        });
+      }),
+      decideEntryApi({ ...correction, status: 'confirmed' }),
+    );
+    const entries = entriesService(this.owner);
+    await entries.openMoves();
+    await entries.filterMoves('fund', 'home');
+    await entries.showMoreMoves();
+    log.clear();
+
+    await entries.confirm(correction);
+
+    assert.deepEqual(
+      (await log.sent()).filter((each) => each.startsWith('GET entries/moves')),
+      ['GET entries/moves?fund=home'],
+    );
+    assert.deepEqual(
+      entries.moves?.entries.map(({ id }) => id),
+      ['rent'],
+    );
+  });
 });

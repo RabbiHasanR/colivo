@@ -1222,7 +1222,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 _Approved at Gate 2 (29 Dec 2026)._
 
 Backend acceptance: `backend/tests/ledger/test_api.py::test_a_long_month_of_moves_comes_in_pages` (November has 31 moves: Maruf's on the 1st, then 30 of Rabbi's today; Rabbi reads 30 and a cursor, then Maruf's with none; filtered by Maruf, that one alone on the first page) ✅
-Web acceptance: `web/tests/acceptance/funds-test.ts` › a long month of moves comes in pages (opening Funds asks for the moves once; scrolling asks only for the rows after the cursor; a fund chosen, then a person, asks for only those rows)
+Web acceptance: `web/tests/acceptance/funds-test.ts` › a long month of moves comes in pages (opening Funds asks for the moves once; scrolling asks only for the rows after the cursor; a fund chosen, then a person, asks for only those rows) ✅
 
 ### B104 — Pages
 
@@ -1236,17 +1236,18 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › a long month of moves c
 - [x] T105.2 integration — the moves are asked for by fund; an unknown fund answers 422 ✅
 - [x] T105.3 integration — another home's member keeps nothing ✅
 - [x] T105.4 web unit — service: two filters chosen quickly show the last one's rows, whichever answer comes last ✅
-- [x] T105.5 web unit — service: rows of the next page that come once another filter is on are left out
+- [x] T105.5 web unit — service: rows of the next page that come once another filter is on are left out ✅
 - [x] T105.6 web integration — a filter that can't be read says "Couldn't load the money moves. Try again.", and goes back to what is on screen ✅
 - [x] T105.7 web acceptance — the filters stay when the month changes, and reset when Funds closes ✅
 - [x] T105.8 web acceptance — after a save, the list is back on All with one read, and the person stays chosen ✅
+- [x] T105.9 web unit — service: another month chosen, then at once the first again, shows the first ✅ _(added while building: the last choice wins for months too)_
 
 ### B106 — The next rows, saves and decisions
 
-- [x] T106.1 web unit — service: a saved move joins at its place with no read; one the filters leave out, or older than the last row loaded with more to come, doesn't join
-- [x] T106.2 web unit — service: after a save with a filter on or a second page loaded, Funds reads its list when next opened
-- [x] T106.3 web unit — service: a confirmed correction reads the first page again, with the filters kept
-- [x] T106.4 web integration — an older month's waiting move shows only once the last page is loaded; a later month's shows at the top
+- [x] T106.1 web unit — service: a saved move joins at its place with no read; one the filters leave out, or older than the last row loaded with more to come, doesn't join ✅
+- [x] T106.2 web unit — service: after a save with a filter on or a second page loaded, Funds reads its list when next opened ✅
+- [x] T106.3 web unit — service: a confirmed correction reads the first page again, with the filters kept ✅
+- [x] T106.4 web integration — an older month's waiting move shows only once the last page is loaded; a later month's shows at the top ✅
 - [ ] T106.5 web — loading once near the end, and trying again after a failure _(not selected: T98.1 to T98.3 check the shared Show more)_
 - [ ] T106.6 web — a decided move stays at its place _(not selected: `funds-page-test.gts` › what waits for me is at the top with its buttons checks it)_
 

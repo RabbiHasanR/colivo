@@ -72,7 +72,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
   }
 
   get moves(): EntryRow[] {
-    return movesOf(this.entries.moves?.entries ?? [], this.waiting);
+    return movesOf(this.entries.moves, this.waiting);
   }
 
   /** A filter couldn't be read, said until other moves are on screen. */

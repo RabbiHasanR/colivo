@@ -57,7 +57,12 @@ import {
 } from '../utils/entries';
 import { linesLeft } from '../utils/bills';
 import { monthOf } from '../utils/months';
-import { EVERY_MOVE, isMove, type MoveFilters } from '../utils/moves';
+import {
+  EVERY_MOVE,
+  isMove,
+  keptMoves,
+  type MoveFilters,
+} from '../utils/moves';
 import type BillsService from './bills';
 import type ContactsService from './contacts';
 import type { BillsToPay } from './bills';
@@ -109,6 +114,12 @@ const changesItsEntry = (entry: Entry): boolean =>
   isCorrection(entry) ||
   (entry.kind === 'return' && entry.status === 'confirmed');
 
+/** Whether an entry's place in a list isn't on a page after those loaded. */
+const isLoaded = (
+  entry: Entry,
+  { entries, next_cursor }: { entries: EntryRow[]; next_cursor: string | null },
+): boolean => !next_cursor || placeOf(entry, entries) < entries.length;
+
 /** What Expenses shows: a month, on a tab, with its filters (B52, B83). */
 interface Asked extends EntryFilters {
   /** The month's 1st; none for this month. */
@@ -145,6 +156,10 @@ interface MovesAsked extends MoveFilters {
   /** The month's 1st; none for this month. */
   month?: string;
 }
+
+/** Whether Funds' filters leave anything out. */
+const keepsSome = ({ fund, person }: MoveFilters): boolean =>
+  fund !== EVERY_MOVE.fund || person !== EVERY_MOVE.person;
 
 /** What the API is asked for the moves (Phase 5, B105). */
 const movesQuery = ({ month, fund, person }: MovesAsked): MovesQuery => ({
@@ -209,6 +224,9 @@ export default class EntriesService extends Service {
 
   /** What `moves` was read for. */
   private movesShown: MovesAsked | null = null;
+
+  /** How many pages of `moves` are loaded (Phase 5, B106). */
+  private movePages = 0;
 
   /**
    * The cards of the filters chosen, once they are read; the whole month's
@@ -328,13 +346,29 @@ export default class EntriesService extends Service {
 
   /** A month's moves for Funds, as `openMonth` has Expenses' entries. */
   async openMoves(month?: string): Promise<void> {
-    if (this.moves && this.movesShown?.month === month) return;
+    const { moves, movesAsked, movesShown } = this;
+    const shows = moves && movesShown?.month === month;
+    if (shows && movesAsked.month === month) return;
     await this.readMoves(month);
   }
 
   /** Choose a fund or a person on Funds (Phase 5, B105). */
   async filterMoves(filter: keyof MoveFilters, value: string): Promise<void> {
     await this.showMoves({ ...this.movesAsked, [filter]: value });
+  }
+
+  /** Read the page after the moves on screen, under them (Phase 5, B106). */
+  async showMoreMoves(): Promise<void> {
+    const { moves, movesShown } = this;
+    if (!movesShown || !moves?.next_cursor) return;
+    const more = await this.readMovesPage(movesShown, moves.next_cursor);
+    // Other rows were read meanwhile: these don't follow them.
+    if (this.movesShown !== movesShown || !this.moves) return;
+    this.movePages += 1;
+    this.moves = {
+      ...more,
+      entries: [...this.moves.entries, ...more.entries],
+    };
   }
 
   /** Funds closed: nothing read for it is on screen, and its filters go. */
@@ -355,6 +389,7 @@ export default class EntriesService extends Service {
       // Something else was chosen meanwhile.
       if (this.movesAsked !== asked) return;
       this.movesShown = asked;
+      this.movePages = 1;
       this.moves = page;
     } catch (error) {
       if (this.movesAsked !== asked) return;
@@ -520,6 +555,19 @@ export default class EntriesService extends Service {
     }
   }
 
+  /** The cached lists of moves, as `changeCached` has those of expenses. */
+  private changeCachedMoves(
+    change: (list: ReturnType<typeof getMoves>) => void,
+  ): void {
+    const { movesShown, movePages } = this;
+    if (movesShown && !keepsSome(movesShown) && movePages === 1) {
+      change(getMoves(movesQuery(movesShown)));
+      this.store.markStale(PART_OF_MONTH);
+    } else {
+      this.store.markStale('entry');
+    }
+  }
+
   /** An entry leaves the list on screen, here and in the cache. */
   private leaveMonth(id: string): void {
     const { month, moves } = this;
@@ -529,10 +577,8 @@ export default class EntriesService extends Service {
       this.month = { ...month, entries: month.entries.filter(others) };
     }
     if (moves && !moves.entries.every(others)) {
-      this.store.removeFromList(
-        getMoves(movesQuery(this.movesAsked)),
-        'entry',
-        id,
+      this.changeCachedMoves((list) =>
+        this.store.removeFromList(list, 'entry', id),
       );
       this.moves = { ...moves, entries: moves.entries.filter(others) };
     }
@@ -702,7 +748,7 @@ export default class EntriesService extends Service {
     if (changesItsEntry(entry)) {
       this.store.markStale('entry');
       if (this.shown) await this.show({ ...this.shown }, true);
-      if (this.moves) await this.showMoves(this.movesAsked);
+      if (this.moves) await this.showMoves({ ...this.movesAsked });
     } else {
       this.store.markStale(PART_OF_MONTH);
       await this.showSpent(entry);
@@ -812,25 +858,28 @@ export default class EntriesService extends Service {
   private belongs(entry: Entry, month: EntriesMonth): boolean {
     const { shown } = this;
     if (!shown || month.month !== monthOf(entry.occurred_on)) return false;
-    const loaded =
-      !month.next_cursor ||
-      placeOf(entry, month.entries) < month.entries.length;
-    return loaded && rowsOn(shown.tab, [entry], shown).length > 0;
+    return (
+      isLoaded(entry, month) && rowsOn(shown.tab, [entry], shown).length > 0
+    );
+  }
+
+  /** Whether money that moved is among the moves on screen, as `belongs`. */
+  private movesBelong(entry: Entry, moves: MovesMonth): boolean {
+    const { movesShown } = this;
+    if (!movesShown || moves.month !== monthOf(entry.occurred_on)) return false;
+    return isLoaded(entry, moves) && keptMoves([entry], movesShown).length > 0;
   }
 
   /** Money that moved joins the moves on screen, as `showSaved` has it. */
   private showMoved(entry: SavedEntry): void {
     const { moves } = this;
-    if (!moves || moves.month !== monthOf(entry.occurred_on)) {
+    if (!moves || !this.movesBelong(entry, moves)) {
       this.store.markStale('entry');
       return;
     }
     const index = placeOf(entry, moves.entries);
-    this.store.addToList(
-      getMoves(movesQuery(this.movesAsked)),
-      'entry',
-      entry.id,
-      index,
+    this.changeCachedMoves((list) =>
+      this.store.addToList(list, 'entry', entry.id, index),
     );
     this.moves = {
       ...moves,
