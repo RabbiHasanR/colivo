@@ -247,11 +247,19 @@ test('a member is not eating today, plans three days away, and the manager sees 
   //       and Maruf (member) living there from today; Rabbi sets Lunch
   //       and Dinner to close at 11:59 pm
   // WHEN  Maruf presses Not eating today on Home; then in Plan days…
-  //       he chooses Not eating, from tomorrow, for the next 3 days
-  // THEN  the plan saves 6 meals and skips none; Hijam's meal grid shows
+  //       he chooses Not eating, from tomorrow (today on the month's last
+  //       day), for the next 3 days
+  // THEN  the plan saves lunch and dinner of each, up to the month's end
+  //       (6 meals, fewer in its last days), and skips none; Hijam's meal grid shows
   //       ✗ on Maruf's lunch and dinner today
   test.setTimeout(120_000);
   const today = todayInDhaka();
+  // Meals are planned only up to the month's end (Phase 3, B74).
+  const ahead = [1, 2, 3]
+    .map((days) => daysAfter(today, days))
+    .filter((day) => day.slice(0, 7) === today.slice(0, 7));
+  const from = ahead[0] ?? today;
+  const days = Math.max(1, ahead.length);
   const hijamPhone = randomPhone('0161');
   const marufPhone = randomPhone('0181');
   const rabbi = await (await browser.newContext()).newPage();
@@ -280,7 +288,7 @@ test('a member is not eating today, plans three days away, and the manager sees 
   expect((await notEatingToday).ok()).toBe(true);
   await maruf.locator('[data-test-plan-days]').click();
   await maruf.locator('[data-test-plan-not-eating]').click();
-  await maruf.locator('[data-test-plan-from]').fill(daysAfter(today, 1));
+  await maruf.locator('[data-test-plan-from]').fill(from);
   await maruf.locator('[data-test-plan-for="days"]').click();
   const planned = maruf.waitForResponse(
     (response) =>
@@ -291,7 +299,7 @@ test('a member is not eating today, plans three days away, and the manager sees 
   const answer = (await (await planned).json()) as {
     data: { saved: number; skipped: unknown[] };
   };
-  expect([answer.data.saved, answer.data.skipped]).toEqual([6, []]);
+  expect([answer.data.saved, answer.data.skipped]).toEqual([2 * days, []]);
   await expect(maruf.locator('[data-test-plan-dialog]')).toHaveCount(0);
 
   const hijam = await (await browser.newContext()).newPage();
