@@ -5990,3 +5990,52 @@ def test_a_bill_owed_to_another_homes_contact_answers_404(
 
     assert response.status_code == 404, response.text
     assert session.exec(select(Bill)).all() == []
+
+
+# Funds' list comes in pages (Phase 5, group 17).
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: Funds' list comes in pages (group 17)"
+)
+def test_a_long_month_of_moves_comes_in_pages(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN in November Rabbi (owner) got 31 times ৳100 for the grocery fund:
+          once from Maruf on the 1st, the oldest, and 30 times his own today
+    WHEN  Rabbi reads the month's moves, then the page after them; and the
+          moves again for Maruf only
+    THEN  he gets his 30 and a cursor, then Maruf's and none; then Maruf's
+          alone at once
+    """
+    put_in = [(flat.maruf, date(2026, 11, 1)), *[(flat.rabbi, TODAY)] * 30]
+    for giver, day in put_in:
+        data = FundInIn(
+            id=uuid.uuid7(),
+            fund_id=funds.grocery.id,
+            member_id=giver.id,
+            occurred_on=day,
+            amount=Decimal(100),
+            receipt_id=a_receipt(session, flat.rabbi).id,
+        )
+        ledger.record_fund_in(session, flat.rabbi, data, clock())
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    def givers(moves: dict[str, Any]) -> list[str]:
+        return [each["member"]["id"] for each in moves["entries"]]
+
+    first = client.get("/api/v1/entries/moves").json()["data"]
+    cursor = {"cursor": first["next_cursor"]}
+    second = client.get("/api/v1/entries/moves", params=cursor).json()["data"]
+    only_maruf = {"member_id": str(flat.maruf.id)}
+    marufs = client.get("/api/v1/entries/moves", params=only_maruf).json()["data"]
+
+    assert givers(first) == [str(flat.rabbi.id)] * 30
+    assert (givers(second), second["next_cursor"]) == ([str(flat.maruf.id)], None)
+    assert (givers(marufs), marufs["next_cursor"]) == ([str(flat.maruf.id)], None)
