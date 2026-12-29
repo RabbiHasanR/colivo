@@ -760,8 +760,10 @@ contact (for a payment of a bill the home owes, that bill's); `null` means no
 one. In an edit or a correction, left out means unchanged. `EntryOut.paid_to`
 is also filled for groceries, and `BillOut.paid_to` is the bill's own.
 
-**Group 17.** `GET /entries/moves` gains the list's filters and `cursor?`, and
-answers at most 30 with `next_cursor`, by group 14's rules.
+**Group 17.** `GET /entries/moves` gains the list's filters (`fund?`,
+`member_id?`) and `cursor?`, and answers at most 30 with `next_cursor`, by
+group 14's rules. It also answers `people`: everyone who paid or got money
+that month, whatever the filters, for the Person list.
 
 ## Data model changes
 

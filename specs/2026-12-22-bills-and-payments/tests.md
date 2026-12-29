@@ -1216,3 +1216,52 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 - `expenses-test.ts`: a long month comes in pages (no press); the bills to pay are read only when To pay opens (T97.1); Add expense asks for who can pay, and each choice for its own (the contacts at opening).
 - `add-expense-test.ts`: Add expense asks only for what the choice needs (the same).
 - `add-expense-dialog-test.gts`: each choice shows only its own fields (Paid to in each); when A bill can't be read (our bills fail, not the contacts).
+
+## Group 17 — Funds' list comes in pages
+
+_Approved at Gate 2 (29 Dec 2026)._
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_long_month_of_moves_comes_in_pages` (November has 31 moves: Maruf's on the 1st, then 30 of Rabbi's today; Rabbi reads 30 and a cursor, then Maruf's with none; filtered by Maruf, that one alone on the first page)
+Web acceptance: `web/tests/acceptance/funds-test.ts` › a long month of moves comes in pages (opening Funds asks for the moves once; scrolling asks only for the rows after the cursor; a fund chosen, then a person, asks for only those rows)
+
+### B104 — Pages
+
+- [x] T104.1 integration — a cursor that isn't ours answers 400
+- [x] T104.2 unit — `people` names everyone who paid or got money that month, A to Z, whatever the filters or the page; not someone whose only move was deleted
+- [ ] T104.3 unit — a row added meanwhile, rows made at the same moment, and the number of queries _(not selected: the paging function is shared; T82.1, T82.2 and T82.4 check it)_
+
+### B105 — Filters on the server
+
+- [x] T105.1 unit — each filter keeps only its moves (parameterised: a fund, money moved out of it or into it included; a person who paid; a person who got it; a fund and a person together)
+- [x] T105.2 integration — an unknown fund answers 422
+- [x] T105.3 integration — another home's member keeps nothing
+- [x] T105.4 web unit — service: two filters chosen quickly show the last one's rows, whichever answer comes last
+- [x] T105.5 web unit — service: rows of the next page that come once another filter is on are left out
+- [x] T105.6 web integration — a filter that can't be read says "Couldn't load the money moves. Try again.", and goes back to what is on screen
+- [x] T105.7 web acceptance — the filters stay when the month changes, and reset when Funds closes
+- [x] T105.8 web acceptance — after a save, the list is back on All with one read, and the person stays chosen
+
+### B106 — The next rows, saves and decisions
+
+- [x] T106.1 web unit — service: a saved move joins at its place with no read; one the filters leave out, or older than the last row loaded with more to come, doesn't join
+- [x] T106.2 web unit — service: after a save with a filter on or a second page loaded, Funds reads its list when next opened
+- [x] T106.3 web unit — service: a confirmed correction reads the first page again, with the filters kept
+- [x] T106.4 web integration — an older month's waiting move shows only once the last page is loaded; a later month's shows at the top
+- [ ] T106.5 web — loading once near the end, and trying again after a failure _(not selected: T98.1 to T98.3 check the shared Show more)_
+- [ ] T106.6 web — a decided move stays at its place _(not selected: `funds-page-test.gts` › what waits for me is at the top with its buttons checks it)_
+
+### Choices (approved at the sketch and Gate 2)
+
+- Money that waits from another month keeps its place by date, so an older month's shows once the list reaches it. What waits for me is at the top of the page as before.
+- After a save the list goes back to All, which reads it only if a fund was chosen. The person stays chosen.
+- The filters reset when Funds closes, and stay when only the month changes.
+- The answer names the month's `people`: the Person list can't be made from rows not loaded yet.
+- The paging rule is shared on the server. On the web, Funds has its own copy: Expenses' also handles its cards and To pay, and this is only the second.
+
+### Tests that change (approved at Gate 2)
+
+- `test_api.py`: `test_a_months_lists_send_only_what_their_rows_need` (the moves' answer also has `next_cursor` and `people`).
+- `funds-page-test.gts`: the fund tabs and the person filter work together (the mock server answers each filter, and names the people; same rows and names checked).
+- Helper `movesMonth()` and `scripts/screens.mjs`: the two new fields.
+
+Any other test found to need a change while building is brought to the user first.
