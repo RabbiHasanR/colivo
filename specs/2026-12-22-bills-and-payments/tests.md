@@ -1268,3 +1268,94 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › a long month of moves c
 - Helper `movesMonth()` and `scripts/screens.mjs`: the two new fields.
 
 Any other test found to need a change while building is brought to the user first.
+
+## Group 18 — Expenses asks for less, and stays fast
+
+_Approved at Gate 2 (29 Dec 2026). B117 is backend only and built first._
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_add_expenses_choices_are_names_only_and_a_filter_says_what_it_comes_to` (the home has Rahima the cook, with a phone and a document, and the Cook bill usually paid to her; Maruf spent ৳450 and Hijam ৳620: the choices have exactly their agreed fields; Maruf's first page says ৳450, and the month's says nothing)
+Web acceptance: `web/tests/acceptance/expenses-test.ts` › Expenses asks once for the form's choices and once for a filter, and a save reads no list (Rabbi, on Groceries, opens + Add expense: the choices and who can pay; Household things: nothing; he saves ৳360 of bulbs: one request, still on Groceries, and See it in All opens them; he chooses Maruf: one request, and the cards say ৳450)
+
+### B107 — The choices
+
+- [x] T107.1 unit — `test_the_choices_name_current_contacts_and_our_bills` (A to Z; not a contact who left nor a removed bill)
+- [x] T107.2 unit — `test_a_bill_whose_usual_contact_left_starts_with_no_one`
+- [ ] T107.3 integration — its exact fields _(not selected: in the acceptance test)_
+
+### B108 — Who sees what
+
+- [x] T108.1 unit — `test_the_landlord_is_a_choice_for_the_owner_and_managers_only` (parameterised over the three roles; Landlord rent still names them, as To pay does)
+- [x] T108.2 integration — another home's contacts and bills are never in it
+
+### B109 — What the form asks for
+
+- [x] T109.1 web acceptance — opening asks for the choices and who can pay; Household things and Something else for nothing; A bill for the bills to pay (changes T90.1)
+- [x] T109.2 web integration — when the bills to pay can't be read, A bill says so with Try again, and Household things can still be used (changes T90.2)
+- [ ] T109.3 web — opened again within a minute it asks for nothing _(not selected: T91.3 checks it)_
+
+### B110 — The kind
+
+- [x] T110.1 web integration — Paid to lists "Rahima (Cook)"; someone who left since shows by name alone
+
+### B111 — Our own changes
+
+- [x] T111.1 web unit — service: the choices are read again after our own change (parameterised: a contact added, renamed, ended, brought back; the landlord saved; a bill added, renamed, removed; someone new and a new bill saved with an expense)
+
+### B112 — The edit forms
+
+- [x] T112.1 web integration — Edit on groceries, on a bill paid on the spot and on a bill not paid yet each ask only for the choices (parameterised)
+
+### B113 — One request for a filter
+
+- [x] T113.1 unit — a filter's first page says what its expenses come to, whatever the kind asked for (T84.1's and T84.2's cases, moved here from the summary)
+- [x] T113.2 unit — `spent` is null with no filter, and on the pages after the first (parameterised)
+- [x] T113.3 web unit — service: two filters chosen quickly show the last one's rows and cards (changed: one answer each)
+- [ ] T113.4 web — a tab with a filter on makes one request _(not selected: "a long month comes in pages" checks it)_
+
+### B114 — Saves with a filter on
+
+- [x] T114.1 web unit — service: after a save the cards are read again once, with a second page loaded too, and the rows stay (changes "after a save, the cards are read again once, for the filter on")
+
+### B115 — The tab stays
+
+- [x] T115.1 web acceptance — a bill saved from Groceries: still on Groceries, the message links to All, and nothing is read (changes "once an expense is saved, Expenses says so and shows them all")
+- [x] T115.2 web integration — no link when the tab lists the expense, when a filter leaves it out, or when it is of another month (parameterised)
+
+### B116 — Paying from To pay
+
+- [x] T116.1 web acceptance — two bills paid one after the other: each leaves the list, with one read of the bills to pay and none of the expenses
+- [x] T116.2 web acceptance — an Estimated line marked paid sends the bill and its payment, then reads the bills to pay only (changes T93.6)
+- [x] T116.3 web acceptance — groceries from my pocket saved with To pay open read nothing
+- [x] T116.4 web integration — the bills to pay can't be read after a payment: the message says it is saved, and the list says it couldn't load, with Try again
+
+### B117 — Queries don't grow
+
+- [x] T117.1 unit — `test_what_is_still_to_pay_takes_the_same_queries_however_many_bills_were_paid` (the cards and To pay; parameterised)
+- [x] T117.2 unit — `test_an_earlier_bill_is_listed_while_something_is_left` (parameterised: part paid, paid in full by a waiting payment, that payment rejected, removed) _(the first cases pin what it does now)_
+- [x] T117.3 unit — `test_reading_the_contacts_takes_the_same_queries_however_many` (each with phones, bills and documents)
+- [x] T117.4 unit — `test_reading_our_bills_takes_the_same_queries_however_many`
+- [x] T117.5 unit — the choices take the same queries however many contacts and bills
+
+### Choices (approved at Gate 2)
+
+- The answer is named `choices`, and its lists `payees` and `bills`.
+- The landlord stays out of a member's list, as today; Landlord rent still starts with them.
+- + Someone new is saved as Other, so it then shows as "Karim Store (Other)", as on Bill types.
+- A bill not paid yet still opens To pay: that is where it is.
+
+### Tests that change (approved at Gate 2)
+
+Backend (same checks; the filtered total is read from the rows' answer):
+
+- `test_service.py`: `test_a_summary_counts_what_its_filters_keep` and `test_a_summary_of_a_status_that_doesnt_count_adds_the_amounts` (T113.1). `test_a_summary_names_everyone_who_paid_whatever_the_filters` loses its filters, as the summary has none.
+- `test_api.py`: `test_a_long_month_comes_in_pages_and_its_cards_apart` and `test_another_homes_member_keeps_no_expense` read `spent` from `GET /entries`; `test_a_months_lists_send_only_what_their_rows_need` (the answer also has `spent`).
+
+Web:
+
+- Helpers: `choicesApi` is new, and a new home answers it; `entriesMonth()` gains `spent`. Tests of the form, the entry page and the bill page that gave `contactsApi` or `billCategoriesApi` for the form's sake give `choicesApi`, with the same checks: `add-expense`, `bills-to-pay`, `pay-a-bill` and `expenses` acceptance, `add-expense-dialog`, `entry-page` and `bill-page`, and `services/{entries,bills}`.
+- `expenses` acceptance: "a long month comes in pages, and its cards from the server" (a filter makes one request); "Add expense asks for who can pay, and each choice for its own the first time" (T109.1); "A bill doesn't ask for the bills to pay that To pay just read…" (it asks for nothing); "once an expense is saved…" (T115.1).
+- `add-expense` acceptance: "Add expense asks only for what the choice needs, and a save makes one request" (the choices instead of the contacts and our bills).
+- `bills-to-pay` acceptance: "the owner adds the cook's bill, not paid yet, and marks it paid" stays on To pay, where the bill is gone, then opens All, where the payment is; the Estimated line (T116.2).
+- `services/entries`: T113.3 and T114.1.
+
+Any other test found to need a change while building is brought to the user first.

@@ -762,7 +762,65 @@ Added on 28 Dec 2026, agreed with the user
   service; the next rows load as on Expenses.
 - `scripts/screens.mjs`: a long month of moves.
 
-## 18. Verify again and document
+## 18. Expenses asks for less, and stays fast (slice 16)
+
+Added on 29 Dec 2026, asked for by the user, from the manual checks
+([requirements.md → Expenses asks for less, and stays fast](requirements.md#expenses-asks-for-less-and-stays-fast-group-18)).
+
+- **Behaviours:** B107–B117. B117 is backend only and comes first: its answers
+  don't change, so it can be merged by itself.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_add_expenses_choices_are_names_only_and_a_filter_says_what_it_comes_to`;
+  web `web/tests/acceptance/expenses-test.ts` › Expenses asks once for the
+  form's choices and once for a filter, and a save reads no list.
+- **Tables:** none, and no index: `ix_bill_home_id_month`, `ix_entry_bill_id`
+  and `ix_contact_home_id_ended_on` serve the new queries.
+
+### Backend
+
+- `ledger/service.py`: `still_owed` asks only for earlier bills whose amount is
+  more than their waiting and confirmed payments. The month's own bills are all
+  read, as a paid one still means its Estimated line isn't shown.
+- `bills/service.py`: `paid_to_out` describes several contacts in two queries,
+  for our bills and for the bills to pay. `contacts/service.py`: `contact_out`
+  does the same for a list of contacts.
+- `ledger/schemas.py`: `ChoicesOut`, with `PayeeOut` and `BillChoiceOut`;
+  `EntriesOut` gains `spent`.
+- `ledger/service.py`: `expense_choices`, two queries; `month_entries` works out
+  `spent` on a filter's first page with `spent_in`, as the summary did;
+  `month_summary` loses the filters.
+- `ledger/router.py`: `GET /entries/choices`, before `/entries/{entry_id}`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `data/builders/entries.ts`, `data/schemas.ts`: `getChoices`, one kept record,
+  marked stale with the contacts and our bills. `services/bill-categories.ts`
+  marks it on every change, as it updates its own list without a new read.
+- `components/expenses/add-expense-dialog.gts`: reads the choices and who can
+  pay as it opens. Household things and Something else lose their loading card;
+  A bill's reads only the bills to pay.
+- `components/expenses/{bill-form,paid-to,add-groceries,entry-page}.gts`,
+  `components/bills/bill-page.gts`: take the choices. Paid to shows the kind.
+- `services/entries.ts`: `filtered` comes with the rows; `readSummary` takes
+  only the month. After a save with a filter on, the first page is read for its
+  `spent` alone, so the rows on screen stay.
+- `components/expenses/expenses-page.gts`: a paid expense closes the form on the
+  same tab; on To pay the bills to pay are read if the save changed them.
+- `scripts/screens.mjs`: the new answers; See it in All.
+- **End-to-end:** no new journey; every earlier one still passes.
+
+### Settled at Gate 2
+
+- What To pay shows when a bill is paid but the bills to pay can't be read
+  again (the user agreed, 29 Dec 2026): the message still says it is saved, and the list becomes the
+  loading card's "Couldn't load this" with Try again, so a paid bill never looks
+  unpaid.
+
+## 19. Verify again and document
 
 - Run [validation.md](validation.md) in full, `/security-review` included,
   then the manual checks with the user on the new pages.
@@ -784,8 +842,8 @@ thing, now fixed: a popup opened from a table row cut its text off. Also
 fixed: a rejected payment could be sent again after its bill was removed
 (T28.19)._
 
-**Left, once group 17 is built:** the automated checks again, a
-`/security-review` of `GET /entries/moves` and groups 14 to 17's endpoints, the layout check of Expenses and
-Funds, every manual check (groups 12's to 17's included), the `specs/tech-stack.md`
+**Left, once group 18 is built:** the automated checks again, a
+`/security-review` of `GET /entries/moves` and groups 14 to 18's endpoints, the layout check of Expenses and
+Funds, every manual check (groups 12's to 18's included), the `specs/tech-stack.md`
 line and `specs/roadmap.md`'s "as built" note for group 12, then
 `/changelog`.

@@ -341,7 +341,7 @@ no request".
   one out. A cursor that isn't ours is refused (400). [backend]
 - B83 — The type, who paid, paid from and status are looked for in the whole
   month by the server, together with the cursor. [backend] [web]
-- B84 — The cards come from their own answer, for the filters chosen; Still to
+- B84 — _(the cards of a filter: replaced by B113 in group 18)_ The cards come from their own answer, for the filters chosen; Still to
   pay and who paid something don't depend on them. [backend] [web]
 - B85 — _(replaced by B89 and B91 in group 15)_ What each member can spend is read when + Add expense opens, and only
   then. [backend] [web]
@@ -360,7 +360,7 @@ Added on 28 Dec 2026, from the manual checks. B89 and B91 replace B85.
 
 - B89 — + Add expense opens with one request: every current member's name and
   what they can spend. Groceries need no other. [backend] [web]
-- B90 — A bill reads our bills, the contacts and the bills to pay when it is
+- B90 — _(replaced by B109 in group 18)_ A bill reads our bills, the contacts and the bills to pay when it is
   first chosen; Household things and Something else read our bills only.
   [web]
 - B91 — Opened or chosen again within a minute, they are asked for nothing.
@@ -373,8 +373,8 @@ Added on 28 Dec 2026, from the manual checks. B89 and B91 replace B85.
   Its answer has the entry, what its month spent and, for a bill paid, what is
   still to pay, and no funds; the cards and To pay's number are right after it.
   So they are after a bill paid is confirmed, rejected or withdrawn, without
-  reading the bills to pay. The list is read only when it wasn't on screen, and
-  the cards only with a filter on or for another month. [backend] [web]
+  reading the bills to pay. The list is read only when it wasn't on screen
+  _(not since group 18: B115, B116)_, and the cards only with a filter on or for another month. [backend] [web]
 - B94 — A save refused because someone else paid the bill or spent the money
   meanwhile says so and keeps what was typed, and the form's choices are read
   again. [web]
@@ -429,6 +429,42 @@ Added on 28 Dec 2026.
 - B106 — Funds loads the next 30 as B98 says, and a saved or decided movement
   shows at its place without reading the list. [web]
 
+### Expenses asks for less, and stays fast (group 18)
+
+Added on 29 Dec 2026, from the manual checks. B109 replaces B90, B113 replaces
+B84's cards for the filters chosen, and B115 and B116 replace B93's read of the
+list and group 10's return to All.
+
+- B107 — Add expense's choices come in one answer: the current contacts' names
+  and kinds, and our bills with whom each is usually paid to, unless they left.
+  It has no phone, email, note, document or photo. [backend]
+- B108 — A member or fund keeper doesn't get the landlord among the contacts,
+  as on Contacts. Another home's contacts and bills are never in it. [backend]
+- B109 — + Add expense opens with two requests, the choices and who can pay.
+  Groceries, Household things and Something else ask for nothing more; A bill
+  asks only for the bills to pay, or nothing if they were read within a minute.
+  [web]
+- B110 — Paid to shows each contact's kind after the name: "Rahima (Cook)".
+  [web]
+- B111 — After our own change to a contact, the landlord or one of our bills,
+  or a save that adds either, the choices are right when next shown. [web]
+- B112 — Editing or correcting an expense, and editing a bill not paid yet, read
+  the same choices, and neither the contacts nor our bills in full. [web]
+- B113 — A filter makes one request, whose answer has the rows and what the
+  filters' expenses come to. Still to pay and Who paid's names stay as they are.
+  [backend] [web]
+- B114 — With a filter on, a saved or decided expense has what the filter comes
+  to read again, in one request; the rows on screen stay. [web]
+- B115 — A paid expense saved leaves Expenses on its tab and says so, without
+  reading the list. When the tab doesn't list the expense and All does, the
+  message links to All. [web]
+- B116 — Saved with To pay open, a paid bill leaves the list, or shows what is
+  left, after one read of the bills to pay. A save that doesn't change them
+  reads nothing. [web]
+- B117 — The number of queries doesn't grow with the bills of earlier months,
+  the contacts or our bills: for Expenses' cards, To pay, Contacts and Bill
+  types. An earlier bill with something left is still listed. [backend]
+
 ### Across the phase
 
 - B50 — Every endpoint answers another home's bills, entries, funds,
@@ -465,7 +501,7 @@ test is ✅, each unticked test has its reason, and no `xfail` or
 403 for a member naming another buyer, the exact fields of `EntryOut`,
 `FundOut` and `/home/summary`, and `GET /entries` listing every row) is
 named in `tests.md` with what changed and why, and was approved at Gate 2.
-Groups 1, 9 and 16 have no behaviours of their own. The web tests of the
+Groups 1, 9 and 19 have no behaviours of their own. The web tests of the
 pages groups 10 and 11 replace are each listed with where their behaviour is
 tested now; none is dropped without that.
 
@@ -566,6 +602,13 @@ names a page that has gone:
      Pay › opens on that bill. Scroll down a month with more than 30 expenses:
      the rest load by themselves.
    - Group 17: the same scroll on Funds, then a filter whose rows are all old.
+   - Group 18: with the Network tab open, press + Add expense: only `choices` and
+     `spendable`, and no phone or photo link in `choices`. Household things asks
+     for nothing; A bill for `to-pay`. Paid to reads "Rahima (Cook)". From the
+     Groceries tab, save an internet bill: one request, the tab stays, and See it
+     in All shows it. From To pay, pay two bills one after the other: each leaves
+     the list, and `entries` is never asked for. Choose a member: one request,
+     and the cards follow. As Maruf, Paid to doesn't list the landlord.
    - Ask someone who hasn't used Colivo to add groceries, pay their rent and
      hand over cash without help. Note where they stop.
    - Enter Rabbi's October 2026 groceries, internet bill and rent: Home's I
