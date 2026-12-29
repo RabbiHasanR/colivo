@@ -18,6 +18,8 @@ export type EntriesMonth = Schemas['EntriesOut'];
 export type MonthSummary = Schemas['SummaryOut'];
 /** What a member can spend now, from each shared source (B60). */
 export type MemberSpendable = Schemas['MemberSpendableOut'];
+/** What Add expense and the edit forms choose from (Phase 5, B107). */
+export type Choices = Schemas['ChoicesOut'];
 /** A month's money that moved but stayed at home (Phase 5, B76). */
 export type MovesMonth = Schemas['MovesOut'];
 /** Groceries bought, as the form sends them. */
@@ -113,6 +115,19 @@ export function getSummary(query: ExpensesQuery = {}) {
 /** Every current member and what they can spend now (Phase 5, B85, B89). */
 export function getSpendable() {
   return readRequest('entries/spendable', { resource: 'spendable' });
+}
+
+/**
+ * Whom an expense can be paid to, and our bills, with only what a drop-down
+ * shows (Phase 5, B107). They are the contacts' and our bills' names, so they
+ * are marked stale with them.
+ */
+export function getChoices() {
+  return readRequest('entries/choices', { resource: 'choices' }, [
+    'choices',
+    'contact',
+    'bill-category',
+  ]);
 }
 
 /** A month's money that moved, for Funds, read as `getEntries` is (B76, B104). */

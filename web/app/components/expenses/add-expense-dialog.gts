@@ -5,14 +5,10 @@ import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
-import type BillCategoriesService from '../../services/bill-categories';
-import type { BillCategory } from '../../services/bill-categories';
 import type BillsService from '../../services/bills';
 import type { Bill, BillsToPay } from '../../services/bills';
-import type ContactsService from '../../services/contacts';
 import type EntriesService from '../../services/entries';
-import type { Entry, MemberSpendable } from '../../services/entries';
-import type { Payee } from '../../utils/paid-to';
+import type { Choices, Entry, MemberSpendable } from '../../services/entries';
 import { eq } from '../../utils/template';
 import { choiceClasses } from '../ui/choice-classes';
 import FormDialog from '../ui/form-dialog';
@@ -27,12 +23,6 @@ const KINDS = [
   { value: 'household', label: 'Household things' },
   { value: 'other', label: 'Something else' },
 ];
-
-/** What A bill chooses from. */
-interface BillChoices {
-  categories: BillCategory[];
-  toPay: BillsToPay;
-}
 
 interface AddExpenseDialogSignature {
   Args: {
@@ -55,13 +45,12 @@ interface AddExpenseDialogSignature {
 /**
  * Add expense (Phase 5, B54): the one form for groceries, a bill, household
  * things or something else (B95), showing only the fields of the choice made.
- * It reads who can pay and be paid as it opens, and what a choice offers once
- * it is made (B89, B90). Money someone at home still has is Move money's (B73).
+ * It reads who can pay and what it chooses from as it opens; only A bill reads
+ * more, the bills to pay (B109). Money someone at home still has is Move
+ * money's (B73).
  */
 export default class AddExpenseDialog extends Component<AddExpenseDialogSignature> {
-  @service declare billCategories: BillCategoriesService;
   @service declare bills: BillsService;
-  @service declare contacts: ContactsService;
   @service declare entries: EntriesService;
 
   readonly kinds = KINDS;
@@ -72,9 +61,10 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
 
   /** Who can pay, and what each of them can spend. */
   @tracked whoCanPay: MemberSpendable[] = [];
-  /** Whom any of them can be paid to (B99). */
-  @tracked paidTo: Payee[] = [];
-  @tracked billChoices: BillChoices | null = null;
+  /** Whom any of them can be paid to (B99), and our bills. */
+  @tracked choices: Choices = { payees: [], bills: [] };
+  /** What the home still owes, for A bill. */
+  @tracked toPay?: BillsToPay;
 
   /** Where Paid from starts, for what it opened on only. */
   get from(): string | null | undefined {
@@ -89,20 +79,16 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
     this.whoCanPay = await this.entries.spendableBy();
   };
 
-  readPeople = async (): Promise<void> => {
-    const [contacts] = await Promise.all([
-      this.contacts.list(),
+  read = async (): Promise<void> => {
+    const [choices] = await Promise.all([
+      this.entries.choices(),
       this.readWhoCanPay(),
     ]);
-    this.paidTo = contacts;
+    this.choices = choices;
   };
 
-  readBillChoices = async (): Promise<void> => {
-    const [categories, toPay] = await Promise.all([
-      this.billCategories.list(),
-      this.bills.toPayNow(),
-    ]);
-    this.billChoices = { categories, toPay };
+  readToPay = async (): Promise<void> => {
+    this.toPay = await this.bills.toPayNow();
   };
 
   /**
@@ -112,12 +98,9 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
   readAgain = async (): Promise<void> => {
     await Promise.allSettled([
       this.readWhoCanPay(),
-      this.kind === 'bill' ? this.readBillChoices() : null,
+      this.kind === 'bill' ? this.readToPay() : null,
     ]);
   };
-
-  /** Household things and something else are saved under one of our bills. */
-  readCategories = (): Promise<BillCategory[]> => this.billCategories.list();
 
   <template>
     <FormDialog
@@ -149,64 +132,52 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
             {{/each}}
           </div>
         </fieldset>
-        <LoadingCard @title="Add expense" @load={{this.readPeople}}>
+        <LoadingCard @title="Add expense" @load={{this.read}}>
           {{#if (eq this.kind "groceries")}}
             <AddGroceries
               @from={{this.from}}
               @members={{this.whoCanPay}}
               @spendableBy={{this.whoCanPay}}
-              @contacts={{this.paidTo}}
+              @contacts={{this.choices.payees}}
               @onRefused={{this.readAgain}}
               @onSaved={{@onSaved}}
             />
           {{else if (eq this.kind "bill")}}
-            <LoadingCard @title="A bill" @load={{this.readBillChoices}}>
+            <LoadingCard @title="A bill" @load={{this.readToPay}}>
               <BillForm
                 @bill={{@bill}}
                 @name={{@name}}
                 @from={{this.from}}
                 @members={{this.whoCanPay}}
                 @spendableBy={{this.whoCanPay}}
-                @categories={{this.billChoices.categories}}
-                @contacts={{this.paidTo}}
-                @toPay={{this.billChoices.toPay}}
+                @categories={{this.choices.bills}}
+                @contacts={{this.choices.payees}}
+                @toPay={{this.toPay}}
                 @onRefused={{this.readAgain}}
                 @onSaved={{@onSaved}}
                 @onAdded={{@onAdded}}
               />
             </LoadingCard>
           {{else if (eq this.kind "household")}}
-            <LoadingCard
-              @title="Household things"
-              @load={{this.readCategories}}
-              as |categories|
-            >
-              <BillForm
-                @household={{true}}
-                @members={{this.whoCanPay}}
-                @spendableBy={{this.whoCanPay}}
-                @categories={{categories}}
-                @contacts={{this.paidTo}}
-                @onRefused={{this.readAgain}}
-                @onSaved={{@onSaved}}
-              />
-            </LoadingCard>
+            <BillForm
+              @household={{true}}
+              @members={{this.whoCanPay}}
+              @spendableBy={{this.whoCanPay}}
+              @categories={{this.choices.bills}}
+              @contacts={{this.choices.payees}}
+              @onRefused={{this.readAgain}}
+              @onSaved={{@onSaved}}
+            />
           {{else}}
-            <LoadingCard
-              @title="Something else"
-              @load={{this.readCategories}}
-              as |categories|
-            >
-              <BillForm
-                @other={{true}}
-                @members={{this.whoCanPay}}
-                @spendableBy={{this.whoCanPay}}
-                @categories={{categories}}
-                @contacts={{this.paidTo}}
-                @onRefused={{this.readAgain}}
-                @onSaved={{@onSaved}}
-              />
-            </LoadingCard>
+            <BillForm
+              @other={{true}}
+              @members={{this.whoCanPay}}
+              @spendableBy={{this.whoCanPay}}
+              @categories={{this.choices.bills}}
+              @contacts={{this.choices.payees}}
+              @onRefused={{this.readAgain}}
+              @onSaved={{@onSaved}}
+            />
           {{/if}}
         </LoadingCard>
         <p

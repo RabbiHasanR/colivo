@@ -5,12 +5,12 @@ import { fn, get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { service } from '@ember/service';
-import type { BillCategory } from '../../services/bill-categories';
 import type BillsService from '../../services/bills';
 import type { Bill, BillsToPay, ToPayLine } from '../../services/bills';
 import type EntriesService from '../../services/entries';
 import type {
   BillPaymentFields,
+  Choices,
   MemberSpendable,
   Entry,
 } from '../../services/entries';
@@ -83,8 +83,10 @@ const PAID = [
 ];
 
 /** A bill category to choose: one of our bills, or an entry's own. */
-type Category = Pick<BillCategory, 'id' | 'name' | 'starting'> &
-  Partial<Pick<BillCategory, 'paid_to'>>;
+type Category = Pick<Choices['bills'][number], 'id' | 'name' | 'starting'> & {
+  /** Whom it is usually paid to, unless they left (FR-111). */
+  paid_to?: Payee | null;
+};
 
 interface BillFormSignature {
   Args: {
@@ -105,7 +107,7 @@ interface BillFormSignature {
     /** What each member can spend now; those with nothing left out. */
     spendableBy?: MemberSpendable[];
     /** The home's bills (bill categories) that are not removed. */
-    categories?: BillCategory[];
+    categories?: Category[];
     /** The home's current contacts, whom it may have been paid to. */
     contacts?: Payee[];
     /** What the home still owes now, for a new one. */
@@ -231,7 +233,7 @@ export default class BillForm extends Component<BillFormSignature> {
    * Our bills that can be paid on the spot. Household has a choice of its
    * own, and one already to pay this month is offered as that.
    */
-  get others(): BillCategory[] {
+  get others(): Category[] {
     const month = this.args.toPay?.month;
     const owedNow = this.owed
       .filter((line) => line.month === month)
@@ -482,8 +484,8 @@ export default class BillForm extends Component<BillFormSignature> {
     const kept = entry?.bill?.id ?? entry?.bill_category?.id;
     if (entry && kept === this.choice) return entry.paid_to;
     const { line } = this;
-    const usual = line ? line.paid_to : this.category?.paid_to;
-    return usual && !usual.left ? usual : null;
+    if (line) return line.paid_to?.left ? null : line.paid_to;
+    return this.category?.paid_to ?? null;
   }
 
   get fieldErrors(): Record<string, string[]> {

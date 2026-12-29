@@ -12,7 +12,6 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import {
-  billCategoriesApi,
   billCategory,
   household,
   landlordRent,
@@ -28,7 +27,8 @@ import {
   payBillApi,
   toPayLine,
 } from 'colivo-web/tests/helpers/bills';
-import { contactsApi, speedNet } from 'colivo-web/tests/helpers/contacts';
+import { choicesApi } from 'colivo-web/tests/helpers/choices';
+import { speedNet } from 'colivo-web/tests/helpers/contacts';
 import {
   type GroceryFields,
   type MemberSpendable,
@@ -72,8 +72,7 @@ module(
       //       isn't among the bills; something else asks what it was, and
       //       has no bill; each asks whom it was paid to, a bill once chosen
       worker.use(
-        ...billCategoriesApi([internet, household, landlordRent]),
-        ...contactsApi([]),
+        choicesApi([internet, household, landlordRent]),
         billsToPayApi(),
         spendableApi([spends(owner)]),
       );
@@ -151,8 +150,7 @@ module(
         const sent: Array<GroceryFields | BillPaymentFields> = [];
         worker.use(
           ...uploadsApi(),
-          ...billCategoriesApi([internet, household]),
-          ...contactsApi([speedNet]),
+          choicesApi([internet, household], [speedNet]),
           billsToPayApi(),
           spendableApi([spends(owner)]),
           saveGroceriesApi((fields) => {
@@ -206,8 +204,7 @@ module(
       //       Funds, with a link that opens Move money there
       (this.owner as unknown as { setupRouter(): void }).setupRouter();
       worker.use(
-        ...billCategoriesApi([internet]),
-        ...contactsApi([]),
+        choicesApi([internet]),
         billsToPayApi(),
         spendableApi([spends(owner)]),
       );
@@ -243,12 +240,7 @@ module(
         grocery_fund: '2000.00',
         home_fund: '5000.00',
       });
-      worker.use(
-        ...billCategoriesApi([internet]),
-        ...contactsApi([]),
-        billsToPayApi(),
-        spendableApi([mine]),
-      );
+      worker.use(choicesApi([internet]), billsToPayApi(), spendableApi([mine]));
       (this.owner as unknown as { setupRouter(): void }).setupRouter();
       this.owner.lookup('service:session').me = me('owner', { id: owner.id });
       await render(
@@ -269,21 +261,20 @@ module(
       assert.dom('[data-test-expense-paid-from]').hasValue('pocket');
     });
 
-    test("when A bill can't be read it says so, and Groceries can still be used", async function (assert) {
-      // GIVEN Rabbi (owner) has Add expense open, and our bills can't be
-      //       read
-      // WHEN  he chooses A bill, then Groceries
-      // THEN  A bill says it couldn't be loaded, with Try again; the
-      //       groceries form shows
+    test("when the bills to pay can't be read A bill says so, and Household things can still be used", async function (assert) {
+      // GIVEN Rabbi (owner) has Add expense open, and the bills to pay can't
+      //       be read
+      // WHEN  he chooses A bill, then Household things
+      // THEN  A bill says it couldn't be loaded, with Try again; the form
+      //       for household things shows
       worker.use(
-        http.get('*/api/v1/bill-categories', () =>
+        choicesApi([internet, household]),
+        http.get('*/api/v1/bills/to-pay', () =>
           HttpResponse.json(
             { success: false, message: 'Failed', errors: ['Failed'] },
             { status: 500 },
           ),
         ),
-        ...contactsApi([]),
-        billsToPayApi(),
         spendableApi([spends(owner)]),
       );
       (this.owner as unknown as { setupRouter(): void }).setupRouter();
@@ -302,10 +293,10 @@ module(
       await click('[data-test-expense-for="bill"]');
       assert.dom('[data-test-load-error] h2').hasText('A bill');
       assert.dom('[data-test-try-again]').exists();
-      await click('[data-test-expense-for="groceries"]');
+      await click('[data-test-expense-for="household"]');
 
       assert.dom('[data-test-load-error]').doesNotExist();
-      assert.dom('[data-test-add-groceries]').exists();
+      assert.dom('[data-test-expense-note]').exists();
     });
 
     /** A save the API refuses, saying `message`. */
@@ -324,8 +315,7 @@ module(
       const message = "Can't pay more than is left of this bill.";
       worker.use(
         ...uploadsApi(),
-        ...billCategoriesApi([internet]),
-        ...contactsApi([]),
+        choicesApi([internet]),
         billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
         spendableApi([spends(owner)]),
         http.post('*/api/v1/entries/bills', () => {
@@ -381,7 +371,7 @@ module(
         const had = { grocery_fund: '2000.00', given: '2000.00' };
         worker.use(
           ...uploadsApi(),
-          ...contactsApi([]),
+          choicesApi([]),
           spendableApi([spends(owner, had)]),
           http.post('*/api/v1/entries/groceries', () => {
             worker.use(spendableApi([spends(owner, left)]));
@@ -441,8 +431,7 @@ module(
       const paid: BillPaymentFields[] = [];
       worker.use(
         ...uploadsApi(),
-        ...billCategoriesApi([internet]),
-        ...contactsApi([]),
+        choicesApi([internet]),
         billsToPayApi(billsToPay({ lines: [gas], total: '1080.00' })),
         spendableApi([spends(owner, { home_fund: '2000.00' })]),
         addBillApi((fields) => {

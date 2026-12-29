@@ -10,7 +10,6 @@ import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import {
-  billCategoriesApi,
   billCategory,
   paidToRahima,
 } from 'colivo-web/tests/helpers/bill-categories';
@@ -24,7 +23,7 @@ import {
   payBillApi,
   toPayLine,
 } from 'colivo-web/tests/helpers/bills';
-import { contactsApi } from 'colivo-web/tests/helpers/contacts';
+import { choicesApi } from 'colivo-web/tests/helpers/choices';
 import {
   entriesApi,
   entriesMonth,
@@ -66,8 +65,7 @@ module('Acceptance | pay a bill', function (hooks) {
       ...fundsApi(funds),
       spendableApi([spends(MARUF, { given_for_bills: '1500.00' })]),
       billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
-      ...billCategoriesApi([billCategory({ paid_to: paidToRahima })]),
-      ...contactsApi([]),
+      choicesApi([billCategory({ paid_to: paidToRahima })]),
       payBillApi((fields) => {
         const paid = entry({
           id: fields.id,

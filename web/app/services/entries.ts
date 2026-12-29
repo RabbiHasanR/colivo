@@ -5,6 +5,7 @@ import {
   correctEntry,
   deleteEntry,
   editEntry,
+  getChoices,
   getEntries,
   getEntry,
   getEntryUpdates,
@@ -23,6 +24,7 @@ import {
   saveReturn,
   withdrawEntry,
   type BillPaymentFields,
+  type Choices,
   type CorrectionFields,
   type EntriesMonth,
   type DeleteFields,
@@ -74,6 +76,7 @@ import type Store from './store';
 export type {
   BillPaymentEditFields,
   BillPaymentFields,
+  Choices,
   CorrectionFields,
   DeleteFields,
   EntriesMonth,
@@ -429,6 +432,12 @@ export default class EntriesService extends Service {
     const { content } =
       await this.store.request<Doc<MemberSpendable[]>>(getSpendable());
     return this.store.plainList<MemberSpendable>('spendable', content.data);
+  }
+
+  /** What the form of an expense chooses from (Phase 5, B109). */
+  async choices(): Promise<Choices> {
+    const { content } = await this.store.request<Doc<Choices>>(getChoices());
+    return { ...content.data };
   }
 
   /** Open an entry on its page, with its history (B40). */

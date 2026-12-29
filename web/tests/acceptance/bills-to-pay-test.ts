@@ -11,7 +11,6 @@ import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import {
-  billCategoriesApi,
   billCategory,
   paidToRahima,
   startingBills,
@@ -27,7 +26,7 @@ import {
   payBillApi,
   toPayLine,
 } from 'colivo-web/tests/helpers/bills';
-import { contactsApi } from 'colivo-web/tests/helpers/contacts';
+import { choicesApi } from 'colivo-web/tests/helpers/choices';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   entriesApi,
@@ -63,11 +62,7 @@ module('Acceptance | bills to pay', function (hooks) {
       loggedInAs('owner'),
       ...uploadsApi(),
       entriesApi(),
-      ...billCategoriesApi(
-        [billCategory({ paid_to: paidToRahima }), ...startingBills],
-        [paidToRahima],
-      ),
-      ...contactsApi([]),
+      choicesApi([billCategory({ paid_to: paidToRahima }), ...startingBills]),
       ...fundsApi(),
       ...membersApi(),
       addBillApi((fields) => {
@@ -219,7 +214,7 @@ module('Acceptance | bills to pay', function (hooks) {
     worker.use(
       log.handler,
       loggedInAs('owner'),
-      ...billCategoriesApi([billCategory()]),
+      choicesApi([billCategory()]),
       addBillApi((fields) => {
         worker.use(
           log.handler,

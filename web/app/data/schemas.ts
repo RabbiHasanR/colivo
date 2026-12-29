@@ -282,6 +282,9 @@ export const schemas = [
     home_fund: true,
     given_for_bills: true,
   }),
+  // Whom an expense can be paid to and our bills, for its form (group 18): the
+  // only one of its type.
+  resource<Schemas['ChoicesOut']>('choices', { payees: true, bills: true }),
   // What is left to pay in a month (Phase 5), kept since its group 15.
   resource<Schemas['BillsToPayOut']>('bills-to-pay', {
     month: true,

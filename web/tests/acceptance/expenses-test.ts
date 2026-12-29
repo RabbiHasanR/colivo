@@ -15,10 +15,10 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import {
-  billCategoriesApi,
   billCategory,
   startingBills,
 } from 'colivo-web/tests/helpers/bill-categories';
+import { choicesApi } from 'colivo-web/tests/helpers/choices';
 import {
   addBillApi,
   bill,
@@ -495,7 +495,7 @@ module('Acceptance | expenses', function (hooks) {
     worker.use(
       loggedInAs('owner'),
       addBillApi((fields) => {
-        worker.use(...billCategoriesApi([...startingBills, water]));
+        worker.use(choicesApi([...startingBills, water]));
         return bill({ id: fields.id, name: 'Water bill', amount: '900.00' });
       }),
     );
@@ -582,13 +582,13 @@ module('Acceptance | expenses', function (hooks) {
     assert.false((await log.sent()).includes('GET bills/to-pay'));
   });
 
-  test('Add expense asks for who can pay, and each choice for its own the first time', async function (assert) {
+  test('Add expense asks for the choices and who can pay, and only A bill for more', async function (assert) {
     // GIVEN Rabbi (owner) opens Expenses
     // WHEN  he presses + Add expense, then chooses Household things, A bill
     //       and Something else
     // THEN  Expenses asks only for the entries and the cards; the form for
-    //       who can pay and the contacts; Household things for our bills; A
-    //       bill for the bills to pay; Something else for nothing more
+    //       the choices and who can pay; A bill for the bills to pay;
+    //       Household things and Something else for nothing
     const log = requestLog();
     worker.use(log.handler, loggedInAs('owner'));
     await visit('/expenses');
@@ -601,12 +601,12 @@ module('Acceptance | expenses', function (hooks) {
 
     await click('[data-test-add-expense]');
     assert.deepEqual((await log.sent()).sort(), [
-      'GET contacts?status=current',
+      'GET entries/choices',
       'GET entries/spendable',
     ]);
     log.clear();
     await click('[data-test-expense-for="household"]');
-    assert.deepEqual(await log.sent(), ['GET bill-categories']);
+    assert.deepEqual(await log.sent(), []);
     log.clear();
     await click('[data-test-expense-for="bill"]');
     assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
@@ -638,8 +638,7 @@ module('Acceptance | expenses', function (hooks) {
     // GIVEN Rabbi (owner) has To pay open on this month, named in the
     //       address; it has the cook's bill
     // WHEN  he opens + Add expense on A bill
-    // THEN  A bill asks only for our bills, and Which bill? lists the cook's
-    //       bill
+    // THEN  A bill asks for nothing, and Which bill? lists the cook's bill
     const month = thisMonth(new Date(), DEFAULT_TIME_ZONE);
     const log = requestLog();
     worker.use(
@@ -653,7 +652,7 @@ module('Acceptance | expenses', function (hooks) {
 
     await click('[data-test-expense-for="bill"]');
 
-    assert.deepEqual(await log.sent(), ['GET bill-categories']);
+    assert.deepEqual(await log.sent(), []);
     assert.dom('[data-test-expense-bill]').includesText('Cook · ৳2,500 to pay');
   });
 

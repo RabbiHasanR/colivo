@@ -10,7 +10,6 @@ import {
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
 import {
-  billCategoriesApi,
   billCategory,
   startingBills,
 } from 'colivo-web/tests/helpers/bill-categories';
@@ -24,7 +23,8 @@ import {
   payBillApi,
   toPayLine,
 } from 'colivo-web/tests/helpers/bills';
-import { contact, contactsApi } from 'colivo-web/tests/helpers/contacts';
+import { choicesApi } from 'colivo-web/tests/helpers/choices';
+import { contact } from 'colivo-web/tests/helpers/contacts';
 import {
   ME_ID,
   RECEIPT_ID,
@@ -70,8 +70,7 @@ module('Acceptance | add expense', function (hooks) {
       log.handler,
       loggedInAs('owner'),
       ...uploadsApi(),
-      ...contactsApi([]),
-      ...billCategoriesApi(startingBills),
+      choicesApi(startingBills),
       billsToPayApi(),
       entriesApi(),
       payBillApi((fields) => {
@@ -95,7 +94,7 @@ module('Acceptance | add expense', function (hooks) {
         });
         const now = spent('0.00', '1200.00');
         worker.use(
-          ...billCategoriesApi([...startingBills, WATER_FILTER]),
+          choicesApi([...startingBills, WATER_FILTER]),
           entriesApi(entriesMonth({ entries: [payment] })),
           summaryApi({ spent: now }),
         );
@@ -160,8 +159,8 @@ module('Acceptance | add expense', function (hooks) {
     // GIVEN December owes the cook ৳2,500; Rabbi (owner) opens Expenses
     // WHEN  he opens + Add expense, chooses A bill, pays the cook with a
     //       receipt and saves, then opens the form on A bill again
-    // THEN  the form asks only for who can pay and the contacts, and A bill
-    //       for our bills and the bills to pay; the save is one request, after
+    // THEN  the form asks only for the choices and who can pay, and A bill
+    //       for the bills to pay; the save is one request, after
     //       which the cards, the list and To pay's number are right; opened
     //       again, only the bills to pay are asked for, as he paid one
     const log = requestLog();
@@ -169,8 +168,7 @@ module('Acceptance | add expense', function (hooks) {
       log.handler,
       loggedInAs('owner'),
       ...uploadsApi(),
-      ...contactsApi([]),
-      ...billCategoriesApi([billCategory(), ...startingBills]),
+      choicesApi([billCategory(), ...startingBills]),
       billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
       spendableApi([spends(owner)]),
       summaryApi({ to_pay: { total: '2500.00', count: 1 } }),
@@ -199,15 +197,12 @@ module('Acceptance | add expense', function (hooks) {
 
     await click('[data-test-add-expense]');
     assert.deepEqual((await log.sent()).sort(), [
-      'GET contacts?status=current',
+      'GET entries/choices',
       'GET entries/spendable',
     ]);
     log.clear();
     await click('[data-test-expense-for="bill"]');
-    assert.deepEqual((await log.sent()).sort(), [
-      'GET bill-categories',
-      'GET bills/to-pay',
-    ]);
+    assert.deepEqual(await log.sent(), ['GET bills/to-pay']);
     await select('[data-test-expense-bill]', COOK_BILL_ID);
     await triggerEvent('[data-test-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
@@ -249,7 +244,7 @@ module('Acceptance | add expense', function (hooks) {
       log.handler,
       loggedInAs('owner'),
       ...uploadsApi(),
-      ...contactsApi([]),
+      choicesApi(),
       spendableApi([spends(owner)]),
       saveGroceriesApi((fields) => {
         const saved = entry({
@@ -259,7 +254,7 @@ module('Acceptance | add expense', function (hooks) {
           paid_to: { id: karim.id, name: karim.name },
           status: 'confirmed',
         });
-        worker.use(...contactsApi([karim]), entryApi(saved));
+        worker.use(choicesApi(startingBills, [karim]), entryApi(saved));
         return saved;
       }, sent),
     );

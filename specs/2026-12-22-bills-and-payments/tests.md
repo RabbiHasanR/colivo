@@ -1289,8 +1289,8 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › Expenses asks once f
 
 ### B109 — What the form asks for
 
-- [x] T109.1 web acceptance — opening asks for the choices and who can pay; Household things and Something else for nothing; A bill for the bills to pay (changes T90.1)
-- [x] T109.2 web integration — when the bills to pay can't be read, A bill says so with Try again, and Household things can still be used (changes T90.2)
+- [x] T109.1 web acceptance — opening asks for the choices and who can pay; Household things and Something else for nothing; A bill for the bills to pay (changes T90.1) ✅
+- [x] T109.2 web integration — when the bills to pay can't be read, A bill says so with Try again, and Household things can still be used (changes T90.2) ✅
 - [ ] T109.3 web — opened again within a minute it asks for nothing _(not selected: T91.3 checks it)_
 
 ### B110 — The kind
