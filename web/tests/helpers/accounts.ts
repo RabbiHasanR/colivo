@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
 import { startingBills } from './bill-categories';
+import { choices } from './choices';
 import { billsToPay } from './bills';
 import { entriesMonth, monthSummary, movesMonth, spends } from './entries';
 import { viewUrl } from './files';
@@ -115,12 +116,13 @@ export function loggedInAs(
  * since Phase 5's group 10, nothing to pay (Expenses), the two bills every
  * home starts with and no contacts (Add expense); since its group 12, no
  * money moved (Funds); since its group 14, nothing spent (Expenses' cards)
- * and only Rabbi to pay, with nothing to spend (Add expense).
+ * and only Rabbi to pay, with nothing to spend (Add expense); since its
+ * group 18, those two bills and no contacts as Add expense's choices.
  * One handler, so every test that starts with it
  * keeps working.
  */
 export const newHomeSetup = http.get(
-  /\/api\/v1\/(bill-categories|contacts|home\/setup|home\/summary|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries|entries\/moves|entries\/spendable|entries\/summary|entries\/waiting|entries\/updates|bills\/to-pay|funds|members)$/,
+  /\/api\/v1\/(bill-categories|contacts|home\/setup|home\/summary|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries|entries\/choices|entries\/moves|entries\/spendable|entries\/summary|entries\/waiting|entries\/updates|bills\/to-pay|funds|members)$/,
   ({ request }) => {
     const path = new URL(request.url).pathname;
     if (path.endsWith('/home/summary')) {
@@ -142,6 +144,13 @@ export const newHomeSetup = http.get(
         success: true,
         message: 'Entries',
         data: monthSummary(),
+      });
+    }
+    if (path.endsWith('/entries/choices')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Choices',
+        data: choices(),
       });
     }
     if (path.endsWith('/entries/spendable')) {
