@@ -4,7 +4,21 @@ import { setupTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import type EntriesService from 'colivo-web/services/entries';
-import { billCategoriesApi } from 'colivo-web/tests/helpers/bill-categories';
+import type BillCategoriesService from 'colivo-web/services/bill-categories';
+import type ContactsService from 'colivo-web/services/contacts';
+import type HomeDetailsService from 'colivo-web/services/home-details';
+import {
+  billCategoriesApi,
+  billCategory,
+} from 'colivo-web/tests/helpers/bill-categories';
+import { choicesApi } from 'colivo-web/tests/helpers/choices';
+import {
+  contactsApi,
+  homeDetails,
+  homeSavesApi,
+  rahima,
+  salma,
+} from 'colivo-web/tests/helpers/contacts';
 import {
   COOK,
   COOK_BILL_ID,
@@ -1596,6 +1610,105 @@ module('Unit | Service | entries', function (hooks) {
         entries.cards?.spent.total,
         filtered ? '1000.00' : '1070.00',
       );
+    });
+  }
+
+  type Lookup = (name: string) => unknown;
+  const contactsOf = (lookup: Lookup) =>
+    lookup('service:contacts') as ContactsService;
+  const ourBills = (lookup: Lookup) =>
+    lookup('service:bill-categories') as BillCategoriesService;
+  const cook = billCategory();
+  const changes: Array<[string, (lookup: Lookup) => Promise<unknown>]> = [
+    // [what was done, how]
+    [
+      'a contact is added',
+      (lookup) =>
+        contactsOf(lookup).add({
+          kind: 'other',
+          name: 'Karim Store',
+          started_on: '2026-12-01',
+          methods: [],
+        }),
+    ],
+    [
+      'a contact is renamed',
+      (lookup) =>
+        contactsOf(lookup).update(rahima.id, { name: 'Rahima Khatun' }),
+    ],
+    [
+      'a contact left',
+      (lookup) => contactsOf(lookup).end(rahima.id, '2026-12-12'),
+    ],
+    [
+      'a contact is brought back',
+      (lookup) => contactsOf(lookup).reactivate(salma.id),
+    ],
+    [
+      'the landlord is saved',
+      (lookup) =>
+        (lookup('service:home-details') as HomeDetailsService).saveLandlord({
+          name: 'Nurul Haque',
+          methods: [],
+        }),
+    ],
+    [
+      'a bill is added to our bills',
+      (lookup) => ourBills(lookup).add({ name: 'Gas', bill_class: 'prepaid' }),
+    ],
+    [
+      'one of our bills is renamed',
+      (lookup) =>
+        ourBills(lookup).update(cook.id, { name: 'Cook and cleaner' }),
+    ],
+    [
+      'one of our bills is removed',
+      (lookup) => ourBills(lookup).remove(cook.id),
+    ],
+    [
+      'someone new is saved with an expense',
+      (lookup) =>
+        (lookup('service:entries') as EntriesService).saveGroceries(
+          groceries({ new_paid_to: { name: 'Karim Store' } }),
+        ),
+    ],
+    [
+      'a new bill is saved with an expense',
+      (lookup) =>
+        (lookup('service:entries') as EntriesService).payBill({
+          id: ENTRY_ID,
+          new_bill: { name: 'Water filter', bill_class: 'postpaid' },
+          occurred_on: '2026-12-12',
+          amount: '1200',
+          paid_from: 'pocket',
+          with_pocket: false,
+          receipt_id: RECEIPT_ID,
+        }),
+    ],
+  ];
+  for (const [what, change] of changes) {
+    test(`the form's choices are read again once ${what}`, async function (assert) {
+      // GIVEN the choices were read less than a minute ago
+      // WHEN  ${what}, then the choices are asked for again
+      // THEN  they are read again
+      const log = requestLog();
+      worker.use(
+        log.handler,
+        choicesApi([cook], [rahima]),
+        ...contactsApi([rahima, salma]),
+        ...billCategoriesApi([cook]),
+        ...homeSavesApi(homeDetails()),
+        saveGroceriesApi(() => entry()),
+        payBillApi(({ id }) => entry({ id, kind: 'bill' })),
+      );
+      const entries = entriesService(this.owner);
+      await entries.choices();
+      await change((name) => this.owner.lookup(name as 'service:bills'));
+      log.clear();
+
+      await entries.choices();
+
+      assert.deepEqual(await log.sent(), ['GET entries/choices']);
     });
   }
 

@@ -32,7 +32,8 @@ export default class BillCategoriesService extends Service {
   /**
    * Every bill save shows in the cached list at once (B72). Contacts lists
    * the bills each one is paid: read again when next shown, but only when the
-   * bill is, or was, paid to someone (B137).
+   * bill is, or was, paid to someone (B137). So are the choices of an
+   * expense's form, which name our bills (Phase 5, B111).
    */
   async add(fields: BillCategoryFields): Promise<BillCategory> {
     const { content } = await this.store.request<Doc<BillCategory>>(
@@ -43,6 +44,7 @@ export default class BillCategoriesService extends Service {
       'bill-category',
       content.data.id,
     );
+    this.store.markStale('choices');
     if (fields.paid_to_contact_id) this.store.markStale('contact');
     return content.data;
   }
@@ -58,6 +60,7 @@ export default class BillCategoriesService extends Service {
     if (listed || 'paid_to_contact_id' in changes) {
       this.store.markStale('contact');
     }
+    this.store.markStale('choices');
     // The bills to pay show its name and whom it is paid to.
     this.store.markStale('bills-to-pay');
     return content.data;
@@ -69,6 +72,7 @@ export default class BillCategoriesService extends Service {
       removeBillCategory(id),
     );
     this.store.removeFromList(listBillCategories(), 'bill-category', id);
+    this.store.markStale('choices');
     if (listed) this.store.markStale('contact');
     return content.data;
   }
