@@ -187,7 +187,13 @@ export function monthSummary(fields: Partial<MonthSummary> = {}): MonthSummary {
 
 /** December 2026's money that moved: none, unless `fields` gives some. */
 export function movesMonth(fields: Partial<MovesMonth> = {}): MovesMonth {
-  return { month: '2026-12-01', entries: [], ...fields };
+  return {
+    month: '2026-12-01',
+    entries: [],
+    next_cursor: null,
+    people: [],
+    ...fields,
+  };
 }
 
 export type MemberSpendable = Schemas['MemberSpendableOut'];

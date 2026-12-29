@@ -717,7 +717,12 @@ const API = {
     payers: [HIJAM, MARUF, RABBI].map(([id, name]) => ({ id, name })),
   },
   // Phase 5, group 12: Funds' own list, empty unless a page gives some.
-  'entries/moves': { month: '2026-12-01', entries: [] },
+  'entries/moves': {
+    month: '2026-12-01',
+    entries: [],
+    next_cursor: null,
+    people: [],
+  },
   'entries/waiting': GROCERIES.filter((each) => each.can_confirm),
   'entries/e1': ENTRY_PAGE,
   // Group 10: none of my entries rejected or deleted, unless a page says.
@@ -1622,6 +1627,8 @@ const FUNDS_PAGE = {
         method: 'cash',
       }),
     ],
+    next_cursor: null,
+    people: [HIJAM, MARUF, RABBI].map(([id, name]) => ({ id, name })),
   },
 };
 

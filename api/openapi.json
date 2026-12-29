@@ -6079,7 +6079,7 @@
           "Ledger"
         ],
         "summary": "Month Moves",
-        "description": "A month's money put in, given, handed over and refunded: Funds (B76).\n\nLatest first; this month's when none is asked for.",
+        "description": "A page of a month's money put in, given, handed over and refunded: Funds.\n\nThe latest the filters keep, or the ones after `cursor` (B76, B104,\nB105). By its 1st; this month's when none is asked for.",
         "operationId": "month_moves_api_v1_entries_moves_get",
         "parameters": [
           {
@@ -6097,6 +6097,55 @@
                 }
               ],
               "title": "Month"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "fund",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/FundKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fund"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Member Id"
             }
           },
           {
@@ -14444,15 +14493,35 @@
             },
             "type": "array",
             "title": "Entries"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "type": "array",
+            "title": "People"
           }
         },
         "type": "object",
         "required": [
           "month",
-          "entries"
+          "entries",
+          "next_cursor",
+          "people"
         ],
         "title": "MovesOut",
-        "description": "A month's money put in, given, handed over and refunded (Phase 5, B76)."
+        "description": "A page of a month's money put in, given, handed over and refunded.\n\nLatest first (Phase 5, B76, B104)."
       },
       "MyDefaultsIn": {
         "properties": {

@@ -1784,9 +1784,10 @@ export interface paths {
         };
         /**
          * Month Moves
-         * @description A month's money put in, given, handed over and refunded: Funds (B76).
+         * @description A page of a month's money put in, given, handed over and refunded: Funds.
          *
-         *     Latest first; this month's when none is asked for.
+         *     The latest the filters keep, or the ones after `cursor` (B76, B104,
+         *     B105). By its 1st; this month's when none is asked for.
          */
         get: operations["month_moves_api_v1_entries_moves_get"];
         put?: never;
@@ -4721,7 +4722,9 @@ export interface components {
         };
         /**
          * MovesOut
-         * @description A month's money put in, given, handed over and refunded (Phase 5, B76).
+         * @description A page of a month's money put in, given, handed over and refunded.
+         *
+         *     Latest first (Phase 5, B76, B104).
          */
         MovesOut: {
             /**
@@ -4731,6 +4734,10 @@ export interface components {
             month: string;
             /** Entries */
             entries: components["schemas"]["EntryRowOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** People */
+            people: components["schemas"]["MemberRef"][];
         };
         /**
          * MyDefaultsIn
@@ -9896,6 +9903,9 @@ export interface operations {
         parameters: {
             query?: {
                 month?: string | null;
+                cursor?: string | null;
+                fund?: components["schemas"]["FundKind"] | null;
+                member_id?: string | null;
             };
             header?: {
                 "X-Colivo-Home"?: string | null;
