@@ -1299,11 +1299,11 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › Expenses asks once f
 
 ### B111 — Our own changes
 
-- [x] T111.1 web unit — service: the choices are read again after our own change (parameterised: a contact added, renamed, ended, brought back; the landlord saved; a bill added, renamed, removed; someone new and a new bill saved with an expense)
+- [x] T111.1 web unit — service: the choices are read again after our own change (parameterised: a contact added, renamed, ended, brought back; the landlord saved; a bill added, renamed, removed; someone new and a new bill saved with an expense) ✅
 
 ### B112 — The edit forms
 
-- [x] T112.1 web integration — Edit on groceries, on a bill paid on the spot and on a bill not paid yet each ask only for the choices (parameterised)
+- [x] T112.1 web integration — Edit on groceries, on a bill paid on the spot and on a bill not paid yet each ask only for the choices (parameterised) ✅
 
 ### B113 — One request for a filter
 

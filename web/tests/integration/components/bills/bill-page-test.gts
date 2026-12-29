@@ -5,6 +5,7 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { household } from 'colivo-web/tests/helpers/bill-categories';
+import { choicesApi } from 'colivo-web/tests/helpers/choices';
 import {
   COOK_BILL_ID,
   type BillEditFields,
@@ -15,12 +16,9 @@ import {
   editBillApi,
   removeBillApi,
 } from 'colivo-web/tests/helpers/bills';
-import {
-  contactsApi,
-  rahima,
-  speedNet,
-} from 'colivo-web/tests/helpers/contacts';
+import { rahima, speedNet } from 'colivo-web/tests/helpers/contacts';
 import { HIJAM, entry, historyRow } from 'colivo-web/tests/helpers/entries';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import BillPage from 'colivo-web/components/bills/bill-page';
 
 const PAYMENT_ID = '01a1fd00-0000-7000-8000-0000000e0b03';
@@ -81,7 +79,7 @@ module('Integration | Component | bills/bill-page', function (hooks) {
     //       Rahima, whom it is still owed to
     const sent: BillEditFields[] = [];
     worker.use(
-      ...contactsApi([rahima]),
+      choicesApi([], [rahima]),
       billApi(cooks),
       editBillApi((fields) => bill({ amount: String(fields.amount) }), sent),
     );
@@ -175,7 +173,7 @@ module('Integration | Component | bills/bill-page', function (hooks) {
     // THEN  Paid to started with Rahima; the edit sends SpeedNet
     const sent: BillEditFields[] = [];
     worker.use(
-      ...contactsApi([rahima, speedNet]),
+      choicesApi([], [rahima, speedNet]),
       billApi(cooks),
       editBillApi(() => bill(), sent),
     );
@@ -191,5 +189,20 @@ module('Integration | Component | bills/bill-page', function (hooks) {
       sent.map(({ paid_to_contact_id }) => paid_to_contact_id),
       [speedNet.id],
     );
+  });
+
+  test('Edit on a bill not paid yet asks only for the choices', async function (assert) {
+    // GIVEN the page of the cook's bill, not paid yet, is open
+    // WHEN  the owner presses Edit
+    // THEN  only the choices are asked for, not the contacts
+    const log = requestLog();
+    worker.use(log.handler, choicesApi());
+    this.owner.lookup('service:bills').opened = billPage();
+    await render(<template><BillPage /></template>);
+    log.clear();
+
+    await click('[data-test-edit-bill]');
+
+    assert.deepEqual(await log.sent(), ['GET entries/choices']);
   });
 });

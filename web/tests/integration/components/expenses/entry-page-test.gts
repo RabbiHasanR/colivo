@@ -44,13 +44,14 @@ import {
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
 import {
-  billCategoriesApi,
   billCategory,
   household,
   paidToRahima,
 } from 'colivo-web/tests/helpers/bill-categories';
-import { contactsApi, rahima } from 'colivo-web/tests/helpers/contacts';
+import { choicesApi } from 'colivo-web/tests/helpers/choices';
+import { rahima } from 'colivo-web/tests/helpers/contacts';
 import { COOK, COOK_BILL_REF } from 'colivo-web/tests/helpers/bills';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import EntryPage from 'colivo-web/components/expenses/entry-page';
 
 module('Integration | Component | expenses/entry-page', function (hooks) {
@@ -333,10 +334,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       history: [],
       spendable: { grocery_fund: '500.00', given: '0.00', home_fund: '0.00' },
     });
-    worker.use(
-      ...contactsApi([]),
-      editEntryApi({ ...mine, amount: '450.00' }, sent),
-    );
+    worker.use(choicesApi(), editEntryApi({ ...mine, amount: '450.00' }, sent));
     this.owner.lookup('service:session').me = me('member');
     this.owner.lookup('service:entries').opened = mine;
     await render(<template><EntryPage /></template>);
@@ -390,7 +388,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
     });
     worker.use(
-      ...contactsApi([]),
+      choicesApi(),
       ...uploadsApi(),
       editEntryApi(
         {
@@ -518,11 +516,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       history: [],
       spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
     });
-    worker.use(
-      ...billCategoriesApi([household]),
-      ...contactsApi([]),
-      editEntryApi(mine, sent),
-    );
+    worker.use(choicesApi([household]), editEntryApi(mine, sent));
     this.owner.lookup('service:session').me = me('member');
     this.owner.lookup('service:entries').opened = mine;
     await render(<template><EntryPage /></template>);
@@ -868,7 +862,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       history: [],
     });
     worker.use(
-      ...contactsApi([]),
+      choicesApi(),
       correctEntryApi(() => correctionEntry()),
       entryApi({
         ...eggs,
@@ -917,8 +911,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
     });
     worker.use(
-      ...billCategoriesApi([household, billCategory()]),
-      ...contactsApi([rahima]),
+      choicesApi([household, billCategory()], [rahima]),
       correctEntryApi(
         () => correctionEntry({ kind: 'bill', status: 'confirmed' }),
         sent,
@@ -1033,7 +1026,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       history: [],
       spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
     });
-    worker.use(...contactsApi([rahima]), editEntryApi(mine, sent));
+    worker.use(choicesApi([], [rahima]), editEntryApi(mine, sent));
     this.owner.lookup('service:session').me = me('member');
     this.owner.lookup('service:entries').opened = mine;
     await render(<template><EntryPage /></template>);
@@ -1053,4 +1046,34 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       [null],
     );
   });
+
+  const editable = {
+    status: 'waiting' as const,
+    can_edit: true,
+    history: [],
+    spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+  };
+  for (const [what, edited] of [
+    ['groceries', entry(editable)],
+    [
+      'a bill paid on the spot',
+      entry({ ...editable, kind: 'bill', bill_category: COOK }),
+    ],
+  ] as const) {
+    test(`Edit on ${what} asks only for the choices`, async function (assert) {
+      // GIVEN the page of ${what} is open
+      // WHEN  the owner presses Edit
+      // THEN  only the choices are asked for, not the contacts nor our bills
+      const log = requestLog();
+      worker.use(log.handler, choicesApi());
+      this.owner.lookup('service:session').me = me('owner');
+      this.owner.lookup('service:entries').opened = edited;
+      await render(<template><EntryPage /></template>);
+      log.clear();
+
+      await click('[data-test-edit-entry]');
+
+      assert.deepEqual(await log.sent(), ['GET entries/choices']);
+    });
+  }
 });

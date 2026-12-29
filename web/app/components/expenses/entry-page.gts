@@ -6,11 +6,8 @@ import { on } from '@ember/modifier';
 import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
-import type BillCategoriesService from '../../services/bill-categories';
-import type { BillCategory } from '../../services/bill-categories';
-import type ContactsService from '../../services/contacts';
 import type EntriesService from '../../services/entries';
-import type { Entry } from '../../services/entries';
+import type { Choices, Entry } from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
@@ -31,7 +28,6 @@ import {
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, monthName, monthOf } from '../../utils/months';
 import { firstName } from '../../utils/names';
-import type { Payee } from '../../utils/paid-to';
 import { isMove, moveFactsText, moveText } from '../../utils/moves';
 import { paymentFactsText, purposeText } from '../../utils/payments';
 import PutInForm from '../funds/put-in-form';
@@ -74,8 +70,6 @@ const when = (row: HistoryRow): string => dayTime(row.at, DEFAULT_TIME_ZONE);
  * history (B40). It shows `entries.opened`.
  */
 export default class EntryPage extends Component {
-  @service declare billCategories: BillCategoriesService;
-  @service declare contacts: ContactsService;
   @service declare entries: EntriesService;
   @service declare funds: FundsService;
   @service declare router: RouterService;
@@ -84,10 +78,8 @@ export default class EntryPage extends Component {
 
   /** The form to edit it (B41) or correct it (Phase 5 B39) is open. */
   @tracked editing = false;
-  /** Our bills, for a bill paid on the spot (B42). */
-  @tracked categories: BillCategory[] = [];
-  /** Whom an expense can be paid to (B42, B99). */
-  @tracked paidTo: Payee[] = [];
+  /** Whom an expense can be paid to, and our bills (B42, B99). */
+  @tracked choices: Choices = { payees: [], bills: [] };
   /** The funds, while a payment is edited: who can get it (B8). */
   @tracked fundsNow: Fund[] = [];
   /** The delete dialog is open (B42). */
@@ -244,16 +236,13 @@ export default class EntryPage extends Component {
 
   /**
    * What the form chooses from is read as it opens: a payment's holders
-   * (B8), whom an expense can be paid to, and for a bill paid on the spot
-   * our bills (B42). An owed bill's payment keeps both.
+   * (B8), or whom an expense can be paid to and our bills (B42; Phase 5,
+   * B112). An owed bill's payment keeps both.
    */
   @action async edit(open: boolean): Promise<void> {
     if (open && this.isPayment) this.fundsNow = await this.funds.list();
     if (open && !this.isPayment && !this.entry?.bill) {
-      [this.categories, this.paidTo] = await Promise.all([
-        this.isBill ? this.billCategories.list() : [],
-        this.contacts.list(),
-      ]);
+      this.choices = await this.entries.choices();
     }
     this.editing = open;
   }
@@ -562,8 +551,8 @@ export default class EntryPage extends Component {
           <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
             <BillForm
               @entry={{this.entry}}
-              @categories={{this.categories}}
-              @contacts={{this.paidTo}}
+              @categories={{this.choices.bills}}
+              @contacts={{this.choices.payees}}
               @onSaved={{this.saved}}
             />
           </FormDialog>
@@ -571,7 +560,7 @@ export default class EntryPage extends Component {
           <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
             <AddGroceries
               @entry={{this.entry}}
-              @contacts={{this.paidTo}}
+              @contacts={{this.choices.payees}}
               @onSaved={{this.saved}}
             />
           </FormDialog>

@@ -7,7 +7,7 @@ import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
 import type { BillPage as Page } from '../../services/bills';
-import type ContactsService from '../../services/contacts';
+import type EntriesService from '../../services/entries';
 import type SessionService from '../../services/session';
 import {
   billPaidText,
@@ -63,7 +63,7 @@ interface BillPageSignature {
  */
 export default class BillPage extends Component<BillPageSignature> {
   @service declare bills: BillsService;
-  @service declare contacts: ContactsService;
+  @service declare entries: EntriesService;
   @service declare session: SessionService;
 
   @tracked editing = false;
@@ -106,7 +106,7 @@ export default class BillPage extends Component<BillPageSignature> {
       this.dueOn = bill.due_on ?? '';
       this.note = bill.note ?? '';
       this.paidTo = UNTOUCHED;
-      this.payees = await this.contacts.list();
+      this.payees = (await this.entries.choices()).payees;
     }
     this.editing = open;
   }
