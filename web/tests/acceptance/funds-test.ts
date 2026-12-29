@@ -8,6 +8,7 @@ import {
   select,
   triggerEvent,
   visit,
+  waitFor,
 } from '@ember/test-helpers';
 import { setupApplicationTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -26,6 +27,7 @@ import {
   entriesApi,
   entriesMonth,
   entry,
+  fundInEntry,
   giveEntry,
   movesApi,
   movesMonth,
@@ -828,6 +830,63 @@ module('Acceptance | funds', function (hooks) {
 
     assert.deepEqual(lists, [['groceries'], ['give'], ['groceries']]);
   });
+
+  test.todo(
+    'acceptance: a long month of moves comes in pages',
+    async function (assert) {
+      // GIVEN December has more moves than one page: Hijam's money put in the
+      //       grocery fund is on the first, Maruf's in the home fund on the
+      //       second
+      // WHEN  Rabbi (owner) opens Funds, whose end is on screen, chooses the
+      //       Home fund tab, then Maruf
+      // THEN  opening asks for the moves once, then for those after the
+      //       cursor; the tab asks for the home fund's; Maruf for his of it
+      const log = requestLog();
+      const hijams = fundInEntry({ id: 'hijams', member: HIJAM });
+      const marufs = fundInEntry({ id: 'marufs', fund: 'home' });
+      worker.use(
+        log.handler,
+        loggedInAs('owner'),
+        http.get('*/api/v1/entries/moves', ({ request }) => {
+          const asked = new URL(request.url).searchParams;
+          const first = !asked.get('cursor') && !asked.get('fund');
+          return HttpResponse.json({
+            success: true,
+            message: 'Entries',
+            data: movesMonth({
+              entries: [first ? hijams : marufs],
+              next_cursor: first ? 'after=' : null,
+              people: [HIJAM, MARUF],
+            }),
+          });
+        }),
+        ...fundsApi(),
+      );
+
+      await visit('/funds');
+      await waitFor('[data-test-entry="marufs"]');
+      assert.deepEqual((await log.sent()).sort(), [
+        'GET entries/moves',
+        'GET entries/moves?cursor=after%3D',
+        'GET funds',
+        'GET me',
+      ]);
+      assert.dom('[data-test-entry]').exists({ count: 2 });
+      assert.dom('[data-test-show-more]').doesNotExist();
+      log.clear();
+
+      await click('[data-test-fund-tab="home"]');
+      assert.deepEqual(await log.sent(), ['GET entries/moves?fund=home']);
+      assert.dom('[data-test-entry]').exists({ count: 1 });
+      log.clear();
+
+      await select('[data-test-filter-person]', MARUF.id);
+      assert.deepEqual(await log.sent(), [
+        `GET entries/moves?fund=home&member_id=${MARUF.id}`,
+      ]);
+      assert.dom('[data-test-entry="marufs"]').exists();
+    },
+  );
 
   test("Home's Move money opens the form on this month, and closing it clears the address", async function (assert) {
     // GIVEN the owner opened November's Funds, then Home
