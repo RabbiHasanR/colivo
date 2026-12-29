@@ -1221,7 +1221,7 @@ Web acceptance: `web/tests/acceptance/add-expense-test.ts` › an expense is pai
 
 _Approved at Gate 2 (29 Dec 2026)._
 
-Backend acceptance: `backend/tests/ledger/test_api.py::test_a_long_month_of_moves_comes_in_pages` (November has 31 moves: Maruf's on the 1st, then 30 of Rabbi's today; Rabbi reads 30 and a cursor, then Maruf's with none; filtered by Maruf, that one alone on the first page)
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_long_month_of_moves_comes_in_pages` (November has 31 moves: Maruf's on the 1st, then 30 of Rabbi's today; Rabbi reads 30 and a cursor, then Maruf's with none; filtered by Maruf, that one alone on the first page) ✅
 Web acceptance: `web/tests/acceptance/funds-test.ts` › a long month of moves comes in pages (opening Funds asks for the moves once; scrolling asks only for the rows after the cursor; a fund chosen, then a person, asks for only those rows)
 
 ### B104 — Pages
@@ -1232,9 +1232,9 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › a long month of moves c
 
 ### B105 — Filters on the server
 
-- [x] T105.1 unit — each filter keeps only its moves (parameterised: a fund, money moved out of it or into it included; a person who paid; a person who got it; a fund and a person together)
-- [x] T105.2 integration — an unknown fund answers 422
-- [x] T105.3 integration — another home's member keeps nothing
+- [x] T105.1 unit — each filter keeps only its moves (parameterised: a fund, money moved out of it or into it included; a person who paid; a person who got it; a fund and a person together) ✅
+- [x] T105.2 integration — the moves are asked for by fund; an unknown fund answers 422 ✅
+- [x] T105.3 integration — another home's member keeps nothing ✅
 - [x] T105.4 web unit — service: two filters chosen quickly show the last one's rows, whichever answer comes last
 - [x] T105.5 web unit — service: rows of the next page that come once another filter is on are left out
 - [x] T105.6 web integration — a filter that can't be read says "Couldn't load the money moves. Try again.", and goes back to what is on screen

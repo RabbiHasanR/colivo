@@ -64,6 +64,7 @@ from app.modules.ledger.schemas import (
     LineIn,
     ListedStatus,
     MemberRef,
+    MoveFilters,
     NewPaidToIn,
     PaidFrom,
     PendingCorrectionOut,
@@ -12418,3 +12419,63 @@ def test_a_months_moves_name_everyone_who_paid_or_got_money(
     }
     named = [[each.name for each in page.people] for page in (first, second)]
     assert named == [[flat.hijam.name, flat.rabbi.name]] * 2
+
+
+@pytest.mark.parametrize(
+    ("asked", "kept"),
+    [
+        ({"fund": FundKind.HOME}, {"rent", "to the home fund", "refund"}),
+        ({"fund": FundKind.GROCERY}, {"put in", "to the home fund", "given"}),
+        ({"member_id": "Hijam"}, {"refund"}),
+        ({"member_id": MARUF}, {"rent", "given"}),
+        ({"fund": FundKind.GROCERY, "member_id": MARUF}, {"given"}),
+    ],
+)
+def test_each_filter_keeps_only_its_moves(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    asked: dict[str, Any],
+    kept: set[str],
+) -> None:
+    """
+    GIVEN in November Rabbi (owner) got Maruf's rent for the home fund and put
+          ৳2,000 in the grocery fund; he moved ৳300 of that to the home fund,
+          gave Maruf ৳500 for groceries and refunded Hijam ৳200 of the home
+          fund
+    WHEN  Hijam reads the moves by fund, by person, or by both
+    THEN  he gets only those: money moved between the funds is in both, and
+          a person's are those they paid and those they got; the people are
+          everyone's, whatever the filters
+    """
+    paid = rent(a_receipt(session, flat.rabbi), funds, flat.rabbi)
+    paid = paid.model_copy(update={"member_id": flat.maruf.id})
+    service.record_fund_in(session, flat.rabbi, paid, clock())
+    put_in = money_in(a_receipt(session, flat.rabbi), funds, flat.rabbi)
+    service.record_fund_in(session, flat.rabbi, put_in, clock())
+    moved = handover(
+        funds.grocery.id, flat.rabbi, to_fund_id=funds.home.id, amount=Decimal(300)
+    )
+    service.record_handover(session, flat.rabbi, moved, clock())
+    given = give(funds, flat.maruf)
+    service.record_give(session, flat.rabbi, given, clock())
+    refund = a_refund(session, flat.rabbi, flat.hijam, amount=Decimal(200))
+    service.record_refund(session, flat.rabbi, refund, clock())
+    names = {
+        paid.id: "rent",
+        put_in.id: "put in",
+        moved.id: "to the home fund",
+        given.id: "given",
+        refund.id: "refund",
+    }
+    ids = {MARUF: flat.maruf.id, "Hijam": flat.hijam.id}
+    if "member_id" in asked:
+        asked = asked | {"member_id": ids[asked["member_id"]]}
+
+    moves = service.month_moves(
+        session, flat.hijam, NOVEMBER, clock(), MoveFilters(**asked)
+    )
+
+    assert {names[each.id] for each in moves.entries} == kept
+    assert len(moves.people) == 3

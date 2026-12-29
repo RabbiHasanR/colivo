@@ -103,6 +103,14 @@ class ExpenseFilters:
     status: ListedStatus | None = None
 
 
+@dataclass(frozen=True)
+class MoveFilters:
+    """Funds' filters, any of them none: the fund, who paid or got it (B105)."""
+
+    fund: FundKind | None = None
+    member_id: uuid.UUID | None = None
+
+
 class NewPaidToIn(BaseModel):
     """Someone new to pay, saved to Contacts as Other (Phase 5, B101)."""
 

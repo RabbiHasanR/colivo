@@ -46,6 +46,7 @@ from app.modules.ledger.schemas import (
     HandoverIn,
     KeepersIn,
     MemberSpendableOut,
+    MoveFilters,
     MovesOut,
     RefundIn,
     RejectIn,
@@ -240,17 +241,18 @@ def month_moves(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
+    filters: Annotated[MoveFilters, Depends()],
     month: date | None = None,
     cursor: str | None = None,
 ) -> MovesOut:
     """A page of a month's money put in, given, handed over and refunded: Funds.
 
-    The latest, or the ones after `cursor` (B76, B104). By its 1st; this
-    month's when none is asked for.
+    The latest the filters keep, or the ones after `cursor` (B76, B104,
+    B105). By its 1st; this month's when none is asked for.
     """
     now = clock()
     chosen = month_or_this(session, membership.home_id, month, now)
-    return service.month_moves(session, membership, chosen, now, cursor)
+    return service.month_moves(session, membership, chosen, now, filters, cursor)
 
 
 @router.get("/entries")

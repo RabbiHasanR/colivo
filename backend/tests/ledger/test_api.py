@@ -5995,9 +5995,6 @@ def test_a_bill_owed_to_another_homes_contact_answers_404(
 # Funds' list comes in pages (Phase 5, group 17).
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: Funds' list comes in pages (group 17)"
-)
 def test_a_long_month_of_moves_comes_in_pages(
     client: TestClient,
     session: Session,
@@ -6057,3 +6054,56 @@ def test_a_moves_cursor_that_isnt_ours_answers_400(
         400,
         "Can't read more from here. Open the page again.",
     )
+
+
+def test_moves_are_asked_for_by_fund(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳3,000 in the home fund
+    WHEN  Maruf asks for the home fund's moves, the grocery fund's, then
+          those of a fund the home doesn't have
+    THEN  he gets the ৳3,000, nothing, then 422
+    """
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    home, grocery, savings = (
+        client.get("/api/v1/entries/moves", params={"fund": fund})
+        for fund in ("home", "grocery", "savings")
+    )
+
+    assert [each["amount"] for each in home.json()["data"]["entries"]] == ["3000.00"]
+    assert grocery.json()["data"]["entries"] == []
+    assert savings.status_code == 422
+
+
+def test_another_homes_member_keeps_no_move(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳3,000 in Our Flat's home fund; Karim lives in
+          "Old Fort"
+    WHEN  Maruf (member of Our Flat) filters November's moves by Karim
+    THEN  none is listed, and Karim isn't named
+    """
+    karim = member_of_old_fort(session)
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries/moves", params={"member_id": str(karim.id)})
+
+    assert response.status_code == 200, response.text
+    moves = response.json()["data"]
+    assert moves["entries"] == []
+    assert [each["name"] for each in moves["people"]] == ["Rabbi Hasan"]

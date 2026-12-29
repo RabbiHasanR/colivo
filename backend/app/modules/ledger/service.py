@@ -167,6 +167,7 @@ from app.modules.ledger.schemas import (
     LineOut,
     MemberRef,
     MemberSpendableOut,
+    MoveFilters,
     MovesOut,
     NewPaidToIn,
     PaidFrom,
@@ -212,6 +213,8 @@ RECORDED_FOR_YOU = (EntryKind.GROCERY, EntryKind.FUND_IN)
 GONE = (EntryStatus.REJECTED, EntryStatus.DELETED)
 # Every expense of a month (Phase 5, B83).
 NO_FILTERS = ExpenseFilters()
+# Every money move of a month (Phase 5, B105).
+EVERY_MOVE = MoveFilters()
 # The order of a month's lists, which a page's cursor follows (Phase 5, B82).
 LATEST_FIRST = (
     col(Entry.occurred_on).desc(),
@@ -3897,6 +3900,35 @@ def paid_from(home_id: uuid.UUID, source: PaidFrom) -> ColumnElement[bool]:
     return and_(col(Entry.shared_from) == SharedFrom.HELD, col(Entry.fund_id).in_(fund))
 
 
+def moves_kept_by(
+    home_id: uuid.UUID, filters: MoveFilters
+) -> list[ColumnElement[bool]]:
+    """What makes the filters keep a money move (Phase 5, B105).
+
+    Args:
+        home_id: The home.
+        filters: The fund it left or went to, and who paid or got it, each
+            one if chosen.
+
+    Returns:
+        The conditions, none with no filter.
+    """
+    conditions: list[ColumnElement[bool]] = []
+    if filters.fund is not None:
+        fund = select(Fund.id).where(Fund.home_id == home_id, Fund.kind == filters.fund)
+        conditions.append(
+            or_(col(Entry.fund_id).in_(fund), col(Entry.to_fund_id).in_(fund))
+        )
+    if filters.member_id is not None:
+        conditions.append(
+            or_(
+                col(Entry.member_id) == filters.member_id,
+                col(Entry.holder_id) == filters.member_id,
+            )
+        )
+    return conditions
+
+
 def cursor_of(entry: Entry) -> str:
     """Where a page ends, for the page after it (Phase 5, B82).
 
@@ -4044,6 +4076,7 @@ def month_moves(
     viewer: Membership,
     month: date,
     now: datetime,
+    filters: MoveFilters = EVERY_MOVE,
     cursor: str | None = None,
 ) -> MovesOut:
     """A page of a month's money put in, given, handed over and refunded.
@@ -4056,11 +4089,12 @@ def month_moves(
         viewer: Who is asking.
         month: The 1st of the month.
         now: The current time.
+        filters: The fund, and who paid or got it (Phase 5, B105).
         cursor: The page before's, for the one after it.
 
     Returns:
         The moves, latest first, the next page's cursor, and everyone who
-        paid or got money that month.
+        paid or got money that month, whatever the filters.
 
     Raises:
         HTTPException: 400 for a month the page doesn't offer, or a cursor
@@ -4068,7 +4102,8 @@ def month_moves(
     """
     check_offered(session, viewer, month, now)
     listed = listed_in(viewer.home_id, month, MOVES)
-    page, next_cursor = page_of(session, listed, cursor)
+    kept = moves_kept_by(viewer.home_id, filters)
+    page, next_cursor = page_of(session, [*listed, *kept], cursor)
     between = select(Entry.member_id, Entry.holder_id).where(*listed).distinct()
     named = {person for pair in session.exec(between) for person in pair}
     members = members_of(session, viewer.home_id).values()
