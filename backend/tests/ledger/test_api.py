@@ -5616,7 +5616,7 @@ def test_a_months_lists_send_only_what_their_rows_need(
 
     [paid], [put_in] = expenses["entries"], moves["entries"]
     assert (set(paid), set(put_in)) == (ROW_FIELDS, ROW_FIELDS)
-    assert set(expenses) == {"month", "entries", "next_cursor"}
+    assert set(expenses) == {"month", "entries", "next_cursor", "spent"}
     assert set(cards) == {"month", "spent", "to_pay", "payers"}
     assert set(moves) == {"month", "entries", "next_cursor", "people"}
 
@@ -5635,9 +5635,9 @@ def test_a_long_month_comes_in_pages_and_its_cards_apart(
     GIVEN November has 31 confirmed groceries of ৳100: Maruf's on the 1st,
           the oldest, and 30 of Rabbi's (owner) today
     WHEN  Rabbi reads the month, then the page after it; and the month's cards;
-          and both again for Maruf only
+          and the entries again for Maruf only
     THEN  he gets his 30 and a cursor, then Maruf's and none; ৳3,100 spent;
-          then Maruf's alone at once, and ৳100
+          then Maruf's alone at once, with ৳100
     """
     marufs, _ = ledger.record_groceries(
         session,
@@ -5661,7 +5661,6 @@ def test_a_long_month_comes_in_pages_and_its_cards_apart(
     cards = client.get("/api/v1/entries/summary").json()["data"]
     only_maruf = {"member_id": str(flat.maruf.id)}
     marufs_rows = client.get("/api/v1/entries", params=only_maruf).json()["data"]
-    marufs_cards = client.get("/api/v1/entries/summary", params=only_maruf)
 
     assert {each["member"]["name"] for each in first["entries"]} == {"Rabbi Hasan"}
     assert len(first["entries"]) == 30
@@ -5669,7 +5668,7 @@ def test_a_long_month_comes_in_pages_and_its_cards_apart(
     assert second["next_cursor"] is None
     assert cards["spent"]["total"] == "3100.00"
     assert [each["id"] for each in marufs_rows["entries"]] == [str(marufs.id)]
-    assert marufs_cards.json()["data"]["spent"]["total"] == "100.00"
+    assert marufs_rows["spent"]["total"] == "100.00"
 
 
 @pytest.mark.parametrize("cursor", ["", "nonsense", "MjAyNi0xMS0yMXx4fHk=", "৳"])
@@ -5706,7 +5705,7 @@ def test_another_homes_member_keeps_no_expense(
     GIVEN Karim (manager of "Old Fort") bought groceries there, and Rabbi
           ৳450 of them in Our Flat
     WHEN  Maruf (member of Our Flat) filters November by Karim
-    THEN  no expense is listed, and the cards say ৳0 spent
+    THEN  no expense is listed, and they come to ৳0
     """
     karim = member_of_old_fort(session)
     karim.role = Role.MANAGER
@@ -5718,11 +5717,10 @@ def test_another_homes_member_keeps_no_expense(
     only_karim = {"member_id": str(karim.id)}
 
     rows = client.get("/api/v1/entries", params=only_karim)
-    cards = client.get("/api/v1/entries/summary", params=only_karim)
 
-    assert (rows.status_code, cards.status_code) == (200, 200), cards.text
+    assert rows.status_code == 200, rows.text
     assert rows.json()["data"]["entries"] == []
-    assert cards.json()["data"]["spent"]["total"] == "0.00"
+    assert rows.json()["data"]["spent"]["total"] == "0.00"
 
 
 def test_expenses_are_asked_for_by_type_paid_from_and_status(
@@ -6112,9 +6110,6 @@ def test_another_homes_member_keeps_no_move(
 # Expenses asks for less, and stays fast (Phase 5, group 18).
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: Expenses asks for less, and stays fast"
-)
 def test_add_expenses_choices_are_names_only_and_a_filter_says_what_it_comes_to(
     client: TestClient,
     session: Session,
@@ -6158,7 +6153,11 @@ def test_add_expenses_choices_are_names_only_and_a_filter_says_what_it_comes_to(
         ],
     }
     assert month["spent"] is None
-    assert marufs["spent"] == {"total": "450.00", "groceries": "450.00", "bills": "0"}
+    assert marufs["spent"] == {
+        "total": "450.00",
+        "groceries": "450.00",
+        "bills": "0.00",
+    }
 
 
 def test_the_choices_are_only_our_homes(

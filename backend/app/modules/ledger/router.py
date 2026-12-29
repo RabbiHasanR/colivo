@@ -299,16 +299,15 @@ def month_summary(
     membership: CurrentMemberDep,
     session: SessionDep,
     clock: ClockDep,
-    filters: Annotated[ExpenseFilters, Depends()],
     month: date | None = None,
 ) -> SummaryOut:
-    """Expenses' cards: what the filters keep comes to, and what is to pay (B84).
+    """Expenses' cards: what the month spent, and what is to pay (B84).
 
     By its 1st; this month's when none is asked for.
     """
     now = clock()
     chosen = month_or_this(session, membership.home_id, month, now)
-    return service.month_summary(session, membership, chosen, now, filters)
+    return service.month_summary(session, membership, chosen, now)
 
 
 @router.get("/entries/{entry_id}")

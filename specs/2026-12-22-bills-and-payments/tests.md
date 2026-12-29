@@ -1307,8 +1307,8 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › Expenses asks once f
 
 ### B113 — One request for a filter
 
-- [x] T113.1 unit — a filter's first page says what its expenses come to, whatever the kind asked for (T84.1's and T84.2's cases, moved here from the summary)
-- [x] T113.2 unit — `spent` is null with no filter, and on the pages after the first (parameterised)
+- [x] T113.1 unit — a filter's first page says what its expenses come to, whatever the kind asked for (T84.1's and T84.2's cases, moved here from the summary) ✅
+- [x] T113.2 unit — `spent` is null with no filter, and on the pages after the first (parameterised) ✅
 - [x] T113.3 web unit — service: two filters chosen quickly show the last one's rows and cards (changed: one answer each)
 - [ ] T113.4 web — a tab with a filter on makes one request _(not selected: "a long month comes in pages" checks it)_
 

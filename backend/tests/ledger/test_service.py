@@ -73,6 +73,7 @@ from app.modules.ledger.schemas import (
     ReturnIn,
     SavedEntryOut,
     SpendableOut,
+    SpentOut,
     ToPaySummaryOut,
 )
 from tests.accounts.test_api import member_of_old_fort
@@ -11787,7 +11788,6 @@ def test_filters_and_the_cursor_work_together(
 @pytest.mark.parametrize(
     ("asked", "spent"),
     [
-        ({}, ("3000", "1950", "1050")),
         ({"member_id": MARUF}, ("600", "600", "0")),
         ({"source": PaidFrom.POCKET}, ("2100", "1050", "1050")),
         ({"source": PaidFrom.GROCERY_FUND}, ("450", "450", "0")),
@@ -11795,7 +11795,7 @@ def test_filters_and_the_cursor_work_together(
         ({"member_id": MARUF, "source": PaidFrom.GIVEN}, ("0", "0", "0")),
     ],
 )
-def test_a_summary_counts_what_its_filters_keep(
+def test_a_filters_first_page_says_what_its_expenses_come_to(
     session: Session,
     flat: Flat,
     funds: Funds,
@@ -11809,9 +11809,10 @@ def test_a_summary_counts_what_its_filters_keep(
           ৳1,050 of Internet from his pocket; Maruf's ৳800 from his, with
           ৳200 back confirmed and ৳100 more waiting; others wait or were
           rejected
-    WHEN  Hijam reads November's cards by who paid, paid from, status, or two
-          together
-    THEN  they count the confirmed ones kept, less their confirmed returns
+    WHEN  Hijam reads November's expenses by who paid, paid from, status, or
+          two together: all of them, the groceries, then the bills
+    THEN  each answer counts the confirmed ones kept, less their confirmed
+          returns, whichever kind it lists
     """
     an_expense_from_each_source(session, flat, funds, clock)
     wire_id = marufs_confirmed(session, flat, clock)
@@ -11821,15 +11822,17 @@ def test_a_summary_counts_what_its_filters_keep(
     more = a_return(session, flat.maruf, returned=Decimal("100.00"))
     service.record_return(session, flat.maruf, wire_id, more, clock())
 
-    summary = service.month_summary(
-        session, flat.hijam, NOVEMBER, clock(), filters_of(flat, asked)
-    )
+    kinds: list[ExpenseKind | None] = [None, EntryKind.GROCERY, EntryKind.BILL]
+    pages = [
+        service.month_entries(
+            session, flat.hijam, NOVEMBER, clock(), filters_of(flat, asked), kind
+        )
+        for kind in kinds
+    ]
 
-    assert (
-        summary.spent.total,
-        summary.spent.groceries,
-        summary.spent.bills,
-    ) == tuple(Decimal(each) for each in spent)
+    total, food, bills = (Decimal(each) for each in spent)
+    comes_to = SpentOut(total=total, groceries=food, bills=bills)
+    assert [page.spent for page in pages] == [comes_to] * 3
 
 
 @pytest.mark.parametrize(
@@ -11840,7 +11843,7 @@ def test_a_summary_counts_what_its_filters_keep(
         (EntryStatus.WITHDRAWN, ("450", "450", "0")),
     ],
 )
-def test_a_summary_of_a_status_that_doesnt_count_adds_the_amounts(
+def test_a_filter_on_a_status_that_doesnt_count_adds_the_amounts(
     session: Session,
     flat: Flat,
     funds: Funds,
@@ -11852,9 +11855,9 @@ def test_a_summary_of_a_status_that_doesnt_count_adds_the_amounts(
     GIVEN Maruf's groceries in November: ৳450 waiting, ৳300 rejected and ৳450
           withdrawn; his ৳100 of Internet, waiting; and his ৳800, confirmed,
           with a correction to ৳430 waiting
-    WHEN  Hijam reads November's cards for one of those statuses
-    THEN  they add up the amounts of its expenses, the correction not among
-          them, as it isn't in the list
+    WHEN  Hijam reads November's expenses of one of those statuses
+    THEN  the answer adds up their amounts, the correction not among them, as
+          it isn't in the list
     """
     maruf_waiting(session, flat, clock)
     refused = groceries(a_receipt(session, flat.maruf), amount=Decimal(300))
@@ -11871,24 +11874,48 @@ def test_a_summary_of_a_status_that_doesnt_count_adds_the_amounts(
     correction = a_correction(session, flat.maruf)
     service.record_correction(session, flat.maruf, wire_id, correction, clock())
 
-    summary = service.month_summary(
+    page = service.month_entries(
         session, flat.hijam, NOVEMBER, clock(), ExpenseFilters(status=status)
     )
 
-    assert (
-        summary.spent.total,
-        summary.spent.groceries,
-        summary.spent.bills,
-    ) == tuple(Decimal(each) for each in spent)
+    total, food, bills = (Decimal(each) for each in spent)
+    assert page.spent == SpentOut(total=total, groceries=food, bills=bills)
 
 
-def test_a_summary_names_everyone_who_paid_whatever_the_filters(
+@pytest.mark.parametrize("asked", ["no filter", "the page after a filter's first"])
+def test_no_other_page_says_what_its_expenses_come_to(
+    session: Session, flat: Flat, clock: MovableClock, asked: str
+) -> None:
+    """
+    GIVEN Rabbi (owner) bought groceries 31 times in November
+    WHEN  Hijam reads the month with no filter, or the page after the first of
+          Rabbi's
+    THEN  the answer doesn't say what they come to
+    """
+    rabbis_groceries(session, flat, clock, 31)
+
+    def read(filters: ExpenseFilters, cursor: str | None = None) -> EntriesOut:
+        return service.month_entries(
+            session, flat.hijam, NOVEMBER, clock(), filters, cursor=cursor
+        )
+
+    if asked == "no filter":
+        page = read(ExpenseFilters())
+    else:
+        rabbis = ExpenseFilters(member_id=flat.rabbi.id)
+        page = read(rabbis, read(rabbis).next_cursor)
+
+    assert page.entries != []
+    assert page.spent is None
+
+
+def test_a_summary_names_everyone_who_paid(
     session: Session, flat: Flat, clock: MovableClock
 ) -> None:
     """
     GIVEN in November Rabbi's (owner) groceries are confirmed and Maruf's
           rejected; the ones Hijam bought were deleted
-    WHEN  Hijam reads November's cards for his own expenses
+    WHEN  Hijam reads November's cards
     THEN  they name Maruf then Rabbi, not him
     """
     rabbis_groceries(session, flat, clock, 1)
@@ -11898,9 +11925,7 @@ def test_a_summary_names_everyone_who_paid_whatever_the_filters(
     why = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
     service.delete_entry(session, flat.rabbi, twice.id, why, clock())
 
-    summary = service.month_summary(
-        session, flat.hijam, NOVEMBER, clock(), ExpenseFilters(member_id=flat.hijam.id)
-    )
+    summary = service.month_summary(session, flat.hijam, NOVEMBER, clock())
 
     assert [(each.id, each.name) for each in summary.payers] == [
         (flat.maruf.id, "Maruf"),

@@ -704,13 +704,16 @@ class EntriesOut(BaseModel):
     entries: list[EntryRowOut]
     # Sent back for the next ones; none on the last page (Phase 5, B82).
     next_cursor: str | None
+    # What the filters' expenses come to, whatever the kind; only on their
+    # first page (Phase 5, B113).
+    spent: SpentOut | None
 
 
 class SummaryOut(BaseModel):
     """Expenses' cards, and who its Who paid filter lists (Phase 5, B84)."""
 
     month: date
-    # What the expenses the filters keep come to.
+    # The whole month's: a filter's come with its rows (B113).
     spent: SpentOut
     # What the month still has to pay, whatever the filters: To pay's total
     # and number of lines (B74).

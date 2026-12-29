@@ -4020,7 +4020,8 @@ def month_entries(
         cursor: The page before's, for the one after it.
 
     Returns:
-        The entries, and the next page's cursor.
+        The entries, the next page's cursor, and on a filter's first page
+        what its expenses come to, whatever the kind.
 
     Raises:
         HTTPException: 400 for a month the page doesn't offer, or a cursor
@@ -4032,32 +4033,29 @@ def month_entries(
         *kept_by(viewer.home_id, filters),
     ]
     page, next_cursor = page_of(session, wanted, cursor)
+    # The rows after the first page leave it as it is (Phase 5, B113).
+    says_spent = filters != NO_FILTERS and cursor is None
     return EntriesOut(
         month=month,
         entries=[*entries_out(session, page, viewer)],
         next_cursor=next_cursor,
+        spent=spent_in(session, viewer.home_id, month, filters) if says_spent else None,
     )
 
 
 def month_summary(
-    session: Session,
-    viewer: Membership,
-    month: date,
-    now: datetime,
-    filters: ExpenseFilters = NO_FILTERS,
+    session: Session, viewer: Membership, month: date, now: datetime
 ) -> SummaryOut:
-    """Expenses' cards for the filters chosen (Phase 5, B84).
+    """Expenses' cards for the whole month (Phase 5, B84, B113).
 
     Args:
         session: The database session.
         viewer: Who is asking.
         month: The 1st of the month.
         now: The current time.
-        filters: Who paid, paid from and status.
 
     Returns:
-        What they come to, what the month still has to pay, and who paid
-        its expenses.
+        What it spent, what it still has to pay, and who paid its expenses.
 
     Raises:
         HTTPException: 400 for a month the page doesn't offer.
@@ -4068,7 +4066,7 @@ def month_summary(
     members = members_of(session, viewer.home_id).values()
     return SummaryOut(
         month=month,
-        spent=spent_in(session, viewer.home_id, month, filters),
+        spent=spent_in(session, viewer.home_id, month),
         to_pay=to_pay_summary(*still_owed(session, viewer, month)),
         payers=[MemberRef(id=m.id, name=m.name) for m in members if m.id in paid],
     )
