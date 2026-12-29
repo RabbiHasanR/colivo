@@ -156,16 +156,17 @@ module('Acceptance | expenses', function (hooks) {
     //       to pay doesn't change; then the month's own totals are back
     worker.use(
       loggedInAs('owner'),
-      http.get('*/api/v1/entries/summary', ({ request }) => {
+      summaryApi({
+        spent: spent('1070.00', '360.00'),
+        to_pay: { total: '2500.00', count: 1 },
+        payers: [MARUF],
+      }),
+      http.get('*/api/v1/entries', ({ request }) => {
         const his = new URL(request.url).searchParams.has('member_id');
         return HttpResponse.json({
           success: true,
           message: 'Entries',
-          data: monthSummary({
-            spent: spent(his ? '450.00' : '1070.00', '360.00'),
-            to_pay: { total: '2500.00', count: 1 },
-            payers: [MARUF],
-          }),
+          data: entriesMonth({ spent: his ? spent('450.00', '360.00') : null }),
         });
       }),
     );
@@ -191,8 +192,8 @@ module('Acceptance | expenses', function (hooks) {
     // WHEN  Rabbi (owner) opens Expenses, whose end is on screen, chooses
     //       Maruf in Who paid, then opens Groceries
     // THEN  opening asks for the rows and the cards, once each, then for the
-    //       rows after the cursor; Maruf for his rows and his cards;
-    //       Groceries only for its rows
+    //       rows after the cursor; Maruf for his rows, which say what they
+    //       come to; Groceries only for its rows
     const log = requestLog();
     const his = entry({ status: 'confirmed' });
     const hijams = entry({ id: HIJAMS_ID, member: HIJAM, amount: '620.00' });
@@ -208,20 +209,11 @@ module('Acceptance | expenses', function (hooks) {
           data: entriesMonth({
             entries: [first ? hijams : his],
             next_cursor: first ? 'after=' : null,
+            spent: asked.has('member_id') ? spent('450.00') : null,
           }),
         });
       }),
-      http.get('*/api/v1/entries/summary', ({ request }) => {
-        const { searchParams } = new URL(request.url);
-        return HttpResponse.json({
-          success: true,
-          message: 'Entries',
-          data: monthSummary({
-            spent: spent(searchParams.get('member_id') ? '450.00' : '1070.00'),
-            payers: [HIJAM, MARUF],
-          }),
-        });
-      }),
+      summaryApi({ spent: spent('1070.00'), payers: [HIJAM, MARUF] }),
     );
 
     await visit('/expenses');
@@ -238,10 +230,7 @@ module('Acceptance | expenses', function (hooks) {
     log.clear();
 
     await select('[data-test-filter-member]', MARUF.id);
-    assert.deepEqual((await log.sent()).sort(), [
-      `GET entries/summary?member_id=${MARUF.id}`,
-      `GET entries?member_id=${MARUF.id}`,
-    ]);
+    assert.deepEqual(await log.sent(), [`GET entries?member_id=${MARUF.id}`]);
     assert.dom('[data-test-spent="total"]').includesText('৳450');
     assert.dom('[data-test-entry]').exists({ count: 1 });
     log.clear();
@@ -667,79 +656,76 @@ module('Acceptance | expenses', function (hooks) {
     assert.dom('[data-test-expense-bill]').includesText('Cook · ৳2,500 to pay');
   });
 
-  test.todo(
-    "acceptance: Expenses asks once for the form's choices and once for a filter, and a save reads no list",
-    async function (assert) {
-      // GIVEN Rabbi (owner) is on Expenses → Groceries; in December Maruf spent
-      //       ৳450
-      // WHEN  he opens + Add expense, chooses Household things and saves ৳360
-      //       of LED bulbs with a receipt; follows See it in All; then chooses
-      //       Maruf in Who paid
-      // THEN  the form asks for the choices and who can pay, and Household
-      //       things for nothing; the save is one request, still on Groceries;
-      //       All lists the bulbs; Maruf is one request, and the cards say ৳450
-      const log = requestLog();
-      const bulbs = entry({
-        kind: 'bill',
-        amount: '360.00',
-        member: HIJAM,
-        note: 'LED bulbs',
-        bill_name: 'LED bulbs',
-        status: 'confirmed',
-      });
-      worker.use(
-        log.handler,
-        loggedInAs('owner'),
-        ...uploadsApi(),
-        summaryApi({ payers: [MARUF] }),
-        http.get('*/api/v1/entries', ({ request }) => {
-          const { searchParams } = new URL(request.url);
-          return HttpResponse.json({
-            success: true,
-            message: 'Entries',
-            data: searchParams.has('member_id')
-              ? entriesMonth({ spent: spent('450.00') })
-              : entriesMonth({
-                  entries: searchParams.has('kind') ? [] : [bulbs],
-                }),
-          });
-        }),
-        payBillApi(({ id }) => {
-          bulbs.id = id;
-          return { ...bulbs, spent: spent('450.00', '360.00') };
-        }),
-      );
-      await visit('/expenses?tab=groceries');
-      log.clear();
+  test("acceptance: Expenses asks once for the form's choices and once for a filter, and a save reads no list", async function (assert) {
+    // GIVEN Rabbi (owner) is on Expenses → Groceries; in December Maruf spent
+    //       ৳450
+    // WHEN  he opens + Add expense, chooses Household things and saves ৳360
+    //       of LED bulbs with a receipt; follows See it in All; then chooses
+    //       Maruf in Who paid
+    // THEN  the form asks for the choices and who can pay, and Household
+    //       things for nothing; the save is one request, still on Groceries;
+    //       All lists the bulbs; Maruf is one request, and the cards say ৳450
+    const log = requestLog();
+    const bulbs = entry({
+      kind: 'bill',
+      amount: '360.00',
+      member: HIJAM,
+      note: 'LED bulbs',
+      bill_name: 'LED bulbs',
+      status: 'confirmed',
+    });
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...uploadsApi(),
+      summaryApi({ payers: [MARUF] }),
+      http.get('*/api/v1/entries', ({ request }) => {
+        const { searchParams } = new URL(request.url);
+        return HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: searchParams.has('member_id')
+            ? entriesMonth({ spent: spent('450.00') })
+            : entriesMonth({
+                entries: searchParams.has('kind') ? [] : [bulbs],
+              }),
+        });
+      }),
+      payBillApi(({ id }) => {
+        bulbs.id = id;
+        return { ...bulbs, spent: spent('450.00', '360.00') };
+      }),
+    );
+    await visit('/expenses?tab=groceries');
+    log.clear();
 
-      await click('[data-test-add-expense]');
-      assert.deepEqual((await log.sent()).sort(), [
-        'GET entries/choices',
-        'GET entries/spendable',
-      ]);
-      log.clear();
-      await click('[data-test-expense-for="household"]');
-      assert.deepEqual(await log.sent(), []);
-      await fillIn('[data-test-expense-note]', 'LED bulbs');
-      await fillIn('[data-test-expense-amount]', '360');
-      await triggerEvent('[data-test-receipt] input', 'change', {
-        files: [pngFile('receipt.png')],
-      });
-      log.clear();
+    await click('[data-test-add-expense]');
+    assert.deepEqual((await log.sent()).sort(), [
+      'GET entries/choices',
+      'GET entries/spendable',
+    ]);
+    log.clear();
+    await click('[data-test-expense-for="household"]');
+    assert.deepEqual(await log.sent(), []);
+    await fillIn('[data-test-expense-note]', 'LED bulbs');
+    await fillIn('[data-test-expense-amount]', '360');
+    await triggerEvent('[data-test-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    log.clear();
 
-      await click('[data-test-save-expense]');
-      assert.deepEqual(await log.sent(), ['POST entries/bills']);
-      assert.strictEqual(currentURL(), '/expenses?tab=groceries');
-      await click('[data-test-see-in-all]');
-      assert.strictEqual(currentURL(), '/expenses');
-      assert.dom(`[data-test-entry="${bulbs.id}"]`).includesText('LED bulbs');
-      log.clear();
+    await click('[data-test-save-expense]');
+    assert.deepEqual(await log.sent(), ['POST entries/bills']);
+    assert.strictEqual(currentURL(), '/expenses?tab=groceries');
+    await click('[data-test-see-in-all]');
+    assert.strictEqual(currentURL(), '/expenses');
+    assert.dom(`[data-test-entry="${bulbs.id}"]`).includesText('LED bulbs');
+    log.clear();
 
-      await select('[data-test-filter-member]', MARUF.id);
-      assert.deepEqual(await log.sent(), [`GET entries?member_id=${MARUF.id}`]);
-      assert.dom('[data-test-spent="total"]').includesText('৳450');
-    },
-  );
+    await select('[data-test-filter-member]', MARUF.id);
+    assert.deepEqual(await log.sent(), [`GET entries?member_id=${MARUF.id}`]);
+    assert.dom('[data-test-spent="total"]').includesText('৳450');
+  });
 
   for (const [page, url, reads] of [
     ['Expenses', '/expenses', ['GET entries', 'GET entries/summary', 'GET me']],

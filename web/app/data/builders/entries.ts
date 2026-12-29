@@ -94,8 +94,8 @@ function monthRead(
 
 /**
  * A month's latest groceries and bills paid, or the page after `cursor`: a
- * record per entry, and the month and the next cursor as the answer's meta
- * (B6; Phase 5, B82).
+ * record per entry, and as the answer's meta the month, the next cursor and,
+ * on a filter's first page, what it comes to (B6; Phase 5, B82, B113).
  */
 export function getEntries(query: ExpensesQuery = {}, cursor?: string) {
   const { path, types } = monthRead('entries', { ...query, cursor });
@@ -103,12 +103,12 @@ export function getEntries(query: ExpensesQuery = {}, cursor?: string) {
 }
 
 /**
- * The cards of the expenses asked for: a record per member who paid
- * something, and the rest as the answer's meta (Phase 5, B84). An entry
- * changes them, so they are marked stale with the entries.
+ * A month's cards: a record per member who paid something, and the rest as the
+ * answer's meta (Phase 5, B84). An entry changes them, so they are marked
+ * stale with the entries.
  */
-export function getSummary(query: ExpensesQuery = {}) {
-  const { path, types } = monthRead('entries/summary', query);
+export function getSummary(month?: string) {
+  const { path, types } = monthRead('entries/summary', { month });
   return readRequest(path, { resource: 'payer', list: 'payers' }, types);
 }
 

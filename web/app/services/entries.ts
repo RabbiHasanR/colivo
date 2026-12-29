@@ -133,19 +133,20 @@ const sameFilters = (one: EntryFilters, other: EntryFilters): boolean =>
   one.source === other.source &&
   one.status === other.status;
 
-/** What the API is asked for the cards, whichever the tab (Phase 5, B84). */
-const cardsOf = ({ month, member, source, status }: Asked): ExpensesQuery => ({
+/** What the API is asked for: a tab lists its own kind (Phase 5, B83). */
+const rowsOf = ({
   month,
+  tab,
+  member,
+  source,
+  status,
+}: Asked): ExpensesQuery => ({
+  month,
+  kind: kindOn(tab),
   member_id: member,
   source,
   status,
 });
-
-/** What it is asked for the rows: a tab lists its own kind (Phase 5, B83). */
-const rowsOf = (asked: Asked): ExpensesQuery => {
-  const { month, ...filters } = cardsOf(asked);
-  return { month, kind: kindOn(asked.tab), ...filters };
-};
 
 /** What Funds shows: a month, with its filters (Phase 5, B105). */
 interface MovesAsked extends MoveFilters {
@@ -174,20 +175,18 @@ export default class EntriesService extends Service {
 
   /**
    * The month on Expenses: its groceries and bills paid that were asked for,
-   * latest first, as far as they are loaded (B6; Phase 5, B82).
+   * latest first, as far as they are loaded (B6; Phase 5, B82), and what
+   * they come to with a filter on (B113).
    */
   @tracked month: EntriesMonth | null = null;
 
   /** What the month on Expenses spent and still has to pay (Phase 5, B84). */
   @tracked summary: MonthSummary | null = null;
 
-  /** The same of the expenses the filters keep; none with no filter. */
-  @tracked private filtered: MonthSummary | null = null;
-
   /** What Expenses was last asked for: its filters show it at once. */
   @tracked asked: Asked = NOTHING_ASKED;
 
-  /** What `month`, `summary` and `filtered` were read for. */
+  /** What `month` and `summary` were read for. */
   private shown: Asked | null = null;
 
   /** How many pages of `month` are loaded (Phase 5, B86). */
@@ -228,11 +227,11 @@ export default class EntriesService extends Service {
   private movePages = 0;
 
   /**
-   * The cards of the filters chosen, once they are read; the whole month's
-   * with none (Phase 5, B80, B84).
+   * What the expenses the filters keep come to, once they are read; the whole
+   * month's with none (Phase 5, B80, B113).
    */
-  get cards(): MonthSummary | null {
-    return this.filtered ?? this.summary;
+  get spent(): MonthSummary['spent'] | null {
+    return this.month?.spent ?? this.summary?.spent ?? null;
   }
 
   /** Read a month's entries and cards again (its 1st), or this month's (B6). */
@@ -274,6 +273,8 @@ export default class EntriesService extends Service {
     this.pages += 1;
     this.month = {
       ...more,
+      // Only the first page says what they come to.
+      spent: this.month.spent,
       entries: [...this.month.entries, ...more.entries],
     };
   }
@@ -288,17 +289,13 @@ export default class EntriesService extends Service {
     const { shown } = this;
     const anew = again || shown?.month !== asked.month;
     const listsRows = asked.tab !== 'to-pay';
-    const filters = listsRows && isFiltered(asked);
     const refiltered = anew || !shown || !sameFilters(shown, asked);
     try {
-      const [page, summary, filtered] = await Promise.all([
+      const [page, summary] = await Promise.all([
         listsRows && (refiltered || !this.month || shown.tab !== asked.tab)
           ? this.readPage(asked)
           : null,
-        anew || !this.summary ? this.readSummary({ month: asked.month }) : null,
-        filters && (refiltered || !this.filtered)
-          ? this.readSummary(cardsOf(asked))
-          : null,
+        anew || !this.summary ? this.readSummary(asked.month) : null,
       ]);
       // Something else was chosen meanwhile.
       if (this.asked !== asked) return;
@@ -306,7 +303,6 @@ export default class EntriesService extends Service {
       if (page) this.pages = 1;
       this.month = listsRows ? (page ?? this.month) : null;
       this.summary = summary ?? this.summary;
-      this.filtered = filters ? (filtered ?? this.filtered) : null;
     } catch (error) {
       if (this.asked !== asked) return;
       this.asked = shown ?? NOTHING_ASKED;
@@ -323,10 +319,10 @@ export default class EntriesService extends Service {
     return { ...meta, entries: [...content.data] };
   }
 
-  /** Read the cards of the expenses asked for (Phase 5, B84). */
-  private async readSummary(query: ExpensesQuery): Promise<MonthSummary> {
+  /** Read a month's cards (its 1st), or this month's (Phase 5, B84). */
+  private async readSummary(month?: string): Promise<MonthSummary> {
     const { content } = await this.store.request<Doc<MonthSummary['payers']>>(
-      getSummary(query),
+      getSummary(month),
     );
     const meta = content.meta as Omit<MonthSummary, 'payers'>;
     return {
@@ -340,7 +336,6 @@ export default class EntriesService extends Service {
     this.shown = null;
     this.month = null;
     this.summary = null;
-    this.filtered = null;
   }
 
   /** Expenses closed: its filters go too. */
@@ -536,22 +531,25 @@ export default class EntriesService extends Service {
   /**
    * The month on screen takes what an answer about it says it spent (B37) and
    * still has to pay (Phase 5, B93). A bill paid in another month may be one
-   * this month still had to pay, so its cards are read again. So are those of
-   * the filters chosen (B88).
+   * this month still had to pay, so its cards are read again. With a filter
+   * on, its first page is read for what it comes to now; the rows on screen
+   * stay (B114).
    */
   private async showSpent(saved: SavedEntry): Promise<void> {
     const { spent, to_pay } = saved;
     if (!spent) return;
-    const { summary, filtered, shown } = this;
+    const { summary, shown } = this;
     if (summary?.month === monthOf(saved.occurred_on)) {
       this.summary = { ...summary, spent, to_pay: to_pay ?? summary.to_pay };
     } else if (to_pay && shown) {
-      const now = await this.readSummary({ month: shown.month });
+      const now = await this.readSummary(shown.month);
       if (this.shown === shown) this.summary = now;
     }
-    if (!filtered || !shown) return;
-    const now = await this.readSummary(cardsOf(shown));
-    if (this.shown === shown) this.filtered = now;
+    if (!this.month || !shown || !isFiltered(shown)) return;
+    const now = await this.readPage(shown);
+    if (this.shown === shown && this.month) {
+      this.month = { ...this.month, spent: now.spent };
+    }
   }
 
   /**

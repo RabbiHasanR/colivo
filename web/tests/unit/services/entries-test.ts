@@ -1455,34 +1455,29 @@ module('Unit | Service | entries', function (hooks) {
     assert.strictEqual(funds.shown?.[1]?.holders[0]?.can_spend, '3000.00');
   });
 
-  /** The cards and the rows as the API answers each filter: `slow`'s last. */
+  /** The rows as the API answers each filter: `slow`'s last. */
   const answersByMember = (slow: string) => [
+    summaryApi({ spent: spent('1070.00') }),
     http.get('*/api/v1/entries', async ({ request }) => {
       const member = new URL(request.url).searchParams.get('member_id');
       if (member === slow) await delay(80);
-      const his = member === HIJAM.id ? hijams : entry();
+      const hijam = member === HIJAM.id;
       return HttpResponse.json({
         success: true,
         message: 'Entries',
-        data: entriesMonth({ entries: member ? [his] : [his, hijams] }),
-      });
-    }),
-    http.get('*/api/v1/entries/summary', async ({ request }) => {
-      const member = new URL(request.url).searchParams.get('member_id');
-      if (member === slow) await delay(80);
-      return HttpResponse.json({
-        success: true,
-        message: 'Entries',
-        data: monthSummary({
-          spent: spent(member === HIJAM.id ? '620.00' : '450.00'),
-        }),
+        data: member
+          ? entriesMonth({
+              entries: [hijam ? hijams : entry()],
+              spent: spent(hijam ? '620.00' : '450.00'),
+            })
+          : entriesMonth({ entries: [entry(), hijams] }),
       });
     }),
   ];
 
   test("two filters chosen quickly show the last one's rows and cards, whatever comes last", async function (assert) {
     // GIVEN Expenses shows December
-    // WHEN  Hijam then Maruf is chosen in Who paid, and Hijam's answers come
+    // WHEN  Hijam then Maruf is chosen in Who paid, and Hijam's answer comes
     //       after Maruf's
     // THEN  Maruf's rows and what he spent are on screen
     worker.use(...answersByMember(HIJAM.id));
@@ -1498,7 +1493,7 @@ module('Unit | Service | entries', function (hooks) {
       entries.month?.entries.map(({ id }) => id),
       [ENTRY_ID],
     );
-    assert.strictEqual(entries.cards?.spent.total, '450.00');
+    assert.strictEqual(entries.spent?.total, '450.00');
   });
 
   test('rows of the next page that come once another filter is on are left out', async function (assert) {
@@ -1573,45 +1568,87 @@ module('Unit | Service | entries', function (hooks) {
     });
   }
 
-  for (const [filtered, reads] of [
-    [true, [`GET entries/summary?member_id=${HIJAM.id}`]],
-    [false, []],
-  ] as Array<[boolean, string[]]>) {
-    test(`after a save, the cards are ${filtered ? 'read again once, for the filter on' : "the answer's, with no filter on"}`, async function (assert) {
-      // GIVEN Expenses shows December, for Hijam or for everyone
-      // WHEN  the owner saves ৳450 of groceries, the answer saying December
-      //       spent ৳1,070
-      // THEN  for Hijam his cards are read again, once; for everyone they
-      //       read ৳1,070 with nothing read
-      const log = requestLog();
-      const saved = entry({ status: 'confirmed', member: HIJAM });
-      worker.use(
-        log.handler,
-        entriesApi(entriesMonth({ entries: [hijams] })),
-        summaryApi({ spent: spent('620.00') }),
-        saveGroceriesApi(() => {
-          worker.use(
-            log.handler,
-            summaryApi({ spent: spent(filtered ? '1000.00' : '1.00') }),
-          );
-          return { ...saved, spent: spent('1070.00') };
-        }),
-      );
-      const entries = entriesService(this.owner);
-      await entries.openMonth();
-      if (filtered) await entries.filterBy('member', HIJAM.id);
-      log.clear();
+  test("after a save with no filter on, the cards are the answer's, with nothing read", async function (assert) {
+    // GIVEN Expenses shows December for everyone, ৳620 spent
+    // WHEN  the owner saves ৳450 of groceries, the answer saying December
+    //       spent ৳1,070
+    // THEN  the save is the only request, and the cards say ৳1,070
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ entries: [hijams] })),
+      summaryApi({ spent: spent('620.00') }),
+      saveGroceriesApi(() => ({
+        ...entry({ status: 'confirmed', member: HIJAM }),
+        spent: spent('1070.00'),
+      })),
+    );
+    const entries = entriesService(this.owner);
+    await entries.openMonth();
+    log.clear();
 
-      await entries.saveGroceries(groceries());
+    await entries.saveGroceries(groceries());
 
-      const sent = await log.sent();
-      assert.deepEqual(sent, ['POST entries/groceries', ...reads]);
-      assert.strictEqual(
-        entries.cards?.spent.total,
-        filtered ? '1000.00' : '1070.00',
-      );
+    assert.deepEqual(await log.sent(), ['POST entries/groceries']);
+    assert.strictEqual(entries.spent?.total, '1070.00');
+  });
+
+  test('after a save with a filter on, what it comes to is read again once, and the rows stay', async function (assert) {
+    // GIVEN Expenses shows December for Hijam, ৳1,120 in all: his ৳620, and
+    //       after Show more his ৳500 of the second page
+    // WHEN  the owner saves ৳450 of groceries Hijam bought
+    // THEN  only his first page is read again, once, for its ৳1,570; the
+    //       rows are the saved one and the two that were on screen
+    const log = requestLog();
+    const second = entry({
+      id: 'second',
+      member: HIJAM,
+      amount: '500.00',
+      occurred_on: '2026-12-02',
     });
-  }
+    let total = '1120.00';
+    worker.use(
+      log.handler,
+      summaryApi(),
+      http.get('*/api/v1/entries', ({ request }) => {
+        const more = new URL(request.url).searchParams.has('cursor');
+        return HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: entriesMonth({
+            entries: [more ? second : hijams],
+            next_cursor: more ? null : 'more',
+            spent: more ? null : spent(total),
+          }),
+        });
+      }),
+      saveGroceriesApi(() => {
+        total = '1570.00';
+        return {
+          ...entry({ status: 'confirmed', member: HIJAM }),
+          spent: spent('2000.00'),
+        };
+      }),
+    );
+    const entries = entriesService(this.owner);
+    await entries.openMonth();
+    await entries.filterBy('member', HIJAM.id);
+    await entries.showMore();
+    assert.strictEqual(entries.spent?.total, '1120.00');
+    log.clear();
+
+    await entries.saveGroceries(groceries());
+
+    assert.deepEqual(await log.sent(), [
+      'POST entries/groceries',
+      `GET entries?member_id=${HIJAM.id}`,
+    ]);
+    assert.strictEqual(entries.spent?.total, '1570.00');
+    assert.deepEqual(
+      entries.month?.entries.map(({ id }) => id),
+      [ENTRY_ID, hijams.id, 'second'],
+    );
+  });
 
   type Lookup = (name: string) => unknown;
   const contactsOf = (lookup: Lookup) =>

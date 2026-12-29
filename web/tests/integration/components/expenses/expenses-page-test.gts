@@ -43,16 +43,12 @@ import {
   entriesApi,
   entriesMonth,
   entry,
-  monthSummary,
   spendableApi,
   spends,
   spent,
   summaryApi,
 } from 'colivo-web/tests/helpers/entries';
-import type {
-  EntriesMonth,
-  MonthSummary,
-} from 'colivo-web/tests/helpers/entries';
+import type { EntriesMonth } from 'colivo-web/tests/helpers/entries';
 import ExpensesPage from 'colivo-web/components/expenses/expenses-page';
 
 const RABBI = { id: ME_ID, name: 'Rabbi Hasan' };
@@ -120,15 +116,17 @@ const texts = (selector: string) =>
 const cards = () => texts('[data-test-spent] [data-test-stat-value]');
 const notes = () => texts('[data-test-spent] [data-test-stat-note]');
 
-/** The cards as the server says them: what `spentOn` gives for the filters. */
-const summaryFor = (
-  spentOn: (asked: URLSearchParams) => MonthSummary['spent'],
+/** `entries` as the server sends them, with what `spentOn` gives for the filters. */
+const entriesFor = (
+  spentOn: (asked: URLSearchParams) => EntriesMonth['spent'],
+  entries: EntriesMonth['entries'] = [],
 ) =>
-  http.get('*/api/v1/entries/summary', ({ request }) =>
+  http.get('*/api/v1/entries', ({ request }) =>
     HttpResponse.json({
       success: true,
       message: 'Entries',
-      data: monthSummary({
+      data: entriesMonth({
+        entries,
         spent: spentOn(new URL(request.url).searchParams),
       }),
     }),
@@ -407,12 +405,14 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
       ['withdrawn', 'Withdrawn, not counted'],
     ] as const;
     worker.use(
-      entriesApi(),
-      summaryFor((asked) =>
-        ['waiting', 'rejected', 'withdrawn'].includes(asked.get('status') ?? '')
-          ? spent('450.00', '360.00')
-          : spent('620.00'),
-      ),
+      summaryApi({ spent: spent('620.00') }),
+      entriesFor((asked) => {
+        const status = asked.get('status');
+        if (!status) return null;
+        return status === 'confirmed'
+          ? spent('620.00')
+          : spent('450.00', '360.00');
+      }),
     );
     this.owner.lookup('service:session').me = me('owner');
     await this.owner.lookup('service:entries').readMonth();
@@ -439,11 +439,10 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
     }
     const page = new Page();
     worker.use(
-      entriesApi(entriesMonth({ entries: [vegetables, bulbs] })),
-      summaryFor((asked) =>
-        asked.get('member_id')
-          ? spent('0.00', '360.00')
-          : spent('620.00', '360.00'),
+      summaryApi({ spent: spent('620.00', '360.00') }),
+      entriesFor(
+        (asked) => (asked.get('member_id') ? spent('0.00', '360.00') : null),
+        [vegetables, bulbs],
       ),
       billsToPayApi(),
     );

@@ -1295,7 +1295,7 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › Expenses asks once f
 
 ### B110 — The kind
 
-- [x] T110.1 web integration — Paid to lists "Rahima (Cook)"; someone who left since shows by name alone
+- [x] T110.1 web integration — Paid to lists "Rahima (Cook)"; someone who left since shows by name alone ✅
 
 ### B111 — Our own changes
 
@@ -1309,12 +1309,12 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › Expenses asks once f
 
 - [x] T113.1 unit — a filter's first page says what its expenses come to, whatever the kind asked for (T84.1's and T84.2's cases, moved here from the summary) ✅
 - [x] T113.2 unit — `spent` is null with no filter, and on the pages after the first (parameterised) ✅
-- [x] T113.3 web unit — service: two filters chosen quickly show the last one's rows and cards (changed: one answer each)
+- [x] T113.3 web unit — service: two filters chosen quickly show the last one's rows and cards (changed: one answer each) ✅
 - [ ] T113.4 web — a tab with a filter on makes one request _(not selected: "a long month comes in pages" checks it)_
 
 ### B114 — Saves with a filter on
 
-- [x] T114.1 web unit — service: after a save the cards are read again once, with a second page loaded too, and the rows stay (changes "after a save, the cards are read again once, for the filter on")
+- [x] T114.1 web unit — service: after a save the cards are read again once, with a second page loaded too, and the rows stay (changes "after a save, the cards are read again once, for the filter on"; its no-filter case is now a test of its own) ✅
 
 ### B115 — The tab stays
 
@@ -1357,5 +1357,12 @@ Web:
 - `add-expense` acceptance: "Add expense asks only for what the choice needs, and a save makes one request" (the choices instead of the contacts and our bills).
 - `bills-to-pay` acceptance: "the owner adds the cook's bill, not paid yet, and marks it paid" stays on To pay, where the bill is gone, then opens All, where the payment is; the Estimated line (T116.2).
 - `services/entries`: T113.3 and T114.1.
+
+Found while building, approved by the user (29 Dec 2026):
+
+- `expenses` acceptance: "the first three cards follow the filters", and `expenses-page`: "with Waiting, Rejected or Withdrawn chosen…" and "on To pay, which hides the filters…". Same checks; the mock server sends a filter's total with the rows (B113).
+- `add-groceries`: "someone new to pay is offered…" lists "Rahima Begum (Cook)" (B110).
+
+Cases added while building: T116.3 also saves household things from the pocket, which change no bill to pay; T116.4 also has a bill added, whose message stands when the bills to pay can't be read.
 
 Any other test found to need a change while building is brought to the user first.

@@ -151,9 +151,9 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
    * the expenses it keeps come to (B80). To pay has no filters.
    */
   get spent(): MonthSummary['spent'] {
-    const { cards, summary } = this.entries;
-    const shown = this.showsToPay ? summary : cards;
-    return shown?.spent ?? { total: '0', groceries: '0', bills: '0' };
+    const { spent, summary } = this.entries;
+    const shown = this.showsToPay ? summary?.spent : spent;
+    return shown ?? { total: '0', groceries: '0', bills: '0' };
   }
 
   /** Why what the filters keep isn't counted, if it isn't (B81). */
