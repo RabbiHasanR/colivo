@@ -6405,13 +6405,64 @@
         }
       }
     },
+    "/api/v1/entries/choices": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Expense Choices",
+        "description": "Whom an expense can be paid to, and our bills, for Add expense (B107).",
+        "operationId": "expense_choices_api_v1_entries_choices_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_ChoicesOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/summary": {
       "get": {
         "tags": [
           "Ledger"
         ],
         "summary": "Month Summary",
-        "description": "Expenses' cards: what the filters keep comes to, and what is to pay (B84).\n\nBy its 1st; this month's when none is asked for.",
+        "description": "Expenses' cards: what the month spent, and what is to pay (B84).\n\nBy its 1st; this month's when none is asked for.",
         "operationId": "month_summary_api_v1_entries_summary_get",
         "parameters": [
           {
@@ -6429,61 +6480,6 @@
                 }
               ],
               "title": "Month"
-            }
-          },
-          {
-            "name": "member_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Member Id"
-            }
-          },
-          {
-            "name": "source",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/PaidFrom"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Source"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "waiting",
-                    "confirmed",
-                    "rejected",
-                    "withdrawn"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Status"
             }
           },
           {
@@ -7934,6 +7930,48 @@
         "title": "BillCategoryRef",
         "description": "The bill category a bill or a bill paid is for."
       },
+      "BillChoiceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "starting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StartingBill"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayeeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "starting",
+          "paid_to"
+        ],
+        "title": "BillChoiceOut",
+        "description": "One of our bills, as Add expense's Bill list needs it (Phase 5, B107)."
+      },
       "BillClass": {
         "type": "string",
         "enum": [
@@ -9198,6 +9236,31 @@
         "title": "Channel",
         "description": "How a message reaches a person."
       },
+      "ChoicesOut": {
+        "properties": {
+          "payees": {
+            "items": {
+              "$ref": "#/components/schemas/PayeeOut"
+            },
+            "type": "array",
+            "title": "Payees"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/BillChoiceOut"
+            },
+            "type": "array",
+            "title": "Bills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payees",
+          "bills"
+        ],
+        "title": "ChoicesOut",
+        "description": "What Add expense and the edit forms choose from, each A to Z (B107)."
+      },
       "CodeErrorOut": {
         "properties": {
           "reason": {
@@ -10053,13 +10116,24 @@
               }
             ],
             "title": "Next Cursor"
+          },
+          "spent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "month",
           "entries",
-          "next_cursor"
+          "next_cursor",
+          "spent"
         ],
         "title": "EntriesOut",
         "description": "A page of a month's groceries and bills paid, latest first (B6, B82)."
@@ -14705,6 +14779,30 @@
         "title": "PaidToRef",
         "description": "Whom a bill was paid to (FR-111)."
       },
+      "PayeeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HomeContactKind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "title": "PayeeOut",
+        "description": "Whom an expense can be paid to: only what a drop-down shows (B107)."
+      },
       "PaymentMethod": {
         "type": "string",
         "enum": [
@@ -16983,6 +17081,48 @@
           "message"
         ],
         "title": "StandardResponse[ChangeRequestOut]"
+      },
+      "StandardResponse_ChoicesOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChoicesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[ChoicesOut]"
       },
       "StandardResponse_CodeErrorOut_": {
         "properties": {

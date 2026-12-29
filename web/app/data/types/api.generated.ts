@@ -1841,6 +1841,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entries/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Expense Choices
+         * @description Whom an expense can be paid to, and our bills, for Add expense (B107).
+         */
+        get: operations["expense_choices_api_v1_entries_choices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/entries/summary": {
         parameters: {
             query?: never;
@@ -1850,7 +1870,7 @@ export interface paths {
         };
         /**
          * Month Summary
-         * @description Expenses' cards: what the filters keep comes to, and what is to pay (B84).
+         * @description Expenses' cards: what the month spent, and what is to pay (B84).
          *
          *     By its 1st; this month's when none is asked for.
          */
@@ -2283,6 +2303,21 @@ export interface components {
             name: string;
             bill_class: components["schemas"]["BillClass"];
             starting: components["schemas"]["StartingBill"] | null;
+        };
+        /**
+         * BillChoiceOut
+         * @description One of our bills, as Add expense's Bill list needs it (Phase 5, B107).
+         */
+        BillChoiceOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            starting: components["schemas"]["StartingBill"] | null;
+            paid_to: components["schemas"]["PayeeOut"] | null;
         };
         /**
          * BillClass
@@ -2729,6 +2764,16 @@ export interface components {
          */
         Channel: "sms" | "email";
         /**
+         * ChoicesOut
+         * @description What Add expense and the edit forms choose from, each A to Z (B107).
+         */
+        ChoicesOut: {
+            /** Payees */
+            payees: components["schemas"]["PayeeOut"][];
+            /** Bills */
+            bills: components["schemas"]["BillChoiceOut"][];
+        };
+        /**
          * CodeErrorOut
          * @description The ``data`` of a refused code: why, and what the person can do next.
          */
@@ -3102,6 +3147,7 @@ export interface components {
             entries: components["schemas"]["EntryRowOut"][];
             /** Next Cursor */
             next_cursor: string | null;
+            spent: components["schemas"]["SpentOut"] | null;
         };
         /**
          * EntryField
@@ -4827,6 +4873,20 @@ export interface components {
             name: string;
         };
         /**
+         * PayeeOut
+         * @description Whom an expense can be paid to: only what a drop-down shows (B107).
+         */
+        PayeeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            kind: components["schemas"]["HomeContactKind"];
+        };
+        /**
          * PaymentMethod
          * @description How money was paid to a holder (FR-16).
          * @enum {string}
@@ -5670,6 +5730,16 @@ export interface components {
             /** Message */
             message: string;
             data?: components["schemas"]["ChangeRequestOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
+        /** StandardResponse[ChoicesOut] */
+        StandardResponse_ChoicesOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["ChoicesOut"] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -10004,13 +10074,41 @@ export interface operations {
             };
         };
     };
+    expense_choices_api_v1_entries_choices_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_ChoicesOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     month_summary_api_v1_entries_summary_get: {
         parameters: {
             query?: {
                 month?: string | null;
-                member_id?: string | null;
-                source?: components["schemas"]["PaidFrom"] | null;
-                status?: ("waiting" | "confirmed" | "rejected" | "withdrawn") | null;
             };
             header?: {
                 "X-Colivo-Home"?: string | null;
