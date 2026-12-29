@@ -1278,14 +1278,14 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › Expenses asks once f
 
 ### B107 — The choices
 
-- [x] T107.1 unit — `test_the_choices_name_current_contacts_and_our_bills` (A to Z; not a contact who left nor a removed bill)
-- [x] T107.2 unit — `test_a_bill_whose_usual_contact_left_starts_with_no_one`
+- [x] T107.1 unit — `test_the_choices_name_current_contacts_and_our_bills` (A to Z; not a contact who left nor a removed bill) ✅
+- [x] T107.2 unit — `test_a_bill_whose_usual_contact_left_starts_with_no_one` ✅
 - [ ] T107.3 integration — its exact fields _(not selected: in the acceptance test)_
 
 ### B108 — Who sees what
 
-- [x] T108.1 unit — `test_the_landlord_is_a_choice_for_the_owner_and_managers_only` (parameterised over the three roles; Landlord rent still names them, as To pay does)
-- [x] T108.2 integration — another home's contacts and bills are never in it
+- [x] T108.1 unit — `test_the_landlord_is_a_choice_for_the_owner_and_managers_only` (parameterised over the three roles; Landlord rent still names them, as To pay does) ✅
+- [x] T108.2 integration — another home's contacts and bills are never in it ✅
 
 ### B109 — What the form asks for
 
@@ -1334,7 +1334,7 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › Expenses asks once f
 - [x] T117.2 unit — `test_an_earlier_bill_is_listed_while_something_is_left` (parameterised: part paid, paid in full by a waiting payment, that payment rejected, removed) ✅ _(pins what it did before the change: every case passed on its first run)_
 - [x] T117.3 unit — `test_reading_the_contacts_takes_the_same_queries_however_many` (each with phones, bills and documents) ✅
 - [x] T117.4 unit — `test_reading_our_bills_takes_the_same_queries_however_many` ✅
-- [x] T117.5 unit — the choices take the same queries however many contacts and bills _(built with B107, which adds them)_
+- [x] T117.5 unit — the choices take the same queries however many contacts and bills _(built with B107, which adds them)_ ✅
 
 ### Choices (approved at Gate 2)
 

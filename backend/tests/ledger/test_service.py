@@ -12572,3 +12572,124 @@ def test_each_filter_keeps_only_its_moves(
 
     assert {names[each.id] for each in moves.entries} == kept
     assert len(moves.people) == 3
+
+
+# Expenses asks for less, and stays fast (Phase 5, group 18).
+
+
+def test_the_choices_name_current_contacts_and_our_bills(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rahima Begum (cook) and "karim store" (other) are contacts, and a
+          caretaker who left; our bills are Wi-Fi, "cook", paid to Rahima, and a
+          removed one
+    WHEN  Rabbi (owner) reads Add expense's choices
+    THEN  they are Karim's store and Rahima with their kinds, then cook with
+          Rahima as its usual payee and Wi-Fi with none, A to Z
+    """
+    home_id = flat.rabbi.home_id
+    rahima = a_contact(session, home_id)
+    a_contact(session, home_id, "karim store", HomeContactKind.OTHER)
+    left = date(2026, 11, 20)
+    a_contact(session, home_id, "Asma", HomeContactKind.CARETAKER, ended_on=left)
+    a_category(session, home_id, "Wi-Fi")
+    a_category(session, home_id, "cook", paid_to_contact_id=rahima.id)
+    a_category(session, home_id, "Dish line", archived_at=clock())
+
+    choices = service.expense_choices(session, flat.rabbi)
+
+    assert [(each.name, each.kind) for each in choices.payees] == [
+        ("karim store", "other"),
+        ("Rahima Begum", "cook"),
+    ]
+    assert [
+        (each.name, each.paid_to and each.paid_to.name) for each in choices.bills
+    ] == [("cook", "Rahima Begum"), ("Wi-Fi", None)]
+
+
+def test_a_bill_whose_usual_contact_left_starts_with_no_one(
+    session: Session, flat: Flat
+) -> None:
+    """
+    GIVEN Cook is usually paid to Rahima, who left
+    WHEN  Rabbi (owner) reads Add expense's choices
+    THEN  Cook is there, with no usual payee
+    """
+    home_id = flat.rabbi.home_id
+    rahima = a_contact(session, home_id, ended_on=date(2026, 11, 20))
+    a_category(session, home_id, paid_to_contact_id=rahima.id)
+
+    [cook] = service.expense_choices(session, flat.rabbi).bills
+
+    assert (cook.name, cook.paid_to) == ("Cook", None)
+
+
+@pytest.mark.parametrize(
+    ("reader", "payees"),
+    [
+        ("the owner", ["Mr. Karim", "Rahima Begum"]),
+        ("a manager", ["Mr. Karim", "Rahima Begum"]),
+        ("a member", ["Rahima Begum"]),
+    ],
+)
+def test_the_landlord_is_a_choice_for_the_owner_and_managers_only(
+    session: Session, flat: Flat, reader: str, payees: list[str]
+) -> None:
+    """
+    GIVEN Mr. Karim is the landlord, whom Landlord rent is usually paid to, and
+          Rahima Begum the cook
+    WHEN  Rabbi (owner), Hijam (manager) or Maruf (member) reads the choices
+    THEN  Mr. Karim is among the payees for Rabbi and Hijam only; Landlord rent
+          names him to all three, as To pay does
+    """
+    home_id = flat.rabbi.home_id
+    karim = a_contact(session, home_id, "Mr. Karim", HomeContactKind.LANDLORD)
+    a_contact(session, home_id)
+    a_category(
+        session,
+        home_id,
+        "Landlord rent",
+        BillClass.RENT,
+        starting=StartingBill.LANDLORD_RENT,
+        paid_to_contact_id=karim.id,
+    )
+    readers = {
+        "the owner": flat.rabbi,
+        "a manager": flat.hijam,
+        "a member": flat.maruf,
+    }
+
+    choices = service.expense_choices(session, readers[reader])
+
+    assert [each.name for each in choices.payees] == payees
+    [rent] = choices.bills
+    assert rent.starting == StartingBill.LANDLORD_RENT
+    assert rent.paid_to is not None
+    assert rent.paid_to.name == "Mr. Karim"
+
+
+def test_the_choices_take_the_same_queries_however_many(
+    session: Session, flat: Flat
+) -> None:
+    """
+    GIVEN the Cook bill, usually paid to Rahima
+    WHEN  the home has 4 more bills, each usually paid to someone else, and
+          Rabbi (owner) reads the choices again
+    THEN  reading them takes as many queries as before
+    """
+    home_id = flat.rabbi.home_id
+
+    def read() -> object:
+        return service.expense_choices(session, flat.rabbi)
+
+    def add(name: str) -> None:
+        payee = a_contact(session, home_id, f"{name} payee")
+        a_category(session, home_id, name, paid_to_contact_id=payee.id)
+
+    add("Cook")
+    before = queries_of(session, read)
+    for name in ("Gas", "Internet", "Water", "Garbage"):
+        add(name)
+
+    assert queries_of(session, read) == before

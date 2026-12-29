@@ -6159,3 +6159,31 @@ def test_add_expenses_choices_are_names_only_and_a_filter_says_what_it_comes_to(
     }
     assert month["spent"] is None
     assert marufs["spent"] == {"total": "450.00", "groceries": "450.00", "bills": "0"}
+
+
+def test_the_choices_are_only_our_homes(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Rahima cooks for Our Flat, which has the Cook bill; "Old Fort" has
+          its own cook, Salma, and an Internet bill
+    WHEN  Maruf (member of Our Flat) reads Add expense's choices
+    THEN  they are Rahima and Cook only
+    """
+    karim = member_of_old_fort(session)
+    a_contact(session, flat.maruf.home_id)
+    a_category(session, flat.maruf.home_id)
+    a_contact(session, karim.home_id, "Salma")
+    a_category(session, karim.home_id, "Internet")
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries/choices")
+
+    assert response.status_code == 200, response.text
+    choices = response.json()["data"]
+    assert [each["name"] for each in choices["payees"]] == ["Rahima Begum"]
+    assert [each["name"] for each in choices["bills"]] == ["Cook"]

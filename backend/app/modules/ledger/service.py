@@ -129,6 +129,7 @@ from app.modules.ledger.models import (
 )
 from app.modules.ledger.schemas import (
     BillCategoryRef,
+    BillChoiceOut,
     BillCorrectionIn,
     BillEditIn,
     BillIn,
@@ -141,6 +142,7 @@ from app.modules.ledger.schemas import (
     BillRemoveIn,
     BillStatus,
     BillsToPayOut,
+    ChoicesOut,
     ConfirmEntryIn,
     CorrectionIn,
     DeleteIn,
@@ -174,6 +176,7 @@ from app.modules.ledger.schemas import (
     PaidOut,
     PaidToFields,
     PaidToRef,
+    PayeeOut,
     PendingCorrectionOut,
     RefundIn,
     RejectIn,
@@ -4068,6 +4071,54 @@ def month_summary(
         spent=spent_in(session, viewer.home_id, month, filters),
         to_pay=to_pay_summary(*still_owed(session, viewer, month)),
         payers=[MemberRef(id=m.id, name=m.name) for m in members if m.id in paid],
+    )
+
+
+def expense_choices(session: Session, viewer: Membership) -> ChoicesOut:
+    """Whom an expense can be paid to, and our bills: Add expense (B107).
+
+    Two queries, whatever the number of contacts and bills.
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+
+    Returns:
+        The current contacts and our bills, each A to Z.
+    """
+    contacts = session.exec(
+        select(Contact)
+        .where(Contact.home_id == viewer.home_id, col(Contact.ended_on).is_(None))
+        .order_by(func.lower(Contact.name))
+    ).all()
+    payees = {
+        each.id: PayeeOut(id=each.id, name=each.name, kind=each.kind)
+        for each in contacts
+    }
+    bills = session.exec(
+        select(BillCategory)
+        .where(
+            BillCategory.home_id == viewer.home_id,
+            col(BillCategory.archived_at).is_(None),
+        )
+        .order_by(func.lower(BillCategory.name))
+    ).all()
+    return ChoicesOut(
+        # A member doesn't get the landlord, as on Contacts (B108).
+        payees=[
+            each
+            for each in payees.values()
+            if viewer.role in STAFF or each.kind != HomeContactKind.LANDLORD
+        ],
+        bills=[
+            BillChoiceOut(
+                id=each.id,
+                name=each.name,
+                starting=each.starting,
+                paid_to=each.paid_to_contact_id and payees.get(each.paid_to_contact_id),
+            )
+            for each in bills
+        ],
     )
 
 

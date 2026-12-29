@@ -29,6 +29,7 @@ from app.modules.ledger.schemas import (
     BillPaymentIn,
     BillRemoveIn,
     BillsToPayOut,
+    ChoicesOut,
     ConfirmEntryIn,
     CorrectionIn,
     DeleteIn,
@@ -284,6 +285,13 @@ def spendable_by(
 ) -> list[MemberSpendableOut]:
     """Who can pay and what each can spend now, for Add expense (B60, B89)."""
     return service.spendable_by(session, membership.home_id)
+
+
+# Before /entries/{entry_id} too, as "updates".
+@router.get("/entries/choices")
+def expense_choices(membership: CurrentMemberDep, session: SessionDep) -> ChoicesOut:
+    """Whom an expense can be paid to, and our bills, for Add expense (B107)."""
+    return service.expense_choices(session, membership)
 
 
 @router.get("/entries/summary")

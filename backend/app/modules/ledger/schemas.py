@@ -22,6 +22,7 @@ from app.modules.accounts.contact import phone_alone
 from app.modules.accounts.models import Role
 from app.modules.bills.models import BillClass, StartingBill
 from app.modules.bills.schemas import BillPaidToOut, NewBillIn
+from app.modules.contacts.models import HomeContactKind
 from app.modules.ledger.constants import (
     ITEM_NAME_MAX,
     ITEMS_MAX,
@@ -529,6 +530,32 @@ class PaidToRef(BaseModel):
 
     id: uuid.UUID
     name: str
+
+
+class PayeeOut(BaseModel):
+    """Whom an expense can be paid to: only what a drop-down shows (B107)."""
+
+    id: uuid.UUID
+    name: str
+    kind: HomeContactKind
+
+
+class BillChoiceOut(BaseModel):
+    """One of our bills, as Add expense's Bill list needs it (Phase 5, B107)."""
+
+    id: uuid.UUID
+    name: str
+    # What it is, for the bills every home starts with.
+    starting: StartingBill | None
+    # Whom it is usually paid to; none when no one is, or they left.
+    paid_to: PayeeOut | None
+
+
+class ChoicesOut(BaseModel):
+    """What Add expense and the edit forms choose from, each A to Z (B107)."""
+
+    payees: list[PayeeOut]
+    bills: list[BillChoiceOut]
 
 
 class PendingCorrectionOut(BaseModel):
