@@ -1390,10 +1390,10 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › Funds opens with two re
 
 ### B120 — The month's totals
 
-- [x] T120.1 unit — what went in, was spent and was refunded, by fund (six tests of the funds' totals, now read from the moves)
-- [x] T120.2 unit — the totals are the same whatever the filters (parameterised: fund, person)
-- [x] T120.3 unit — no totals on the pages after the first
-- [x] T120.4 unit — a save answers the totals of its entry's month, for the funds it changed; a new expense answers none
+- [x] T120.1 unit — what went in, was spent and was refunded, by fund (six tests of the funds' totals, now read from the moves) ✅
+- [x] T120.2 unit — the totals are the same whatever the filters (parameterised: fund, person) ✅
+- [x] T120.3 unit — no totals on the pages after the first ✅
+- [x] T120.4 unit — a save answers the totals of its entry's month, for the funds it changed; a new expense answers none ✅
 - [x] T120.5 web integration — a fund's card reads its line from the month's totals
 - [x] T120.6 web unit — service: the totals on screen take a save's answer, stay as they are when it is of another month, and stay when more rows load (parameterised)
 - [x] T120.7 web unit — service: once the totals changed, Funds reads its moves when next opened (parameterised: money put in and confirmed; an expense paid from a fund)

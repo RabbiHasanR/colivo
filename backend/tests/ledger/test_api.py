@@ -5622,7 +5622,7 @@ def test_a_months_lists_send_only_what_their_rows_need(
     assert (set(paid), set(put_in)) == (ROW_FIELDS, ROW_FIELDS)
     assert set(expenses) == {"month", "entries", "next_cursor", "spent"}
     assert set(cards) == {"month", "spent", "to_pay", "payers"}
-    assert set(moves) == {"month", "entries", "next_cursor", "people"}
+    assert set(moves) == {"month", "entries", "next_cursor", "people", "totals"}
 
 
 # A long month comes in pages (Phase 5, group 14).

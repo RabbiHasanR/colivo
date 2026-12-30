@@ -52,6 +52,7 @@ from app.modules.ledger.schemas import (
     FundInCorrectionIn,
     FundInEditIn,
     FundInIn,
+    FundTotalsOut,
     GiveIn,
     GroceryCorrectionIn,
     GroceryEditIn,
@@ -1902,6 +1903,16 @@ def test_a_funds_holders_are_its_keepers_then_the_owner_and_managers_each_a_to_z
     ]
 
 
+def totals_in(
+    session: Session, viewer: Membership, month: date, now: datetime
+) -> list[FundTotalsOut]:
+    """What each fund took in, spent and refunded in a month, the grocery fund
+    first, as ``viewer``'s Funds says it."""
+    totals = service.month_moves(session, viewer, month, now).totals
+    assert totals is not None
+    return totals
+
+
 def test_the_months_money_put_in_and_spends_are_listed_with_totals(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
@@ -1940,9 +1951,9 @@ def test_the_months_money_put_in_and_spends_are_listed_with_totals(
         ("Maruf", Decimal("2000.00"), EntryStatus.WAITING),
         ("Shusil", Decimal("1000.00"), EntryStatus.CONFIRMED),
     ]
-    assert grocery.put_in_total == Decimal("1000.00")
     assert [each.shared_part for each in grocery.spent] == [Decimal("300.00")]
-    assert grocery.spent_total == Decimal("300.00")
+    [came_to, _] = totals_in(session, flat.maruf, date(2026, 11, 1), clock())
+    assert (came_to.put_in, came_to.spent) == (1000, 300)
 
 
 @pytest.mark.parametrize(
@@ -2972,7 +2983,8 @@ def test_spent_from_the_fund_lists_spends_of_held_cash_only(
     assert [(each.member.name, each.shared_part) for each in grocery.spent] == [
         ("Rabbi Hasan", 300)
     ]
-    assert grocery.spent_total == 720
+    [came_to, _] = totals_in(session, flat.rabbi, date(2026, 11, 1), clock())
+    assert came_to.spent == 720
 
 
 def handover(fund_id: uuid.UUID, holder: Membership, **changes: Any) -> HandoverIn:
@@ -5097,15 +5109,15 @@ def test_a_move_between_the_funds_answers_both(
     ]
 
 
-def test_an_entry_dated_last_month_answers_that_months_funds(
+def test_a_save_answers_its_months_totals_for_the_funds_it_changed(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
     """
     GIVEN "Our Flat" starts in October 2026, and Rabbi put ৳2,000 in the
           grocery fund today, in November
     WHEN  he records ৳300 more, put in on 31 October
-    THEN  the fund in the answer lists October's ৳300 put in, and holds
-          ৳2,300 now
+    THEN  the answer has the grocery fund alone, which holds ৳2,300 now, and
+          its October: ৳300 put in
     """
     home = session.get_one(Home, flat.home_id)
     home.first_month = date(2026, 10, 1)
@@ -5122,7 +5134,15 @@ def test_an_entry_dated_last_month_answers_that_months_funds(
     entry, _ = service.record_fund_in(session, flat.rabbi, late, clock())
 
     assert entry.funds is not None
-    assert [(fund.put_in_total, fund.total) for fund in entry.funds] == [(300, 2300)]
+    assert [(fund.id, fund.total) for fund in entry.funds] == [(funds.grocery.id, 2300)]
+    assert entry.totals == [
+        FundTotalsOut(
+            fund_id=funds.grocery.id,
+            put_in=Decimal(300),
+            spent=Decimal(0),
+            refunded=Decimal(0),
+        )
+    ]
 
 
 def hijam_records_marufs_1000(
@@ -5974,7 +5994,8 @@ def test_a_bill_paid_from_held_cash_shows_in_the_home_funds_spent(
     [_, home_fund] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
 
     assert [entry.id for entry in home_fund.spent] == [paid.id]
-    assert home_fund.spent_total == Decimal("1000.00")
+    [_, came_to] = totals_in(session, flat.rabbi, date(2026, 11, 1), clock())
+    assert came_to.spent == 1000
 
 
 def test_the_owner_changes_a_bills_amount_due_date_and_note_and_the_history_keeps_both(
@@ -11270,7 +11291,7 @@ def test_a_fund_says_what_it_refunded_in_the_month(
     GIVEN "Our Flat" starts in October 2026; Rabbi (owner) refunded Hijam
           ৳100 of the home fund on 31 October and ৳2,000 in November, both
           confirmed, and Maruf ৳300 in November, waiting for him
-    WHEN  November's funds are read
+    WHEN  November's moves are read
     THEN  the home fund refunded ৳2,000, and the grocery fund nothing
     """
     home = session.get_one(Home, flat.home_id)
@@ -11291,9 +11312,9 @@ def test_a_fund_says_what_it_refunded_in_the_month(
     for refund in (october, november):
         confirm(session, flat.hijam, refund.id, clock())
 
-    [grocery, home_fund] = service.home_funds(session, flat.maruf, NOVEMBER, clock())
+    [grocery, home_fund] = totals_in(session, flat.maruf, NOVEMBER, clock())
 
-    assert (grocery.refunded_total, home_fund.refunded_total) == (0, 2000)
+    assert (grocery.refunded, home_fund.refunded) == (0, 2000)
 
 
 def test_spent_from_a_fund_counts_money_given_and_less_returns(
@@ -11331,7 +11352,7 @@ def test_spent_from_a_fund_counts_money_given_and_less_returns(
     service.record_return(session, flat.maruf, given_id, waiting, clock())
 
     spent = [
-        service.home_funds(session, flat.maruf, month, clock())[0].spent_total
+        totals_in(session, flat.maruf, month, clock())[0].spent
         for month in (date(2026, 10, 1), NOVEMBER)
     ]
     assert spent == [1020, 0]
@@ -11431,8 +11452,8 @@ def test_a_refund_is_not_in_what_was_spent(
 
     spent = service.month_summary(session, flat.maruf, NOVEMBER, clock()).spent
     assert (spent.groceries, spent.bills, spent.total) == (800, 1000, 1800)
-    [_, home] = service.home_funds(session, flat.maruf, NOVEMBER, clock())
-    assert home.spent_total == 1000
+    [_, home] = totals_in(session, flat.maruf, NOVEMBER, clock())
+    assert home.spent == 1000
 
 
 # Each page reads only what it shows (Phase 5, group 12).
@@ -12037,8 +12058,8 @@ def test_a_saved_expense_answers_no_funds(
           home fund, and Our Flat owes the cook ৳2,500
     WHEN  he records groceries from his pocket or the grocery fund, or ৳1,000
           of the cook's bill from the home fund, once or twice with one id
-    THEN  the answer has no funds, as Expenses shows none, and only the
-          bill's says what is still to pay
+    THEN  the answer has no funds and no totals of theirs, as Expenses shows
+          none, and only the bill's says what is still to pay
     """
     rabbi = flat.rabbi
     holding(session, funds, rabbi, "2000", clock)
@@ -12055,7 +12076,7 @@ def test_a_saved_expense_answers_no_funds(
 
     *_, answer = [send() for _ in range(sends)]
 
-    assert answer.funds is None
+    assert (answer.funds, answer.totals) == (None, None)
     assert (answer.to_pay is not None) == (bought == "bill")
 
 
@@ -12718,3 +12739,51 @@ def test_the_choices_take_the_same_queries_however_many(
         add(name)
 
     assert queries_of(session, read) == before
+
+
+# Funds asks for less (Phase 5, group 19).
+
+
+@pytest.mark.parametrize("chosen", ["the grocery fund", "Hijam"])
+def test_a_months_totals_are_the_same_whatever_the_filters(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, chosen: str
+) -> None:
+    """
+    GIVEN in November Rabbi (owner) put ৳1,000 in the grocery fund and ৳5,000
+          in the home fund
+    WHEN  Maruf reads November's moves of the grocery fund only, or of Hijam,
+          who has none
+    THEN  the totals are still both funds': ৳1,000 and ৳5,000 put in
+    """
+    holding(session, funds, flat.rabbi, "1000", clock)
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    filters = {
+        "the grocery fund": MoveFilters(fund=FundKind.GROCERY),
+        "Hijam": MoveFilters(member_id=flat.hijam.id),
+    }
+
+    moves = service.month_moves(session, flat.maruf, NOVEMBER, clock(), filters[chosen])
+
+    assert moves.totals is not None
+    assert [each.put_in for each in moves.totals] == [1000, 5000]
+
+
+def test_only_the_first_page_of_a_months_moves_has_its_totals(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳100 in the grocery fund 31 times in November
+    WHEN  Maruf reads the moves, then the page after them
+    THEN  the first page says ৳3,100 was put in, and the second has no totals
+    """
+    for _ in range(31):
+        holding(session, funds, flat.rabbi, "100", clock)
+
+    first = service.month_moves(session, flat.maruf, NOVEMBER, clock())
+    second = service.month_moves(
+        session, flat.maruf, NOVEMBER, clock(), cursor=first.next_cursor
+    )
+
+    assert first.totals is not None
+    assert first.totals[0].put_in == 3100
+    assert second.totals is None

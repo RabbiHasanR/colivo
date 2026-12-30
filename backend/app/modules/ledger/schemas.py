@@ -722,6 +722,20 @@ class SummaryOut(BaseModel):
     payers: list[MemberRef]
 
 
+class FundTotalsOut(BaseModel):
+    """What a fund took in, spent and refunded in a month (Phase 5, B120)."""
+
+    fund_id: uuid.UUID
+    # Money put in, once its holder confirmed it.
+    put_in: Decimal
+    # Its share of groceries and bills paid, from cash held and money given,
+    # less what confirmed returns brought back (B62). A waiting one counts: its
+    # cash has already left.
+    spent: Decimal
+    # Paid back to members, confirmed: never in what was spent (B71).
+    refunded: Decimal
+
+
 class MovesOut(BaseModel):
     """A page of a month's money put in, given, handed over and refunded.
 
@@ -734,6 +748,9 @@ class MovesOut(BaseModel):
     next_cursor: str | None
     # Everyone who paid or got money that month, A to Z: Funds' Person filter.
     people: list[MemberRef]
+    # What the month came to in each fund, the grocery fund first, whatever the
+    # filters; only on the first page (Phase 5, B120).
+    totals: list[FundTotalsOut] | None
 
 
 class HolderRole(StrEnum):
@@ -841,6 +858,9 @@ class SavedEntryOut(EntryOut):
     # none when it is all from the pocket, and for a new expense, as Expenses
     # shows no funds (Phase 5, B93).
     funds: list[FundOut] | None
+    # What the entry's month came to in those funds; none with them (Phase 5,
+    # B120).
+    totals: list[FundTotalsOut] | None
     # What its month spent, for groceries and bills paid; none for other kinds.
     spent: SpentOut | None
     # What its month still has to pay, for a bill paid (Phase 5, B93); none

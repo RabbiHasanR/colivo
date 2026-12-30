@@ -156,6 +156,7 @@ from app.modules.ledger.schemas import (
     FundInEditIn,
     FundInIn,
     FundOut,
+    FundTotalsOut,
     GiveIn,
     GroceryCorrectionIn,
     GroceryEditIn,
@@ -384,6 +385,60 @@ def funds_out(
                 running_low=fund.kind == FundKind.GROCERY and cash < GROCERY_FUND_LOW,
                 with_shoppers=shoppers,
                 waiting=[rows[entry.id] for entry in moves if entry.fund_id == fund.id],
+            )
+        )
+    return answer
+
+
+def month_totals(
+    session: Session, fund_ids: Sequence[uuid.UUID], month: date
+) -> list[FundTotalsOut]:
+    """What funds took in, spent and refunded in a month (Phase 5, B120).
+
+    In two queries, whatever the number of funds and entries.
+
+    Args:
+        session: The database session.
+        fund_ids: The funds.
+        month: The 1st of the month.
+
+    Returns:
+        Each fund's totals, in the same order, 0 with nothing.
+    """
+    confirmed = col(Entry.status) == EntryStatus.CONFIRMED
+    rows = session.exec(
+        select(
+            Entry.fund_id,
+            func.sum(Entry.amount).filter(
+                col(Entry.kind) == EntryKind.FUND_IN, confirmed
+            ),
+            func.sum(Entry.amount - Entry.pocket_part).filter(
+                col(Entry.kind).in_(EXPENSES)
+            ),
+            func.sum(Entry.amount).filter(
+                col(Entry.kind) == EntryKind.REFUND, confirmed
+            ),
+        )
+        .where(
+            col(Entry.fund_id).in_(fund_ids),
+            COUNTED,
+            Entry.occurred_on >= month,
+            Entry.occurred_on < next_month_start(month),
+        )
+        .group_by(col(Entry.fund_id))
+    )
+    sums = {fund_id: totals for fund_id, *totals in rows}
+    returned = returned_to_funds(session, fund_ids, month)
+    nothing = Decimal("0.00")
+    answer = []
+    for fund_id in fund_ids:
+        put_in, spent, refunded = sums.get(fund_id, (None, None, None))
+        answer.append(
+            FundTotalsOut(
+                fund_id=fund_id,
+                put_in=put_in or nothing,
+                spent=(spent or nothing) - returned.get(fund_id, nothing),
+                refunded=refunded or nothing,
             )
         )
     return answer
@@ -3276,7 +3331,9 @@ def expense_out(
         spent = spent_in(session, entry.home_id, month)
     if entry.kind == EntryKind.BILL:
         to_pay = to_pay_summary(*still_owed(session, viewer, month))
-    return SavedEntryOut(**dict(out), funds=None, spent=spent, to_pay=to_pay)
+    return SavedEntryOut(
+        **dict(out), funds=None, totals=None, spent=spent, to_pay=to_pay
+    )
 
 
 def saved_out(
@@ -3296,8 +3353,9 @@ def saved_out(
         old_fund_id: The fund that paid it before an edit.
 
     Returns:
-        What ``expense_out`` answers, and its funds as ``home_funds`` answers
-        them for its month, none when no fund changed.
+        What ``expense_out`` answers; its funds as ``home_funds`` answers them,
+        and what its month came to in them (Phase 5, B120); none when no fund
+        changed.
     """
     saved = expense_out(session, entry, out, viewer)
     changed = [entry.fund_id, entry.to_fund_id, old_fund_id]
@@ -3307,6 +3365,7 @@ def saved_out(
     if funds:
         month = month_start(entry.occurred_on)
         saved.funds = funds_out(session, funds, viewer, month)
+        saved.totals = month_totals(session, [fund.id for fund in funds], month)
     return saved
 
 
@@ -4142,8 +4201,9 @@ def month_moves(
         cursor: The page before's, for the one after it.
 
     Returns:
-        The moves, latest first, the next page's cursor, and everyone who
-        paid or got money that month, whatever the filters.
+        The moves, latest first, the next page's cursor, and, whatever the
+        filters, everyone who paid or got money that month and, on the first
+        page, what the month came to in each fund (Phase 5, B120).
 
     Raises:
         HTTPException: 400 for a month the page doesn't offer, or a cursor
@@ -4156,11 +4216,18 @@ def month_moves(
     between = select(Entry.member_id, Entry.holder_id).where(*listed).distinct()
     named = {person for pair in session.exec(between) for person in pair}
     members = members_of(session, viewer.home_id).values()
+    totals = None
+    if cursor is None:
+        # "grocery" sorts before "home"; no home has a custom fund yet.
+        of_home = select(Fund.id).where(Fund.home_id == viewer.home_id)
+        fund_ids = session.exec(of_home.order_by(col(Fund.kind))).all()
+        totals = month_totals(session, fund_ids, month)
     return MovesOut(
         month=month,
         entries=[*entries_out(session, page, viewer)],
         next_cursor=next_cursor,
         people=[MemberRef(id=m.id, name=m.name) for m in members if m.id in named],
+        totals=totals,
     )
 
 
