@@ -6831,3 +6831,72 @@ def test_a_closed_fund_leaves_the_funds(
     assert body["data"]["id"] == str(sofa.id)
     left = client.get("/api/v1/funds").json()["data"]
     assert [each["kind"] for each in left] == ["grocery", "home"]
+
+
+# Money from any fund (Phase 5, group 23).
+
+
+@pytest.mark.xfail(
+    strict=True, reason="acceptance: money from any fund pays any expense (group 23)"
+)
+def test_money_given_from_a_new_fund_pays_a_bill(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of New sofa and owes the cook ৳700; he
+          gives Maruf (member) ৳500 of it for curtains
+    WHEN  Maruf confirms it and pays the cook's ৳700 with it and his pocket,
+          and Rabbi confirms that
+    THEN  the bill is paid, ৳500 from New sofa and ৳200 from Maruf's pocket;
+          New sofa has ৳1,500, none of it with Maruf
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    made = client.post(
+        "/api/v1/entries/fund-in", json=new_fund_body(session, flat.rabbi, flat.rabbi)
+    )
+    sofa_id = made.json()["data"]["fund"]["id"]
+    cook = a_bill_category(client)
+    added = client.post("/api/v1/bills", json=bill_body(cook, amount="700.00"))
+    bill_id = added.json()["data"]["id"]
+    given = client.post(
+        "/api/v1/entries/give",
+        json=give_body(funds, flat.maruf, fund_id=sofa_id, note="Curtains"),
+    )
+    assert given.status_code == 201, given.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    assert confirm(client, given.json()["data"]["id"]).status_code == 200
+
+    paid = client.post(
+        "/api/v1/entries/bills",
+        json=bill_paid_body(
+            flat.maruf,
+            session,
+            bill_id=bill_id,
+            amount="700.00",
+            paid_from="given",
+            fund_id=sofa_id,
+            with_pocket=True,
+        ),
+    )
+    assert paid.status_code == 201, paid.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    confirmed = confirm(client, paid.json()["data"]["id"])
+
+    entry = confirmed.json()["data"]
+    assert (entry["status"], entry["shared_part"], entry["pocket_part"]) == (
+        "confirmed",
+        "500.00",
+        "200.00",
+    )
+    assert (entry["shared_from"], entry["fund"]["name"]) == ("given", "New sofa")
+    bill = client.get(f"/api/v1/bills/{bill_id}").json()["data"]
+    assert (bill["status"], bill["left"]) == ("paid", "0.00")
+    [sofa] = [
+        f for f in client.get("/api/v1/funds").json()["data"] if f["id"] == sofa_id
+    ]
+    assert (sofa["total"], sofa["with_shoppers"]) == ("1500.00", [])
