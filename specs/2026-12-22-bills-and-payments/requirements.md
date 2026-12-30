@@ -759,7 +759,8 @@ and a new fund neither gives nor spends (B135).
 - **Closing a fund counts the money given from it** that a member still has.
 - **What a closed fund paid for can't be returned, deleted or corrected,** as its
   money would go back into the closed fund. The entry's page says why, and Close's
-  popup says it first.
+  popup says it first. A rejected one from a closed fund can't be sent again: the
+  member adds a new one.
 - **Refusals:** "Only someone who holds New sofa can give its money.", "Maruf
   doesn't hold New sofa.", "Hijam still has ৳300 of New sofa. It must be spent or
   handed back first.", "New sofa is closed, so what it paid for can't change."
@@ -1003,8 +1004,10 @@ are already sent.
 | GET       | `/entries` _(changed)_                                                                  | Everyone               | `source` is `pocket` or `given`; new `fund`, for cash held of it                            | as before. 422 both                                                                                                                                |
 | GET       | `/entries/summary` _(changed)_                                                          | Everyone               | as before                                                                                   | Gains `funds`: those that paid one of the month's expenses, closed ones too                                                                        |
 
-`GET /entries/{id}` says what its payer can spend in the same `cash` rows. The
-values `grocery_fund` and `home_fund` and the fields `given_for_bills` and
+`GET /entries/{id}` says what its payer can spend in the same `cash` rows, with
+the same `funds` beside them, as its form needs their names. It also has
+`cant_change`: why nothing about it can change once the fund that paid it is
+closed, or none. The values `grocery_fund` and `home_fund` and the fields `given_for_bills` and
 `given` go. Every current member is listed, as Move money shows their names; one
 who has nothing has an empty `cash`, so the answer grows with the money that is
 out, not with members times funds. `can_pay` in
