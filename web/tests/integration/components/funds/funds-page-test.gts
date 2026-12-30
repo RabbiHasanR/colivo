@@ -1,6 +1,14 @@
 import { module, test } from 'qunit';
 import { http, HttpResponse } from 'msw';
-import { click, findAll, render, select, settled } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  findAll,
+  render,
+  select,
+  settled,
+  triggerEvent,
+} from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { COOK_BILL_REF } from 'colivo-web/tests/helpers/bills';
@@ -16,6 +24,9 @@ import {
   movesMonth,
   refundEntry,
   returnEntry,
+  saveFundInApi,
+  spendableApi,
+  spends,
 } from 'colivo-web/tests/helpers/entries';
 import {
   GROCERY_FUND_ID,
@@ -30,6 +41,7 @@ import {
   keeper,
   shopper,
 } from 'colivo-web/tests/helpers/funds';
+import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { owner } from 'colivo-web/tests/helpers/members';
 import FundsPage from 'colivo-web/components/funds/funds-page';
@@ -548,6 +560,73 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       .hasAttribute('aria-pressed', 'true');
     assert.deepEqual(listed(), ['rent', 'give']);
   });
+
+  const saves = [
+    // [the case, the tab open, the person chosen, what differs, linked]
+    ['the tab lists it', 'home', '', {}, false],
+    ["another fund's tab is open", 'grocery', '', {}, true],
+    ['the person chosen leaves it out', 'grocery', HIJAM.id, {}, false],
+    [
+      'confirmed in another month',
+      'grocery',
+      '',
+      { occurred_on: '2026-11-30' },
+      false,
+    ],
+    [
+      'still waiting from another month',
+      'grocery',
+      '',
+      {
+        occurred_on: '2026-11-30',
+        status: 'waiting',
+        waiting_for: keeper(owner),
+      },
+      true,
+    ],
+  ] as const;
+  for (const [what, tab, person, fields, linked] of saves) {
+    test(`money saved links to All only when All lists it and the tab doesn't: ${what}`, async function (assert) {
+      // GIVEN Rabbi (owner) has December's Funds open on a fund's tab, for
+      //       everyone or for Hijam
+      // WHEN  Maruf's ৳1,000 put in the home fund is saved: ${what}
+      // THEN  Funds says so, ${linked ? 'with' : 'without'} See it in All
+      const home = homeFund({ holders: [holder(owner, '0.00', 'owner')] });
+      this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+      this.owner.lookup('service:funds').shown = [groceryFund(), home];
+      worker.use(
+        movesApi(movesMonth({ people: [HIJAM, MARUF] })),
+        spendableApi([spends(owner), spends(MARUF)]),
+        ...uploadsApi(),
+        saveFundInApi(() =>
+          fundInEntry({
+            id: 'saved',
+            fund: 'home',
+            holder: keeper(owner),
+            status: 'confirmed',
+            waiting_for: null,
+            ...fields,
+          }),
+        ),
+      );
+      // Closing the form changes the address, and there is none here.
+      this.owner.lookup('service:router').transitionTo = (() => {}) as never;
+      await this.owner.lookup('service:entries').openMoves();
+      await render(<template><FundsPage @move="put" /></template>);
+      await select('[data-test-filter-person]', person);
+      await click(`[data-test-fund-tab="${tab}"]`);
+      await select('[data-test-who-got-it]', owner.id);
+      await fillIn('[data-test-payment-amount]', '1000');
+      await triggerEvent('[data-test-payment-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+
+      await click('[data-test-save-payment]');
+
+      assert.dom('[data-test-saved]').includesText('৳1,000');
+      assert.dom('[data-test-see-in-all]').exists({ count: linked ? 1 : 0 });
+    });
+  }
 
   test('a row says who added it, when it was someone else', async function (assert) {
     // GIVEN Rabbi recorded the ৳1,000 Maruf put in; Maruf recorded his own

@@ -1413,8 +1413,8 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › Funds opens with two re
 
 ### B122 — The tab stays
 
-- [x] T122.1 web acceptance — money saved from the Grocery fund tab with Maruf chosen: the tab and Maruf stay, nothing is read, and See it in All lists the row
-- [x] T122.2 web integration — the link shows only when All lists the row and the tab doesn't (parameterised: the tab lists it; the person chosen leaves it out; confirmed in another month; still waiting from another month)
+- [x] T122.1 web acceptance — money saved from the Grocery fund tab with Maruf chosen: the tab and Maruf stay, nothing is read, and See it in All lists the row ✅
+- [x] T122.2 web integration — the link shows only when All lists the row and the tab doesn't (parameterised: the tab lists it; the person chosen leaves it out; confirmed in another month; still waiting from another month) ✅
 
 ### B123 — Move money
 

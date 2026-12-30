@@ -1,6 +1,7 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
-import { hash } from '@ember/helper';
+import { fn, hash } from '@ember/helper';
+import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
@@ -17,8 +18,10 @@ import type { Fund } from '../../services/funds';
 import { ApiError } from '../../utils/api-error';
 import { nowOursText } from '../../utils/bills';
 import { homeFirst } from '../../utils/funds';
+import { monthOf } from '../../utils/months';
 import {
   EVERY_MOVE,
+  keptMoves,
   movesOf,
   moveSavedText,
   type MoveFilters,
@@ -59,6 +62,8 @@ export default class FundsPage extends Component<FundsPageSignature> {
 
   /** What Move money last saved here, in words. */
   @tracked saved = '';
+  /** The money it says is saved. */
+  @tracked private savedMove: Entry | null = null;
   /** A filter's read failed, over these moves on screen. */
   @tracked private failed: { over: MovesMonth | null } | null = null;
 
@@ -109,15 +114,29 @@ export default class FundsPage extends Component<FundsPageSignature> {
   }
 
   /**
-   * Money saved: say whose turn it is, or that I have it, and list every
-   * fund's money again, still of the person chosen.
+   * Whether All lists the money saved and the tab on screen doesn't: not when
+   * the person chosen leaves it out, or it is of another month, unless it
+   * still waits (B122).
    */
-  @action async moneySaved(saved: Entry, newBill?: string): Promise<void> {
+  get isInAllOnly(): boolean {
+    const { savedMove: saved } = this;
+    const { moves, movesAsked } = this.entries;
+    if (!saved) return false;
+    const isListed =
+      saved.waiting_for !== null || moves?.month === monthOf(saved.occurred_on);
+    const isOn = (fund: string) =>
+      keptMoves([saved], { ...movesAsked, fund }).length > 0;
+    return isListed && isOn(EVERY_MOVE.fund) && !isOn(movesAsked.fund);
+  }
+
+  /**
+   * Money saved: say whose turn it is, or that I have it. The tab and the
+   * person chosen stay, so nothing is read (B122).
+   */
+  @action moneySaved(saved: Entry, newBill?: string): void {
     this.saved = `${moveSavedText(saved)}${nowOursText(newBill)}`;
+    this.savedMove = saved;
     this.closeForm();
-    if (this.entries.movesAsked.fund !== EVERY_MOVE.fund) {
-      await this.filterBy('fund', EVERY_MOVE.fund);
-    }
   }
 
   <template>
@@ -136,9 +155,18 @@ export default class FundsPage extends Component<FundsPageSignature> {
     </MonthHeader>
     <p
       role="status"
-      class="rounded-field bg-primary-tint px-3.5 py-2.5 text-sm font-medium text-primary empty:hidden"
+      class="rounded-field bg-primary-tint px-3.5 py-2.5 text-sm font-medium text-primary
+        {{unless this.saved 'hidden'}}"
       data-test-saved
-    >{{this.saved}}</p>
+    >{{this.saved}}
+      {{#if this.isInAllOnly}}
+        <button
+          type="button"
+          class="font-semibold whitespace-nowrap underline hover:text-primary-hover"
+          data-test-see-in-all
+          {{on "click" (fn this.filterBy "fund" EVERY_MOVE.fund)}}
+        >See it in All</button>
+      {{/if}}</p>
     {{#if this.myTurn.length}}
       <MyTurn @entries={{this.myTurn}} />
     {{/if}}
