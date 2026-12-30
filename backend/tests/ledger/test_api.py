@@ -37,11 +37,15 @@ from tests.conftest import MovableClock, a_file, new_member, upload
 from tests.ledger.conftest import Funds, a_category, a_contact
 from tests.ledger.test_service import (
     a_receipt,
+    a_refund,
     cooks_bill,
+    give,
     groceries,
+    holding,
     holds_home_fund,
     household,
     marufs_confirmed,
+    money_in,
     shusil_keeps_the_home_fund,
     toward,
 )
@@ -6186,3 +6190,132 @@ def test_the_choices_are_only_our_homes(
     choices = response.json()["data"]
     assert [each["name"] for each in choices["payees"]] == ["Rahima Begum"]
     assert [each["name"] for each in choices["bills"]] == ["Cook"]
+
+
+# Funds asks for less (Phase 5, group 19).
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: Funds asks for less")
+def test_funds_say_the_cash_now_and_the_moves_say_what_the_month_came_to(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026. Rabbi (owner) put ৳2,000 in the
+          grocery fund on 31 October and ৳1,000 in November; he gave Maruf ৳500
+          of it, who spent ৳300; and he refunded Hijam ৳2,000 of the home
+          fund's ৳5,000
+    WHEN  Maruf reads the funds, then November's moves, those Hijam paid or
+          got, and October's
+    THEN  the funds say who has the cash now, ৳2,700 and ৳3,000, with ৳200 left
+          with Maruf, and nothing of a month; the moves say what each fund took
+          in, spent and refunded in their month, whoever is chosen
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    october = money_in(
+        a_receipt(session, flat.rabbi),
+        funds,
+        flat.rabbi,
+        occurred_on=date(2026, 10, 31),
+    )
+    ledger.record_fund_in(session, flat.rabbi, october, clock())
+    holding(session, funds, flat.rabbi, "1000", clock)
+    give_confirmed(session, flat.rabbi, give(funds, flat.maruf), clock())
+    bought = groceries(
+        a_receipt(session, flat.maruf), amount=Decimal(300), paid_from="given"
+    )
+    ledger.record_groceries(session, flat.maruf, bought, clock())
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    refund = a_refund(session, flat.rabbi, flat.hijam)
+    ledger.record_refund(session, flat.rabbi, refund, clock())
+    log_in_member(client, redis_client, clock, flat.hijam)
+    confirm(client, str(refund.id))
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    def moves(**asked: str) -> dict[str, Any]:
+        return client.get("/api/v1/entries/moves", params=asked).json()["data"]
+
+    now = client.get("/api/v1/funds")
+    november = moves()
+    hijams = moves(member_id=str(flat.hijam.id))
+    octobers = moves(month="2026-10-01")
+
+    assert now.status_code == 200, now.text
+
+    def holder(who: Membership, role: str, cash: str) -> dict[str, Any]:
+        return {
+            "id": str(who.id),
+            "name": who.name,
+            "role": role,
+            "cash": cash,
+            "locked": "0.00",
+            "can_spend": cash,
+            "handing_to": [],
+        }
+
+    assert now.json()["data"] == [
+        {
+            "id": str(funds.grocery.id),
+            "kind": "grocery",
+            "keepers": [],
+            "total": "2700.00",
+            "with_shoppers_total": "200.00",
+            "running_low": False,
+            "holders": [
+                holder(flat.hijam, "manager", "0.00"),
+                holder(flat.rabbi, "owner", "2500.00"),
+            ],
+            "with_shoppers": [
+                {
+                    "id": str(flat.maruf.id),
+                    "name": "Maruf",
+                    "bill": None,
+                    "given_for": None,
+                    "not_spent": False,
+                    "left": "200.00",
+                    "handing_back": "0.00",
+                    "can_spend": "200.00",
+                }
+            ],
+            "waiting": [],
+        },
+        {
+            "id": str(funds.home.id),
+            "kind": "home",
+            "keepers": [],
+            "total": "3000.00",
+            "with_shoppers_total": "0.00",
+            "running_low": False,
+            "holders": [
+                holder(flat.hijam, "manager", "0.00"),
+                holder(flat.rabbi, "owner", "3000.00"),
+            ],
+            "with_shoppers": [],
+            "waiting": [],
+        },
+    ]
+
+    def came_to(fund: Fund, put_in: str, spent: str, refunded: str) -> dict[str, str]:
+        return {
+            "fund_id": str(fund.id),
+            "put_in": put_in,
+            "spent": spent,
+            "refunded": refunded,
+        }
+
+    in_november = [
+        came_to(funds.grocery, "1000.00", "300.00", "0.00"),
+        came_to(funds.home, "5000.00", "0.00", "2000.00"),
+    ]
+    assert november["totals"] == in_november
+    assert hijams["totals"] == in_november
+    assert octobers["totals"] == [
+        came_to(funds.grocery, "2000.00", "0.00", "0.00"),
+        came_to(funds.home, "0.00", "0.00", "0.00"),
+    ]
