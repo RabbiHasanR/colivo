@@ -1750,3 +1750,39 @@ Only the way a source is named changes, and no check is loosened: 59 tests of `t
 Approved while building: `test_spending_more_than_you_hold_is_refused_even_when_the_fund_has_enough` and `test_spending_more_home_fund_cash_than_you_hold_is_refused` (a payer who doesn't hold the fund is told so, B145), `test_a_split_at_the_edges_saves_as_fund_only_or_pocket_only` (its "holds nothing" is a keeper with ৳0) and `test_a_months_lists_send_only_what_their_rows_need` (the summary's `funds`, B148).
 
 Any other test found to need a change while building is brought to the user first.
+
+## Group 24 — Many funds on one page
+
+_Approved at Gate 2 (31 Dec 2026), with the design sketch and its six choices. Web only: no backend or contract change._
+
+Web acceptance: `web/tests/acceptance/any-fund-test.ts` › with five new funds, Funds lists them in one card and filters its list by one of them (the home and grocery funds keep their full cards; Trip opens to its month and holders; Trip chosen in the drop-down sends one request and lists only its money)
+
+### B154 — Other funds
+
+- [x] T154.1 web integration — new funds share one card after the two full ones, A to Z, with what they come to
+- [x] T154.2 web integration — with no new fund there is no Other funds card
+
+### B155 — A line
+
+- [x] T155.1 web unit — who holds it: me first, one person, two, someone given money, nobody at ৳0 (parameterised)
+- [x] T155.2 web integration — a line starts closed; pressing it shows the month's money and everyone who has some
+- [x] T155.3 web integration — an open line stays open when its cash changes after a save
+- [ ] T155.4 web — opening it by keyboard _(not selected: the browser's own `<details>`; in the manual checks)_
+
+### B156 — The drop-down
+
+- [x] T156.1 web integration — All funds, the home fund, the grocery fund, then the new ones A to Z; it works together with the person
+- [x] T156.2 web acceptance — after a save the choice stays, and See it in All funds lists the row
+- [ ] T156.3 web — one request per choice _(not selected: the acceptance test covers it)_
+
+T154.2 and T155.3 may pass at once. Each is seen failing by breaking its rule for a moment.
+
+### Tests that change (approved at Gate 2)
+
+No check is loosened: each chooses from the drop-down instead of pressing a tab.
+
+- `funds-page`: "the fund tabs and the person filter work together" (now T156.1), "a filter that can't be read says so…", "money saved links to All only when…" (5 cases), "the funds the home made come last, A to Z…" (now T154.1: lines in one card, not a card each).
+- `funds-test`: "Funds opens with two requests…", "a long month of moves comes in pages", "once money … got is saved, Funds says where it is", "Funds' filters stay when the month changes…", "once money is saved, Funds stays on its tab and person…" (now T156.2).
+- `new-fund-test`: "the owner makes a fund while putting money in…": the closed fund is gone from the drop-down.
+
+Any other test found to need a change while building is brought to the user first.
