@@ -2315,7 +2315,7 @@ const PAGES = [
     path: '/funds?move=refund',
     loggedIn: true,
     api: {
-      funds: HANDOVER_FUNDS,
+      funds: FUNDS_PAGE.funds,
       entries: {
         ...API.entries,
         entries: [
