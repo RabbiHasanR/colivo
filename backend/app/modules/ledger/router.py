@@ -49,7 +49,6 @@ from app.modules.ledger.schemas import (
     HandoverIn,
     InOutRowOut,
     KeepersIn,
-    MemberSpendableOut,
     MoveFilters,
     MovesOut,
     RefundIn,
@@ -57,6 +56,7 @@ from app.modules.ledger.schemas import (
     ReturnIn,
     SavedEntryOut,
     SummaryOut,
+    WhoCanPayOut,
 )
 
 router = CoreRouter()
@@ -291,10 +291,8 @@ def month_entries(
 
 # Before /entries/{entry_id} too, as "updates".
 @router.get("/entries/spendable")
-def spendable_by(
-    membership: CurrentMemberDep, session: SessionDep
-) -> list[MemberSpendableOut]:
-    """Who can pay and what each can spend now, for Add expense (B60, B89)."""
+def spendable_by(membership: CurrentMemberDep, session: SessionDep) -> WhoCanPayOut:
+    """Who can pay and what each can spend now, for Add expense (B60, B147)."""
     return service.spendable_by(session, membership.home_id)
 
 

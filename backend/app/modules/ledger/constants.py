@@ -11,15 +11,11 @@ GIVE_MORE_THAN_HELD = "You can't give more than the cash you hold."
 SEND_MORE_THAN_HELD = "Can't send: more than you hold."
 # Money given stays your own cash (B26).
 GIVE_TO_YOURSELF = "You can't give money to yourself."
-# Money from the home fund says what it is for: a bill to pay, or its own
-# words (B23; Phase 5, B67). Grocery money is for groceries.
-GIVE_FOR_SOMETHING = "Say what this money is for."
-GROCERIES_MONEY_ONLY = "Grocery money is given for groceries only."
-NOT_A_BILL_GIVER = "Only a home fund holder gives money for a bill."
 NOTHING_LEFT_OF_BILL = "Nothing is left to pay of this bill."
 # A hand-back goes to another holder (B28).
 HAND_TO_YOURSELF = "You can't hand money to yourself."
-NOT_A_GIVER = "Only a grocery fund holder gives grocery money."
+# {fund}: as in NOT_A_HOLDER.
+NOT_A_GIVER = "Only someone who holds {fund} can give its money."
 # Paying a member back from the home fund cash you hold (FR-17).
 REFUND_FOR_STAFF = "Only the owner or a manager refunds a member."
 REFUND_TO_YOURSELF = "You can't refund yourself."
@@ -81,11 +77,16 @@ FUND_NAME_TAKEN = "There's already a fund called {name}."
 NEW_FUND_FOR_STAFF = "Only the owner or a manager makes a new fund."
 STARTING_FUNDS_STAY = "The grocery fund and the home fund can't be renamed or closed."
 FUND_CLOSED = "{name} is closed. It takes no money."
+# Money back from what it paid for would go into it (B151).
+PAID_BY_CLOSED_FUND = "{name} is closed, so what it paid for can't change."
 FUND_HAS_MONEY = (
     "{name} still has ৳{amount}. Move it to another fund or refund it first."
 )
+# Someone still has money given from it (B151).
+FUND_HAS_GIVEN = (
+    "{name} still has ৳{amount} of {fund}. It must be spent or handed back first."
+)
 FUND_HAS_WAITING = "Money in {name} is still waiting to be confirmed."
-GIVE_FROM_STARTING_FUNDS = "Money is given from the grocery fund or the home fund only."
 
 # Bills, payments, returns and corrections (Phase 5).
 
@@ -101,8 +102,6 @@ WORDS_NOT_GENERAL = "Only a general payment has its own words."
 TRANSACTION_WITHOUT_METHOD = "Say how it was paid to give a transaction ID."
 # Paying a bill past what is left of it (B16, B20).
 MORE_THAN_BILL_LEFT = "Can't pay more than is left of this bill."
-# Bills are paid from the home fund and the payer's pocket (B21).
-BILLS_FROM_HOME_FUND = "Bills are paid from the home fund."
 # A return past what is left of the entry (B35).
 MORE_THAN_LEFT_TO_RETURN = "Can't return more than is left on this entry."
 # Who records a return (B34).
@@ -123,6 +122,8 @@ NEW_RECEIPT_NEEDED = "A new amount needs a new receipt."
 # Lowering a confirmed payment in (B44).
 BELOW_ZERO = "{name} would hold less than ৳0."
 # A member's correction keeps its source, shared part and holder (B41).
+# Expenses' Paid from is one or the other (B148).
+SOURCE_OR_FUND = "Send whose money it was or the fund, not both."
 KEEPS_SOURCE = "A correction keeps where it was paid from and who got it."
 # Only a bill paid on the spot changes its category (B42).
 BILL_KEEPS_CATEGORY = "A payment toward a bill keeps its bill's category."

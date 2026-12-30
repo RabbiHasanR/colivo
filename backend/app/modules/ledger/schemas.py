@@ -90,23 +90,26 @@ class LineIn(BaseModel):
 
 
 class PaidFrom(StrEnum):
-    """Where groceries were paid from."""
+    """Whose money paid an expense: the last two are a fund's (Phase 5, B145)."""
 
     POCKET = "pocket"
-    # The grocery fund cash the buyer holds (BR-23).
-    GROCERY_FUND = "grocery_fund"
-    # Money a holder gave the buyer for groceries (FR-69).
+    # The cash of the fund that the payer holds (BR-23).
+    HELD = "held"
+    # Money of the fund that a holder gave the payer (FR-69).
     GIVEN = "given"
-    # The home fund cash the buyer holds (BR-23).
-    HOME_FUND = "home_fund"
 
 
 @dataclass(frozen=True)
 class ExpenseFilters:
-    """Expenses' filters, any of them none: who paid, paid from, status (B83)."""
+    """Expenses' filters, any of them none: who paid, paid from, status (B83).
+
+    Paid from is whose money it was, or the fund whose cash a holder spent
+    (Phase 5, B148).
+    """
 
     member_id: uuid.UUID | None = None
-    source: PaidFrom | None = None
+    source: Literal[PaidFrom.POCKET, PaidFrom.GIVEN] | None = None
+    fund: uuid.UUID | None = None
     status: ListedStatus | None = None
 
 
@@ -163,6 +166,8 @@ class SpendFields(PaidToFields):
         None
     )
     paid_from: PaidFrom
+    # The fund whose cash, held or given, paid; none for the pocket (B145).
+    fund_id: uuid.UUID | None = None
     # A shared source and the payer's pocket together, in one entry (FR-69).
     with_pocket: bool = False
     # How much of it the shared source pays; none means all the payer holds.
@@ -174,6 +179,20 @@ class SpendFields(PaidToFields):
         if self.lines is None:
             return self.amount or Decimal(0)
         return sum((line.price for line in self.lines), Decimal(0))
+
+    @model_validator(mode="after")
+    def fund_unless_the_pocket(self) -> Self:
+        """Check that a fund's money names its fund, and the pocket none (B145).
+
+        Returns:
+            The same fields.
+
+        Raises:
+            ValueError: For either.
+        """
+        if (self.paid_from == PaidFrom.POCKET) != (self.fund_id is None):
+            raise ValueError("Send the fund with its money, and none with the pocket.")
+        return self
 
     @model_validator(mode="after")
     def split_with_the_pocket(self) -> Self:
@@ -310,8 +329,8 @@ class FundInEditIn(FundInFields):
 class GiveIn(BaseModel):
     """Money a holder gives a member from the cash they hold (FR-69, FR-71).
 
-    From the grocery fund for groceries; from the home fund for a bill the
-    home owes or anything else, in the giver's own words (Phase 5, B67).
+    Any fund's, for a bill the home owes, for something else in the giver's own
+    words, or naming nothing, for groceries (Phase 5, B143).
     """
 
     # Made by the client, so a retried save never counts twice (NFR-08).
@@ -322,8 +341,8 @@ class GiveIn(BaseModel):
     occurred_on: date
     amount: Amount
     # What it is for: a bill the home owes, its own words ("Plumber"), or a
-    # new bill saved to our bills with it (B69). One of them from the home
-    # fund, none from the grocery fund.
+    # new bill saved to our bills with it (B69). At most one of them; none is
+    # for groceries.
     bill_id: uuid.UUID | None = None
     note: Note | None = None
     new_bill: NewBillIn | None = None
@@ -476,7 +495,7 @@ class EntryField(StrEnum):
     # The priced items.
     LINES = "lines"
     RECEIPT = "receipt"
-    # The form's Paid from: "pocket", "grocery_fund+pocket" and so on.
+    # The form's Paid from, as `PaidFromOut`.
     PAID_FROM = "paid_from"
     SHARED_PART = "shared_part"
     # Money put in: what for, how, its transaction ID, and who got it, by name.
@@ -493,12 +512,22 @@ class EntryField(StrEnum):
     NOTE = "note"
 
 
+class PaidFromOut(BaseModel):
+    """What an expense was paid from, before or after a change (Phase 5, B152)."""
+
+    paid_from: PaidFrom
+    # The fund whose cash, held or given, paid; none for the pocket.
+    fund: FundRef | None
+    # The payer's pocket paid a part too.
+    with_pocket: bool
+
+
 class ChangeOut(BaseModel):
     """One field an edit changed: its old and new value (B41)."""
 
     field: EntryField
-    old: str | list[LineOut] | None
-    new: str | list[LineOut] | None
+    old: str | list[LineOut] | PaidFromOut | None
+    new: str | list[LineOut] | PaidFromOut | None
 
 
 class HistoryOut(BaseModel):
@@ -516,31 +545,43 @@ class HistoryOut(BaseModel):
     note: str | None = None
 
 
-class SpendableOut(BaseModel):
-    """What a buyer can spend of each shared source on groceries they edit (B41).
+class FundCashOut(BaseModel):
+    """What a payer can spend of one fund: held, and given to them (B144, B145)."""
 
-    The groceries' own shared part counts as not spent.
+    fund_id: uuid.UUID
+    # Not counting what a give, a handover or a refund locks.
+    held: Decimal
+    given: Decimal
+
+
+class SpendableOut(BaseModel):
+    """What a payer can spend on an expense they change (B41; Phase 5, B147).
+
+    The expense's own shared part counts as not spent.
     """
 
-    grocery_fund: Decimal
-    given: Decimal
-    home_fund: Decimal
+    # The open funds, as Paid from lists them.
+    funds: list[FundRef]
+    # Those they have money of.
+    cash: list[FundCashOut]
 
 
 class MemberSpendableOut(BaseModel):
-    """Someone who can pay, and what they can spend of each shared source (B60).
-
-    Cash locked in a handover isn't counted.
-    """
+    """Someone who can pay, and what they can spend (B60; Phase 5, B147)."""
 
     id: uuid.UUID
     name: str
-    grocery_fund: Decimal
-    # Grocery money given to them.
-    given: Decimal
-    home_fund: Decimal
-    # Home fund money given to them to pay bills (Phase 5, B61).
-    given_for_bills: Decimal
+    # The funds they have money of; none for someone with nothing.
+    cash: list[FundCashOut]
+
+
+class WhoCanPayOut(BaseModel):
+    """Who can pay an expense, and from what (Phase 5, B147)."""
+
+    # The open funds, named once: the grocery fund, the home fund, then A to Z.
+    funds: list[FundRef]
+    # Every current member, A to Z.
+    members: list[MemberSpendableOut]
 
 
 class BillCategoryRef(BaseModel):
@@ -720,6 +761,9 @@ class EntryOut(WaitingRowOut):
     can_return: bool = False
     # Whether the one asking may correct it (Phase 5, B39, B42, B45).
     can_correct: bool = False
+    # Why nothing about an expense can change: the fund that paid it is closed
+    # (Phase 5, B151).
+    cant_change: str | None = None
     # A replaced version: the one that took its place (B46).
     replaced_by: uuid.UUID | None = None
 
@@ -764,6 +808,8 @@ class SummaryOut(BaseModel):
     to_pay: ToPaySummaryOut
     # Everyone who paid one of the month's expenses, A to Z.
     payers: list[MemberRef]
+    # The funds whose cash a holder paid one with, closed ones too (B148).
+    funds: list[FundRef]
 
 
 class FundTotalsOut(BaseModel):
@@ -1224,5 +1270,5 @@ class BillsToPayOut(BaseModel):
     free_to_spend: Decimal
     # How much more the bills are than that; none when they aren't.
     short_by: Decimal | None
-    # The one asking holds the home fund: Mark paid is theirs.
+    # The one asking holds any fund: Mark paid is theirs (Phase 5, B153).
     can_pay: bool

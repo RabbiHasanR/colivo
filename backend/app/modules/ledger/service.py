@@ -52,7 +52,6 @@ from app.modules.ledger.constants import (
     BILL_KEEPS_CATEGORY,
     BILL_NOT_FOUND,
     BILL_REMOVED,
-    BILLS_FROM_HOME_FUND,
     CATEGORY_REMOVED,
     CORRECTION_NOT_EDITED,
     CORRECTION_PENDING,
@@ -61,15 +60,13 @@ from app.modules.ledger.constants import (
     ENTRY_NOT_FOUND,
     ENTRY_UPDATES_DAYS,
     FUND_CLOSED,
+    FUND_HAS_GIVEN,
     FUND_HAS_MONEY,
     FUND_HAS_WAITING,
     FUND_NAME_TAKEN,
     FUND_NOT_FOUND,
-    GIVE_FOR_SOMETHING,
-    GIVE_FROM_STARTING_FUNDS,
     GIVE_MORE_THAN_HELD,
     GIVE_TO_YOURSELF,
-    GROCERIES_MONEY_ONLY,
     GROCERIES_ONLY,
     GROCERY_FUND_LOW,
     HAND_TO_YOURSELF,
@@ -84,7 +81,6 @@ from app.modules.ledger.constants import (
     NEW_RECEIPT,
     NEW_RECEIPT_NEEDED,
     NO_PURPOSE,
-    NOT_A_BILL_GIVER,
     NOT_A_BILL_PAID,
     NOT_A_CURSOR,
     NOT_A_GIVER,
@@ -110,6 +106,7 @@ from app.modules.ledger.constants import (
     OWED_BILL_NO_ITEMS,
     OWN_ENTRY,
     PAGE_ROWS,
+    PAID_BY_CLOSED_FUND,
     POCKET_FOR_OTHERS,
     PURPOSE_NEEDED,
     RECEIPT_USED,
@@ -120,6 +117,7 @@ from app.modules.ledger.constants import (
     RETURNED_NOT_CORRECTED,
     SAY_WHAT_WAS_PAID,
     SEND_MORE_THAN_HELD,
+    SOURCE_OR_FUND,
     STARTING_FUNDS_STAY,
     STILL_HOLDS,
     TAKEN_ABOVE_RETURNED,
@@ -161,6 +159,7 @@ from app.modules.ledger.schemas import (
     EntryOut,
     ExpenseFilters,
     ExpenseKind,
+    FundCashOut,
     FundInCorrectionIn,
     FundInEditIn,
     FundInIn,
@@ -187,6 +186,7 @@ from app.modules.ledger.schemas import (
     MovesOut,
     NewPaidToIn,
     PaidFrom,
+    PaidFromOut,
     PaidOut,
     PaidToFields,
     PaidToRef,
@@ -203,6 +203,7 @@ from app.modules.ledger.schemas import (
     SummaryOut,
     ToPayLine,
     ToPaySummaryOut,
+    WhoCanPayOut,
 )
 
 # Entries any owner or manager confirms, never their sender (FR-75).
@@ -319,12 +320,24 @@ def home_funds(session: Session, viewer: Membership) -> list[FundOut]:
     Returns:
         The grocery fund, the home fund, then the new ones A to Z.
     """
-    funds = session.exec(
+    return funds_out(session, open_funds(session, viewer.home_id), viewer)
+
+
+def open_funds(session: Session, home_id: uuid.UUID) -> Sequence[Fund]:
+    """A home's open funds.
+
+    Args:
+        session: The database session.
+        home_id: The home.
+
+    Returns:
+        The grocery fund, the home fund, then the new ones A to Z.
+    """
+    return session.exec(
         select(Fund)
-        .where(Fund.home_id == viewer.home_id, col(Fund.closed_at).is_(None))
+        .where(Fund.home_id == home_id, col(Fund.closed_at).is_(None))
         .order_by(*FUND_ORDER)
     ).all()
-    return funds_out(session, funds, viewer)
 
 
 def funds_out(
@@ -961,15 +974,17 @@ def get_fund(session: Session, home_id: uuid.UUID, fund_id: uuid.UUID) -> Fund:
     return fund
 
 
-def check_open(session: Session, fund: Fund) -> None:
+def check_open(session: Session, fund: Fund, refusal: str = FUND_CLOSED) -> None:
     """Refuse a closed fund, and keep an open one so until the commit (B134).
 
-    Every way for money to go into a fund asks this. Payments share the
-    fund's row; a close waits for them, and they for it.
+    Every way for money to go into a fund, or back into it, asks this.
+    Payments share the fund's row; a close waits for them, and they for it.
+    Hold the member's row first, as a close does.
 
     Args:
         session: The database session.
         fund: The fund.
+        refusal: What to say of a closed one, by its name.
 
     Raises:
         HTTPException: 400 for a closed fund.
@@ -979,7 +994,25 @@ def check_open(session: Session, fund: Fund) -> None:
         return
     session.refresh(fund, with_for_update={"read": True})
     if fund.closed_at is not None:
-        raise HTTPException(400, FUND_CLOSED.format(name=fund.name))
+        raise HTTPException(400, refusal.format(name=fund.name))
+
+
+def check_paid_by_open_fund(session: Session, entry: Entry) -> None:
+    """Refuse to change what a closed fund paid a part of (Phase 5, B151).
+
+    A return, a delete, an edit and a correction give its money back, and a
+    closed fund takes none.
+
+    Args:
+        session: The database session.
+        entry: The groceries or the bill paid.
+
+    Raises:
+        HTTPException: 400 for a closed fund's.
+    """
+    if entry.fund_id is not None:
+        fund = session.get_one(Fund, entry.fund_id)
+        check_open(session, fund, PAID_BY_CLOSED_FUND)
 
 
 def fund_to_fill(
@@ -1150,7 +1183,7 @@ def rename_fund(
 def close_fund(
     session: Session, closer: Membership, fund_id: uuid.UUID, now: datetime
 ) -> FundOut:
-    """Close a new fund with ৳0 and nothing waiting (Phase 5, B134).
+    """Close a new fund with ৳0 and nothing given out or waiting (B134, B151).
 
     Its entries stay, its name is free, and its keepers stop keeping it today.
 
@@ -1164,7 +1197,7 @@ def close_fund(
         The closed fund.
 
     Raises:
-        HTTPException: 400 with money left or waiting; 404 and 400 as
+        HTTPException: 400 with money left, given out or waiting; 404 and 400 as
             ``fund_to_change``.
     """
     fund = fund_to_change(session, closer, fund_id)
@@ -1177,12 +1210,22 @@ def close_fund(
             or_(Entry.fund_id == fund.id, Entry.to_fund_id == fund.id),
         )
     ).first()
-    held, _ = cash_of(session, [fund.id])
+    held, given = cash_of(session, [fund.id])
     left = sum(held.values(), Decimal(0))
     if left > 0:
         raise HTTPException(
             400, FUND_HAS_MONEY.format(name=fund.name, amount=taka_text(left))
         )
+    # Then what members still have of the money given from it (B151), A to Z.
+    for member in members_of(session, fund.home_id).values():
+        amount = given[fund.id, member.id]
+        if amount > 0:
+            raise HTTPException(
+                400,
+                FUND_HAS_GIVEN.format(
+                    name=member.name, amount=taka_text(amount), fund=fund.name
+                ),
+            )
     if waiting is not None:
         raise HTTPException(400, FUND_HAS_WAITING.format(name=fund.name))
     today = home_today(session, fund.home_id, now)
@@ -1445,9 +1488,7 @@ def record_groceries(
     )
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
-    shared, fund_id, source = spend(
-        session, recorder.home_id, buyer.id, data, None, FundKind.GROCERY
-    )
+    shared, fund_id, source = spend(session, recorder.home_id, buyer, data, None)
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,
@@ -1507,6 +1548,7 @@ def edit_groceries(
     buyer = get_member(session, editor.home_id, entry.member_id, lock=True)
     if buyer.status != MembershipStatus.ACTIVE:
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=buyer.name))
+    check_paid_by_open_fund(session, entry)
     # As when saved: a member's for someone else, from their pocket (B32).
     others = buyer.id != editor.id and editor.role not in STAFF
     if others and data.paid_from != PaidFrom.POCKET:
@@ -1520,9 +1562,7 @@ def edit_groceries(
             raise HTTPException(400, RECEIPT_USED)
     # A rejected one never counted: no cash of its own to give back.
     own = None if again else entry
-    shared, fund_id, source = spend(
-        session, editor.home_id, buyer.id, data, own, FundKind.GROCERY
-    )
+    shared, fund_id, source = spend(session, editor.home_id, buyer, data, own)
     payee = payee_of(session, editor, data, entry.paid_to_contact_id, now)
     old = edit_values(session, entry, lines_of(session, entry.id))
     if again:
@@ -1594,10 +1634,7 @@ def edit_fund_in(
     check_open(session, fund)
     check_payment(fund, data.paid_for, data.method)
     holder = get_member(session, editor.home_id, data.holder_id)
-    if not holds_fund(session, holder, fund):
-        raise HTTPException(
-            400, NOT_A_HOLDER.format(name=holder.name, fund=in_words(fund))
-        )
+    check_holds(session, holder, fund)
     check_entry_date(session, editor.home_id, data.occurred_on, now, "Money put in")
     if data.receipt_id != entry.receipt_id:
         ready_attachment(
@@ -1684,7 +1721,7 @@ def edit_values(session: Session, entry: Entry, lines: list[LineOut]) -> dict[st
         EntryField.LINES: line_values(lines),
         EntryField.PAID_TO: payee_name(session, entry.paid_to_contact_id),
         EntryField.RECEIPT: str(entry.receipt_id),
-        EntryField.PAID_FROM: paid_from_of(session, entry),
+        EntryField.PAID_FROM: paid_from_of(entry),
         EntryField.SHARED_PART: f"{entry.amount - entry.pocket_part:.2f}",
     }
 
@@ -1714,27 +1751,59 @@ def line_values(lines: list[LineOut]) -> list[dict[str, str]]:
     return [{"name": line.name, "price": f"{line.price:.2f}"} for line in lines]
 
 
-def paid_from_of(session: Session, entry: Entry) -> str:
-    """Groceries' Paid from, as the form names it: "grocery_fund+pocket" (B41).
+def paid_from_of(entry: Entry) -> dict[str, Any]:
+    """An expense's Paid from, as its history keeps it (B41; Phase 5, B152).
+
+    The fund by its id: a renamed one shows its name of now.
+
+    Args:
+        entry: The groceries or the bill paid.
+
+    Returns:
+        ``PaidFromOut``'s fields, the fund by its id.
+    """
+    return {
+        "paid_from": entry.shared_from or PaidFrom.POCKET,
+        "fund_id": entry.fund_id and str(entry.fund_id),
+        "with_pocket": entry.shared_from is not None and entry.pocket_part > 0,
+    }
+
+
+def paid_from_out(
+    session: Session, entry: Entry, kept: str | dict[str, Any]
+) -> PaidFromOut:
+    """A Paid from kept in an expense's history, with its fund's name (B152).
+
+    Until any fund could pay any expense it was kept in words: "pocket",
+    "grocery_fund", "home_fund" or "given", with "+pocket" for a part of it.
+    "given" was the home fund's money for a bill, the grocery fund's otherwise.
 
     Args:
         session: The database session.
-        entry: The groceries.
+        entry: The groceries or the bill paid.
+        kept: What the history kept.
 
     Returns:
-        The source, with "+pocket" when the buyer's pocket paid a part too.
+        The same, for the entry's page.
     """
-    if entry.shared_from is None:
-        return PaidFrom.POCKET
-    fund = session.get_one(Fund, entry.fund_id)
-    source = (
-        PaidFrom.GIVEN
-        if entry.shared_from == SharedFrom.GIVEN
-        else PaidFrom.HOME_FUND
-        if fund.kind == FundKind.HOME
-        else PaidFrom.GROCERY_FUND
+    if isinstance(kept, dict):
+        fund_id = kept["fund_id"]
+        fund = session.get_one(Fund, uuid.UUID(fund_id)) if fund_id else None
+        source, with_pocket = kept["paid_from"], kept["with_pocket"]
+    else:
+        words, _, pocket = kept.partition("+")
+        with_pocket = bool(pocket)
+        if words == "pocket":
+            source, fund = PaidFrom.POCKET, None
+        else:
+            is_given = words == "given"
+            source = PaidFrom.GIVEN if is_given else PaidFrom.HELD
+            of_home = entry.kind == EntryKind.BILL if is_given else words == "home_fund"
+            kind = FundKind.HOME if of_home else FundKind.GROCERY
+            fund = fund_by_kind(session, entry.home_id, kind)
+    return PaidFromOut(
+        paid_from=source, fund=fund and fund_ref(fund), with_pocket=with_pocket
     )
-    return f"{source}+pocket" if entry.pocket_part else source
 
 
 def sent_lines(data: SpendFields) -> list[LineOut]:
@@ -1771,46 +1840,46 @@ def replace_items(session: Session, entry_id: uuid.UUID, lines: list[LineOut]) -
 def spend(
     session: Session,
     home_id: uuid.UUID,
-    buyer_id: uuid.UUID,
+    payer: Membership,
     data: SpendFields,
     own: Entry | None,
-    given_from: FundKind,
 ) -> tuple[Decimal, uuid.UUID | None, SharedFrom | None]:
-    """What of groceries the buyer's shared cash pays, and from where (B19 to B33).
+    """What of an expense the payer's fund cash pays, and from where (B19 to B33).
 
-    Bills paid share it (Phase 5, B11, B24). Called with the buyer's row
-    locked, so two spends at once take turns (B22).
+    Any expense, from any fund they hold cash of or were given money from
+    (Phase 5, B144, B145). Called with the payer's row locked, so two spends
+    at once take turns (B22).
 
     Args:
         session: The database session.
         home_id: The home.
-        buyer_id: Who bought them.
-        data: The groceries, with Paid from.
-        own: The groceries being edited, whose cash the buyer has back for
-            them (B41); none for new ones.
-        given_from: The fund money given for this spend comes from: the
-            grocery fund for groceries, the home fund for bills.
+        payer: Who paid.
+        data: The expense, with Paid from.
+        own: The expense being edited, whose cash the payer has back for it
+            (B41); none for a new one.
 
     Returns:
-        The shared part, its fund and which cash paid it; 0 and none for
-        groceries all from the pocket, a ৳0 shared part included (B21).
+        The shared part, its fund and which cash paid it; 0 and none for one
+        all from the pocket, a ৳0 shared part included (B21).
 
     Raises:
-        HTTPException: 400 for more than the buyer has.
+        HTTPException: 404 for another home's fund; 400 for a closed one, a
+            payer who doesn't hold it, or more than the payer has.
     """
-    if data.paid_from == PaidFrom.POCKET:
+    # The pocket is no fund's.
+    if data.fund_id is None:
         return Decimal(0), None, None
-    kinds = {
-        PaidFrom.GROCERY_FUND: FundKind.GROCERY,
-        PaidFrom.HOME_FUND: FundKind.HOME,
-        PaidFrom.GIVEN: given_from,
-    }
-    fund_id = fund_by_kind(session, home_id, kinds[data.paid_from]).id
-    source = SharedFrom.GIVEN if data.paid_from == PaidFrom.GIVEN else SharedFrom.HELD
-    shared = shared_part(cash_for(session, fund_id, buyer_id, source, own), data)
+    fund = get_fund(session, home_id, data.fund_id)
+    check_open(session, fund)
+    source = SharedFrom(data.paid_from)
+    cash = cash_for(session, fund.id, payer.id, source, own)
+    # Whoever stopped keeping it may still have cash of it in this expense.
+    if source == SharedFrom.HELD and not cash:
+        check_holds(session, payer, fund)
+    shared = shared_part(cash, data)
     if not shared:
         return Decimal(0), None, None
-    return shared, fund_id, source
+    return shared, fund.id, source
 
 
 def cash_for(
@@ -1970,10 +2039,7 @@ def record_fund_in(
         return saved_out(session, saved, out, recorder), False
     if data.new_fund is None:
         check_open(session, fund)
-    if not holds_fund(session, holder, fund):
-        raise HTTPException(
-            400, NOT_A_HOLDER.format(name=holder.name, fund=in_words(fund))
-        )
+    check_holds(session, holder, fund)
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "Money put in")
     ready_attachment(
         session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
@@ -2037,19 +2103,42 @@ def holds_fund(session: Session, member: Membership, fund: Fund) -> bool:
     return link is not None
 
 
-def holds_home_fund(session: Session, member: Membership) -> bool:
-    """Whether a member may hold the home fund's cash, and so pay bills (B16).
+def check_holds(session: Session, member: Membership, fund: Fund) -> None:
+    """Refuse someone who may not hold a fund's cash (B13; Phase 5, B145).
+
+    Args:
+        session: The database session.
+        member: Who gets it, or pays from it.
+        fund: The fund.
+
+    Raises:
+        HTTPException: 400 for someone who doesn't hold it.
+    """
+    if not holds_fund(session, member, fund):
+        raise HTTPException(
+            400, NOT_A_HOLDER.format(name=member.name, fund=in_words(fund))
+        )
+
+
+def holds_any_fund(session: Session, member: Membership) -> bool:
+    """Whether a member may hold a fund's cash, and so pay bills (B16, B153).
 
     Args:
         session: The database session.
         member: The member.
 
     Returns:
-        True for the owner, a manager or a current home fund keeper.
+        True for the owner, a manager or a current keeper of any fund.
     """
-    return holds_fund(
-        session, member, fund_by_kind(session, member.home_id, FundKind.HOME)
-    )
+    if member.role in STAFF:
+        return True
+    # A closed fund has no keepers left.
+    link = session.exec(
+        select(FundKeeper.id).where(
+            FundKeeper.membership_id == member.id, col(FundKeeper.ended_on).is_(None)
+        )
+    ).first()
+    return link is not None
 
 
 def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Decimal:
@@ -2147,19 +2236,20 @@ def no_cash() -> Cash:
 def record_give(
     session: Session, giver: Membership, data: GiveIn, now: datetime
 ) -> tuple[SavedEntryOut, bool]:
-    """Give a member money from the cash the giver holds (B25, B65; Phase 5 B23).
+    """Give a member money from the cash the giver holds (B25, B65; Phase 5 B143).
 
-    Grocery money from the grocery fund, or money from the home fund to pay
-    a bill or for something else, in the giver's own words (Phase 5, B67).
-    Until the member confirms it, it stays in the giver's cash, locked. Free
-    to spend in the home fund is every holder's cash until Phase 7, so the
+    Any fund's, for groceries, a bill or something else in the giver's own
+    words; naming nothing is for groceries. What it is for is a note: the
+    member may spend it on any expense (Phase 5, B144). Until the member
+    confirms it, it stays in the giver's cash, locked. Free to spend in the
+    home fund is every holder's cash until Phase 7, so the
     giver's own cash is the lower cap. Who may save a new bill to our bills
     with it (B69) is checked in the router.
 
     Args:
         session: The database session.
         giver: The holder giving it.
-        data: The money, the member and, from the home fund, what it is for.
+        data: The money, its fund, the member and what it is for.
         now: The current time.
 
     Returns:
@@ -2168,9 +2258,9 @@ def record_give(
     Raises:
         HTTPException: 409 for an id saved with other details, or a new bill
             named like one of ours; 404 for another home's fund, member or
-            bill; 403 for someone who doesn't hold the fund; 400 for saying
-            the wrong thing for the fund, yourself, a member who left, the
-            date or more than the giver holds.
+            bill; 403 for someone who doesn't hold the fund; 400 for a closed
+            fund, a bill with nothing to pay, yourself, a member who left,
+            the date or more than the giver holds.
     """
     fund = get_fund(session, giver.home_id, data.fund_id)
     # Two gives at once, or two sends of one, wait for each other on the
@@ -2194,10 +2284,11 @@ def record_give(
             raise HTTPException(409, ID_USED)
         out = entry_out(session, saved, giver)
         return saved_out(session, saved, out, giver), False
+    check_open(session, fund)
     if not holds_fund(session, giver, fund):
-        not_a_giver = NOT_A_BILL_GIVER if fund.kind == FundKind.HOME else NOT_A_GIVER
-        raise HTTPException(403, not_a_giver)
-    check_given_for(session, giver.home_id, fund, data)
+        raise HTTPException(403, NOT_A_GIVER.format(fund=in_words(fund)))
+    if data.bill_id is not None:
+        check_given_for(session, giver.home_id, data.bill_id)
     if shopper.id == giver.id:
         raise HTTPException(400, GIVE_TO_YOURSELF)
     if shopper.status != MembershipStatus.ACTIVE:
@@ -2231,37 +2322,22 @@ def record_give(
     return saved_out(session, entry, out, giver), True
 
 
-def check_given_for(
-    session: Session, home_id: uuid.UUID, fund: Fund, data: GiveIn
-) -> None:
-    """Refuse money given that says the wrong thing for its fund (B23, B67).
+def check_given_for(session: Session, home_id: uuid.UUID, bill_id: uuid.UUID) -> None:
+    """Refuse money given for a bill with nothing to pay (Phase 5, B23).
 
-    Money from the home fund is given for a bill with something left to
-    pay, or for something in the giver's own words; grocery money names
-    nothing. It isn't capped at what is left: the member may pay another
-    bill with it (Gate 0).
+    It isn't capped at what is left: the member may pay another bill with it
+    (Gate 0).
 
     Args:
         session: The database session.
         home_id: The home.
-        fund: The fund it is given from.
-        data: The money, with what it is for.
+        bill_id: The bill.
 
     Raises:
-        HTTPException: 404 for another home's bill; 400 for nothing said from
-            the home fund, anything from the grocery fund, a new fund (B135),
-            a removed bill or one with nothing left.
+        HTTPException: 404 for another home's bill; 400 for a removed one or
+            one with nothing left.
     """
-    if fund.kind == FundKind.CUSTOM:
-        raise HTTPException(400, GIVE_FROM_STARTING_FUNDS)
-    says_what = data.bill_id is not None or data.words is not None
-    if fund.kind == FundKind.HOME and not says_what:
-        raise HTTPException(400, GIVE_FOR_SOMETHING)
-    if fund.kind == FundKind.GROCERY and says_what:
-        raise HTTPException(400, GROCERIES_MONEY_ONLY)
-    if data.bill_id is None:
-        return
-    bill = get_bill(session, home_id, data.bill_id)
+    bill = get_bill(session, home_id, bill_id)
     if bill.removed_at is not None:
         raise HTTPException(400, BILL_REMOVED)
     paid, waiting = paid_on_bills(session, [bill.id])
@@ -2407,10 +2483,7 @@ def record_handover(
         raise HTTPException(400, HAND_TO_YOURSELF)
     if data.new_fund is None:
         check_open(session, receiving)
-    if not holds_fund(session, receiver, receiving):
-        raise HTTPException(
-            400, NOT_A_HOLDER.format(name=receiver.name, fund=in_words(receiving))
-        )
+    check_holds(session, receiver, receiving)
     what = "A handover" if source == SharedFrom.HELD else "A hand-back"
     check_entry_date(session, sender.home_id, data.occurred_on, now, what)
     cash = (
@@ -2726,6 +2799,7 @@ def entries_out(
             can_edit=may_edit(entry, viewer) and entry.fund_id not in closed,
             # A return keeps its groceries (B36).
             can_delete=may_delete(entry, viewer)
+            and entry.fund_id not in closed
             and entry.id not in returned
             and first_version(entry) not in pending,
             can_correct=correctable(entry)
@@ -3115,6 +3189,7 @@ def delete_entry(
         raise HTTPException(409, CORRECTION_PENDING)
     if entry.id in returned_entries(session, [entry.id]):
         raise HTTPException(409, HAS_RETURNS)
+    check_paid_by_open_fund(session, entry)
     # Read back from the database, the status is a plain string. A
     # rejection's reason and note move to the history (CHECK `rejected`).
     old_values = {
@@ -3177,7 +3252,8 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
     Returns:
         The entry, with its history latest first: its decisions and edits
         from the change log, then its creation; its receipt's link and type
-        (B47); and, for one who may edit it, what its buyer can spend on it.
+        (B47); for one who may edit it, what its buyer can spend on it; and
+        why nothing can change when the fund that paid it is closed (B151).
     """
     rows = [
         row
@@ -3188,6 +3264,8 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
     spendable = (
         spendable_on(session, entry) if out.can_edit or out.can_correct else None
     )
+    fund = session.get_one(Fund, entry.fund_id) if entry.fund_id else None
+    by_closed = fund if fund and fund.closed_at and entry.kind in EXPENSES else None
     receipt = entry.receipt_id and session.get_one(Attachment, entry.receipt_id)
     has_returns = entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
     left = left_to_return(session, entry) if has_returns else None
@@ -3203,7 +3281,10 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
             "can_return": returnable(entry)
             and may_return(entry, viewer)
             and out.pending_correction is None
+            and by_closed is None
             and bool(left),
+            "cant_change": by_closed
+            and PAID_BY_CLOSED_FUND.format(name=by_closed.name),
         }
     )
 
@@ -3264,7 +3345,7 @@ def version_history(session: Session, version: Entry) -> list[HistoryOut]:
     return [
         *([] if is_correction(version) else [created]),
         *(
-            history_row(session, change)
+            history_row(session, version, change)
             for change in changes
             if (change.new_values or {}).get("status") != EntryStatus.REPLACED
         ),
@@ -3290,72 +3371,91 @@ def returns_of(session: Session, entry: Entry, viewer: Membership) -> list[Entry
     return entries_out(session, returns, viewer)
 
 
+def cash_rows(
+    funds: Sequence[Fund], member_id: uuid.UUID, held: Cash, given: Cash
+) -> list[FundCashOut]:
+    """What a member can spend, a row for each fund they have money of (B147).
+
+    Args:
+        funds: The open funds, in order.
+        member_id: The member.
+        held: The cash held, as ``cash_of`` sums it.
+        given: The money given left to spend.
+
+    Returns:
+        The rows, none for someone with nothing.
+    """
+    return [
+        FundCashOut(
+            fund_id=fund.id,
+            held=held[fund.id, member_id],
+            given=given[fund.id, member_id],
+        )
+        for fund in funds
+        if held[fund.id, member_id] or given[fund.id, member_id]
+    ]
+
+
 def spendable_on(session: Session, entry: Entry) -> SpendableOut:
-    """What an entry's buyer can spend on it from each shared source (B41, B28).
+    """What an expense's payer can spend on it (B41, B28; Phase 5, B147).
 
     Args:
         session: The database session.
-        entry: The groceries, whose own shared part counts as not spent
-            while they wait or count; a rejected one has none to give back
-            (B28).
+        entry: The expense, whose own shared part counts as not spent while
+            it waits or counts; a rejected one has none to give back (B28).
 
     Returns:
-        The grocery fund cash they hold, the money given to them (for a
-        bill paid, the home fund's), and the home fund cash they hold.
+        The open funds, and the payer's money of each.
     """
-    rows = session.exec(select(Fund).where(Fund.home_id == entry.home_id))
-    funds = {fund.kind: fund.id for fund in rows}
-    grocery, home = funds.get(FundKind.GROCERY), funds.get(FundKind.HOME)
-    buyer = entry.member_id
-    held, given = cash_of(session, list(funds.values()), buyer)
+    funds = open_funds(session, entry.home_id)
+    payer = entry.member_id
+    held, given = cash_of(session, [fund.id for fund in funds], payer)
     if entry.status != EntryStatus.REJECTED:
         own = given if entry.shared_from == SharedFrom.GIVEN else held
-        own[entry.fund_id, buyer] += entry.amount - entry.pocket_part
-    # Money given for a bill is the home fund's (B24).
-    given_from = home if entry.kind == EntryKind.BILL else grocery
+        own[entry.fund_id, payer] += entry.amount - entry.pocket_part
     return SpendableOut(
-        grocery_fund=held[grocery, buyer],
-        given=given[given_from, buyer],
-        home_fund=held[home, buyer],
+        funds=[fund_ref(fund) for fund in funds],
+        cash=cash_rows(funds, payer, held, given),
     )
 
 
-def spendable_by(session: Session, home_id: uuid.UUID) -> list[MemberSpendableOut]:
-    """Who can pay, and what each can spend from each shared source (B60, B89).
+def spendable_by(session: Session, home_id: uuid.UUID) -> WhoCanPayOut:
+    """Who can pay, and what each can spend of each fund (B60, B89, B147).
+
+    Three queries, whatever the number of members and funds.
 
     Args:
         session: The database session.
         home_id: The home.
 
     Returns:
-        The home's current members, A to Z, those with nothing to spend
-        included.
+        The open funds, and the home's current members, A to Z, those with
+        nothing to spend included.
     """
-    rows = session.exec(select(Fund).where(Fund.home_id == home_id))
-    funds = {fund.kind: fund.id for fund in rows}
-    grocery, home = funds.get(FundKind.GROCERY), funds.get(FundKind.HOME)
-    held, given = cash_of(session, list(funds.values()))
-    return [
-        MemberSpendableOut(
-            id=member.id,
-            name=member.name,
-            grocery_fund=held[grocery, member.id],
-            given=given[grocery, member.id],
-            home_fund=held[home, member.id],
-            given_for_bills=given[home, member.id],
-        )
-        for member in members_of(session, home_id).values()
-        if member.status == MembershipStatus.ACTIVE
-    ]
+    funds = open_funds(session, home_id)
+    held, given = cash_of(session, [fund.id for fund in funds])
+    return WhoCanPayOut(
+        funds=[fund_ref(fund) for fund in funds],
+        members=[
+            MemberSpendableOut(
+                id=member.id,
+                name=member.name,
+                cash=cash_rows(funds, member.id, held, given),
+            )
+            for member in members_of(session, home_id).values()
+            if member.status == MembershipStatus.ACTIVE
+        ],
+    )
 
 
-def history_row(session: Session, change: ChangeLog) -> HistoryOut:
+def history_row(session: Session, entry: Entry, change: ChangeLog) -> HistoryOut:
     """One change of an entry as its history shows it (B40, B41).
 
     A decision names its new status; an edit, the fields it changed.
 
     Args:
         session: The database session.
+        entry: The version of the entry it changed.
         change: The change log row.
 
     Returns:
@@ -3368,11 +3468,15 @@ def history_row(session: Session, change: ChangeLog) -> HistoryOut:
     }
     old = change.old_values or {}
     # In the form's order: JSONB doesn't keep the order the keys were saved in.
-    changes = [
+    changes: list[dict[str, Any]] = [
         {"field": field, "old": old.get(field), "new": new[field]}
         for field in EntryField
         if field in new
     ]
+    for each in changes:
+        if each["field"] == EntryField.PAID_FROM:
+            each["old"] = paid_from_out(session, entry, each["old"])
+            each["new"] = paid_from_out(session, entry, each["new"])
     if change.action == ChangeAction.CREATE:
         return HistoryOut.model_validate(
             row
@@ -3458,10 +3562,7 @@ def check_holder(session: Session, entry: Entry, holder_id: uuid.UUID) -> None:
     """
     fund = session.get_one(Fund, entry.fund_id)
     holder = get_member(session, entry.home_id, holder_id)
-    if not holds_fund(session, holder, fund):
-        raise HTTPException(
-            400, NOT_A_HOLDER.format(name=holder.name, fund=in_words(fund))
-        )
+    check_holds(session, holder, fund)
 
 
 def check_bill_correction(
@@ -3509,13 +3610,12 @@ def check_says_what(category: BillCategory, data: BillPaymentFields) -> None:
         raise HTTPException(400, SAY_WHAT_WAS_PAID)
 
 
-def keeps_source(session: Session, entry: Entry, data: CorrectionIn) -> bool:
+def keeps_source(entry: Entry, data: CorrectionIn) -> bool:
     """Whether a correction keeps where its entry was paid from (B41).
 
-    Its source and shared part, or the holder of money put in.
+    Its source, the fund and the shared part, or the holder of money put in.
 
     Args:
-        session: The database session.
         entry: The version it corrects.
         data: The correction.
 
@@ -3524,12 +3624,13 @@ def keeps_source(session: Session, entry: Entry, data: CorrectionIn) -> bool:
     """
     if isinstance(data, FundInCorrectionIn):
         return data.holder_id == entry.holder_id
-    source = paid_from_of(session, entry).removesuffix("+pocket")
+    source = (entry.shared_from or PaidFrom.POCKET, entry.fund_id)
     if data.with_pocket:
         shared = data.shared_part
     else:
         shared = Decimal(0) if data.paid_from == PaidFrom.POCKET else data.total
-    return data.paid_from == source and shared == entry.amount - entry.pocket_part
+    same_source = (data.paid_from, data.fund_id) == source
+    return same_source and shared == entry.amount - entry.pocket_part
 
 
 def version_values(
@@ -3762,7 +3863,7 @@ def spent_in(
         select(Entry.kind, func.sum(Entry.amount - money_back))
         .where(
             *listed_in(home_id, month, EXPENSES),
-            *kept_by(home_id, filters),
+            *kept_by(filters),
             Entry.status == (filters.status or EntryStatus.CONFIRMED),
         )
         .group_by(col(Entry.kind))
@@ -4263,45 +4364,40 @@ def listed_in(
     ]
 
 
-def kept_by(home_id: uuid.UUID, filters: ExpenseFilters) -> list[ColumnElement[bool]]:
-    """What makes the filters keep an expense (Phase 5, B83).
+def kept_by(filters: ExpenseFilters) -> list[ColumnElement[bool]]:
+    """What makes the filters keep an expense (Phase 5, B83, B148).
+
+    One the pocket paid a part of is its fund's, as its row says.
 
     Args:
-        home_id: The home.
-        filters: Who paid, paid from and status, each one if chosen.
+        filters: Who paid, paid from (whose money, or a fund's cash held) and
+            status, each one if chosen.
 
     Returns:
         The conditions, none with no filter.
+
+    Raises:
+        HTTPException: 422 for both whose money and a fund.
     """
+    if filters.source is not None and filters.fund is not None:
+        raise HTTPException(422, SOURCE_OR_FUND)
     conditions: list[ColumnElement[bool]] = []
     if filters.member_id is not None:
         conditions.append(col(Entry.member_id) == filters.member_id)
     if filters.source is not None:
-        conditions.append(paid_from(home_id, filters.source))
+        conditions.append(
+            col(Entry.shared_from).is_(None)
+            if filters.source == PaidFrom.POCKET
+            else col(Entry.shared_from) == filters.source
+        )
+    if filters.fund is not None:
+        conditions += [
+            col(Entry.shared_from) == SharedFrom.HELD,
+            col(Entry.fund_id) == filters.fund,
+        ]
     if filters.status is not None:
         conditions.append(col(Entry.status) == filters.status)
     return conditions
-
-
-def paid_from(home_id: uuid.UUID, source: PaidFrom) -> ColumnElement[bool]:
-    """What makes an expense paid from a source, as its row says (Phase 5, B83).
-
-    One the pocket paid a part of is the other source's.
-
-    Args:
-        home_id: The home.
-        source: The source.
-
-    Returns:
-        The condition.
-    """
-    if source == PaidFrom.POCKET:
-        return col(Entry.shared_from).is_(None)
-    if source == PaidFrom.GIVEN:
-        return col(Entry.shared_from) == SharedFrom.GIVEN
-    kind = FundKind.HOME if source == PaidFrom.HOME_FUND else FundKind.GROCERY
-    fund = select(Fund.id).where(Fund.home_id == home_id, Fund.kind == kind)
-    return and_(col(Entry.shared_from) == SharedFrom.HELD, col(Entry.fund_id).in_(fund))
 
 
 def moves_kept_by(filters: MoveFilters) -> list[ColumnElement[bool]]:
@@ -4427,7 +4523,7 @@ def month_entries(
     check_offered(session, viewer, month, now)
     wanted = [
         *listed_in(viewer.home_id, month, [kind] if kind else EXPENSES),
-        *kept_by(viewer.home_id, filters),
+        *kept_by(filters),
     ]
     page, next_cursor = page_of(session, wanted, cursor)
     # The rows after the first page leave it as it is (Phase 5, B113).
@@ -4452,20 +4548,36 @@ def month_summary(
         now: The current time.
 
     Returns:
-        What it spent, what it still has to pay, and who paid its expenses.
+        What it spent, what it still has to pay, who paid its expenses and
+        the funds whose cash they held paid them (B148).
 
     Raises:
         HTTPException: 400 for a month the page doesn't offer.
     """
     check_offered(session, viewer, month, now)
-    listed = listed_in(viewer.home_id, month, EXPENSES)
-    paid = set(session.exec(select(Entry.member_id).where(*listed).distinct()))
+    # Who paid, and with which fund's cash if they held it, together.
+    paid = session.exec(
+        select(Entry.member_id, Fund)
+        .outerjoin(
+            Fund,
+            and_(
+                col(Fund.id) == Entry.fund_id,
+                col(Entry.shared_from) == SharedFrom.HELD,
+            ),
+        )
+        .where(*listed_in(viewer.home_id, month, EXPENSES))
+        .group_by(col(Entry.member_id), col(Fund.id))
+        .order_by(*FUND_ORDER)
+    ).all()
+    payers = {member_id for member_id, _ in paid}
+    funds = {fund.id: fund_ref(fund) for _, fund in paid if fund is not None}
     members = members_of(session, viewer.home_id).values()
     return SummaryOut(
         month=month,
         spent=spent_in(session, viewer.home_id, month),
         to_pay=to_pay_summary(*still_owed(session, viewer, month)),
-        payers=[MemberRef(id=m.id, name=m.name) for m in members if m.id in paid],
+        payers=[MemberRef(id=m.id, name=m.name) for m in members if m.id in payers],
+        funds=[*funds.values()],
     )
 
 
@@ -4876,7 +4988,7 @@ def record_bill_payment(
         HTTPException: 409 for an id saved with other details, or a new bill
             named like one of ours; 404 for another home's member, bill,
             category, contact or receipt; 400
-            for a payer who left or doesn't hold the home fund, a removed
+            for a payer who left or doesn't hold the fund, a removed
             bill or category, more than is left of the bill or than the payer
             has, a contact who left, the date or the receipt.
     """
@@ -4908,8 +5020,6 @@ def record_bill_payment(
         ), False
     if payer.status != MembershipStatus.ACTIVE:
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=payer.name))
-    if data.paid_from == PaidFrom.GROCERY_FUND:
-        raise HTTPException(400, BILLS_FROM_HOME_FUND)
     category = None
     usual = None
     if data.bill_id is not None:
@@ -4932,14 +5042,7 @@ def record_bill_payment(
     )
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
-    if data.paid_from == PaidFrom.HOME_FUND and not holds_home_fund(session, payer):
-        home = fund_by_kind(session, recorder.home_id, FundKind.HOME)
-        raise HTTPException(
-            400, NOT_A_HOLDER.format(name=payer.name, fund=in_words(home))
-        )
-    shared, fund_id, source = spend(
-        session, recorder.home_id, payer.id, data, None, FundKind.HOME
-    )
+    shared, fund_id, source = spend(session, recorder.home_id, payer, data, None)
     payee = payee_of(session, recorder, data, usual, now)
     if category is None:
         # Last of all, so a refused payment saves no new bill (B58).
@@ -4995,7 +5098,7 @@ def edit_bill_payment(
     Raises:
         HTTPException: 404 for another home's entry; 403 for a member
             editing another's; 409 for anything but a waiting bill paid; 400
-            as when it was saved: the date, the grocery fund, priced items of
+            as when it was saved: the date, the fund, priced items of
             a bill the home owes, a removed bill, more than is left of the
             bill or than the payer has, the receipt, whom it was paid to.
     """
@@ -5006,8 +5109,7 @@ def edit_bill_payment(
     check_entry_date(session, editor.home_id, data.occurred_on, now, "A bill paid")
     # The cap is checked again under the payer's lock, as when saved (B22).
     payer = get_member(session, editor.home_id, entry.member_id, lock=True)
-    if data.paid_from == PaidFrom.GROCERY_FUND:
-        raise HTTPException(400, BILLS_FROM_HOME_FUND)
+    check_paid_by_open_fund(session, entry)
     if entry.bill_id is not None:
         if data.lines is not None:
             raise HTTPException(400, OWED_BILL_NO_ITEMS)
@@ -5030,7 +5132,7 @@ def edit_bill_payment(
         if is_receipt(session, data.receipt_id):
             raise HTTPException(400, RECEIPT_USED)
     shared, fund_id, source = spend(
-        session, editor.home_id, payer.id, data, None if again else entry, FundKind.HOME
+        session, editor.home_id, payer, data, None if again else entry
     )
     payee = payee_of(session, editor, data, entry.paid_to_contact_id, now)
     old = bill_payment_values(session, entry, lines_of(session, entry.id))
@@ -5091,7 +5193,7 @@ def bill_payment_values(
         # Only a correction changes it (Phase 5, B42).
         EntryField.BILL_CATEGORY: category.name,
         EntryField.RECEIPT: str(entry.receipt_id),
-        EntryField.PAID_FROM: paid_from_of(session, entry),
+        EntryField.PAID_FROM: paid_from_of(entry),
         EntryField.SHARED_PART: f"{entry.amount - entry.pocket_part:.2f}",
     }
 
@@ -5473,7 +5575,7 @@ def bills_to_pay(
         total=total,
         free_to_spend=free,
         short_by=total - free if total > free else None,
-        can_pay=holds_home_fund(session, viewer),
+        can_pay=holds_any_fund(session, viewer),
     )
 
 
@@ -5532,6 +5634,7 @@ def record_return(
         ), False
     if not returnable(original):
         raise HTTPException(400, NOT_RETURNABLE)
+    check_paid_by_open_fund(session, original)
     if pending_corrections(session, [original]):
         raise HTTPException(400, CORRECTION_PENDING)
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "A return")
@@ -5762,7 +5865,11 @@ def record_correction(
         get_member(session, sender.home_id, entry.holder_id, lock=True)
         check_open(session, fund)
         check_payment(fund, data.paid_for, data.method)
-    elif isinstance(data, BillCorrectionIn):
+    else:
+        # The payer's row before the fund's too, and as when saved (B22).
+        get_member(session, sender.home_id, entry.member_id, lock=True)
+        check_paid_by_open_fund(session, entry)
+    if isinstance(data, BillCorrectionIn):
         check_bill_correction(session, entry, data)
     if data.receipt_id != entry.receipt_id:
         ready_attachment(
@@ -5782,22 +5889,13 @@ def record_correction(
         entry.shared_from,
     )
     if not staff:
-        if not keeps_source(session, entry, data):
+        if not keeps_source(entry, data):
             raise HTTPException(400, KEEPS_SOURCE)
     elif isinstance(data, FundInCorrectionIn):
         check_holder(session, entry, data.holder_id)
     else:
-        if (
-            isinstance(data, BillCorrectionIn)
-            and data.paid_from == PaidFrom.GROCERY_FUND
-        ):
-            raise HTTPException(400, BILLS_FROM_HOME_FUND)
-        # Under the buyer's lock, as when saved (B22).
-        get_member(session, sender.home_id, entry.member_id, lock=True)
-        given_from = FundKind.HOME if entry.kind == EntryKind.BILL else FundKind.GROCERY
-        shared, fund_id, source = spend(
-            session, sender.home_id, entry.member_id, data, entry, given_from
-        )
+        payer = session.get_one(Membership, entry.member_id)
+        shared, fund_id, source = spend(session, sender.home_id, payer, data, entry)
     holder_id = data.holder_id if isinstance(data, FundInCorrectionIn) else None
     check_correction(session, entry, amount, holder_id)
     correction = Entry(

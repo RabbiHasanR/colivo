@@ -388,11 +388,7 @@ def test_an_edit_answers_200_still_waiting_with_history_and_spendable(
     entry = edited.json()["data"]
     assert (entry["status"], entry["amount"]) == ("waiting", "400.00")
     assert [row["action"] for row in entry["history"]] == ["edited", "created"]
-    assert entry["spendable"] == {
-        "grocery_fund": "0.00",
-        "given": "0.00",
-        "home_fund": "0.00",
-    }
+    assert entry["spendable"]["cash"] == []
 
 
 def test_an_edit_with_both_written_out_and_priced_items_answers_422(
@@ -592,7 +588,8 @@ def test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries
             "amount": "450.00",
             "items": "Potatoes, onions, eggs",
             "receipt_id": upload(client, "receipt"),
-            "paid_from": "grocery_fund",
+            "paid_from": "held",
+            "fund_id": str(funds.grocery.id),
         },
     )
     assert spent.status_code == 201, spent.text
@@ -676,6 +673,7 @@ def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
             "items": "Rice, dal",
             "receipt_id": upload(client, "receipt"),
             "paid_from": "given",
+            "fund_id": str(funds.grocery.id),
         },
     )
     assert spent.status_code == 201, spent.text
@@ -790,7 +788,8 @@ def test_cash_is_handed_over_and_a_holder_is_removed_only_after(
             "receipt_id": str(
                 a_file(session, flat.rabbi, purpose=AttachmentPurpose.RECEIPT).id
             ),
-            "paid_from": "home_fund",
+            "paid_from": "held",
+            "fund_id": str(funds.home.id),
         },
     )
     assert spent.status_code == 201, spent.text
@@ -2229,7 +2228,9 @@ def test_groceries_from_the_fund_answer_201_with_the_funds_share(
 
     response = client.post(
         "/api/v1/entries/groceries",
-        json=groceries_body(flat.maruf, session, paid_from="grocery_fund"),
+        json=groceries_body(
+            flat.maruf, session, paid_from="held", fund_id=str(funds.grocery.id)
+        ),
     )
 
     assert response.status_code == 201, response.text
@@ -2245,10 +2246,10 @@ def test_groceries_from_the_fund_answer_201_with_the_funds_share(
 @pytest.mark.parametrize(
     "changes",
     [
-        {"paid_from": "grocery_fund", "with_pocket": True, "shared_part": "450.01"},
-        {"paid_from": "grocery_fund", "with_pocket": True, "shared_part": "-1"},
+        {"paid_from": "held", "with_pocket": True, "shared_part": "450.01"},
+        {"paid_from": "held", "with_pocket": True, "shared_part": "-1"},
         {"paid_from": "pocket", "with_pocket": True, "shared_part": "100"},
-        {"paid_from": "grocery_fund", "shared_part": "100"},
+        {"paid_from": "held", "shared_part": "100"},
     ],
     ids=[
         "above the total",
@@ -2272,11 +2273,13 @@ def test_a_bad_fund_part_answers_422_and_saves_nothing(
           below ৳0, or sent without paying from the fund and his pocket
     THEN  it answers 422, and nothing is saved
     """
+    named = changes["paid_from"] == "held"
+    fund = {"fund_id": str(funds.grocery.id)} if named else {}
     log_in_member(client, redis_client, clock, flat.rabbi)
 
     response = client.post(
         "/api/v1/entries/groceries",
-        json=groceries_body(flat.rabbi, session, **changes),
+        json=groceries_body(flat.rabbi, session, **changes, **fund),
     )
 
     assert response.status_code == 422, response.text
@@ -2521,7 +2524,9 @@ def test_groceries_from_money_given_answer_201_with_its_share(
 
     response = client.post(
         "/api/v1/entries/groceries",
-        json=groceries_body(flat.hijam, session, paid_from="given"),
+        json=groceries_body(
+            flat.hijam, session, paid_from="given", fund_id=str(funds.grocery.id)
+        ),
     )
 
     assert response.status_code == 201, response.text
@@ -3106,7 +3111,11 @@ def test_groceries_from_the_home_fund_answer_201_from_the_home_fund(
     response = client.post(
         "/api/v1/entries/groceries",
         json=groceries_body(
-            flat.rabbi, session, amount="200.00", paid_from="home_fund"
+            flat.rabbi,
+            session,
+            amount="200.00",
+            paid_from="held",
+            fund_id=str(funds.home.id),
         ),
     )
 
@@ -3514,7 +3523,12 @@ def test_home_summary_adds_my_money_put_in_and_my_pocket(
     bought = client.post(
         "/api/v1/entries/groceries",
         json=groceries_body(
-            flat.maruf, session, amount="1240.00", paid_from="given", with_pocket=True
+            flat.maruf,
+            session,
+            amount="1240.00",
+            paid_from="given",
+            fund_id=str(funds.grocery.id),
+            with_pocket=True,
         ),
     )
     assert bought.status_code == 201, bought.text
@@ -3561,15 +3575,11 @@ def test_giving_money_answers_the_funds_as_they_are_now(
     [maruf] = [each for each in grocery["holders"] if each["name"] == "Maruf"]
     assert (maruf["cash"], maruf["locked"]) == ("2000.00", "500.00")
     assert grocery["with_shoppers"] == []
-    nothing = dict.fromkeys(
-        ("grocery_fund", "given", "home_fund", "given_for_bills"), "0.00"
-    )
-    assert spendable.json()["data"] == [
-        {"id": str(flat.hijam.id), "name": "Hijam Shusil"} | nothing,
-        {"id": str(flat.maruf.id), "name": "Maruf"}
-        | nothing
-        | {"grocery_fund": "1500.00"},
-        {"id": str(flat.rabbi.id), "name": "Rabbi Hasan"} | nothing,
+    marufs = {"fund_id": str(funds.grocery.id), "held": "1500.00", "given": "0.00"}
+    assert spendable.json()["data"]["members"] == [
+        {"id": str(flat.hijam.id), "name": "Hijam Shusil", "cash": []},
+        {"id": str(flat.maruf.id), "name": "Maruf", "cash": [marufs]},
+        {"id": str(flat.rabbi.id), "name": "Rabbi Hasan", "cash": []},
     ]
 
 
@@ -3608,9 +3618,10 @@ def test_cash_held_in_another_home_is_never_in_this_homes_spendable(
     response = client.get("/api/v1/entries/spendable")
 
     assert response.status_code == 200, response.text
+    marufs = {"fund_id": str(funds.grocery.id), "held": "2000.00", "given": "0.00"}
     assert [
-        (each["name"], each["grocery_fund"]) for each in response.json()["data"]
-    ] == [("Hijam Shusil", "0.00"), ("Maruf", "2000.00"), ("Rabbi Hasan", "0.00")]
+        (each["name"], each["cash"]) for each in response.json()["data"]["members"]
+    ] == [("Hijam Shusil", []), ("Maruf", [marufs]), ("Rabbi Hasan", [])]
 
 
 def test_a_member_then_the_holder_confirm_money_someone_else_put_in(
@@ -3834,15 +3845,15 @@ def bill_body(category_id: str, **changes: Any) -> dict[str, Any]:
 def bill_paid_body(
     payer: Membership, session: Session, **changes: Any
 ) -> dict[str, Any]:
-    """A bill ``payer`` paid today from the home fund cash they hold, with a
-    ready receipt they uploaded, and any field changed."""
+    """A bill ``payer`` paid today from their pocket, with a ready receipt they
+    uploaded, and any field changed."""
     receipt = a_file(session, payer, purpose=AttachmentPurpose.RECEIPT)
     return {
         "id": str(uuid.uuid7()),
         "occurred_on": TODAY.isoformat(),
         "amount": "2500.00",
         "receipt_id": str(receipt.id),
-        "paid_from": "home_fund",
+        "paid_from": "pocket",
     } | changes
 
 
@@ -3887,7 +3898,13 @@ def test_a_bill_added_unpaid_is_marked_paid_from_the_home_fund(
     log_in_member(client, redis_client, clock, flat.hijam)
     paid = client.post(
         "/api/v1/entries/bills",
-        json=bill_paid_body(flat.hijam, session, bill_id=bill_id),
+        json=bill_paid_body(
+            flat.hijam,
+            session,
+            bill_id=bill_id,
+            paid_from="held",
+            fund_id=str(funds.home.id),
+        ),
     )
 
     assert paid.status_code == 201, paid.text
@@ -4016,6 +4033,8 @@ def test_a_bill_paid_from_the_home_fund_answers_201_with_its_bill(
         json=bill_paid_body(
             flat.hijam,
             session,
+            paid_from="held",
+            fund_id=str(funds.home.id),
             amount="1050.00",
             bill_category_id=str(internet.id),
             note="November top-up",
@@ -4621,6 +4640,7 @@ def test_a_members_bill_paid_from_money_given_answers_201_waiting(
             bill_id=str(bill_id),
             amount="1000.00",
             paid_from="given",
+            fund_id=str(funds.home.id),
         ),
     )
 
@@ -4691,6 +4711,7 @@ def test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest(
             bill_id=bill_id,
             amount="1600.00",
             paid_from="given",
+            fund_id=str(funds.home.id),
             with_pocket=True,
         ),
     )
@@ -4828,6 +4849,7 @@ def test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part(
             note="Wire, 10 m",
             amount="800.00",
             paid_from="given",
+            fund_id=str(funds.home.id),
             with_pocket=True,
         ),
     )
@@ -5468,6 +5490,7 @@ def test_money_given_for_a_one_off_bill_pays_its_real_price_with_pocket_for_the_
             note="Plumber",
             amount="1000.00",
             paid_from="given",
+            fund_id=str(funds.home.id),
             with_pocket=True,
         ),
     )
@@ -5661,7 +5684,7 @@ def test_a_months_lists_send_only_what_their_rows_need(
     [paid], [put_in] = expenses["entries"], moves["entries"]
     assert (set(paid), set(put_in)) == (ROW_FIELDS, ROW_FIELDS)
     assert set(expenses) == {"month", "entries", "next_cursor", "spent"}
-    assert set(cards) == {"month", "spent", "to_pay", "payers"}
+    assert set(cards) == {"month", "spent", "to_pay", "payers", "funds"}
     assert set(moves) == {"month", "entries", "next_cursor", "people", "totals"}
 
 
@@ -5822,13 +5845,21 @@ def test_a_saved_bill_answers_what_is_still_to_pay_and_no_funds(
     who_can_pay = client.get("/api/v1/entries/spendable")
     paid = client.post(
         "/api/v1/entries/bills",
-        json=bill_paid_body(flat.rabbi, session, amount="1000.00", bill_id=str(cook)),
+        json=bill_paid_body(
+            flat.rabbi,
+            session,
+            amount="1000.00",
+            bill_id=str(cook),
+            paid_from="held",
+            fund_id=str(funds.home.id),
+        ),
     )
 
     assert who_can_pay.status_code == 200, who_can_pay.text
+    rabbis = {"fund_id": str(funds.home.id), "held": "3000.00", "given": "0.00"}
     assert [
-        (each["name"], each["home_fund"]) for each in who_can_pay.json()["data"]
-    ] == [("Hijam Shusil", "0.00"), ("Maruf", "0.00"), ("Rabbi Hasan", "3000.00")]
+        (each["name"], each["cash"]) for each in who_can_pay.json()["data"]["members"]
+    ] == [("Hijam Shusil", []), ("Maruf", []), ("Rabbi Hasan", [rabbis])]
     assert paid.status_code == 201, paid.text
     answer = paid.json()["data"]
     assert answer["spent"]["bills"] == "1000.00"
@@ -6267,7 +6298,10 @@ def test_funds_say_the_cash_now_and_the_moves_say_what_the_month_came_to(
     holding(session, funds, flat.rabbi, "1000", clock)
     give_confirmed(session, flat.rabbi, give(funds, flat.maruf), clock())
     bought = groceries(
-        a_receipt(session, flat.maruf), amount=Decimal(300), paid_from="given"
+        a_receipt(session, flat.maruf),
+        amount=Decimal(300),
+        paid_from="given",
+        fund_id=funds.grocery.id,
     )
     ledger.record_groceries(session, flat.maruf, bought, clock())
     holds_home_fund(session, funds, flat.rabbi, "5000", clock)
@@ -6836,9 +6870,6 @@ def test_a_closed_fund_leaves_the_funds(
 # Money from any fund (Phase 5, group 23).
 
 
-@pytest.mark.xfail(
-    strict=True, reason="acceptance: money from any fund pays any expense (group 23)"
-)
 def test_money_given_from_a_new_fund_pays_a_bill(
     client: TestClient,
     session: Session,
@@ -6900,3 +6931,124 @@ def test_money_given_from_a_new_fund_pays_a_bill(
         f for f in client.get("/api/v1/funds").json()["data"] if f["id"] == sofa_id
     ]
     assert (sofa["total"], sofa["with_shoppers"]) == ("1500.00", [])
+
+
+@pytest.mark.parametrize("paid_from", ["held", "given", "pocket"])
+def test_a_funds_money_names_its_fund_and_the_pocket_none_or_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    paid_from: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the grocery fund
+    WHEN  he records groceries paid from cash held or money given with no
+          fund, or from his pocket with the grocery fund
+    THEN  it answers 422, and nothing is saved
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    named = {"fund_id": str(funds.grocery.id)} if paid_from == "pocket" else {}
+    body = groceries_body(flat.rabbi, session, paid_from=paid_from, **named)
+
+    response = client.post("/api/v1/entries/groceries", json=body)
+
+    assert response.status_code == 422, response.text
+    assert session.get(Entry, uuid.UUID(body["id"])) is None
+
+
+@pytest.mark.parametrize("path", ["give", "groceries", "bills"])
+def test_another_homes_fund_gives_and_pays_nothing_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    path: str,
+) -> None:
+    """
+    GIVEN "Old Fort" has its own funds
+    WHEN  Rabbi (owner of "Our Flat") gives money, or pays groceries or a
+          bill, from Old Fort's grocery fund
+    THEN  it answers 404 "Fund not found.", and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    theirs = ledger.fund_by_kind(session, karim.home_id, FundKind.GROCERY)
+    paid = {"paid_from": "held", "fund_id": str(theirs.id)}
+    internet = a_category(session, flat.home_id, "Internet", BillClass.PREPAID)
+    body = {
+        "give": give_body(funds, flat.maruf, fund_id=str(theirs.id)),
+        "groceries": groceries_body(flat.rabbi, session, **paid),
+        "bills": bill_paid_body(
+            flat.rabbi, session, bill_category_id=str(internet.id), **paid
+        ),
+    }[path]
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post(f"/api/v1/entries/{path}", json=body)
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "Fund not found.",
+    )
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_who_can_pay_names_the_open_funds_only(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN the home made New sofa, and Trip, which is closed
+    WHEN  Maruf (member) sends GET /api/v1/entries/spendable
+    THEN  it answers the grocery fund, the home fund and New sofa by name, and
+          every current member with no money
+    """
+    sofa, trip = a_new_fund(session, flat), a_new_fund(session, flat, "Trip")
+    ledger.close_fund(session, flat.rabbi, trip.id, clock())
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/entries/spendable")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["data"] == {
+        "funds": [
+            {"id": str(funds.grocery.id), "kind": "grocery", "name": "Grocery fund"},
+            {"id": str(funds.home.id), "kind": "home", "name": "Home fund"},
+            {"id": str(sofa.id), "kind": "custom", "name": "New sofa"},
+        ],
+        "members": [
+            {"id": str(each.id), "name": each.name, "cash": []}
+            for each in (flat.hijam, flat.maruf, flat.rabbi)
+        ],
+    }
+
+
+def test_expenses_filtered_by_both_a_source_and_a_fund_answer_422(
+    client: TestClient,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he asks for expenses paid from the pocket and from the grocery fund
+    THEN  it answers 422, as none can be both
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    both = {"source": "pocket", "fund": str(funds.grocery.id)}
+
+    response = client.get("/api/v1/entries", params=both)
+
+    assert response.status_code == 422, response.text

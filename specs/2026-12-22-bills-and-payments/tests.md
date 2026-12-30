@@ -1656,47 +1656,47 @@ Web acceptance: `web/tests/acceptance/any-fund-test.ts` › a holder gives money
 
 ### B143 — Giving from any fund
 
-- [x] T143.1 unit — any fund gives for groceries, a bill or words (parameterised)
-- [x] T143.2 unit — more than I hold of that fund is refused (400), whatever I hold of others
-- [x] T143.3 unit — someone who doesn't hold New sofa is refused (403)
-- [x] T143.4 unit — a closed fund is refused (400)
+- [x] T143.1 unit — any fund gives for groceries, a bill or words (parameterised) ✅
+- [x] T143.2 unit — more than I hold of that fund is refused (400), whatever I hold of others ✅
+- [x] T143.3 unit — someone who doesn't hold New sofa is refused (403) ✅
+- [x] T143.4 unit — a closed fund is refused (400) ✅
 - [x] T143.5 web integration — with no bill or words, the form asks and sends nothing (parameterised)
 
 ### B144 — Money given
 
-- [x] T144.1 unit — it pays any expense, whatever it was given for (parameterised)
-- [x] T144.2 unit — two funds' money is counted apart (400)
+- [x] T144.1 unit — it pays any expense, whatever it was given for (parameterised) ✅
+- [x] T144.2 unit — two funds' money is counted apart (400) ✅
 
 ### B145 — A holder spends from any fund
 
-- [x] T145.1 unit — groceries, a bill and household things from any fund held (parameterised)
-- [x] T145.2 unit — a payer who doesn't hold the fund is refused by name (400): new, edited, corrected (parameterised)
-- [x] T145.3 unit — an edit or the owner's correction moves an expense to another fund, and both funds' cash is right (parameterised)
-- [x] T145.4 unit — someone who no longer keeps the fund can still have their expense corrected
-- [x] T145.5 unit — a member's own correction can't name another fund (400)
-- [x] T145.6 unit — a closed fund can't pay a new expense (400)
-- [x] T145.7 integration — another home's fund is 404 for giving, groceries and bills (parameterised)
-- [x] T145.8 integration — a missing `fund_id`, or one with the pocket, is 422 (parameterised)
+- [x] T145.1 unit — groceries, a bill and household things from any fund held (parameterised) ✅
+- [x] T145.2 unit — a payer who doesn't hold the fund is refused by name (400): new, edited, corrected (parameterised) ✅
+- [x] T145.3 unit — an edit or the owner's correction moves an expense to another fund, and both funds' cash is right (parameterised) ✅
+- [x] T145.4 unit — someone who no longer keeps the fund can still have their expense corrected ✅
+- [x] T145.5 unit — a member's own correction can't name another fund (400) ✅
+- [x] T145.6 unit — a closed fund can't pay a new expense (400) ✅
+- [x] T145.7 integration — another home's fund is 404 for giving, groceries and bills (parameterised) ✅
+- [x] T145.8 integration — a missing `fund_id`, or one with the pocket, is 422 (parameterised) ✅
 - [ ] T145.9 unit — more than held of a new fund _(not selected: the cap's tests cover it)_
 
 ### B146 — Cost per meal
 
-- [x] T146.1 unit — it counts groceries from New sofa, not a bill the grocery fund paid
+- [x] T146.1 unit — it counts groceries from New sofa, not a bill the grocery fund paid ✅
 
 ### B147 — Paid from
 
-- [x] T147.1 unit — a row per fund with money, every member listed, in the same number of queries however many funds
-- [x] T147.2 unit — an entry's page counts its own part, and names the open funds
-- [x] T147.3 integration — the answer has open funds only
+- [x] T147.1 unit — a row per fund with money, every member listed, in the same number of queries however many funds ✅
+- [x] T147.2 unit — an entry's page counts its own part, and names the open funds ✅
+- [x] T147.3 integration — the answer has open funds only ✅
 - [x] T147.4 web unit — the choices, their order and words (parameterised)
 - [x] T147.5 web integration — both forms send the fund chosen (parameterised)
 - [x] T147.6 web unit — after closing or renaming a fund, Paid from is read again when next shown (parameterised)
 
 ### B148 — The filter
 
-- [x] T148.1 unit — a fund keeps only what its held cash paid; Money given keeps every fund's (parameterised)
-- [x] T148.2 unit — the month's `funds`: closed ones too, not those that only gave money
-- [x] T148.3 integration — `source` and `fund` together are 422
+- [x] T148.1 unit — a fund keeps only what its held cash paid; Money given keeps every fund's (parameterised) ✅
+- [x] T148.2 unit — the month's `funds`: closed ones too, not those that only gave money ✅
+- [x] T148.3 integration — `source` and `fund` together are 422 ✅
 - [x] T148.4 web integration — it lists the month's funds, and one chosen stays listed in another month
 
 ### B149 — Money given to you
@@ -1706,26 +1706,26 @@ Web acceptance: `web/tests/acceptance/any-fund-test.ts` › a holder gives money
 
 ### B150 — Cards
 
-- [x] T150.1 unit — New sofa's Spent counts held and given, less returns
-- [x] T150.2 unit — Home's in and out names a bill the grocery fund paid
+- [x] T150.1 unit — New sofa's Spent counts held and given, less returns ✅
+- [x] T150.2 unit — Home's in and out names a bill the grocery fund paid ✅
 
 ### B151 — Closing
 
-- [x] T151.1 unit — refused while money given is left, naming the first member A to Z (400)
-- [x] T151.2 unit — a return, a delete, an edit and a correction are refused (400, parameterised)
-- [x] T151.3 unit — the page offers none of them and says why
-- [x] T151.4 integration — on two connections, a return and a close at the same moment never leave money in a closed fund
+- [x] T151.1 unit — refused while money given is left, naming the first member A to Z (400) ✅
+- [x] T151.2 unit — a return, a delete, an edit and a correction are refused (400, parameterised) ✅
+- [x] T151.3 unit — the page offers none of them and says why ✅
+- [x] T151.4 integration — on two connections, a return and a close at the same moment never leave money in a closed fund ✅
 - [x] T151.5 web integration — the page shows the sentence, with no buttons
 
 ### B152 — History
 
-- [x] T152.1 unit — both funds are named, by today's name after a rename
-- [x] T152.2 unit — changes kept before this group are still read (parameterised)
+- [x] T152.1 unit — both funds are named, by today's name after a rename ✅
+- [x] T152.2 unit — changes kept before this group are still read (parameterised) ✅
 - [x] T152.3 web unit — the words (parameterised)
 
 ### B153 — To pay
 
-- [x] T153.1 unit — `can_pay` for the owner, a keeper of any open fund, and someone who holds none (parameterised)
+- [x] T153.1 unit — `can_pay` for the owner, a keeper of any open fund, and someone who holds none (parameterised) ✅
 - [ ] T153.2 web — the buttons, free to spend and Short by _(not selected: existing tests cover them)_
 
 T146.1, T150.1 and T150.2 may pass at once, as the code already goes by fund. Each is seen failing by breaking its rule for a moment.
@@ -1742,5 +1742,7 @@ Still refused, with new words: `test_a_give_by_someone_who_holds_no_grocery_fund
 What the web shows changes: `give-form` (who gives for what, the "You hold" line, a home fund keeper starts on Groceries), `bill-form` (the grocery fund too), `funds-page` (Spent on a new fund's card), `settings/funds-page` (the Close popup) and `unit/utils/entries` ("Grocery fund money given", the filter's choices).
 
 Only the way a source is named changes, and no check is loosened: 59 tests of `test_service.py`, 17 of `test_api.py` and 8 helpers; about 60 web tests in 20 files, `web/tests/helpers/entries.ts` and both money journeys.
+
+Approved while building: `test_spending_more_than_you_hold_is_refused_even_when_the_fund_has_enough` and `test_spending_more_home_fund_cash_than_you_hold_is_refused` (a payer who doesn't hold the fund is told so, B145), `test_a_split_at_the_edges_saves_as_fund_only_or_pocket_only` (its "holds nothing" is a keeper with ৳0) and `test_a_months_lists_send_only_what_their_rows_need` (the summary's `funds`, B148).
 
 Any other test found to need a change while building is brought to the user first.
