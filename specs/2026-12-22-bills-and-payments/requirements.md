@@ -131,6 +131,9 @@ Screens.
 - **Clearer moves between funds** (group 22) and **money from any fund**
   (group 23), from the user's manual check of new funds
   ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+- **Many funds on one page** (group 24) and **an expense paid by several people**
+  (group 25), from the user's manual checks
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
 
 **Out of scope**
 
@@ -765,6 +768,68 @@ and a new fund neither gives nor spends (B135).
   doesn't hold New sofa.", "Hijam still has ৳300 of New sofa. It must be spent or
   handed back first.", "New sofa is closed, so what it paid for can't change."
 
+### Many funds on one page (group 24)
+
+Asked for by the user on 30 Dec 2026: with several new funds, their cards fill
+row after row and push the list down. Web only: no request is added or changed.
+
+- **The home fund and the grocery fund keep their full cards.** They are used
+  every day, and the design has them.
+- **New funds share one card, Other funds,** with one line each, A to Z: the
+  name, who holds it and its cash. The card says what they come to together. With
+  no new fund there is no card.
+- **A line opens** to what a full card shows: the month's money, each holder and
+  each member given some of it.
+- **The list's fund tabs become one drop-down,** All funds first, beside
+  Everyone, as Expenses' filters are. Ten funds take the room of one.
+
+### An expense paid by several people (group 25)
+
+Asked for by the user on 30 Dec 2026: fish for ৳150, where ৳50 is my pocket, ৳50
+the grocery fund and ৳50 another member. It was three expenses with three
+receipts, or it couldn't be said. It holds for groceries, a bill, household things
+and something else. It changes FR-98, which had one payer and up to two sources.
+
+- **The form starts as it is now,** with one payer. **+ Add another part** turns
+  Who paid and Paid from into rows, each with a person, where it came from and an
+  amount, and ✕ to take it away. 2 to 10 parts.
+- **The parts must add up to the total.** The form says "৳100 of ৳150 · ৳50 still
+  to add" until they do, and can't be sent before.
+- **One source for each part:** my pocket and the grocery fund are two parts. One
+  person's pocket with one fund, and nobody else, is still saved as one entry.
+- **Whose money a member can name:** their own pocket, fund cash or money given,
+  and another member's **pocket** only. The owner and managers can name anyone's.
+  As now, only the owner and managers report a bill someone else paid, so a
+  member's part is among a bill's parts.
+- **Fund cash is still someone's cash.** A member who holds none and was given none
+  can't pay a part from the grocery fund: a holder gives it to them first, or the
+  owner or a manager adds the expense.
+- **One receipt, date, name, Paid to and bill** for the whole expense. Priced items
+  are the whole expense's too, and add up to its total.
+- **One decision for all of it.** The owner or a manager confirms or rejects every
+  part together, with one line in Needs you. Withdraw takes every part, and so does
+  Delete, for groceries only as now. A correction or a return waiting is decided on
+  its own. Each person named is told on Home.
+- **Edit, and Fix and send again, open the whole expense:** parts can be changed,
+  added or taken away. A part taken away counts nowhere and stays in the history.
+- **Expenses shows one row,** "Fish ৳150 · paid by 2 people", which opens to its
+  parts. A filter keeps it when one of its parts fits, and the row then says "৳50
+  of ৳150". The cards add up only the parts that fit.
+- **An entry's page shows the whole expense** with its parts, each a link to its
+  own page. Return or exchange, Edit and Send correction there are about that part.
+- **A correction changes a part's amount and where it came from,** by the rules as
+  built. The date, name, items, Paid to and bill are the whole expense's and stay.
+  The total follows the parts; the priced items stay as they were typed. A new
+  amount needs a new receipt, as now.
+- **A return is capped at what is left of its part.** Something that cost more than
+  one part paid is returned in two goes, each with a receipt.
+- **The totals need no new rule:** each part is an entry with one payer, so fund
+  cash, credits, the cost per meal and what is left of a bill already add it up.
+- **Refusals:** "The parts must add up to the total.", "Rabbi's pocket is listed
+  twice.", "You can add another member's pocket only. Ask them to add what they paid
+  from a fund.", "Hijam holds only ৳30 of the grocery fund.", "The date, name, items
+  and bill belong to the whole expense, so a part can't change them."
+
 ### History
 
 - Every new kind, bill change, correction, return, refund, resend and
@@ -820,8 +885,13 @@ these replace them. Entry page, Return or exchange and Reject stay.
 | Add expense, entry page (group 23)               | `WebExpenses.html`, `WebPayBill.html`                                                     | **Paid from** lists the funds and the money given by the fund's name: "Home fund (৳3,000)", "New sofa money given (৳600)", for groceries and bills alike. "Grocery money given" becomes "Grocery fund money given". The user agreed (30 Dec 2026).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Expenses (group 23)                              | `WebExpenses.html`                                                                        | The Paid from filter lists Own pocket, Money given and each fund that paid one of the month's expenses. The user agreed (30 Dec 2026).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Money given to you, on Home and Funds (group 23) | `WebMemberHome.html`                                                                      | A row per fund, "Curtains · ৳600" and "From new tv". It had one for the grocery fund and one for the home fund. The user agreed (30 Dec 2026).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Home, Grocery fund (group 23) | `WebKeeperHome.html` | "Given for groceries" names what the money was given for: "Given for Cook, groceries · spent ৳450". "Plus ৳500 given to Maruf for shopping" ends at the name when some of it is not for groceries. Asked for by the user (30 Dec 2026). |
+| Home, Grocery fund (group 23)                    | `WebKeeperHome.html`                                                                      | "Given for groceries" names what the money was given for: "Given for Cook, groceries · spent ৳450". "Plus ৳500 given to Maruf for shopping" ends at the name when some of it is not for groceries. Asked for by the user (30 Dec 2026).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Home settings → Fund keepers (group 23)          | `WebSetGroceryFund.html`                                                                  | Close New sofa? also says "What it paid for can't be returned or changed after that.". The user agreed (30 Dec 2026).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Funds (group 24)                                 | `WebGroceryFund.html`                                                                     | The home fund and the grocery fund keep their cards. New funds share one card, **Other funds**, with their total and a line each: "New sofa · you hold ৳3,000 … ৳4,000 ⌄", "Trip · Maruf holds it". A line opens to its month and holders. The list's fund tabs become a drop-down beside Everyone, starting at **All funds**, and the message's link reads **See it in All funds**. It replaces a card and a tab per new fund (group 21). The total is added up on the web for display only, as the items' running sum is. The user agreed (30 Dec 2026).                                                                                                                                                                                                                                                                                                                                                                                              |
+| Add expense, its edit (group 25)                 | `WebExpenses.html`, `WebPayBill.html`                                                     | **+ Add another part** under Paid from. With two parts or more, Who paid and Paid from become rows of person, source and amount with ✕, and under them "৳100 of ৳150 · ৳50 still to add", then "৳150 of ৳150 ✓". What is still to add is worked out on the web for display only, as the items' running sum is. With one part nothing changes. The user agreed (30 Dec 2026).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Expenses (group 25)                              | `WebExpenses.html`                                                                        | One row for an expense in parts: "Fish · paid by 2 people", its total, and ⌄ that opens a line per part (who, from where, amount, and Correction pending or Returned). With a filter that keeps only some of it, the amount reads "৳50 of ৳150". The user agreed to the row (30 Dec 2026); "৳50 of ৳150" on 31 Dec 2026.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Entry page (group 25)                            | `WebEntryHistory.html`                                                                    | **Paid by** lists the parts with the total, each a link to its page. Confirm, Reject, Withdraw, Delete and a waiting one's Edit say they are for the whole expense; Return or exchange, and a confirmed one's Edit or Send correction, are for the part on the page. The user agreed (31 Dec 2026).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Home (group 25)                                  | `WebManagerHome.html`, `WebMemberHome.html`                                               | Needs you has one line for the whole expense: "Fish ৳150 · paid by 2 people". Your entries tells each person named: "Rabbi added ৳50 you paid for Fish". The user agreed (31 Dec 2026).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Add expense                                      | `WebExpenses.html`, `WebPayBill.html`, `WebIPaid.html`, `colivo-design/mobile/Bazar.html` | One popup (`?add=`) for groceries, bills and household things, instead of four forms. **+ Another bill** and **Save it to our bills for next time** are new. "Given money + my pocket" goes: "Anything above it comes from your pocket." stands under the fund's part. The mockup's worked-out "From my pocket: ৳190" is left out: the web never subtracts money. The fund's part starts empty, with "Up to ৳1,500. Leave empty to use all you can.". A bill has **Paid to**, which the mockup lacks (FR-111); household things don't. Ends with "Gave rent or money to someone at home? Use Funds ›". The bills, their type, who paid and paid from are drop-downs, not the mockup's pills; the total of priced items shows in the Amount box, and the first item row starts empty; Cancel is below the Funds line. Opened from money I hold or was given (Home's "I spent from the fund", **Spend ›** and **Pay ›**), Paid from starts at that money. |
 | Funds                                            | `WebGroceryFund.html`                                                                     | One page at `/funds`, in the nav for everyone. A card per fund with its holders replaces the stat cards, Who holds the funds and With shoppers; one list replaces Money put in and Waiting to be confirmed. Spent from the fund goes: Expenses filtered by Paid from shows it. My turn to confirm shows at the top with Home's words and buttons (Confirm, Not received), not the mockup's "Yes, I got it". Money given to me shows with Home's card (Spend ›, Pay ›, Hand back ›), for the owner and managers too, not the mockup's "Hand it back". The list can also be narrowed to one person, and says "added by" when someone else recorded it. After a save the list goes back to All.                                                                                                                                                                                                                                                            |
 | Move money                                       | `WebIPaid.html`, `WebGiveMoney.html`, `WebHandover.html`, `WebPayments.html`              | One popup (`?move=`) instead of five forms. **Something else** and **+ Another bill** are new. People, bills, the bill's type and the method are drop-downs, not the mockup's pills; a bill reads "Cook · ৳1,500 to pay", as in Add expense. The mockup leaves out moving cash into the other fund; it stays, for the owner and managers (FR-105), as **Where does it go?** (Same fund, or the other one). The −/+ ৳50 buttons and the explanation boxes of the old pages go; the API refuses more than is held. `fund` and `bill` in the address open it on the right one. A refund says "Not an expense: it gives a member back money they paid in. It lowers the grocery fund once they confirm they got it.", naming the fund chosen _(changed on 30 Dec 2026, group 20)_ Ends with "Paid a shop, the landlord or a company? Use Expenses ›".                                                                                                       |
@@ -1014,6 +1084,25 @@ who has nothing has an empty `cash`, so the answer grows with the money that is
 out, not with members times funds. `can_pay` in
 `GET /bills/to-pay` is true for whoever holds any fund.
 
+**Group 24** changes nothing: `GET /funds` and `GET /entries/moves` already say all
+of it.
+
+**Group 25.** No endpoint is added:
+
+| Method | Path                                                                         | Request                                                                                                                                                                             | Response                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| POST   | `/entries/groceries`, `/entries/bills` _(changed)_                           | `parts` (2–10 of `member_id?`, `paid_from`, `fund_id?`, `amount`) in place of `member_id`, `paid_from`, `fund_id`, `with_pocket` and `shared_part`; the rest is the whole expense's | 201 `SavedEntryOut` of the first part, whose id is the `id` sent; 200 for a retry. 400 a member naming another's fund cash or money given, more than a payer has, more than is left of the bill, a member who left; 403 a member's bill with no part of their own; 404 another home's member or fund; 409; 422 parts that don't add up, the same person and source twice, both ways at once, or `parts` on a bill not paid yet |
+| PUT    | `/entries/{entry_id}` _(changed)_                                            | `parts` as above, or one payer as before                                                                                                                                            | 200, the whole expense, whichever part's id is sent. As above, and 409 once it is decided                                                                                                                                                                                                                                                                                                                                      |
+| POST   | `/entries/{entry_id}/confirm`, `/reject`, `/withdraw`, `/delete` _(changed)_ | as before                                                                                                                                                                           | 200, every part together, whichever part's id is sent. `updated_at` is the expense's latest, so nobody confirms what they didn't see                                                                                                                                                                                                                                                                                           |
+| POST   | `/entries/{entry_id}/corrections`, `/returns` _(changed)_                    | as before, no `parts`                                                                                                                                                               | 201, for that part alone. 400 a correction of a part that changes the date, name, items, Paid to or bill                                                                                                                                                                                                                                                                                                                       |
+| GET    | `/entries`, `/entries/waiting`, `/entries/updates` _(changed)_               | as before                                                                                                                                                                           | One row for an expense in parts, and 30 rows a page count it once                                                                                                                                                                                                                                                                                                                                                              |
+
+`EntryRowOut`, and so `EntryOut`, gains `split`, null for an expense not in parts:
+`amount` (the total), `kept` (what the filters keep of it) and `parts` (`id`,
+`member`, `amount`, `pocket_part`, `shared_from`, `fund`, `money_back`,
+`pending_correction`), so opening a row asks for nothing. Any part's page has the
+expense's items and receipt.
+
 ## Data model changes
 
 Agreed with the user at Gate 0 on 22 Dec 2026. The full schema and the ER
@@ -1073,6 +1162,17 @@ diagram are in [data-model.md](../data-model.md); the decision is under
   on 30 Dec 2026). `entry` already names the fund and whether held or given cash
   paid. Money given is no longer limited to one purpose, and a bill may be paid
   from any fund. Rejected: a balance of money given per purpose.
+- **Group 24 changes no table and needs no migration** (30 Dec 2026).
+- **Group 25** (agreed with the user on 31 Dec 2026): new `entry.split_id` (FK
+  `entry`, null = not in parts), the first part's id on every part, the first
+  included, for groceries and bills only; `uq_entry_receipt_id` also lets the other
+  parts share the first one's receipt; new partial index `ix_entry_split_id`.
+  Migration `<rev>_split_payments.py`; no row changes. Its downgrade deletes the
+  expenses in parts, as the refunds' does its own. Priced items are kept once, on
+  the first part, and add up to the expense's total: the one exception to "an
+  entry's amount is their sum". Rejected: a table `expense_split` (a join in every
+  read, and the receipt in two places); a table of payers inside an entry (it
+  rewrites every money rule and moves every entry).
 - **Group 17 changes no table and needs no migration:** group 14's index
   serves Funds' list.
 
@@ -1228,6 +1328,22 @@ diagram are in [data-model.md](../data-model.md); the decision is under
 | Paid from in the API              | `held` or `given`, with `fund_id`               | One rule for every fund. Rejected: a value per fund, which new funds don't have                                                                                                   |
 | Which funds Paid from lists at ৳0 | The grocery fund and the home fund              | Phase 4's choice stays (B59). New funds at ৳0 would only make the list longer                                                                                                     |
 | What a closed fund paid for       | Can't change                                    | A closed fund takes no money (B134). Rejected: money back to another fund, which would make both funds' months wrong; opening a fund again                                        |
+
+**Groups 24 and 25** (30 and 31 Dec 2026):
+
+| Decision                 | Choice                                                           | Why                                                                                                                                                                                                       |
+| ------------------------ | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Many funds on Funds      | The two starting funds in full, new ones a line each in one card | User agreed. Rejected: a smaller card for every fund, which still fills rows                                                                                                                              |
+| The list's fund filter   | A drop-down                                                      | User agreed: tabs run off the screen after a few funds                                                                                                                                                    |
+| Several payers           | One entry for each part, joined by `split_id`                    | User agreed. Every total already adds up entries with one payer. Rejected: several payers inside one entry                                                                                                |
+| Sources in a part        | One                                                              | User agreed. One rule for every row. Rejected: a fund and a pocket in one row, which needs two amounts                                                                                                    |
+| One pocket with one fund | Still one entry                                                  | User agreed: it is how such an expense is saved today, and it keeps one shape for one case                                                                                                                |
+| Priced items             | The whole expense's                                              | User agreed. Rejected: a payer for each item, which is more to fill in                                                                                                                                    |
+| What a member can name   | Another's pocket only                                            | User agreed; B32's rule. Nobody spends a fund's cash that someone else holds without the owner or a manager                                                                                               |
+| A decision               | All parts together                                               | User agreed: one receipt proves one expense                                                                                                                                                               |
+| A correction of a part   | Its amount and source only                                       | One date, name and bill for all parts keeps one row in one month. Cost: a confirmed bill in parts with a wrong date can't be fixed until bills paid can be deleted; groceries are deleted and added again |
+| A return                 | On one part                                                      | User agreed. It says whose money came back. Cost: something dearer than one part takes two returns                                                                                                        |
+| The row under a filter   | "৳50 of ৳150"                                                    | The cards count only the parts that fit, so the row says why it shows more                                                                                                                                |
 
 ## Constraints
 

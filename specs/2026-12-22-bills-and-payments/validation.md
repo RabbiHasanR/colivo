@@ -599,6 +599,72 @@ fund's missing Spent in B137. B24, B61 and B68 hold for every fund.
 - B153 — To pay offers Mark paid and Give to member to whoever holds any fund. The
   home fund's cash and Short by stay as they are. [backend] [web]
 
+### Many funds on one page (group 24)
+
+Added on 31 Dec 2026, from the manual check of new funds. It replaces a card and a
+tab per new fund in B137's page.
+
+- B154 — Funds shows the home fund and the grocery fund as full cards, and every new
+  fund as one line of a single Other funds card, A to Z, with what they come to
+  together. With no new fund there is no such card. [web]
+- B155 — A line says the fund's name, who holds it and its cash. It opens, by mouse or
+  keyboard, to the month's money and everyone who has some of it. [web]
+- B156 — One drop-down chooses the list's fund: All funds, the home fund, the grocery
+  fund, then the new ones. Choosing makes the same one request as a tab did, and a
+  save keeps the choice. [web]
+
+### An expense paid by several people (group 25)
+
+Added on 31 Dec 2026. B1 to B153 hold for each part, except where this says the whole
+expense.
+
+- B157 — Add expense starts with one payer, as before. **+ Add another part** adds
+  rows of person, source and amount, on every choice that is paid; ✕ takes one away,
+  and with one left the form is as before. [web]
+- B158 — The parts must add up to the total. The form says how much is still to add,
+  or is too much, and can't be sent until they do. The API refuses it too (422), as it
+  does the same person and source twice. [backend] [web]
+- B159 — The parts are saved together or not at all, with one receipt, date, name,
+  Paid to and bill. The same save sent again saves nothing more. One person's pocket
+  with one fund, and nobody else, is saved as one entry. [backend]
+- B160 — A member names their own pocket, fund cash and money given, and another
+  member's pocket only (400); a member's bill has a part of their own (403). The owner
+  and managers name anyone's. Paid from offers only what may be chosen. [backend]
+  [web]
+- B161 — No part spends more than its payer holds of the fund or was given of it
+  (400), and the refusal names them. Two saves at the same moment never spend the same
+  cash, and neither waits forever. [backend]
+- B162 — Parts pay one bill together, never more than is left of it (400); with nothing
+  left it leaves To pay. [backend]
+- B163 — Priced items are the whole expense's and add up to its total. Every part's page
+  shows them, and the receipt. That receipt can't be used on another expense.
+  [backend] [web]
+- B164 — One decision covers every part, from any part's page: confirm, reject,
+  withdraw, and delete for groceries, which is refused while any part has a return or a
+  correction waiting (409). Needs you has one line for it. An edit since it was seen, of
+  any part, refuses the confirmation (409). A correction or a return waiting is decided
+  on its own. [backend] [web]
+- B165 — A waiting expense is edited, and a rejected one fixed and sent again, as a
+  whole: parts changed, added and taken away, from one payer to several and back. A
+  part taken away counts nowhere and stays in the history. [backend] [web]
+- B166 — Each person named by someone else is told on Home what they are said to have
+  paid, when it is added and when it is decided. Whoever added it is told once.
+  [backend] [web]
+- B167 — Expenses shows one row for the expense, with its total and how many people
+  paid; it opens to the parts with no request. A page of 30 counts it once, and no part
+  is repeated or left out on the next page. [backend] [web]
+- B168 — A filter keeps the expense when any part fits. The cards add up only the parts
+  that fit, and the row says "৳50 of ৳150". [backend] [web]
+- B169 — A return and a correction are made on one part, by the rules as built. A
+  return can't be more than is left of its part. A correction can't change the date,
+  name, items, Paid to or bill (400). The expense's total follows, and a part paid by a
+  closed fund can't change. [backend] [web]
+- B170 — Each part is credited to its payer and leaves its own fund; the cost per meal
+  and the month's totals count the whole expense once. [backend]
+- B171 — Saving makes one request, and with no filter reads no list; with one on, the
+  list is read again once. The number of queries doesn't grow with the parts on a page.
+  [backend] [web]
+
 ### Across the phase
 
 - B50 — Every endpoint answers another home's bills, entries, funds,
@@ -635,7 +701,7 @@ test is ✅, each unticked test has its reason, and no `xfail` or
 403 for a member naming another buyer, the exact fields of `EntryOut`,
 `FundOut` and `/home/summary`, and `GET /entries` listing every row) is
 named in `tests.md` with what changed and why, and was approved at Gate 2.
-Groups 1, 9 and 24 have no behaviours of their own. The web tests of the
+Groups 1, 9 and 26 have no behaviours of their own. The web tests of the
 pages groups 10 and 11 replace are each listed with where their behaviour is
 tested now; none is dropped without that.
 
@@ -767,6 +833,17 @@ names a page that has gone:
      grocery fund: the cost per meal doesn't move. Filter Expenses by "new tv". Try
      to close it while Maruf has some of it: refused. Then empty and close it: what
      it paid for has no Return or Edit.
+   - Group 24: with several new funds, Funds has two full cards and one Other funds
+     card. Open a line with the keyboard: its month and holders show. Choose a fund in
+     the drop-down: one request, only its rows. Close them all: the card goes.
+   - Group 25: as Rabbi, give Maruf ৳50 of the grocery fund. As Maruf, confirm it, then
+     Add expense → Groceries "Fish" ৳150: ৳50 my pocket, ৳50 grocery fund money given
+     and ৳50 Hijam's pocket, with one receipt. With ৳100 in parts the form says ৳50 is
+     still to add. Try Hijam's fund cash: it isn't offered. As Rabbi, Needs you has one
+     line; confirm it: Expenses has one row of ৳150 that opens to three parts, the cost
+     per meal counts ৳150, and Hijam is told of ৳50. Filter by Hijam: "৳50 of ৳150".
+     Return ৳20 on Maruf's pocket part: the others stay. Do the same with a bill to pay
+     and with household things. Reject one: Maruf fixes all of it in one form.
    - Ask someone who hasn't used Colivo to add groceries, pay their rent and
      hand over cash without help. Note where they stop.
    - Enter Rabbi's October 2026 groceries, internet bill and rent: Home's I

@@ -394,6 +394,8 @@ After this phase, every money movement is reported with proof and confirmed.
 - The owner and managers make **their own funds** ("New sofa"), and money is given
   and spent **from any fund**, for groceries, a bill or anything else (added
   30 Dec 2026).
+- **An expense paid by several people** or from several places is added once, with
+  one receipt and one confirmation (added 31 Dec 2026).
 
 ## Phase 6 — Statement and month close ⏳ Not started
 

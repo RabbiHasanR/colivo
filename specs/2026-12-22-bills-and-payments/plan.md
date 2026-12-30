@@ -1037,7 +1037,83 @@ Added on 30 Dec 2026, asked for by the user
   the fund is named changes, or the rule the user replaced.
 - How a closed fund's entry says why it can't change.
 
-## 24. Verify again and document
+## 24. Many funds on one page (slice 22)
+
+Added on 31 Dec 2026, asked for by the user, from the manual check of new funds
+([requirements.md → Many funds on one page](requirements.md#many-funds-on-one-page-group-24)).
+
+- **Behaviours:** B154–B156.
+- **Acceptance:** web only, `web/tests/acceptance/any-fund-test.ts` › with five new
+  funds, Funds lists them in one card and filters its list by one of them.
+- **Tables:** none. No backend change and no contract change.
+
+### Web
+
+- `components/funds/other-funds-card.gts` _(new)_: the card, a line per fund that
+  opens with the browser's own `<details>`. What opens is `fund-card.gts`'s month and
+  rows, taken out of it as one shared piece.
+- `components/funds/funds-page.gts`: the starting funds' cards, then Other funds.
+- `components/funds/moves-list.gts`: the fund drop-down instead of the tabs.
+- `utils/funds.ts`: who holds a fund in a few words ("you hold ৳3,000", "Maruf holds
+  it"). `utils/entries.ts`: `linesSum` also adds up the funds.
+- `scripts/screens.mjs`: Funds with five new funds.
+- **Tests that change:** those that press a fund's tab, or read a new fund's card.
+  Listed at Gate 2.
+
+## 25. An expense paid by several people (slice 23)
+
+Added on 31 Dec 2026, asked for by the user
+([requirements.md → An expense paid by several people](requirements.md#an-expense-paid-by-several-people-group-25)).
+
+- **Behaviours:** B157–B171.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_groceries_paid_by_two_people_are_one_expense`;
+  web `web/tests/acceptance/split-expense-test.ts` › a member adds fish paid by two
+  people, and it is one row in Expenses.
+- **Tables:** `entry` gains `split_id`. One migration,
+  `backend/alembic/versions/<rev>_split_payments.py`, with the CHECK `split_kind`, the
+  new predicate of `uq_entry_receipt_id` and `ix_entry_split_id`.
+
+### Backend
+
+- `ledger/schemas.py`: `PartIn`; `parts` on groceries and bills, new and edited, with
+  the checks that need only the body; `SplitOut` and `PartOut` on `EntryRowOut`.
+- `ledger/service.py`: `record_groceries` and `record_bill_payment` save a list of
+  parts, one for a single payer, in one transaction. The payers' rows are locked in
+  the order of their ids, so two saves never wait for each other in a circle. A bill's
+  cap is checked once, for the total.
+- `ledger/service.py`: one function finds and locks an expense's parts; confirm,
+  reject, withdraw, delete and edit go through it. Returns and corrections stay about
+  one entry; a correction copies `split_id`.
+- `ledger/service.py`: a list keeps the first part's counting version for each
+  expense, and a filter asks whether any part fits. The parts of a page are read in
+  one query, whatever their number.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `components/expenses/payer-parts.gts` _(new)_: the rows and what is still to add,
+  shared by `add-groceries.gts` and `bill-form.gts`.
+- `components/expenses/expenses-page.gts`: the row that opens; `entry-page.gts`:
+  Paid by, and which buttons are for the whole expense.
+- `services/entries.ts`: a saved or decided expense in parts takes its one place; with
+  a filter on, the list is read again from its first page, as after a correction.
+- Home's Needs you and Your entries: one line, and each person's part.
+- `scripts/screens.mjs`: the form with three parts, the open row and the entry page.
+- **End-to-end:** no new journey; every earlier one still passes.
+
+### For the design sketch
+
+- **An edit's parts:** rows are changed in place in their order, new ones added, and
+  one taken away becomes `deleted` with the reason `other`, which needs no new status.
+  The first row always stays, as it has the receipt and the items.
+- What a correction of a part sends for the fields it can't change.
+- Whether the group is built in one run or in two, saving first and then the lists.
+
+## 26. Verify again and document
 
 - Run [validation.md](validation.md) in full, `/security-review` included,
   then the manual checks with the user on the new pages.
@@ -1059,8 +1135,8 @@ thing, now fixed: a popup opened from a table row cut its text off. Also
 fixed: a rejected payment could be sent again after its bill was removed
 (T28.19)._
 
-**Left, once group 23 is built:** the automated checks again, a
-`/security-review` of `GET /entries/moves` and groups 14 to 23's endpoints, the layout check of Expenses and
-Funds, every manual check (groups 12's to 23's included), the `specs/tech-stack.md`
+**Left, once group 25 is built:** the automated checks again, a
+`/security-review` of `GET /entries/moves` and groups 14 to 25's endpoints, the layout check of Expenses and
+Funds, every manual check (groups 12's to 25's included), the `specs/tech-stack.md`
 line and `specs/roadmap.md`'s "as built" note for group 12, then
 `/changelog`.

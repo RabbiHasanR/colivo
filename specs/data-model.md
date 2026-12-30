@@ -697,6 +697,22 @@ _Planned on 28 Dec 2026 (Phase 5 group 16), agreed with the user:_
 - **Someone new is a `contact` row** (kind `other`), written in the same
   transaction as the expense. Rejected: the payee as plain text.
 
+_Planned on 31 Dec 2026 (Phase 5 group 25), agreed with the user:_
+
+- **An expense paid by several people or sources is one entry for each part,**
+  joined by `entry.split_id`, the first part's id on every part, the first
+  included. Each part has one payer and one source, so every sum over `entry` holds.
+  One person's pocket with one fund stays one entry.
+- **The parts share the date, note, receipt, Paid to and bill,** and are confirmed,
+  rejected, withdrawn and deleted together. The service checks this, and that they add
+  up to the total sent, in one transaction. A correction or a return is of one part; a
+  correction keeps its `split_id`.
+- **Priced items are the whole expense's,** on the first part, and add up to its total:
+  the one case where they aren't their entry's amount. A later correction of a part
+  leaves them as typed.
+- Rejected: a table `expense_split` (a join in every read, the receipt in two places);
+  a table of payers inside an entry (rewrites every money rule and moves every entry).
+
 ### Current home per request _(agreed 22 Nov 2026)_
 
 A person can be active in several homes (Phase 1b, replacing FR-85). The
@@ -1057,6 +1073,7 @@ erDiagram
   contact |o--o{ entry : "paid to"
   contact |o--o{ bill : "owed to (group 16, planned)"
   entry |o--o{ entry : "return, correction (original_id)"
+  entry |o--o{ entry : "part of one expense (split_id, group 25, planned)"
   attachment |o--o| entry : "taken-instead receipt"
 
   person {
@@ -1318,6 +1335,7 @@ erDiagram
     uuid bill_id FK
     uuid paid_to_contact_id FK
     uuid original_id FK
+    uuid split_id FK
     numeric returned
     numeric taken
     uuid taken_receipt_id FK
@@ -2032,19 +2050,20 @@ From [Bills, payments, returns and corrections](#bills-payments-returns-and-corr
 `status` gains `replaced` (group 7). Existing rows are unchanged; the new
 columns are null on them.
 
-| Column             | Type          | Null | Default | Constraint                                                                                                                          | Group | Why                                                                   |
-| ------------------ | ------------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------------- |
-| paid_for           | text          | yes  | —       | CHECK from `PaidFor` (`rent`, `prepaid`, `postpaid`, `general`); CHECK `paid_for IS NULL OR kind = 'fund_in'`                       | 2     | A payment into the home fund's purpose; the service requires it there |
-| method             | text          | yes  | —       | CHECK from `PaymentMethod` (`cash`, `bkash`, `nagad`, `bank`); CHECK `method IS NULL OR kind IN ('fund_in', 'refund')` (8)          | 2     | FR-16; required by the API for new payments in and refunds            |
-| transaction_ref    | text          | yes  | —       | CHECK 1–40 characters after trim; CHECK `transaction_ref IS NULL OR method IS NOT NULL`                                             | 2     | "TrxID 8K2Q…"                                                         |
-| bill_category_id   | uuid          | yes  | —       | FK `bill_category`; CHECK `(kind = 'bill') = (bill_category_id IS NOT NULL)`                                                        | 3     | Which bill was paid                                                   |
-| bill_id            | uuid          | yes  | —       | FK `bill`; CHECK `bill_id IS NULL OR kind = 'bill'` (group 4: `OR kind = 'give'`)                                                   | 3     | The owed bill this pays, or the bill money was given for              |
-| paid_to_contact_id | uuid          | yes  | —       | FK `contact`; CHECK `paid_to_contact_id IS NULL OR kind = 'bill'` _(planned, group 16: `kind IN ('bill', 'grocery')`)_              | 3     | FR-111: whom it was paid to; past payments never change               |
-| original_id        | uuid          | yes  | —       | FK `entry`; CHECK `kind <> 'return' OR original_id IS NOT NULL`                                                                     | 6     | The chain's first entry, for a return (6) or a correction (7)         |
-| returned           | numeric(12,2) | yes  | —       | CHECK `(kind = 'return') = (returned IS NOT NULL)`, `returned > 0`                                                                  | 6     | Value given back to the shop                                          |
-| taken              | numeric(12,2) | yes  | —       | CHECK `(kind = 'return') = (taken IS NOT NULL)`, `taken >= 0`, `amount = returned - taken`                                          | 6     | Value taken instead; `amount` is the money back                       |
-| taken_receipt_id   | uuid          | yes  | —       | FK `attachment`, UNIQUE; CHECK `(kind = 'return' AND taken > 0) = (taken_receipt_id IS NOT NULL)`                                   | 6     | The receipt for what was taken instead                                |
-| return_reason      | text          | yes  | —       | CHECK from `ReturnReason` (`not_needed`, `wrong_item`, `damaged`, `other`); CHECK `(kind = 'return') = (return_reason IS NOT NULL)` | 6     | The design's reasons                                                  |
+| Column             | Type          | Null | Default | Constraint                                                                                                                          | Group | Why                                                                                                                 |
+| ------------------ | ------------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------- |
+| paid_for           | text          | yes  | —       | CHECK from `PaidFor` (`rent`, `prepaid`, `postpaid`, `general`); CHECK `paid_for IS NULL OR kind = 'fund_in'`                       | 2     | A payment into the home fund's purpose; the service requires it there                                               |
+| method             | text          | yes  | —       | CHECK from `PaymentMethod` (`cash`, `bkash`, `nagad`, `bank`); CHECK `method IS NULL OR kind IN ('fund_in', 'refund')` (8)          | 2     | FR-16; required by the API for new payments in and refunds                                                          |
+| transaction_ref    | text          | yes  | —       | CHECK 1–40 characters after trim; CHECK `transaction_ref IS NULL OR method IS NOT NULL`                                             | 2     | "TrxID 8K2Q…"                                                                                                       |
+| bill_category_id   | uuid          | yes  | —       | FK `bill_category`; CHECK `(kind = 'bill') = (bill_category_id IS NOT NULL)`                                                        | 3     | Which bill was paid                                                                                                 |
+| bill_id            | uuid          | yes  | —       | FK `bill`; CHECK `bill_id IS NULL OR kind = 'bill'` (group 4: `OR kind = 'give'`)                                                   | 3     | The owed bill this pays, or the bill money was given for                                                            |
+| paid_to_contact_id | uuid          | yes  | —       | FK `contact`; CHECK `paid_to_contact_id IS NULL OR kind = 'bill'` _(planned, group 16: `kind IN ('bill', 'grocery')`)_              | 3     | FR-111: whom it was paid to; past payments never change                                                             |
+| original_id        | uuid          | yes  | —       | FK `entry`; CHECK `kind <> 'return' OR original_id IS NOT NULL`                                                                     | 6     | The chain's first entry, for a return (6) or a correction (7)                                                       |
+| returned           | numeric(12,2) | yes  | —       | CHECK `(kind = 'return') = (returned IS NOT NULL)`, `returned > 0`                                                                  | 6     | Value given back to the shop                                                                                        |
+| taken              | numeric(12,2) | yes  | —       | CHECK `(kind = 'return') = (taken IS NOT NULL)`, `taken >= 0`, `amount = returned - taken`                                          | 6     | Value taken instead; `amount` is the money back                                                                     |
+| taken_receipt_id   | uuid          | yes  | —       | FK `attachment`, UNIQUE; CHECK `(kind = 'return' AND taken > 0) = (taken_receipt_id IS NOT NULL)`                                   | 6     | The receipt for what was taken instead                                                                              |
+| return_reason      | text          | yes  | —       | CHECK from `ReturnReason` (`not_needed`, `wrong_item`, `damaged`, `other`); CHECK `(kind = 'return') = (return_reason IS NOT NULL)` | 6     | The design's reasons                                                                                                |
+| split_id           | uuid          | yes  | —       | FK `entry`; CHECK `split_id IS NULL OR kind IN ('grocery', 'bill')`                                                                 | 25    | _(planned)_ The first part's id, on every part of an expense paid by several people or sources; null = not in parts |
 
 Changed constraints:
 
@@ -2057,7 +2076,9 @@ Changed constraints:
   a shared part; the others always do.
 - `receipt_id`'s UNIQUE becomes a partial unique index
   `WHERE original_id IS NULL OR kind = 'return'` (7): a correction may keep
-  the receipt of the version it replaces.
+  the receipt of the version it replaces. _Planned (group 25):_ the predicate
+  gains `AND (split_id IS NULL OR split_id = id)`, so only an expense's first
+  part claims the receipt its parts share.
 
 | Index                                                                                    | Serves                                                    |
 | ---------------------------------------------------------------------------------------- | --------------------------------------------------------- |
@@ -2066,6 +2087,7 @@ Changed constraints:
 | `(COALESCE(original_id, id)) WHERE kind <> 'return' AND status = 'confirmed'` UNIQUE (7) | Only one version of an entry counts                       |
 | `entry(original_id) WHERE kind <> 'return' AND status = 'waiting'` UNIQUE (7)            | One waiting correction per entry                          |
 | `entry(home_id, occurred_on, created_at, id)` (14, _planned_)                            | A page of a month's entries, latest first                 |
+| `entry(split_id) WHERE split_id IS NOT NULL` (25, _planned_)                             | An expense's parts                                        |
 
 ### bill _(Phase 5, built)_
 
@@ -2137,3 +2159,4 @@ Edited in place and removed with `removed_at`; every change is in
 | Phase 5 (28 Dec 2026)     | Planned (group 16, Paid to on every expense): `bill` gains `paid_to_contact_id`, filled from its category; `entry.paid_to_contact_id` allowed on groceries. Rejected: the payee as plain text, null on a bill meaning the category's contact                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Phase 5 (30 Dec 2026)     | Planned (group 21, new funds): `fund` gains `name` and `closed_at`, both for `custom` only, and a unique index on the open funds' names; `change_log` gains `fund`. Groups 19 and 20 change nothing. Rejected: names stored for the two starting funds, a table for custom funds, deleting a fund                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Phase 5 (30 Dec 2026)     | Planned (group 23, money from any fund): no new table, column or migration; any fund gives for and pays any expense, and money given is counted per fund, not per purpose. A closed fund's entries can't be returned, deleted or corrected. Group 22 changes nothing. Rejected: a balance of money given per purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Phase 5 (31 Dec 2026)     | Planned (group 25, an expense paid by several people): `entry` gains `split_id`, for groceries and bills; the unique `receipt_id` index lets an expense's parts share one receipt; new index `entry(split_id)`; priced items of such an expense add up to its total, not to their entry's amount. Group 24 changes nothing. Rejected: a table `expense_split`, a table of payers inside an entry                                                                                                                                                                                                                                                                                                                                                                                                             |
