@@ -917,7 +917,7 @@ Added on 30 Dec 2026, asked for by the user
 
 - `ledger/models.py`, `history/models.py`: the columns, CHECKs, index and
   `ChangeEntity.FUND`.
-- `ledger/schemas.py`: `NewFundIn`; `new_fund` on `FundInIn` and `HandoverIn`;
+- `ledger/schemas.py`: `FundNameIn`; `new_fund` on `FundInIn` and `HandoverIn`;
   `FundRef` (`id`, `kind`, `name`) wherever an answer names a fund.
 - `ledger/service.py`: `save_new_fund`, in the entry's transaction and after the
   retry check; `rename_fund`, `close_fund`; money going into a fund locks its
@@ -932,7 +932,8 @@ Added on 30 Dec 2026, asked for by the user
 
 ### Web
 
-- `utils/funds.ts`: names come from the API; `fundName` and `fundWords` go.
+- `utils/funds.ts`: names come from the API, so `fundName` goes; `inWords` puts
+  one in a sentence ("the home fund", "New sofa").
 - `components/funds/{put-in-form,hand-form,move-money-dialog,moves-list,refund-form}.gts`:
   funds by id; + New fund and its name, one shared piece for both forms.
 - `components/settings/funds-page.gts`: Rename and Close fund.
