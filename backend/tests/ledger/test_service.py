@@ -857,7 +857,7 @@ def test_a_member_can_keep_both_funds(
 
     assert [
         [keeper.name for keeper in fund.keepers]
-        for fund in service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+        for fund in service.home_funds(session, flat.rabbi)
     ] == [["Maruf"], ["Maruf"]]
 
 
@@ -1861,7 +1861,7 @@ def test_funds_show_each_holders_cash_and_the_total(
     """
     GIVEN Shusil keeps the grocery fund and holds ৳1,550 of it; Hijam
           (manager) holds ৳500; Rabbi (owner) holds none; Maruf keeps none
-    WHEN  the funds are read for November
+    WHEN  the funds are read
     THEN  the grocery fund holds ৳2,050, its holders (keeper first) with
           their role and cash, Rabbi's ৳0 too, and Maruf not among them
     """
@@ -1870,7 +1870,7 @@ def test_funds_show_each_holders_cash_and_the_total(
     holding(session, funds, shusil, "1550", clock)
     holding(session, funds, flat.hijam, "500", clock)
 
-    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    [grocery, _] = service.home_funds(session, flat.maruf)
 
     assert grocery.total == Decimal("2050.00")
     assert [(each.name, each.role, each.cash) for each in grocery.holders] == [
@@ -1894,7 +1894,7 @@ def test_a_funds_holders_are_its_keepers_then_the_owner_and_managers_each_a_to_z
     keeps(session, funds.grocery.id, shusil)
     keeps(session, funds.grocery.id, babu)
 
-    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    [grocery, _] = service.home_funds(session, flat.maruf)
 
     assert [each.name for each in grocery.holders] == [
         "Babu",
@@ -1967,7 +1967,7 @@ def test_running_low_when_the_grocery_fund_holds_under_500(
     """
     holding(session, funds, flat.rabbi, held, clock)
 
-    grocery, home = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+    grocery, home = service.home_funds(session, flat.rabbi)
 
     assert (grocery.running_low, home.running_low) == (low, False)
 
@@ -2010,7 +2010,7 @@ def test_money_given_waits_locked_with_its_giver_until_the_shopper_confirms(
     entry, _ = service.record_give(session, shusil, give(funds, flat.maruf), clock())
 
     assert (entry.kind, entry.status) == (EntryKind.GIVE, EntryStatus.WAITING)
-    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    [grocery, _] = service.home_funds(session, flat.maruf)
     [holder] = [each for each in grocery.holders if each.id == shusil.id]
     assert (holder.cash, holder.locked, holder.can_spend) == (2000, 500, 1500)
     assert [each.name for each in holder.handing_to] == ["Maruf"]
@@ -2044,7 +2044,7 @@ def test_confirmed_money_given_is_the_shoppers_to_spend(
     confirm(session, flat.maruf, give_id, clock())
 
     assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 500
-    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    [grocery, _] = service.home_funds(session, flat.maruf)
     [holder] = [each for each in grocery.holders if each.id == shusil.id]
     assert (holder.cash, holder.locked) == (1500, 0)
 
@@ -2643,11 +2643,11 @@ def test_a_hand_back_stays_with_the_shopper_locked_until_the_holder_confirms(
     )
     assert service.given_cash(session, funds.grocery.id, flat.maruf.id) == 0
     assert service.held_cash(session, funds.grocery.id, shusil.id) == 1500
-    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    [grocery, _] = service.home_funds(session, flat.maruf)
     assert grocery.total == 1580
     confirm(session, shusil, entry.id, clock())
     assert service.held_cash(session, funds.grocery.id, shusil.id) == 1580
-    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    [grocery, _] = service.home_funds(session, flat.maruf)
     assert grocery.total == 1580
 
 
@@ -2826,7 +2826,7 @@ def test_a_hand_back_to_yourself_or_to_someone_who_holds_no_grocery_fund_is_refu
     assert service.given_cash(session, funds.grocery.id, flat.hijam.id) == 500
 
 
-def test_funds_show_money_with_shoppers(
+def test_funds_list_only_members_with_money_left(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
     """
@@ -2834,10 +2834,10 @@ def test_funds_show_money_with_shoppers(
           ৳300 on 5 Nov and ৳200 on 11 Nov; Maruf spent ৳420 (waiting) and
           hands ৳50 back (waiting). He gave Hijam ৳300 on 2 Nov, which she
           spent. On 1 Dec he gave Babu ৳100, and Shusil ৳50, which she spent
-    WHEN  November's funds are read on 1 Dec
-    THEN  With shoppers lists Babu, Hijam and Maruf, A to Z: what each was
-          given and spent in November, and what each has now; Shusil, with
-          nothing in November and nothing left, isn't listed
+    WHEN  the funds are read on 1 Dec
+    THEN  the money with members is Babu's and Maruf's, A to Z, with what each
+          has now, whatever month it was given; Hijam and Shusil, who spent all
+          of theirs, aren't listed
     """
     holding(session, funds, flat.rabbi, "3000", clock)
     babu = new_member(session, flat.home_id, "Babu", "+8801711000222")
@@ -2868,25 +2868,12 @@ def test_funds_show_money_with_shoppers(
     gives(shusil, 50, date(2026, 12, 1))
     spends(shusil, 50, date(2026, 12, 1))
 
-    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    [grocery, _] = service.home_funds(session, flat.maruf)
 
     assert [
-        (
-            each.name,
-            each.given,
-            each.given_on,
-            each.spent,
-            each.spent_waiting,
-            each.left,
-            each.handing_back,
-            each.can_spend,
-        )
+        (each.name, each.left, each.handing_back, each.can_spend)
         for each in grocery.with_shoppers
-    ] == [
-        ("Babu", 0, None, 0, False, 100, 0, 100),
-        ("Hijam Shusil", 300, date(2026, 11, 2), 300, False, 0, 0, 0),
-        ("Maruf", 500, date(2026, 11, 11), 420, True, 80, 50, 30),
-    ]
+    ] == [("Babu", 100, 0, 100), ("Maruf", 80, 50, 30)]
 
 
 def test_a_fund_lists_its_gives_and_handovers_still_waiting(
@@ -2896,7 +2883,7 @@ def test_a_fund_lists_its_gives_and_handovers_still_waiting(
     GIVEN Shusil holds ৳2,000 of the grocery fund. On 21 Nov she gave Maruf
           ৳500, then gave Hijam ৳100, who confirmed it, then handed Rabbi
           ৳1,000; only Maruf's and Rabbi's still wait
-    WHEN  December's funds are read on 1 Dec
+    WHEN  the funds are read on 1 Dec
     THEN  the grocery fund lists the two that wait, oldest first; the home
           fund none
     """
@@ -2908,9 +2895,7 @@ def test_a_fund_lists_its_gives_and_handovers_still_waiting(
     service.record_handover(session, shusil, to_rabbi, clock())
     clock.now = clock.now.replace(month=12, day=1)
 
-    [grocery, home] = service.home_funds(
-        session, flat.rabbi, date(2026, 12, 1), clock()
-    )
+    [grocery, home] = service.home_funds(session, flat.rabbi)
 
     assert [each.id for each in grocery.waiting] == [to_maruf, to_rabbi.id]
     assert home.waiting == []
@@ -2928,14 +2913,11 @@ def test_the_fund_total_counts_money_with_shoppers_and_running_low_reads_held(
     holding(session, funds, flat.rabbi, "640", clock)
     give_confirmed(session, flat.rabbi, give(funds, flat.maruf), clock())
 
-    [grocery, _] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+    [grocery, _] = service.home_funds(session, flat.rabbi)
 
-    assert (
-        grocery.total,
-        grocery.held,
-        grocery.with_shoppers_total,
-        grocery.running_low,
-    ) == (640, 140, 500, True)
+    assert (grocery.total, grocery.with_shoppers_total) == (640, 500)
+    assert sum(holder.cash for holder in grocery.holders) == 140
+    assert grocery.running_low
 
 
 def test_what_a_fund_spent_counts_cash_held_and_money_given(
@@ -3010,7 +2992,6 @@ def test_a_handover_stays_with_the_giver_locked_until_the_receiver_confirms(
           holds ৳1,000 all along
     """
     shusil = shusil_holds_1000(session, flat, funds, clock)
-    month = date(2026, 11, 1)
 
     entry, _ = service.record_handover(
         session, shusil, handover(funds.grocery.id, flat.rabbi), clock()
@@ -3022,7 +3003,7 @@ def test_a_handover_stays_with_the_giver_locked_until_the_receiver_confirms(
         SharedFrom.HELD,
         MemberRef(id=flat.rabbi.id, name="Rabbi Hasan"),
     )
-    [grocery, _] = service.home_funds(session, flat.maruf, month, clock())
+    [grocery, _] = service.home_funds(session, flat.maruf)
     holders = {each.name: each for each in grocery.holders}
     assert (
         holders["Shusil"].cash,
@@ -3032,7 +3013,7 @@ def test_a_handover_stays_with_the_giver_locked_until_the_receiver_confirms(
     ) == (1000, 1000, 0, [MemberRef(id=flat.rabbi.id, name="Rabbi Hasan")])
     assert (holders["Rabbi Hasan"].cash, grocery.total) == (0, 1000)
     confirm(session, flat.rabbi, entry.id, clock())
-    [grocery, _] = service.home_funds(session, flat.maruf, month, clock())
+    [grocery, _] = service.home_funds(session, flat.maruf)
     holders = {each.name: each for each in grocery.holders}
     assert (holders["Shusil"].cash, holders["Shusil"].locked) == (0, 0)
     assert (holders["Rabbi Hasan"].cash, grocery.total) == (1000, 1000)
@@ -3200,7 +3181,6 @@ def test_moving_cash_to_another_holder_of_the_other_fund_waits_for_them(
           home fund ৳300, all with Hijam
     """
     holding(session, funds, flat.rabbi, "2000", clock)
-    month = date(2026, 11, 1)
 
     entry, _ = service.record_handover(
         session,
@@ -3219,10 +3199,10 @@ def test_moving_cash_to_another_holder_of_the_other_fund_waits_for_them(
         FundKind.GROCERY,
         FundKind.HOME,
     )
-    grocery, home = service.home_funds(session, flat.maruf, month, clock())
+    grocery, home = service.home_funds(session, flat.maruf)
     assert (grocery.total, home.total) == (2000, 0)
     confirm(session, flat.hijam, entry.id, clock())
-    grocery, home = service.home_funds(session, flat.maruf, month, clock())
+    grocery, home = service.home_funds(session, flat.maruf)
     assert (grocery.total, home.total) == (1700, 300)
     assert service.held_cash(session, funds.home.id, flat.hijam.id) == 300
 
@@ -4842,35 +4822,78 @@ def test_paid_by_leaves_out_what_did_not_count(
     assert (paid.total, paid.waiting) == (Decimal("0.00"), Decimal("0.00"))
 
 
+def every_move_with(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    member: Membership,
+    bill_id: uuid.UUID,
+    clock: MovableClock,
+) -> None:
+    """Every kind of move between Rabbi (owner) and ``member``.
+
+    ``member`` keeps the grocery fund, put ৳2,000 of their own in it, got ৳500
+    of it to spend and spent ৳100. Waiting: a correction of what they put in,
+    ৳100 more to spend and ৳100 for the bill, ৳100 refunded, and ৳100 they
+    hand to Rabbi.
+    """
+    keeps(session, funds.grocery.id, member)
+    paid = money_in(a_receipt(session, member), funds, flat.rabbi, amount=Decimal(2000))
+    service.record_fund_in(session, member, paid, clock())
+    confirm(session, flat.rabbi, paid.id, clock())
+    corrected = FundInCorrectionIn(
+        id=uuid.uuid7(),
+        kind="fund_in",
+        occurred_on=TODAY,
+        amount=Decimal(2100),
+        receipt_id=a_receipt(session, member).id,
+        holder_id=flat.rabbi.id,
+        reason="Gave 2,100",
+    )
+    service.record_correction(session, member, paid.id, corrected, clock())
+    give_confirmed(session, flat.rabbi, give(funds, member), clock())
+    bought = groceries(
+        a_receipt(session, member), amount=Decimal(100), paid_from=PaidFrom.GIVEN
+    )
+    service.record_groceries(session, member, bought, clock())
+    more = give(funds, member, amount=Decimal(100))
+    service.record_give(session, flat.rabbi, more, clock())
+    toward_it = for_bill(funds, member, bill_id, "100")
+    service.record_give(session, flat.rabbi, toward_it, clock())
+    refund = a_refund(session, flat.rabbi, member, amount=Decimal(100))
+    service.record_refund(session, flat.rabbi, refund, clock())
+    back = hand_back(funds, flat.rabbi, amount=Decimal(100))
+    service.record_handover(session, member, back, clock())
+
+
+def three_more_members(session: Session, flat: Flat) -> list[Membership]:
+    """Shusil, Babu and Nurul, new in Our Flat."""
+    return [
+        new_member(session, flat.home_id, name, f"+880171100011{number}")
+        for number, name in enumerate(["Shusil", "Babu", "Nurul"])
+    ]
+
+
 def test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holders(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
     """
-    GIVEN the grocery fund with 1 entry, held by Rabbi and Hijam
-    WHEN  3 members keep it too, 18 more entries are put in, two of its
-          holders give money to a shopper and hand cash over, and the funds
-          are read again
+    GIVEN every kind of move between Rabbi (owner) and Maruf, who keeps the
+          grocery fund
+    WHEN  3 more members keep it, each with the same moves, and the funds are
+          read again
     THEN  reading them takes as many queries as before
     """
-    month = date(2026, 11, 1)
 
     def read() -> object:
-        return service.home_funds(session, flat.maruf, month, clock())
+        return service.home_funds(session, flat.maruf)
 
-    holding(session, funds, flat.rabbi, "2000", clock)
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    every_move_with(session, flat, funds, flat.maruf, bill_id, clock)
     before = queries_of(session, read)
-    keepers = [
-        new_member(session, flat.home_id, name, f"+880171100011{number}")
-        for number, name in enumerate(["Shusil", "Babu", "Nurul"])
-    ]
-    for keeper in keepers:
-        keeps(session, funds.grocery.id, keeper)
-        for _ in range(6):
-            holding(session, funds, keeper, "200", clock)
-    for giver, shopper in ((keepers[0], flat.maruf), (keepers[1], keepers[2])):
-        service.record_give(session, giver, give(funds, shopper), clock())
-        sent = handover(funds.grocery.id, flat.rabbi, amount=Decimal(100))
-        service.record_handover(session, giver, sent, clock())
+    for member in three_more_members(session, flat):
+        every_move_with(session, flat, funds, member, bill_id, clock)
 
     assert queries_of(session, read) == before
 
@@ -5023,8 +5046,7 @@ def test_a_change_answers_the_funds_as_a_fresh_read_does(
         case _:
             answer, _ = service.record_give(session, rabbi, gave, now)
 
-    month = date(2026, 11, 1)
-    [grocery, _] = service.home_funds(session, changer, month, now)
+    [grocery, _] = service.home_funds(session, changer)
     assert answer.funds == [grocery]
 
 
@@ -5070,7 +5092,7 @@ def test_an_edit_answers_every_fund_it_changed(
 
     assert answer.funds is not None
     assert [fund.kind for fund in answer.funds] == answered
-    fresh = service.home_funds(session, maruf, date(2026, 11, 1), clock())
+    fresh = service.home_funds(session, maruf)
     assert answer.funds == fresh[: len(answered)]
     assert answer.funds[0].total == 2000
 
@@ -7076,7 +7098,7 @@ def test_money_with_members_names_the_bill_money_was_given_for(
           Maruf paid ৳1,000 of it from that money
     WHEN  anyone reads the funds
     THEN  the home fund's money with members is Maruf's: for the cook's
-          bill, given ৳1,500, spent ৳1,000, ৳500 left
+          bill, ৳500 left
     """
     bill_id = maruf_given_for_the_cook(session, flat, funds, clock)
     service.record_bill_payment(
@@ -7086,12 +7108,12 @@ def test_money_with_members_names_the_bill_money_was_given_for(
         clock(),
     )
 
-    [_, home] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    [_, home] = service.home_funds(session, flat.maruf)
 
     [maruf] = home.with_shoppers
     assert maruf.bill is not None
     assert (maruf.name, maruf.bill.id, maruf.bill.name) == ("Maruf", bill_id, "Cook")
-    assert (maruf.given, maruf.spent, maruf.left) == (1500, 1000, 500)
+    assert maruf.left == 500
 
 
 def bill_paid_edited(
@@ -9987,7 +10009,7 @@ def test_a_saved_correction_answers_with_the_total_and_funds_it_changed(
     assert saved.spent is not None
     assert saved.spent.groceries == 430
     assert saved.funds is not None
-    assert [(fund.kind, fund.held) for fund in saved.funds] == [
+    assert [(fund.kind, fund.total) for fund in saved.funds] == [
         (FundKind.GROCERY, Decimal("1000.00"))
     ]
 
@@ -10073,7 +10095,7 @@ def test_a_refund_waits_for_the_member_locked_in_the_payers_cash(
     assert (entry.fund, entry.shared_from) == (FundKind.HOME, SharedFrom.HELD)
     assert (entry.shared_part, entry.pocket_part) == (2000, 0)
     assert (entry.method, entry.transaction_ref) == (PaymentMethod.BKASH, "8K2Q91")
-    [_, home] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+    [_, home] = service.home_funds(session, flat.rabbi)
     [holder] = [each for each in home.holders if each.id == payer.id]
     assert (holder.cash, holder.locked, holder.can_spend) == (5000, 2000, 3000)
     assert holder.handing_to == [maruf]
@@ -10269,7 +10291,7 @@ def test_only_the_member_confirms_their_refund(
     confirmed = confirm(session, flat.hijam, refund_id, clock())
 
     assert confirmed.status == EntryStatus.CONFIRMED
-    [_, home] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+    [_, home] = service.home_funds(session, flat.rabbi)
     [holder] = [each for each in home.holders if each.id == flat.rabbi.id]
     assert (holder.cash, holder.locked) == (3000, 0)
 
@@ -11364,7 +11386,7 @@ def test_money_with_members_says_what_it_was_last_given_for(
         given_on = date(2026, 11, day)
         data = for_the_plumber(funds, flat.maruf, occurred_on=given_on, **said)
         give_confirmed(session, flat.rabbi, data, clock())
-        [_, home] = service.home_funds(session, flat.maruf, NOVEMBER, clock())
+        [_, home] = service.home_funds(session, flat.maruf)
         [maruf] = home.with_shoppers
         seen.append((maruf.bill and maruf.bill.name, maruf.given_for))
 
@@ -11378,7 +11400,7 @@ def test_a_fund_lists_payments_in_waiting_whatever_their_month(
     GIVEN "Our Flat" starts in October 2026; Maruf, who keeps the grocery
           fund, put ৳2,000 in it on 31 October, waiting for Rabbi, and
           corrects the ৳1,000 he put in in November, confirmed, to ৳1,200
-    WHEN  November's funds are read
+    WHEN  the funds are read
     THEN  both wait in the grocery fund, the oldest first; Rabbi holds the
           ৳1,000, and nothing is locked in his cash or Maruf's
     """
@@ -11409,7 +11431,7 @@ def test_a_fund_lists_payments_in_waiting_whatever_their_month(
     )
     service.record_correction(session, flat.maruf, november.id, correction, clock())
 
-    [grocery, home_fund] = service.home_funds(session, flat.maruf, NOVEMBER, clock())
+    [grocery, home_fund] = service.home_funds(session, flat.maruf)
 
     assert [each.id for each in grocery.waiting] == [october.id, correction.id]
     assert home_fund.waiting == []
@@ -12880,3 +12902,51 @@ def test_a_funds_in_and_out_says_what_was_bought(
     spent, _ = service.in_out(session, flat.maruf, fund.id, clock())
 
     assert (spent.kind, spent.what) == (InOutKind.SPENT, what)
+
+
+@pytest.mark.parametrize(
+    ("since", "not_spent"),
+    [
+        ("nothing spent", True),
+        ("spent some", False),
+        ("spent some, then given more", True),
+        ("a spend rejected", True),
+    ],
+)
+def test_money_given_says_whether_any_was_spent_since_the_last_give(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    since: str,
+    not_spent: bool,
+) -> None:
+    """
+    GIVEN Rabbi (owner) gave Maruf ৳500 of the grocery fund
+    WHEN  Maruf spends none of it, or ৳100 an hour later; and then Rabbi gives
+          him ৳500 more, or rejects the ৳100
+    THEN  the funds say it isn't spent, except once some was spent since the
+          money last given
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    first = give(funds, flat.maruf)
+    give_confirmed(session, flat.rabbi, first, clock())
+    session.get_one(Entry, first.id).created_at = clock()
+    clock.advance(timedelta(hours=1))
+    if since != "nothing spent":
+        receipt = a_receipt(session, flat.maruf)
+        data = groceries(receipt, amount=Decimal(100), paid_from=PaidFrom.GIVEN)
+        service.record_groceries(session, flat.maruf, data, clock())
+        session.get_one(Entry, data.id).created_at = clock()
+        clock.advance(timedelta(hours=1))
+        if since == "a spend rejected":
+            reason = RejectIn(reason=RejectReason.AMOUNT_MISMATCH)
+            service.reject_entry(session, flat.rabbi, data.id, reason, clock())
+        if since == "spent some, then given more":
+            more = give(funds, flat.maruf)
+            give_confirmed(session, flat.rabbi, more, clock())
+            session.get_one(Entry, more.id).created_at = clock()
+
+    [grocery, _] = service.home_funds(session, flat.maruf)
+
+    assert [each.not_spent for each in grocery.with_shoppers] == [not_spent]

@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import ColumnElement, case, func, tuple_
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, and_, col, or_, select
 from starlette.exceptions import HTTPException
@@ -230,9 +231,10 @@ LATEST_FIRST = (
 
 # Cash by (fund, member); an entry's fund and holder may be none.
 type Cash = dict[tuple[uuid.UUID | None, uuid.UUID | None], Decimal]
-# What money was given for, by (fund, member): a bill the home owes, or words.
-type GivenFor = dict[
-    tuple[uuid.UUID | None, uuid.UUID], tuple[BillRef | None, str | None]
+# The latest money given, by (fund, member): the bill the home owes or the words
+# it was for, and whether nothing was spent since.
+type LastGiven = dict[
+    tuple[uuid.UUID | None, uuid.UUID], tuple[BillRef | None, str | None, bool]
 ]
 
 # A fund in a sentence.
@@ -257,45 +259,35 @@ def add_starting_funds(session: Session, home: Home) -> None:
         session.add(Fund(home_id=home.id, kind=kind))
 
 
-def home_funds(
-    session: Session, viewer: Membership, month: date, now: datetime
-) -> list[FundOut]:
-    """A home's funds, the grocery fund first, for the funds page (B12, B23).
+def home_funds(session: Session, viewer: Membership) -> list[FundOut]:
+    """A home's funds, the grocery fund first: the cash now (B12, B23).
 
     Args:
         session: The database session.
         viewer: Who is asking.
-        month: The 1st of the month whose money put in and spends are listed.
-        now: The current time.
 
     Returns:
         The grocery fund, then the home fund.
-
-    Raises:
-        HTTPException: 400 for a month the page doesn't offer.
     """
-    home = session.get_one(Home, viewer.home_id)
-    check_month(home.first_month, home_today(session, home.id, now), month)
     # "grocery" sorts before "home"; no home has a custom fund yet.
     funds = session.exec(
         select(Fund).where(Fund.home_id == viewer.home_id).order_by(Fund.kind)
     ).all()
-    return funds_out(session, funds, viewer, month)
+    return funds_out(session, funds, viewer)
 
 
 def funds_out(
-    session: Session, funds: Sequence[Fund], viewer: Membership, month: date
+    session: Session, funds: Sequence[Fund], viewer: Membership
 ) -> list[FundOut]:
-    """Funds with their keepers, the cash held now, and a month's money.
+    """Funds with their keepers, who has their cash now, and what waits.
 
     Everything is read for all of them together, so the number of queries
-    doesn't grow with holders, shoppers or entries (B62).
+    doesn't grow with holders, shoppers or entries (B62; Phase 5, B119).
 
     Args:
         session: The database session.
         funds: The funds, all of the viewer's home.
         viewer: Who is asking.
-        month: The 1st of the month whose money put in and spends are listed.
 
     Returns:
         The funds in the same order; a fund's total is what its holders hold
@@ -306,43 +298,16 @@ def funds_out(
     keepers = keepers_of(session, fund_ids)
     held = held_by_member(session, fund_ids)
     given = given_by_member(session, fund_ids)
-    given_for = last_given_for(session, fund_ids)
+    last = last_given(session, fund_ids)
     moves = waiting_moves(session, fund_ids)
-    # The months' money in and out, waiting too; a rejected or withdrawn one
-    # moved nothing.
-    entries = session.exec(
-        select(Entry)
-        .where(
-            col(Entry.fund_id).in_(fund_ids),
-            COUNTED,
-            Entry.occurred_on >= month,
-            Entry.occurred_on < next_month_start(month),
-        )
-        .order_by(
-            col(Entry.occurred_on).desc(),
-            col(Entry.created_at).desc(),
-            col(Entry.id).desc(),
-        )
-    ).all()
-    listed = [*entries, *moves]
-    rows = {row.id: row for row in entries_out(session, listed, viewer)}
-    returned = returned_to_funds(session, fund_ids, month)
+    rows = {row.id: row for row in entries_out(session, moves, viewer)}
     answer = []
     for fund in funds:
-        moved = [entry for entry in entries if entry.fund_id == fund.id]
-        put_in = [entry for entry in moved if entry.kind == EntryKind.FUND_IN]
-        spends = [
-            entry
-            for entry in moved
-            if entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
-        ]
-        # Spends of money given show under With shoppers instead.
-        spent = [entry for entry in spends if entry.shared_from == SharedFrom.HELD]
         holders = [
             holder_out(fund.id, holder, held, moves, members)
             for holder in holders_among(members, keepers[fund.id])
         ]
-        shoppers = with_shoppers(fund.id, members, moved, given, given_for, moves)
+        shoppers = with_shoppers(fund.id, members, given, last, moves)
         cash = sum((holder.cash for holder in holders), Decimal("0.00"))
         # The money given out not yet spent, a hand-back waiting included.
         out = sum((shopper.left for shopper in shoppers), Decimal("0.00"))
@@ -355,36 +320,9 @@ def funds_out(
                     for keeper in keepers[fund.id]
                 ],
                 total=cash + out,
-                held=cash,
                 with_shoppers_total=out,
-                holders=holders,
-                put_in=[rows[entry.id] for entry in put_in],
-                # Money put in counts once its holder confirms it.
-                put_in_total=sum(
-                    (
-                        entry.amount
-                        for entry in put_in
-                        if entry.status == EntryStatus.CONFIRMED
-                    ),
-                    Decimal("0.00"),
-                ),
-                spent=[rows[entry.id] for entry in spent],
-                # Of cash held and money given, less what came back (B62). A
-                # waiting spend's cash has already left its holder.
-                spent_total=sum(
-                    (entry.amount - entry.pocket_part for entry in spends),
-                    -returned.get(fund.id, Decimal("0.00")),
-                ),
-                refunded_total=sum(
-                    (
-                        entry.amount
-                        for entry in moved
-                        if entry.kind == EntryKind.REFUND
-                        and entry.status == EntryStatus.CONFIRMED
-                    ),
-                    Decimal("0.00"),
-                ),
                 running_low=fund.kind == FundKind.GROCERY and cash < GROCERY_FUND_LOW,
+                holders=holders,
                 with_shoppers=shoppers,
                 waiting=[rows[entry.id] for entry in moves if entry.fund_id == fund.id],
             )
@@ -748,99 +686,94 @@ def holder_out(
     )
 
 
-def last_given_for(session: Session, fund_ids: Sequence[uuid.UUID]) -> GivenFor:
-    """What each member's latest money given from a fund was for (B27, B62).
+def last_given(session: Session, fund_ids: Sequence[uuid.UUID]) -> LastGiven:
+    """Each member's latest money given from a fund (B27, B62; Phase 5, B118).
+
+    In one query: the database keeps the latest of each member's gives.
 
     Args:
         session: The database session.
         fund_ids: The funds.
 
     Returns:
-        The bill or the words, by fund and member; none listed for grocery
-        money.
+        By fund and member, the bill or the words it was for, neither for
+        grocery money, and whether nothing was spent since they got it.
     """
-    gives = session.exec(
-        select(Entry)
+    give = aliased(Entry)
+    spent_since = (
+        select(Entry.id)
         .where(
-            col(Entry.fund_id).in_(fund_ids),
-            Entry.kind == EntryKind.GIVE,
-            or_(col(Entry.bill_id).is_not(None), col(Entry.note).is_not(None)),
-            Entry.status == EntryStatus.CONFIRMED,
+            Entry.fund_id == give.fund_id,
+            Entry.member_id == give.member_id,
+            col(Entry.kind).in_(EXPENSES),
+            Entry.shared_from == SharedFrom.GIVEN,
+            COUNTED,
+            col(Entry.created_at) > col(give.decided_at),
         )
-        .order_by(col(Entry.occurred_on), col(Entry.created_at))
-    ).all()
-    _, bills, _ = bill_refs(session, gives)
-    # The latest give is last, so it wins.
+        .exists()
+    )
+    rows = session.exec(
+        select(give, Bill, BillCategory, spent_since)
+        .outerjoin(Bill, col(give.bill_id) == Bill.id)
+        .outerjoin(BillCategory, col(Bill.bill_category_id) == BillCategory.id)
+        .where(
+            col(give.fund_id).in_(fund_ids),
+            give.kind == EntryKind.GIVE,
+            give.status == EntryStatus.CONFIRMED,
+        )
+        .order_by(
+            col(give.fund_id),
+            col(give.member_id),
+            col(give.occurred_on).desc(),
+            col(give.created_at).desc(),
+        )
+        .ext(distinct_on(col(give.fund_id), col(give.member_id)))
+    )
     return {
-        (give.fund_id, give.member_id): (
-            give.bill_id and bills[give.bill_id],
-            give.note,
+        (last.fund_id, last.member_id): (
+            bill and bill_ref(bill, category),
+            last.note,
+            not spent,
         )
-        for give in gives
+        for last, bill, category, spent in rows
     }
 
 
 def with_shoppers(
     fund_id: uuid.UUID,
     members: Mapping[uuid.UUID, Membership],
-    moved: Sequence[Entry],
     given: Cash,
-    given_for: GivenFor,
+    last: LastGiven,
     moves: Sequence[Entry],
 ) -> list[ShopperOut]:
-    """Money given to members from a fund, A to Z (B29, B27).
+    """The members with some of a fund's money given to them left, A to Z.
 
-    A member is listed while they have some left, or when they were given
-    or spent some in the month.
+    B27, B29; Phase 5, B118.
 
     Args:
         fund_id: The fund.
         members: The home's members, A to Z.
-        moved: The fund's entries of the month, waiting or confirmed.
         given: The money given each member can spend.
-        given_for: What each member's latest money given was for.
+        last: Each member's latest money given.
         moves: The gives and handovers waiting to be confirmed.
 
     Returns:
-        Each shopper's month: given and spent; and what they have now.
+        Each one with what it was given for and what they have now.
     """
     rows = []
     for shopper in members.values():
-        gives = [
-            entry
-            for entry in moved
-            if entry.kind == EntryKind.GIVE
-            and entry.member_id == shopper.id
-            # Until the shopper confirms it, it is still with its giver (B65).
-            and entry.status == EntryStatus.CONFIRMED
-        ]
-        spends = [
-            entry
-            for entry in moved
-            if entry.kind in (EntryKind.GROCERY, EntryKind.BILL)
-            and entry.shared_from == SharedFrom.GIVEN
-            and entry.member_id == shopper.id
-        ]
-        bill, words = given_for.get((fund_id, shopper.id), (None, None))
         can_spend = given[fund_id, shopper.id]
         locked = locked_from(moves, fund_id, shopper.id, SharedFrom.GIVEN)
-        if not (gives or spends or can_spend or locked):
+        if not (can_spend or locked):
             continue
+        bill, words, not_spent = last[fund_id, shopper.id]
         rows.append(
             ShopperOut(
                 id=shopper.id,
                 name=shopper.name,
                 bill=bill,
                 given_for=words,
-                given=sum((entry.amount for entry in gives), Decimal("0.00")),
-                given_on=max((entry.occurred_on for entry in gives), default=None),
-                spent=sum(
-                    (entry.amount - entry.pocket_part for entry in spends),
-                    Decimal("0.00"),
-                ),
-                spent_waiting=any(
-                    entry.status == EntryStatus.WAITING for entry in spends
-                ),
+                not_spent=not_spent,
                 left=can_spend + locked,
                 handing_back=locked,
                 can_spend=can_spend,
@@ -1052,7 +985,7 @@ def set_keepers(
                 },
             )
     session.commit()
-    [answer] = funds_out(session, [fund], chooser, month_start(today))
+    [answer] = funds_out(session, [fund], chooser)
     return answer
 
 
@@ -2762,13 +2695,7 @@ def bill_refs(
         )
     }
     bills = {
-        bill.id: BillRef(
-            id=bill.id,
-            name=shown_name(category_ref(category), bill.note),
-            month=bill.month,
-            due_on=bill.due_on,
-            note=bill.note,
-        )
+        bill.id: bill_ref(bill, category)
         for bill, category in session.exec(
             select(Bill, BillCategory)
             .join(BillCategory, col(Bill.bill_category_id) == BillCategory.id)
@@ -2780,6 +2707,25 @@ def bill_refs(
         for row in session.exec(select(Contact).where(col(Contact.id).in_(contact_ids)))
     }
     return categories, bills, payees
+
+
+def bill_ref(bill: Bill, category: BillCategory) -> BillRef:
+    """A bill the home owes, as what is paid or given for it names it.
+
+    Args:
+        bill: The bill.
+        category: Its bill category.
+
+    Returns:
+        The bill, by the name it shows by.
+    """
+    return BillRef(
+        id=bill.id,
+        name=shown_name(category_ref(category), bill.note),
+        month=bill.month,
+        due_on=bill.due_on,
+        note=bill.note,
+    )
 
 
 def may_edit(entry: Entry, viewer: Membership) -> bool:
@@ -3478,7 +3424,7 @@ def saved_out(
     ).all()
     if funds:
         month = month_start(entry.occurred_on)
-        saved.funds = funds_out(session, funds, viewer, month)
+        saved.funds = funds_out(session, funds, viewer)
         saved.totals = month_totals(session, [fund.id for fund in funds], month)
     return saved
 

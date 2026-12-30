@@ -620,7 +620,15 @@ class EntryRowOut(BaseModel):
     pending_correction: PendingCorrectionOut | None = None
 
 
-class EntryOut(EntryRowOut):
+class WaitingRowOut(EntryRowOut):
+    """A row that waits, among a fund's (Phase 5, B118)."""
+
+    # A correction: the amount of the version it replaces, for "৳340 →
+    # ৳430" (B39); none for every other entry.
+    previous_amount: Decimal | None = None
+
+
+class EntryOut(WaitingRowOut):
     """One entry in full, as everyone in the home sees it on its page."""
 
     # The amount's part that isn't the pocket's; 0 when all pocket.
@@ -675,9 +683,6 @@ class EntryOut(EntryRowOut):
     can_correct: bool = False
     # A replaced version: the one that took its place (B46).
     replaced_by: uuid.UUID | None = None
-    # A correction: the amount of the version it replaces, for "৳340 →
-    # ৳430" (Phase 5, B39); none for every other entry.
-    previous_amount: Decimal | None = None
 
 
 class SpentOut(BaseModel):
@@ -818,10 +823,7 @@ class PaidOut(BaseModel):
 
 
 class ShopperOut(BaseModel):
-    """Money given to a member: the month's and what is left now (B29, B27).
-
-    Grocery money from the grocery fund; money for bills from the home fund.
-    """
+    """A member with money given to them left: grocery money, or for bills (B27)."""
 
     id: uuid.UUID
     name: str
@@ -830,12 +832,8 @@ class ShopperOut(BaseModel):
     # grocery money.
     bill: BillRef | None
     given_for: str | None
-    # Given in the month, and the day of the month's latest give.
-    given: Decimal
-    given_on: date | None
-    # Spent from it in the month, and whether some of that still waits.
-    spent: Decimal
-    spent_waiting: bool
+    # Nothing spent since they got that money (Phase 5, B118).
+    not_spent: bool
     # With them now, a hand-back still waiting included.
     left: Decimal
     # Handed back, waiting for the holder to confirm it: locked.
@@ -845,34 +843,23 @@ class ShopperOut(BaseModel):
 
 
 class FundOut(BaseModel):
-    """A fund, its keepers and its holders' cash now, A to Z (B12, B13, B23)."""
+    """A fund, its keepers and who has its cash now (B12, B13; Phase 5, B118)."""
 
     id: uuid.UUID
     kind: FundKind
     keepers: list[MemberRef]
     # All of it now: what its holders hold, and the money with shoppers.
     total: Decimal
-    held: Decimal
     with_shoppers_total: Decimal
-    holders: list[HolderOut]
-    # The month's money put in, latest first; the total counts confirmed ones.
-    put_in: list[EntryOut]
-    put_in_total: Decimal
-    # The month's groceries and bills paid from its cash held, latest first.
-    # The total is its share of all of them, from cash held and money given,
-    # less what confirmed returns brought back (Phase 5, B62).
-    spent: list[EntryOut]
-    spent_total: Decimal
-    # Paid back to members from it in the month, confirmed (Phase 5, B62):
-    # never in what was spent (B71).
-    refunded_total: Decimal
     # The grocery fund's holders hold under ৳500 (FR-70).
     running_low: bool
-    # Money given to shoppers, A to Z: those with some this month or left now.
+    # The keepers, then the owner and managers, each A to Z (B53).
+    holders: list[HolderOut]
+    # The members with money given to them left, A to Z.
     with_shoppers: list[ShopperOut]
     # Its money put in, given, refunded or handed over and not confirmed yet,
     # whatever its month, oldest first (B65; Phase 5, B63).
-    waiting: list[EntryOut]
+    waiting: list[WaitingRowOut]
 
 
 class SavedEntryOut(EntryOut):
@@ -881,9 +868,8 @@ class SavedEntryOut(EntryOut):
     So the page shows the new cash without reading the funds again.
     """
 
-    # The funds it changed, as they are now, with the entry's month's money;
-    # none when it is all from the pocket, and for a new expense, as Expenses
-    # shows no funds (Phase 5, B93).
+    # The funds it changed, as they are now; none when it is all from the pocket,
+    # and for a new expense, as Expenses shows no funds (Phase 5, B93).
     funds: list[FundOut] | None
     # What the entry's month came to in those funds; none with them (Phase 5,
     # B120).

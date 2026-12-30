@@ -23,6 +23,7 @@ from app.modules.ledger.schemas import (
     BillPaymentIn,
     BillRemoveIn,
     ConfirmEntryIn,
+    FundInCorrectionIn,
     FundInIn,
     GiveIn,
     GroceryIn,
@@ -597,6 +598,7 @@ def test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries
     assert spent.status_code == 201, spent.text
 
     [grocery, _] = client.get("/api/v1/funds").json()["data"]
+    moves = client.get("/api/v1/entries/moves").json()["data"]
 
     assert grocery["total"] == "1550.00"
     assert [(holder["name"], holder["cash"]) for holder in grocery["holders"]] == [
@@ -604,8 +606,9 @@ def test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries
         ("Hijam Shusil", "0.00"),
         ("Rabbi Hasan", "0.00"),
     ]
-    assert [entry["member"]["name"] for entry in grocery["put_in"]] == ["Shusil"]
-    assert (grocery["put_in_total"], grocery["spent_total"]) == ("2000.00", "450.00")
+    assert [entry["member"]["name"] for entry in moves["entries"]] == ["Shusil"]
+    [came_to, _] = moves["totals"]
+    assert (came_to["put_in"], came_to["spent"]) == ("2000.00", "450.00")
 
 
 def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
@@ -622,8 +625,8 @@ def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
     WHEN  Shusil gives Maruf ৳500 for groceries; Maruf confirms it from the
           entries waiting for him, records ৳420 of groceries paid from it
           and hands the ৳80 left back to Shusil, who confirms it
-    THEN  the grocery fund holds ৳1,580, all with Shusil; Maruf was given
-          ৳500 and spent ৳420, and has nothing left
+    THEN  the grocery fund holds ৳1,580, all with Shusil; Maruf, with nothing
+          left, has none of it
     """
     shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
     session.add(
@@ -701,10 +704,7 @@ def test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back(
         ("Hijam Shusil", "0.00"),
         ("Rabbi Hasan", "0.00"),
     ]
-    assert [
-        (each["name"], each["given"], each["spent"], each["left"])
-        for each in grocery["with_shoppers"]
-    ] == [("Maruf", "500.00", "420.00", "0.00")]
+    assert grocery["with_shoppers"] == []
 
 
 def test_cash_is_handed_over_and_a_holder_is_removed_only_after(
@@ -1504,9 +1504,7 @@ def test_another_homes_fund_or_member_answers_404(
     karim = member_of_old_fort(session)
     ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
     session.flush()
-    [old_fort_fund, _] = ledger.home_funds(
-        session, karim, TODAY.replace(day=1), clock()
-    )
+    [old_fort_fund, _] = ledger.home_funds(session, karim)
     fund_id, member = (
         (old_fort_fund.id, flat.maruf)
         if other_homes == "fund"
@@ -1605,9 +1603,7 @@ def test_a_member_pays_rent_to_a_home_fund_holder_who_confirms_it(
         "rent",
         "bkash",
     )
-    home_fund = client.get("/api/v1/funds", params={"month": "2026-11-01"}).json()[
-        "data"
-    ][1]
+    [_, home_fund] = client.get("/api/v1/funds").json()["data"]
     assert {each["name"]: each["cash"] for each in home_fund["holders"]}[
         "Hijam Shusil"
     ] == "3887.50"
@@ -1853,9 +1849,7 @@ def test_a_rejected_payment_is_fixed_and_sent_again(
     confirmed = confirm(client, str(rent.id))
 
     assert confirmed.status_code == 200, confirmed.text
-    home_fund = client.get("/api/v1/funds", params={"month": "2026-11-01"}).json()[
-        "data"
-    ][1]
+    [_, home_fund] = client.get("/api/v1/funds").json()["data"]
     assert {each["name"]: each["cash"] for each in home_fund["holders"]}[
         "Rabbi Hasan"
     ] == "4000.00"
@@ -2289,7 +2283,7 @@ def test_a_bad_fund_part_answers_422_and_saves_nothing(
     assert session.exec(select(Entry)).all() == []
 
 
-def test_funds_of_a_month_answer_its_money_put_in_and_the_cash_held(
+def test_the_funds_answer_the_cash_held_and_the_moves_the_money_put_in(
     client: TestClient,
     session: Session,
     redis_client: Redis,
@@ -2299,9 +2293,9 @@ def test_funds_of_a_month_answer_its_money_put_in_and_the_cash_held(
 ) -> None:
     """
     GIVEN Rabbi (owner) put ৳700 of his own in the grocery fund today
-    WHEN  Maruf sends GET /api/v1/funds?month=2026-11-01
-    THEN  the grocery fund answers ৳700 put in, ৳700 held, all by Rabbi,
-          nothing spent, and not running low
+    WHEN  Maruf sends GET /api/v1/funds, and November's moves
+    THEN  the grocery fund answers ৳700 held, all by Rabbi, and not running
+          low; the moves ৳700 put in and nothing spent
     """
     ledger.record_fund_in(
         session,
@@ -2311,15 +2305,11 @@ def test_funds_of_a_month_answer_its_money_put_in_and_the_cash_held(
     )
     log_in_member(client, redis_client, clock, flat.maruf)
 
-    response = client.get("/api/v1/funds", params={"month": "2026-11-01"})
+    response = client.get("/api/v1/funds")
 
     assert response.status_code == 200, response.text
     grocery = response.json()["data"][0]
-    assert (grocery["total"], grocery["put_in_total"], grocery["spent_total"]) == (
-        "700.00",
-        "700.00",
-        "0.00",
-    )
+    assert grocery["total"] == "700.00"
     assert [
         (each["name"], each["role"], each["cash"]) for each in grocery["holders"]
     ] == [
@@ -2327,30 +2317,9 @@ def test_funds_of_a_month_answer_its_money_put_in_and_the_cash_held(
         ("Rabbi Hasan", "owner", "700.00"),
     ]
     assert grocery["running_low"] is False
-
-
-@pytest.mark.parametrize("month", ["2026-10-01", "2026-12-01"])
-def test_funds_of_a_month_the_page_doesnt_offer_answer_400(
-    client: TestClient,
-    redis_client: Redis,
-    clock: MovableClock,
-    flat: Flat,
-    funds: Funds,
-    month: str,
-) -> None:
-    """
-    GIVEN "Our Flat" starts in November 2026; it's 21 Nov 2026
-    WHEN  Maruf asks for October's or December's funds
-    THEN  it answers 400 "Choose a month from November 2026 to November 2026."
-    """
-    log_in_member(client, redis_client, clock, flat.maruf)
-
-    response = client.get("/api/v1/funds", params={"month": month})
-
-    assert (response.status_code, response.json()["message"]) == (
-        400,
-        "Choose a month from November 2026 to November 2026.",
-    )
+    moves = client.get("/api/v1/entries/moves", params={"month": "2026-11-01"})
+    [came_to, _] = moves.json()["data"]["totals"]
+    assert (came_to["put_in"], came_to["spent"]) == ("700.00", "0.00")
 
 
 def maruf_holds_2000(
@@ -3497,16 +3466,16 @@ def test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member
     log_in_member(client, redis_client, clock, shusil)
     confirmed = confirm(client, put_in.json()["data"]["id"])
     [grocery, _] = client.get("/api/v1/funds").json()["data"]
+    moves = client.get("/api/v1/entries/moves").json()["data"]["entries"]
 
     assert confirmed.status_code == 200, confirmed.text
     assert (grocery["holders"][0]["name"], grocery["holders"][0]["cash"]) == (
         "Shusil",
         "500.00",
     )
-    assert [
-        (row["member"]["name"], row["amount"], row["status"])
-        for row in grocery["put_in"]
-    ] == [("Babu", "500.00", "confirmed")]
+    assert [(row["member"]["name"], row["amount"], row["status"]) for row in moves] == [
+        ("Babu", "500.00", "confirmed")
+    ]
 
 
 def test_home_summary_adds_my_money_put_in_and_my_pocket(
@@ -3694,6 +3663,7 @@ def test_a_member_then_the_holder_confirm_money_someone_else_put_in(
     [before, _] = client.get("/api/v1/funds").json()["data"]
     shusils = confirm(client, entry_id)
     [after, _] = client.get("/api/v1/funds").json()["data"]
+    moves = client.get("/api/v1/entries/moves").json()["data"]["entries"]
 
     assert too_early.status_code == 403, too_early.text
     assert marufs.status_code == 200, marufs.text
@@ -3707,7 +3677,7 @@ def test_a_member_then_the_holder_confirm_money_someone_else_put_in(
         "Shusil",
         "1000.00",
     )
-    assert [(row["member"]["name"], row["status"]) for row in after["put_in"]] == [
+    assert [(row["member"]["name"], row["status"]) for row in moves] == [
         ("Maruf", "confirmed")
     ]
 
@@ -3724,8 +3694,8 @@ def test_money_put_in_says_who_added_it_their_role_and_when(
     """
     GIVEN Shusil keeps Our Flat's grocery fund; Hijam (manager) recorded
           ৳1,000 of Maruf's money that Shusil got
-    WHEN  Maruf reads the funds
-    THEN  that money put in says Hijam, a manager, added it, and when
+    WHEN  Maruf opens that money put in
+    THEN  it says Hijam, a manager, added it, and when
     """
     shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
     session.add(
@@ -3753,9 +3723,8 @@ def test_money_put_in_says_who_added_it_their_role_and_when(
     assert saved.status_code == 201, saved.text
     log_in_member(client, redis_client, clock, flat.maruf)
 
-    [grocery, _] = client.get("/api/v1/funds").json()["data"]
+    put_in = client.get(f"/api/v1/entries/{saved.json()['data']['id']}").json()["data"]
 
-    [put_in] = grocery["put_in"]
     added_at = session.get_one(Entry, uuid.UUID(put_in["id"])).created_at
     assert (put_in["created_by"], put_in["created_by_role"]) == (
         "Hijam Shusil",
@@ -4739,9 +4708,7 @@ def test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest(
         for fund in client.get("/api/v1/funds").json()["data"]
         if fund["kind"] == "home"
     )
-    assert [
-        (shopper["name"], shopper["left"]) for shopper in home["with_shoppers"]
-    ] == [("Maruf", "0.00")]
+    assert home["with_shoppers"] == []
 
 
 def test_a_bill_paid_edit_answers_200_still_waiting_with_its_history(
@@ -4903,9 +4870,7 @@ def test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part(
         for fund in client.get("/api/v1/funds").json()["data"]
         if fund["kind"] == "home"
     )
-    assert [
-        (shopper["name"], shopper["left"]) for shopper in home["with_shoppers"]
-    ] == [("Maruf", "0.00")]
+    assert home["with_shoppers"] == []
 
 
 def marufs_wire(session: Session, flat: Flat, clock: MovableClock) -> uuid.UUID:
@@ -5447,9 +5412,7 @@ def test_money_given_for_a_one_off_bill_pays_its_real_price_with_pocket_for_the_
         for fund in client.get("/api/v1/funds").json()["data"]
         if fund["kind"] == "home"
     )
-    assert [
-        (shopper["name"], shopper["left"]) for shopper in home["with_shoppers"]
-    ] == [("Maruf", "0.00")]
+    assert home["with_shoppers"] == []
     after = client.get("/api/v1/bills/to-pay", params=november).json()["data"]
     assert (before["lines"], after["lines"]) == ([], [])
 
@@ -6195,7 +6158,6 @@ def test_the_choices_are_only_our_homes(
 # Funds asks for less (Phase 5, group 19).
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: Funds asks for less")
 def test_funds_say_the_cash_now_and_the_moves_say_what_the_month_came_to(
     client: TestClient,
     session: Session,
@@ -6402,3 +6364,42 @@ def test_the_in_and_out_of_an_id_that_isnt_one_answers_422(
     response = client.get("/api/v1/funds/grocery/in-out")
 
     assert response.status_code == 422, response.text
+
+
+def test_a_waiting_correction_in_the_funds_says_the_amount_it_replaces(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf put ৳1,000 in the grocery fund, which Rabbi (owner) confirmed,
+          and corrects it to ৳1,200
+    WHEN  Rabbi reads the funds
+    THEN  the correction waits there with a row's fields, and the ৳1,000 it
+          replaces, for "৳1,000 → ৳1,200"
+    """
+    put_in = money_in(
+        a_receipt(session, flat.maruf), funds, flat.rabbi, amount=Decimal(1000)
+    )
+    ledger.record_fund_in(session, flat.maruf, put_in, clock())
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    confirm(client, str(put_in.id))
+    correction = FundInCorrectionIn(
+        id=uuid.uuid7(),
+        kind="fund_in",
+        occurred_on=TODAY,
+        amount=Decimal(1200),
+        receipt_id=a_receipt(session, flat.maruf).id,
+        holder_id=flat.rabbi.id,
+        reason="Gave 1,200",
+    )
+    ledger.record_correction(session, flat.maruf, put_in.id, correction, clock())
+
+    [grocery, _] = client.get("/api/v1/funds").json()["data"]
+
+    [waiting] = grocery["waiting"]
+    assert set(waiting) == ROW_FIELDS | {"previous_amount"}
+    assert (waiting["amount"], waiting["previous_amount"]) == ("1200.00", "1000.00")

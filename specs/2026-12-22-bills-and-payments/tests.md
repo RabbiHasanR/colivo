@@ -1376,9 +1376,9 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › Funds opens with two re
 
 ### B118 — The cash now
 
-- [x] T118.1 unit — `test_funds_list_only_members_with_money_left` (whatever month it was given; not someone who spent it all)
-- [x] T118.2 unit — `test_money_given_says_whether_any_was_spent_since_the_last_give` (parameterised: nothing spent; some spent; spent, then given more; a rejected spend)
-- [x] T118.3 integration — a waiting correction in the funds says the amount it replaces
+- [x] T118.1 unit — `test_funds_list_only_members_with_money_left` (whatever month it was given; not someone who spent it all) ✅
+- [x] T118.2 unit — `test_money_given_says_whether_any_was_spent_since_the_last_give` (parameterised: nothing spent; some spent; spent, then given more; a rejected spend) ✅
+- [x] T118.3 integration — a waiting correction in the funds says the amount it replaces ✅
 - [x] T118.4 web unit — service: after a save or a decision, the kept funds take its answer, so showing them again reads nothing
 - [ ] T118.5 integration — the exact fields _(not selected: in the acceptance test)_
 
@@ -1444,7 +1444,7 @@ Backend:
 - `test_funds_show_money_with_shoppers` (T118.1), `test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holders` (T119.1), `test_an_entry_dated_last_month_answers_that_months_funds` and `test_a_saved_expense_answers_no_funds` (T120.4).
 - They lose a field that is gone: `test_money_with_members_names_the_bill_money_was_given_for`, `test_the_fund_total_counts_money_with_shoppers_and_running_low_reads_held` and `test_a_saved_correction_answers_with_the_total_and_funds_it_changed`.
 - `test_api.py`, Maruf at ৳0 left is no longer listed: `test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back`, `test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest`, `test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part` and `test_money_given_for_a_one_off_bill_pays_its_real_price_with_pocket_for_the_rest`.
-- `test_api.py`, money put in read from the moves: `test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries`, `test_funds_of_a_month_answer_its_money_put_in_and_the_cash_held`, `test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member` and `test_a_member_then_the_holder_confirm_money_someone_else_put_in`. `test_money_put_in_says_who_added_it_their_role_and_when` reads the entry's page.
+- `test_api.py`, money put in read from the moves: `test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries`, `test_funds_of_a_month_answer_its_money_put_in_and_the_cash_held` (now `test_the_funds_answer_the_cash_held_and_the_moves_the_money_put_in`), `test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member` and `test_a_member_then_the_holder_confirm_money_someone_else_put_in`. `test_money_put_in_says_who_added_it_their_role_and_when` reads the entry's page.
 - `test_a_months_lists_send_only_what_their_rows_need`: the moves also have `totals`.
 
 Web:
