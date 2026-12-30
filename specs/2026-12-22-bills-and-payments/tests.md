@@ -1461,3 +1461,43 @@ Found while building, as the API lists only members with money left (T118.1) and
 - `money-given-card`: the case with nothing left to spend is removed.
 
 Any other test found to need a change while building is brought to the user first.
+
+## Group 20 — A refund from any fund
+
+_Approved at Gate 2 (30 Dec 2026). B125 and B126 are built before B124: one backend change, `fund_id`, makes both pass._
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_a_manager_refunds_a_member_from_the_grocery_fund` (Hijam holds ৳3,000 of the grocery fund and ৳5,000 of the home fund; he refunds Maruf ৳1,000 from the grocery fund, and Maruf confirms it: the grocery fund goes to ৳2,000, the home fund stays at ৳5,000, and the month's moves say the grocery fund refunded ৳1,000)
+Web acceptance: `web/tests/acceptance/refund-test.ts` › a manager refunds a member from the grocery fund (Hijam chooses "Grocery fund · you hold ৳3,000", Maruf and ৳1,000: one refund is sent, with the grocery fund's id; Funds lists it as Refund, Grocery fund, Waiting for Maruf)
+
+### B124 — Which fund?
+
+- [x] T124.1 web integration — it lists the funds I hold cash of, with how much, the first one chosen (parameterised: both; only the home fund; only the grocery fund; part of my cash locked by a handover)
+- [x] T124.2 web integration — the grocery fund chosen, the hint names it
+- [x] T124.3 web integration — with no cash in any fund, "You hold no cash to refund from." replaces the form
+
+### B125 — Never more than I hold of that fund
+
+- [x] T125.1 unit — Rabbi holds ৳1,000 of the grocery fund and ৳5,000 of the home fund: ৳1,000 of the grocery fund is saved; a paisa more is refused, naming the fund (parameterised)
+- [x] T125.2 unit — the same id sent again with the other fund is refused (409)
+- [x] T125.3 integration — another home's fund answers 404, and nothing is saved
+- [ ] T125.4 integration — no `fund_id` answers 422 _(not selected: T47.6 is the endpoint's one 422)_
+- [ ] T125.5 web — the form shows the refusal _(not selected: Move money's own test checks it)_
+
+### B126 — It lowers that fund only
+
+- [x] T126.1 unit — while it waits, it is locked in the payer's grocery fund cash, and their home fund cash stays the same
+- [x] T126.2 unit — once confirmed, only the grocery fund's refunded goes up; the groceries spent, which set the cost per meal, stay the same
+- [x] T126.3 web integration — Refunded shows on the grocery fund's card too
+
+No 403 test: T49.2 covers it.
+
+### Tests that change (approved at Gate 2)
+
+- Helpers `a_refund` (`test_service.py`) and `refund_body` (`test_api.py`) send the home fund's id; the tests using them stay as they are.
+- `test_a_refund_is_never_more_than_the_payer_can_spend`: the refusal names the home fund.
+- `refund-form`: "the owner refunds a member, which is not an expense" checks the fund's choice in place of the "You hold" line, the new hint, and `fund_id`.
+- `refund` acceptance: "the owner refunds a member who confirms it on Home" reads the ৳3,000 left from the fund's choice.
+- `funds-page`: "a card per fund shows its cash…" (T126.3).
+- `services/entries`: "a refund sends only its save…" sends `fund_id`.
+
+Any other test found to need a change while building is brought to the user first.
