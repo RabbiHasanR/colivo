@@ -18,6 +18,7 @@ import {
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   HIJAM,
+  HOME_FUND_ID,
   PEOPLE,
   groceryFund,
   holder,
@@ -39,7 +40,7 @@ module('Integration | Component | funds/refund-form', function (hooks) {
     // WHEN  he chooses Hijam, ৳500 on 12 Dec by bKash, transaction ID
     //       9XK2M4, adds a receipt and refunds it
     // THEN  Who gets the money? offers everyone but him; it says a refund
-    //       isn't an expense and what he holds; one refund is sent
+    //       isn't an expense and lowers the home fund; one refund is sent
     const funds = [
       groceryFund(),
       homeFund({ holders: [holder(owner, '3120.00', 'owner')] }),
@@ -60,12 +61,12 @@ module('Integration | Component | funds/refund-form', function (hooks) {
       'Shusil',
     ]);
     assert
-      .dom('[data-test-you-hold]')
-      .hasText('You hold ৳3,120 of the home fund.');
+      .dom('[data-test-refund-fund="home"]')
+      .hasText('Home fund · you hold ৳3,120');
     assert
       .dom('[data-test-refund-hint]')
       .hasText(
-        'Not an expense: it gives a member back money they paid in. It lowers the home fund and what they have paid, once they confirm they got it.',
+        'Not an expense: it gives a member back money they paid in. It lowers the home fund once they confirm they got it.',
       );
 
     await select('[data-test-refund-to]', HIJAM.id);
@@ -80,6 +81,7 @@ module('Integration | Component | funds/refund-form', function (hooks) {
     assert.deepEqual(sent, [
       {
         id: sent[0]!.id,
+        fund_id: HOME_FUND_ID,
         member_id: HIJAM.id,
         occurred_on: '2026-12-12',
         amount: '500',
@@ -88,5 +90,97 @@ module('Integration | Component | funds/refund-form', function (hooks) {
         receipt_id: RECEIPT_ID,
       },
     ]);
+  });
+
+  const held = [
+    // [the case, his cash of each fund, what is listed, the fund chosen]
+    [
+      'both',
+      { home: '2000.00', grocery: '500.00' },
+      ['Home fund · you hold ৳2,000', 'Grocery fund · you hold ৳500'],
+      'home',
+    ],
+    [
+      'only the home fund',
+      { home: '2000.00', grocery: '0.00' },
+      ['Home fund · you hold ৳2,000'],
+      'home',
+    ],
+    [
+      'only the grocery fund',
+      { home: '0.00', grocery: '500.00' },
+      ['Grocery fund · you hold ৳500'],
+      'grocery',
+    ],
+    [
+      'the home fund, ৳800 of it locked in a handover',
+      { home: '2000.00', grocery: '0.00', locked: '800.00', left: '1200.00' },
+      ['Home fund · you hold ৳1,200'],
+      'home',
+    ],
+  ] as const;
+  for (const [what, cash, listed, chosen] of held) {
+    test(`Which fund? lists the funds I hold cash of: ${what}`, async function (assert) {
+      // GIVEN Rabbi (owner) holds cash of ${what}
+      // WHEN  he opens Refund a member
+      // THEN  Which fund? lists ${listed.join(' and ')}, the first chosen
+      const home = holder(owner, cash.home, 'owner');
+      if ('locked' in cash) {
+        home.locked = cash.locked;
+        home.can_spend = cash.left;
+      }
+      const funds = [
+        homeFund({ holders: [home] }),
+        groceryFund({ holders: [holder(owner, cash.grocery, 'owner')] }),
+      ];
+      this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+
+      await render(
+        <template>
+          <RefundForm @funds={{funds}} @members={{PEOPLE}} />
+        </template>,
+      );
+
+      assert.deepEqual(texts('[data-test-refund-fund]'), [...listed]);
+      assert.dom(`[data-test-refund-fund="${chosen}"] input`).isChecked();
+    });
+  }
+
+  test('the grocery fund chosen, the hint says it lowers it', async function (assert) {
+    // GIVEN Rabbi (owner) holds cash of both funds
+    // WHEN  he chooses the grocery fund
+    // THEN  the hint says the refund lowers the grocery fund
+    const funds = [
+      homeFund({ holders: [holder(owner, '2000.00', 'owner')] }),
+      groceryFund({ holders: [holder(owner, '500.00', 'owner')] }),
+    ];
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+    await render(
+      <template><RefundForm @funds={{funds}} @members={{PEOPLE}} /></template>,
+    );
+
+    await click('[data-test-refund-fund="grocery"]');
+
+    assert
+      .dom('[data-test-refund-hint]')
+      .includesText('It lowers the grocery fund once they confirm');
+  });
+
+  test('with no cash in any fund, there is nothing to refund from', async function (assert) {
+    // GIVEN Rabbi (owner) holds ৳0 of both funds
+    // WHEN  he opens Refund a member
+    // THEN  it says "You hold no cash to refund from.", with no form
+    const none = [holder(owner, '0.00', 'owner')];
+    const funds = [homeFund({ holders: none }), groceryFund({ holders: none })];
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+
+    await render(
+      <template><RefundForm @funds={{funds}} @members={{PEOPLE}} /></template>,
+    );
+
+    assert
+      .dom('[data-test-no-cash-to-refund]')
+      .hasText('You hold no cash to refund from.');
+    assert.dom('[data-test-refund-form]').doesNotExist();
   });
 });

@@ -1471,9 +1471,9 @@ Web acceptance: `web/tests/acceptance/refund-test.ts` › a manager refunds a me
 
 ### B124 — Which fund?
 
-- [x] T124.1 web integration — it lists the funds I hold cash of, with how much, the first one chosen (parameterised: both; only the home fund; only the grocery fund; part of my cash locked by a handover)
-- [x] T124.2 web integration — the grocery fund chosen, the hint names it
-- [x] T124.3 web integration — with no cash in any fund, "You hold no cash to refund from." replaces the form
+- [x] T124.1 web integration — it lists the funds I hold cash of, with how much, the first one chosen (parameterised: both; only the home fund; only the grocery fund; part of my cash locked by a handover) ✅
+- [x] T124.2 web integration — the grocery fund chosen, the hint names it ✅
+- [x] T124.3 web integration — with no cash in any fund, "You hold no cash to refund from." replaces the form ✅
 
 ### B125 — Never more than I hold of that fund
 
@@ -1487,7 +1487,7 @@ Web acceptance: `web/tests/acceptance/refund-test.ts` › a manager refunds a me
 
 - [x] T126.1 unit — while it waits, it is locked in the payer's grocery fund cash, and their home fund cash stays the same ✅
 - [x] T126.2 unit — once confirmed, only the grocery fund's refunded goes up; the groceries spent, which set the cost per meal, stay the same ✅
-- [x] T126.3 web integration — Refunded shows on the grocery fund's card too
+- [x] T126.3 web integration — Refunded shows on the grocery fund's card too ✅
 
 No 403 test: T49.2 covers it.
 

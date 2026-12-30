@@ -28,6 +28,7 @@ import {
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
+  GROCERY_FUND_ID,
   HIJAM,
   MARUF,
   fundsApi,
@@ -40,6 +41,68 @@ import { owner } from 'colivo-web/tests/helpers/members';
 module('Acceptance | refund', function (hooks) {
   setupApplicationTest(hooks);
   setupMsw(hooks, newHomeSetup);
+
+  test('a manager refunds a member from the grocery fund', async function (assert) {
+    // GIVEN Hijam (manager) holds ৳3,000 of the grocery fund and ৳5,000 of
+    //       the home fund
+    // WHEN  on Funds he opens Move money → Refund a member, chooses the
+    //       grocery fund, Maruf and ৳1,000, adds a receipt and saves
+    // THEN  one refund of the grocery fund is sent; Funds lists it as
+    //       "Refund", "Grocery fund", "Waiting for Maruf"
+    const hijam = { id: ME_ID, name: HIJAM.name };
+    const sent: RefundFields[] = [];
+    worker.use(
+      loggedInAs('manager', hijam),
+      spendableApi([spends(hijam), spends(MARUF)]),
+      movesApi(),
+      ...fundsApi([
+        groceryFund({ holders: [holder(hijam, '3000.00', 'manager')] }),
+        homeFund({ holders: [holder(hijam, '5000.00', 'manager')] }),
+      ]),
+      ...uploadsApi(),
+      saveRefundApi(
+        (fields) =>
+          refundEntry({
+            occurred_on: fields.occurred_on,
+            amount: '1000.00',
+            fund: 'grocery',
+            member: MARUF,
+            holder: hijam,
+            waiting_for: MARUF,
+          }),
+        sent,
+      ),
+    );
+
+    await visit('/funds');
+    await click('[data-test-move-money]');
+    await click('[data-test-move="refund"]');
+    assert
+      .dom('[data-test-refund-fund="grocery"]')
+      .hasText('Grocery fund · you hold ৳3,000');
+    await click('[data-test-refund-fund="grocery"]');
+    await select('[data-test-refund-to]', MARUF.id);
+    await fillIn('[data-test-refund-date]', '2026-12-12');
+    await fillIn('[data-test-refund-amount]', '1000');
+    await triggerEvent('[data-test-refund-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+    await click('[data-test-save-refund]');
+
+    assert.deepEqual(
+      sent.map(({ fund_id, member_id, amount }) => [
+        fund_id,
+        member_id,
+        amount,
+      ]),
+      [[GROCERY_FUND_ID, MARUF.id, '1000']],
+    );
+    assert
+      .dom(`[data-test-entry="${REFUND_ID}"]`)
+      .includesText('Refund')
+      .includesText('Grocery fund')
+      .includesText('Waiting for Maruf');
+  });
 
   test('the owner refunds a member who confirms it on Home', async function (assert) {
     // GIVEN Rabbi (owner) holds ৳5,000 of the home fund
@@ -96,8 +159,8 @@ module('Acceptance | refund', function (hooks) {
     await click('[data-test-move-money]');
     await click('[data-test-move="refund"]');
     assert
-      .dom('[data-test-you-hold]')
-      .hasText('You hold ৳3,000 of the home fund.');
+      .dom('[data-test-refund-fund="home"]')
+      .hasText('Home fund · you hold ৳3,000');
 
     worker.use(
       waitingEntriesApi([refundEntry({ can_confirm: true })]),

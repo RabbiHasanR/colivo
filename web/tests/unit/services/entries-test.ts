@@ -1405,6 +1405,7 @@ module('Unit | Service | entries', function (hooks) {
 
     await entries.refund({
       id: ENTRY_ID,
+      fund_id: HOME_FUND_ID,
       member_id: HIJAM.id,
       occurred_on: '2026-12-12',
       amount: '2000',

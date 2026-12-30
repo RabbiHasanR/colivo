@@ -1704,7 +1704,7 @@ export interface paths {
         put?: never;
         /**
          * Record Refund
-         * @description Pay a member back from the home fund: 201, or 200 for a retry (B47).
+         * @description Pay a member back from a fund: 201, or 200 for a retry (B47, B125).
          */
         post: operations["record_refund_api_v1_entries_refund_post"];
         delete?: never;
@@ -5048,7 +5048,7 @@ export interface components {
         };
         /**
          * RefundIn
-         * @description Money the home pays a member back, from the payer's home fund cash (FR-17).
+         * @description Money the home pays a member back, from the payer's cash of a fund (FR-17).
          */
         RefundIn: {
             /**
@@ -5056,6 +5056,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Fund Id
+             * Format: uuid
+             */
+            fund_id: string;
             /**
              * Member Id
              * Format: uuid
