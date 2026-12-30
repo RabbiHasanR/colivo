@@ -19,6 +19,7 @@ import {
   notLoggedIn,
 } from 'colivo-web/tests/helpers/accounts';
 import {
+  type Entry,
   type FundInFields,
   type GiveFields,
   type GroceryFields,
@@ -39,7 +40,11 @@ import {
   spends,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
-import { DEFAULT_TIME_ZONE, thisMonthLabel } from 'colivo-web/utils/months';
+import {
+  DEFAULT_TIME_ZONE,
+  thisMonth,
+  thisMonthLabel,
+} from 'colivo-web/utils/months';
 import { billsToPayApi } from 'colivo-web/tests/helpers/bills';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
@@ -59,6 +64,8 @@ import {
   holder,
   homeFund,
   keeper,
+  fundTotals,
+  HOME_FUND_ID,
   shopper,
 } from 'colivo-web/tests/helpers/funds';
 
@@ -324,11 +331,7 @@ module('Acceptance | funds', function (hooks) {
 
     // Maruf confirmed it and spent ৳420.
     shusilHolds = '1500.00';
-    marufHas = shopper(MARUF, '500.00', {
-      spent: '420.00',
-      left: '80.00',
-      can_spend: '80.00',
-    });
+    marufHas = shopper(MARUF, '80.00', { not_spent: false });
     worker.use(
       saveHandoverApi((fields) => {
         marufHas = { ...marufHas, handing_back: '80.00', can_spend: '0.00' };
@@ -801,6 +804,103 @@ module('Acceptance | funds', function (hooks) {
     ]);
     assert.dom('[data-test-fund-card="home"]').exists();
   });
+
+  test.todo(
+    "acceptance: Funds opens with two requests, another month makes one, and a save on a fund's tab reads nothing",
+    async function (assert) {
+      // GIVEN Rabbi (owner) holds both funds; ৳5,000 was put in the home fund
+      //       this month
+      // WHEN  he opens Funds, then November, then this month again; on the
+      //       Grocery fund tab he puts ৳2,000 in the home fund, then presses See
+      //       it in All
+      // THEN  Funds asks for the funds and the moves, November for its moves,
+      //       this month again for nothing, and the save for nothing more; the
+      //       tab stays, and the home fund's card says "In ৳7,000"; All lists
+      //       the ৳2,000
+      const log = requestLog();
+      const me = { id: ME_ID, name: owner.name };
+      const homeHolding = (cash: string) =>
+        homeFund({ total: cash, holders: [holder(me, cash, 'owner')] });
+      const homeTotals = (put_in: string) =>
+        fundTotals(HOME_FUND_ID, { put_in });
+      let putIn: Entry[] = [];
+      worker.use(
+        log.handler,
+        loggedInAs('owner'),
+        ...uploadsApi(),
+        http.get('*/api/v1/entries/moves', ({ request }) => {
+          const asked = new URL(request.url).searchParams;
+          const month =
+            asked.get('month') ?? thisMonth(new Date(), DEFAULT_TIME_ZONE);
+          return HttpResponse.json({
+            success: true,
+            message: 'Money moved',
+            data: movesMonth({
+              month,
+              entries: asked.get('fund') === 'grocery' ? [] : putIn,
+              totals: [
+                fundTotals(GROCERY_FUND_ID),
+                homeTotals(putIn.length ? '7000.00' : '5000.00'),
+              ],
+            }),
+          });
+        }),
+        ...fundsApi([
+          groceryFund({ holders: [holder(me, '0.00', 'owner')] }),
+          homeHolding('5000.00'),
+        ]),
+        saveFundInApi((fields) => {
+          const saved = fundInEntry({
+            id: fields.id,
+            occurred_on: fields.occurred_on,
+            member: me,
+            holder: me,
+            fund: 'home',
+            paid_for: 'rent',
+            amount: '2000.00',
+            status: 'confirmed',
+            waiting_for: null,
+          });
+          putIn = [saved];
+          return {
+            ...saved,
+            funds: [homeHolding('7000.00')],
+            totals: [homeTotals('7000.00')],
+          };
+        }),
+      );
+      await visit('/funds');
+      const opening = (await log.sent()).sort();
+      log.clear();
+      await visit('/funds?month=2026-11-01');
+      const november = await log.sent();
+      log.clear();
+      await visit('/funds');
+      const again = await log.sent();
+      await click('[data-test-fund-tab="grocery"]');
+      await click('[data-test-move-money]');
+      await fillIn('[data-test-payment-amount]', '2000');
+      await triggerEvent('[data-test-payment-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      log.clear();
+
+      await click('[data-test-save-payment]');
+
+      assert.deepEqual(opening, ['GET entries/moves', 'GET funds', 'GET me']);
+      assert.deepEqual(november, ['GET entries/moves?month=2026-11-01']);
+      assert.deepEqual(again, []);
+      assert.deepEqual(await log.sent(), ['POST entries/fund-in']);
+      assert
+        .dom('[data-test-fund-tab="grocery"]')
+        .hasAttribute('aria-pressed', 'true');
+      assert
+        .dom('[data-test-fund-card="home"] [data-test-fund-moved]')
+        .hasText('In ৳7,000 · Spent ৳0 · Refunded ৳0');
+      await click('[data-test-see-in-all]');
+      assert.dom(`[data-test-entry="${putIn[0]?.id}"]`).exists();
+    },
+  );
 
   test('from Expenses to Funds and back, each page shows its own list', async function (assert) {
     // GIVEN the owner is logged in; this month Maruf bought groceries, and

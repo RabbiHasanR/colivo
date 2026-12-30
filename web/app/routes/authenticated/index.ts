@@ -43,6 +43,7 @@ export default class AuthenticatedIndexRoute extends Route {
   ): void {
     super.setupController(controller, model, transition);
     this.funds.shown = null;
+    this.funds.inOut = null;
     this.homeSummary.shown = null;
     this.meals.today = null;
   }
@@ -50,6 +51,7 @@ export default class AuthenticatedIndexRoute extends Route {
   /** The funds and the summary on screen: none once Home closes. */
   override deactivate(): void {
     this.funds.shown = null;
+    this.funds.inOut = null;
     this.homeSummary.shown = null;
   }
 }

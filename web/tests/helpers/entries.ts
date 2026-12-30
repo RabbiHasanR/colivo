@@ -193,6 +193,7 @@ export function movesMonth(fields: Partial<MovesMonth> = {}): MovesMonth {
     entries: [],
     next_cursor: null,
     people: [],
+    totals: [],
     ...fields,
   };
 }
@@ -222,6 +223,7 @@ const answer = (data: unknown, status = 200) =>
 const savedAnswer = (saved: Saved, status = 200) => {
   const data: SavedEntry = {
     funds: null,
+    totals: null,
     spent: null,
     to_pay: null,
     ...saved,

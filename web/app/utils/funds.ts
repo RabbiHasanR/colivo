@@ -1,4 +1,3 @@
-import { itemsText } from './entries';
 import { formatTaka } from './money';
 import { byName, firstName } from './names';
 
@@ -209,65 +208,28 @@ export function handSources(
   return sources;
 }
 
-interface Moved {
-  id: string;
-  occurred_on: string;
-  member: { name: string };
-  amount: string;
-  shared_part: string;
-  note: string | null;
-  lines: ReadonlyArray<{ name: string }>;
-}
-
-/** A row of a fund's in and out on Home. */
-export interface InOutRow {
-  id: string;
-  occurred_on: string;
-  what: string;
-  who: string;
-  amount: string;
-  /** Money put in, rather than spent. */
-  isIn: boolean;
-}
-
 /**
- * A fund's money in and out in its month, latest first (B24); on the same
- * day, spends come before money put in, then the money given that day
- * (B29): "Given for groceries · spent ৳450", Settled or "৳50 left".
+ * A row of the grocery fund's in and out in words (B24, B29; Phase 5, B121):
+ * money put in, what was bought, or "Given for groceries · spent ৳450" with
+ * "৳50 left" or Settled.
  */
-export function inAndOut(fund: {
-  put_in: readonly Moved[];
-  spent: readonly Moved[];
-  with_shoppers: readonly (Given & { id: string; name: string })[];
-}): InOutRow[] {
-  const row = (entry: Moved, isIn: boolean): InOutRow => ({
-    id: entry.id,
-    occurred_on: entry.occurred_on,
-    what: isIn ? 'Money put in' : itemsText(entry),
-    who: firstName(entry.member.name),
-    amount: isIn ? takaIn(entry.amount) : takaOut(entry.shared_part),
-    isIn,
-  });
-  const given: InOutRow[] = [];
-  for (const shopper of fund.with_shoppers) {
-    // Given in an earlier month: nothing moved this month.
-    if (!shopper.given_on) continue;
-    given.push({
-      id: shopper.id,
-      occurred_on: shopper.given_on,
-      what: `Given for groceries · spent ${formatTaka(shopper.spent)}`,
-      who: firstName(shopper.name),
-      amount: isNone(shopper.left)
-        ? 'Settled'
-        : `${formatTaka(shopper.left)} left`,
-      isIn: false,
-    });
+export function inOutWords(row: {
+  kind: string;
+  what: string | null;
+  amount: string;
+  left: string | null;
+}): { what: string; amount: string } {
+  if (row.kind === 'put_in') {
+    return { what: 'Money put in', amount: takaIn(row.amount) };
   }
-  return [
-    ...fund.spent.map((entry) => row(entry, false)),
-    ...fund.put_in.map((entry) => row(entry, true)),
-    ...given,
-  ].sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
+  if (row.kind === 'given') {
+    const left = row.left ?? '0';
+    return {
+      what: `Given for groceries · spent ${formatTaka(row.amount)}`,
+      amount: isNone(left) ? 'Settled' : `${formatTaka(left)} left`,
+    };
+  }
+  return { what: row.what ?? '', amount: takaOut(row.amount) };
 }
 
 /** Whether an amount the API sends ("0.00") is no money at all. */
@@ -284,25 +246,14 @@ export function namesText(names: readonly string[]): string {
  * and their first names; none when nobody has any.
  */
 export function withShoppers(fund: {
-  with_shoppers: readonly { name: string; left: string }[];
+  with_shoppers: readonly { name: string }[];
   with_shoppers_total: string;
 }): { amount: string; names: string } | null {
-  const out = fund.with_shoppers.filter((each) => !isNone(each.left));
-  if (out.length === 0) return null;
+  if (fund.with_shoppers.length === 0) return null;
   return {
     amount: formatTaka(fund.with_shoppers_total),
-    names: namesText(out.map((each) => firstName(each.name))),
+    names: namesText(fund.with_shoppers.map((each) => firstName(each.name))),
   };
-}
-
-/** Grocery money given to a shopper, as the funds list it (B29). */
-interface Given {
-  given: string;
-  given_on: string | null;
-  spent: string;
-  spent_waiting: boolean;
-  left: string;
-  handing_back: string;
 }
 
 /** What money given is for: its bill, its words, or groceries (Phase 5, B62). */
@@ -315,10 +266,10 @@ export function givenFor(member: {
 
 /** A member's row on a fund's card: "for Plumber", "for groceries, not spent". */
 export function givenForNote(
-  member: { spent: string } & Parameters<typeof givenFor>[0],
+  member: { not_spent: boolean } & Parameters<typeof givenFor>[0],
 ): string {
   const words = `for ${givenFor(member)}`;
-  return isNone(member.spent) ? `${words}, not spent` : words;
+  return member.not_spent ? `${words}, not spent` : words;
 }
 
 /** A hand-back waiting for its holder: "৳80 handing back · waiting" (B28). */

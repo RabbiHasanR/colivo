@@ -264,7 +264,6 @@ module('Acceptance | one request per save', function (hooks) {
         funds: [
           groceryFund({
             total: '2000.00',
-            held: '2000.00',
             holders: [holder(owner, '2000.00', 'owner')],
           }),
         ],

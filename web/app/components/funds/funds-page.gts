@@ -6,7 +6,12 @@ import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type { Entry, EntryRow, MovesMonth } from '../../services/entries';
+import type {
+  Entry,
+  EntryRow,
+  FundTotals,
+  MovesMonth,
+} from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import { ApiError } from '../../utils/api-error';
@@ -62,18 +67,22 @@ export default class FundsPage extends Component<FundsPageSignature> {
   }
 
   /** What waits to be confirmed, whatever its month. */
-  get waiting(): Entry[] {
+  get waiting(): Fund['waiting'] {
     return this.shown.flatMap((fund) => fund.waiting);
   }
 
   /** What waits for me to confirm. */
-  get myTurn(): Entry[] {
+  get myTurn(): Fund['waiting'] {
     return this.waiting.filter((entry) => entry.can_confirm);
   }
 
   get moves(): EntryRow[] {
     return movesOf(this.entries.moves, this.waiting);
   }
+
+  /** What the month came to in a fund (Phase 5, B120). */
+  totalsOf = ({ id }: Fund): FundTotals | undefined =>
+    this.entries.moves?.totals?.find(({ fund_id }) => fund_id === id);
 
   /** A filter couldn't be read, said until other moves are on screen. */
   get couldntFilter(): boolean {
@@ -139,7 +148,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
       class="grid grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))] items-start gap-3.5"
     >
       {{#each this.shown key="id" as |fund|}}
-        <FundCard @fund={{fund}} />
+        <FundCard @fund={{fund}} @totals={{this.totalsOf fund}} />
       {{/each}}
     </section>
     <MovesList

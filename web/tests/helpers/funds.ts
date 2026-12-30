@@ -6,6 +6,8 @@ import { member, owner, type Member } from './members';
 type Schemas = components['schemas'];
 export type Fund = Schemas['FundOut'];
 export type KeepersFields = Schemas['KeepersIn'];
+export type FundTotals = Schemas['FundTotalsOut'];
+export type InOutRow = Schemas['InOutRowOut'];
 
 export const GROCERY_FUND_ID = '01a1fd00-0000-7000-8000-0000000f0001';
 export const HOME_FUND_ID = '01a1fd00-0000-7000-8000-0000000f0002';
@@ -26,18 +28,12 @@ export const SHUSIL: Member = member({
 /** Our Flat's people, as the owner reads them. */
 export const PEOPLE: Member[] = [owner, HIJAM, MARUF, SHUSIL];
 
-/** A fund nobody keeps, holding nothing, with nothing in or out this month. */
+/** A fund nobody keeps, holding nothing. */
 const EMPTY = {
   keepers: [],
   total: '0.00',
-  held: '0.00',
   with_shoppers_total: '0.00',
   holders: [],
-  put_in: [],
-  put_in_total: '0.00',
-  spent: [],
-  spent_total: '0.00',
-  refunded_total: '0.00',
   running_low: false,
   with_shoppers: [],
   waiting: [],
@@ -51,6 +47,20 @@ export function groceryFund(fields: Partial<Fund> = {}): Fund {
 /** Our Flat's home fund, empty, with any field changed. */
 export function homeFund(fields: Partial<Fund> = {}): Fund {
   return { id: HOME_FUND_ID, kind: 'home', ...EMPTY, ...fields };
+}
+
+/** What a month came to in a fund: nothing, unless `fields` says so. */
+export function fundTotals(
+  fund_id: string,
+  fields: Partial<FundTotals> = {},
+): FundTotals {
+  return {
+    fund_id,
+    put_in: '0.00',
+    spent: '0.00',
+    refunded: '0.00',
+    ...fields,
+  };
 }
 
 /** Someone as a fund's keeper. */
@@ -111,12 +121,12 @@ export function fundsApi(
 export type Shopper = Fund['with_shoppers'][number];
 
 /**
- * Someone given `given` of the grocery fund on 11 Dec, with all of it left
- * to spend, with any field changed.
+ * Someone with `left` of the grocery money given to them, none of it spent,
+ * with any field changed.
  */
 export function shopper(
   { id, name }: { id: string; name: string },
-  given = '500.00',
+  left = '500.00',
   fields: Partial<Shopper> = {},
 ): Shopper {
   return {
@@ -124,13 +134,32 @@ export function shopper(
     name,
     bill: null,
     given_for: null,
-    given,
-    given_on: '2026-12-11',
-    spent: '0.00',
-    spent_waiting: false,
-    left: given,
+    not_spent: true,
+    left,
     handing_back: '0.00',
-    can_spend: given,
+    can_spend: left,
     ...fields,
   };
+}
+
+/** Maruf's ৳2,000 put in the grocery fund on 9 Dec, as Home's in and out
+ * has it, with any field changed. */
+export function inOutRow(fields: Partial<InOutRow> = {}): InOutRow {
+  return {
+    id: '01a1fd00-0000-7000-8000-0000000e0a01',
+    occurred_on: '2026-12-09',
+    kind: 'put_in',
+    what: null,
+    who: MARUF.name,
+    amount: '2000.00',
+    left: null,
+    ...fields,
+  };
+}
+
+/** `GET /funds/:id/in-out` answering `rows`, whichever fund is asked for. */
+export function inOutApi(rows: InOutRow[] = []) {
+  return http.get('*/api/v1/funds/:id/in-out', () =>
+    HttpResponse.json({ success: true, message: 'In and out', data: rows }),
+  );
 }

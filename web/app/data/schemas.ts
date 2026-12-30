@@ -259,8 +259,10 @@ export const schemas = [
     // Its receipt's link and type, on its page (group 11).
     receipt_url: true,
     receipt_type: true,
-    // The funds a save changed, in its answer only (group 14).
+    // The funds a save changed, and what its month came to in them, in its
+    // answer only (group 14; Phase 5, group 19).
     funds: true,
+    totals: true,
     // On its page: its returns, what is left to give back and of its pocket
     // part, and whether the viewer may record a return (Phase 5).
     returns: true,
@@ -296,23 +298,26 @@ export const schemas = [
     short_by: true,
     can_pay: true,
   }),
-  // A fund, its keepers (group 3), its holders' cash and a month's money in
-  // and out (group 4), and the money with shoppers (group 5); each member's
-  // money put in, for Home's I put in (group 11).
+  // A fund, its keepers (group 3), who has its cash now (groups 4 and 5) and
+  // what waits (Phase 5, group 19).
   resource<Schemas['FundOut']>('fund', {
     kind: true,
     keepers: true,
     total: true,
-    held: true,
     with_shoppers_total: true,
     holders: true,
-    put_in: true,
-    put_in_total: true,
-    spent: true,
-    spent_total: true,
-    refunded_total: true,
     running_low: true,
     with_shoppers: true,
     waiting: true,
+  }),
+  // A row of the grocery fund's in and out this month, on a keeper's Home
+  // (Phase 5, group 19).
+  resource<Schemas['InOutRowOut']>('in-out', {
+    occurred_on: true,
+    kind: true,
+    what: true,
+    who: true,
+    amount: true,
+    left: true,
   }),
 ];

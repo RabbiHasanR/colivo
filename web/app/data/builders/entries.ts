@@ -8,8 +8,8 @@ export type Entry = Schemas['EntryOut'];
 export type EntryRow = Schemas['EntryRowOut'];
 /**
  * What a save, an edit or a decision answers (B61): the entry, the funds it
- * changed as they are now, and what its month spent; none of the last
- * two when no fund changed.
+ * changed as they are now with what its month came to in them (B120), and
+ * what its month spent; none of the funds when none changed.
  */
 export type SavedEntry = Schemas['SavedEntryOut'];
 /** A page of a month's groceries and bills paid (B6; Phase 5, B82). */
@@ -22,6 +22,8 @@ export type MemberSpendable = Schemas['MemberSpendableOut'];
 export type Choices = Schemas['ChoicesOut'];
 /** A month's money that moved but stayed at home (Phase 5, B76). */
 export type MovesMonth = Schemas['MovesOut'];
+/** What a month came to in a fund (Phase 5, B120). */
+export type FundTotals = Schemas['FundTotalsOut'];
 /** Groceries bought, as the form sends them. */
 export type GroceryFields = Schemas['GroceryIn'];
 /** Waiting groceries edited, as the form sends them (B41). */
@@ -69,6 +71,8 @@ export interface ExpensesQuery {
 
 /** The cached reads of a tab or filter, or of a page after the first. */
 export const PART_OF_MONTH = 'part-of-month';
+/** The cached reads saying what a month came to in each fund (B120). */
+export const FUND_TOTALS = 'fund-totals';
 
 /** What Funds is asked for, as the API names it (Phase 5, B105). */
 export interface MovesQuery {
@@ -130,10 +134,16 @@ export function getChoices() {
   ]);
 }
 
-/** A month's money that moved, for Funds, read as `getEntries` is (B76, B104). */
+/**
+ * A month's money that moved, for Funds, read as `getEntries` is (B76, B104).
+ * Its first page says what the month came to in each fund (B120).
+ */
 export function getMoves(query: MovesQuery = {}, cursor?: string) {
   const { path, types } = monthRead('entries/moves', { ...query, cursor });
-  return readRequest(path, { ...ENTRY, list: 'entries' }, types);
+  return readRequest(path, { ...ENTRY, list: 'entries' }, [
+    ...types,
+    FUND_TOTALS,
+  ]);
 }
 
 /** Record groceries (B1, B2): the answer is cached as an entry. */

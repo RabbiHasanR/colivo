@@ -1379,7 +1379,7 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › Funds opens with two re
 - [x] T118.1 unit — `test_funds_list_only_members_with_money_left` (whatever month it was given; not someone who spent it all) ✅
 - [x] T118.2 unit — `test_money_given_says_whether_any_was_spent_since_the_last_give` (parameterised: nothing spent; some spent; spent, then given more; a rejected spend) ✅
 - [x] T118.3 integration — a waiting correction in the funds says the amount it replaces ✅
-- [x] T118.4 web unit — service: after a save or a decision, the kept funds take its answer, so showing them again reads nothing
+- [x] T118.4 web unit — service: after a save or a decision, the kept funds take its answer, so showing them again reads nothing ✅
 - [ ] T118.5 integration — the exact fields _(not selected: in the acceptance test)_
 
 ### B119 — Queries don't grow
@@ -1394,9 +1394,9 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › Funds opens with two re
 - [x] T120.2 unit — the totals are the same whatever the filters (parameterised: fund, person) ✅
 - [x] T120.3 unit — no totals on the pages after the first ✅
 - [x] T120.4 unit — a save answers the totals of its entry's month, for the funds it changed; a new expense answers none ✅
-- [x] T120.5 web integration — a fund's card reads its line from the month's totals
-- [x] T120.6 web unit — service: the totals on screen take a save's answer, stay as they are when it is of another month, and stay when more rows load (parameterised)
-- [x] T120.7 web unit — service: once the totals changed, Funds reads its moves when next opened (parameterised: money put in and confirmed; an expense paid from a fund)
+- [x] T120.5 web integration — a fund's card reads its line from the month's totals ✅
+- [x] T120.6 web unit — service: the totals on screen take a save's answer, stay as they are when it is of another month, and stay when more rows load (parameterised) ✅
+- [x] T120.7 web unit — service: once the totals changed, Funds reads its moves when next opened (parameterised: money put in and confirmed; an expense paid from a fund) ✅
 - [ ] T120.8 web — another month makes one request _(not selected: in the acceptance test)_
 
 ### B121 — Home's in and out
@@ -1406,9 +1406,9 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › Funds opens with two re
 - [x] T121.3 integration — a member reads it: 200 with exactly its fields ✅
 - [x] T121.4 integration — another home's fund answers 404 ✅
 - [x] T121.5 integration — an id that isn't one answers 422 ✅
-- [x] T121.6 web integration — the card says each row in words, with "৳50 left" or Settled
-- [x] T121.7 web acceptance — Home asks for it only for a member who keeps the grocery fund
-- [x] T121.8 web acceptance — the keeper rejects money put in on Needs you: the card is read again once, without that row
+- [x] T121.6 web integration — the card says each row in words, with "৳50 left" or Settled ✅
+- [x] T121.7 web acceptance — Home asks for it only for a member who keeps the grocery fund ✅
+- [x] T121.8 web acceptance — the keeper rejects money put in on Needs you: the card is read again once, without that row ✅
 - [ ] T121.9 web — the card can't be read _(not selected: the loading card's own tests check it)_
 
 ### B122 — The tab stays
@@ -1454,5 +1454,10 @@ Web:
 - `funds` acceptance: "Move money reads what … chooses from only when it opens" (T123.1); "once money … got is saved, Funds says where it is" and "once money is saved, the list is back on every fund…" (T122.1); "Funds' filters stay when the month changes and go when it closes", if it needs the new answers.
 - `home` acceptance: "Home asks only for what it shows (a fund keeper)" (T121.7).
 - `funds-page`: "a card per fund shows its cash…" (T120.5). `you-hold-card`: the three tests of the in and out (T121.6). `give-form`: it reads the bills to pay itself, with the same checks.
+
+Found while building, as the API lists only members with money left (T118.1) and says what a spend was (T121.2):
+
+- `you-hold-card`: the in and out's third test, "names a spend's priced items", is removed, as T121.2 checks it. "All settled" now lists no one.
+- `money-given-card`: the case with nothing left to spend is removed.
 
 Any other test found to need a change while building is brought to the user first.

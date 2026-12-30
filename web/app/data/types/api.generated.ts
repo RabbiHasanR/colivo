@@ -2002,11 +2002,29 @@ export interface paths {
         };
         /**
          * Funds
-         * @description The home's funds, grocery first, and a month's money in and out (B23).
-         *
-         *     This month when none is asked for.
+         * @description The home's funds, grocery first: who has their cash now (B23).
          */
         get: operations["funds_api_v1_funds_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/funds/{fund_id}/in-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fund In Out
+         * @description This month's money in and out of a fund, for Home (Phase 5, B121).
+         */
+        get: operations["fund_in_out_api_v1_funds__fund_id__in_out_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3219,6 +3237,8 @@ export interface components {
             /** Can Withdraw */
             can_withdraw: boolean;
             pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            /** Previous Amount */
+            previous_amount?: string | null;
             /** Shared Part */
             shared_part: string;
             /** Receipt Id */
@@ -3277,8 +3297,6 @@ export interface components {
             can_correct: boolean;
             /** Replaced By */
             replaced_by?: string | null;
-            /** Previous Amount */
-            previous_amount?: string | null;
         };
         /**
          * EntryRowOut
@@ -3478,7 +3496,7 @@ export interface components {
         FundKind: "grocery" | "home" | "custom";
         /**
          * FundOut
-         * @description A fund, its keepers and its holders' cash now, A to Z (B12, B13, B23).
+         * @description A fund, its keepers and who has its cash now (B12, B13; Phase 5, B118).
          */
         FundOut: {
             /**
@@ -3491,28 +3509,33 @@ export interface components {
             keepers: components["schemas"]["MemberRef"][];
             /** Total */
             total: string;
-            /** Held */
-            held: string;
             /** With Shoppers Total */
             with_shoppers_total: string;
-            /** Holders */
-            holders: components["schemas"]["HolderOut"][];
-            /** Put In */
-            put_in: components["schemas"]["EntryOut"][];
-            /** Put In Total */
-            put_in_total: string;
-            /** Spent */
-            spent: components["schemas"]["EntryOut"][];
-            /** Spent Total */
-            spent_total: string;
-            /** Refunded Total */
-            refunded_total: string;
             /** Running Low */
             running_low: boolean;
+            /** Holders */
+            holders: components["schemas"]["HolderOut"][];
             /** With Shoppers */
             with_shoppers: components["schemas"]["ShopperOut"][];
             /** Waiting */
-            waiting: components["schemas"]["EntryOut"][];
+            waiting: components["schemas"]["WaitingRowOut"][];
+        };
+        /**
+         * FundTotalsOut
+         * @description What a fund took in, spent and refunded in a month (Phase 5, B120).
+         */
+        FundTotalsOut: {
+            /**
+             * Fund Id
+             * Format: uuid
+             */
+            fund_id: string;
+            /** Put In */
+            put_in: string;
+            /** Spent */
+            spent: string;
+            /** Refunded */
+            refunded: string;
         };
         /**
          * GiveIn
@@ -4119,6 +4142,37 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * InOutKind
+         * @description What a row of a fund's in and out is (Phase 5, B121).
+         * @enum {string}
+         */
+        InOutKind: "put_in" | "spent" | "given";
+        /**
+         * InOutRowOut
+         * @description A row of Home's "Grocery fund in and out" (B24; Phase 5, B121).
+         */
+        InOutRowOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            kind: components["schemas"]["InOutKind"];
+            /** What */
+            what: string | null;
+            /** Who */
+            who: string;
+            /** Amount */
+            amount: string;
+            /** Left */
+            left: string | null;
         };
         /**
          * KeepersIn
@@ -4784,6 +4838,8 @@ export interface components {
             next_cursor: string | null;
             /** People */
             people: components["schemas"]["MemberRef"][];
+            /** Totals */
+            totals: components["schemas"]["FundTotalsOut"][] | null;
         };
         /**
          * MyDefaultsIn
@@ -5416,6 +5472,8 @@ export interface components {
             /** Can Withdraw */
             can_withdraw: boolean;
             pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            /** Previous Amount */
+            previous_amount?: string | null;
             /** Shared Part */
             shared_part: string;
             /** Receipt Id */
@@ -5474,10 +5532,10 @@ export interface components {
             can_correct: boolean;
             /** Replaced By */
             replaced_by?: string | null;
-            /** Previous Amount */
-            previous_amount?: string | null;
             /** Funds */
             funds: components["schemas"]["FundOut"][] | null;
+            /** Totals */
+            totals: components["schemas"]["FundTotalsOut"][] | null;
             spent: components["schemas"]["SpentOut"] | null;
             to_pay: components["schemas"]["ToPaySummaryOut"] | null;
         };
@@ -5556,9 +5614,7 @@ export interface components {
         SharedFrom: "held" | "given";
         /**
          * ShopperOut
-         * @description Money given to a member: the month's and what is left now (B29, B27).
-         *
-         *     Grocery money from the grocery fund; money for bills from the home fund.
+         * @description A member with money given to them left: grocery money, or for bills (B27).
          */
         ShopperOut: {
             /**
@@ -5571,14 +5627,8 @@ export interface components {
             bill: components["schemas"]["BillRef"] | null;
             /** Given For */
             given_for: string | null;
-            /** Given */
-            given: string;
-            /** Given On */
-            given_on: string | null;
-            /** Spent */
-            spent: string;
-            /** Spent Waiting */
-            spent_waiting: boolean;
+            /** Not Spent */
+            not_spent: boolean;
             /** Left */
             left: string;
             /** Handing Back */
@@ -6182,6 +6232,17 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[list[InOutRowOut]] */
+        StandardResponse_list_InOutRowOut__: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            /** Data */
+            data?: components["schemas"]["InOutRowOut"][] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[list[MealDayOut]] */
         StandardResponse_list_MealDayOut__: {
             /** Success */
@@ -6543,6 +6604,67 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * WaitingRowOut
+         * @description A row that waits, among a fund's (Phase 5, B118).
+         */
+        WaitingRowOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["EntryKind"];
+            /**
+             * Occurred On
+             * Format: date
+             */
+            occurred_on: string;
+            /** Amount */
+            amount: string;
+            /** Pocket Part */
+            pocket_part: string;
+            shared_from: components["schemas"]["SharedFrom"] | null;
+            fund: components["schemas"]["FundKind"] | null;
+            to_fund: components["schemas"]["FundKind"] | null;
+            member: components["schemas"]["MemberRef"];
+            holder: components["schemas"]["MemberRef"] | null;
+            /** Note */
+            note: string | null;
+            /**
+             * Lines
+             * @default []
+             */
+            lines: components["schemas"]["LineOut"][];
+            status: components["schemas"]["EntryStatus"];
+            /** Created By */
+            created_by: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            reject_reason: components["schemas"]["RejectReason"] | null;
+            /** Reject Note */
+            reject_note: string | null;
+            paid_for: components["schemas"]["PaidFor"] | null;
+            bill_category: components["schemas"]["BillCategoryRef"] | null;
+            /** Bill Name */
+            bill_name: string | null;
+            bill: components["schemas"]["BillRef"] | null;
+            /** Original Id */
+            original_id: string | null;
+            /** Money Back */
+            money_back: string | null;
+            waiting_for: components["schemas"]["MemberRef"] | null;
+            /** Can Confirm */
+            can_confirm: boolean;
+            /** Can Withdraw */
+            can_withdraw: boolean;
+            pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            /** Previous Amount */
+            previous_amount?: string | null;
         };
         /**
          * WrittenMealOut
@@ -10354,9 +10476,7 @@ export interface operations {
     };
     funds_api_v1_funds_get: {
         parameters: {
-            query?: {
-                month?: string | null;
-            };
+            query?: never;
             header?: {
                 "X-Colivo-Home"?: string | null;
             };
@@ -10372,6 +10492,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_list_FundOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fund_in_out_api_v1_funds__fund_id__in_out_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                fund_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_list_InOutRowOut__"];
                 };
             };
             /** @description Validation Error */

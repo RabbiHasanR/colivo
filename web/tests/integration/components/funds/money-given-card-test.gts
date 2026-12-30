@@ -121,9 +121,8 @@ module('Integration | Component | funds/money-given-card', function (hooks) {
     [
       'handing it all back',
       [
-        shopper(MARUF, '500.00', {
-          spent: '420.00',
-          left: '80.00',
+        shopper(MARUF, '80.00', {
+          not_spent: false,
           handing_back: '80.00',
           can_spend: '0.00',
         }),
@@ -131,17 +130,6 @@ module('Integration | Component | funds/money-given-card', function (hooks) {
       ['For groceries · ৳80', '৳80 handing back · waiting'],
     ],
     ['nothing given', [], null],
-    [
-      'settled',
-      [
-        shopper(MARUF, '500.00', {
-          spent: '500.00',
-          left: '0.00',
-          can_spend: '0.00',
-        }),
-      ],
-      null,
-    ],
   ] as const;
   for (const [name, given, shows] of states) {
     test(`Money given to you while ${name}`, async function (assert) {

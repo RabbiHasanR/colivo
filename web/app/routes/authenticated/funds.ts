@@ -9,7 +9,7 @@ import type { Fund } from '../../services/funds';
 export interface FundsModel {
   /** The month asked for: none for this month. */
   month: string | undefined;
-  /** The month's funds, put on screen. */
+  /** The funds as they are now, put on screen. */
   funds: Fund[];
 }
 
@@ -26,7 +26,7 @@ export default class AuthenticatedFundsRoute extends Route {
   async model({ month }: { month?: string | null }): Promise<FundsModel> {
     const asked = month ?? undefined;
     const [funds] = await Promise.all([
-      this.funds.list(asked),
+      this.funds.list(),
       this.entries.openMoves(asked),
     ]);
     return { month: asked, funds };
@@ -38,7 +38,7 @@ export default class AuthenticatedFundsRoute extends Route {
     transition: Transition,
   ): void {
     super.setupController(controller, model, transition);
-    this.funds.show(model.funds, model.month);
+    this.funds.show(model.funds);
   }
 
   /** Funds next opens without the form, whatever was open on it. */

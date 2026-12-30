@@ -5,6 +5,7 @@ import {
   correctEntry,
   deleteEntry,
   editEntry,
+  FUND_TOTALS,
   getChoices,
   getEntries,
   getEntry,
@@ -30,6 +31,7 @@ import {
   type DeleteFields,
   type Entry,
   type EntryRow,
+  type FundTotals,
   type BillPaymentEditFields,
   type FundInEditFields,
   type FundInFields,
@@ -85,6 +87,7 @@ export type {
   EntryRow,
   FundInEditFields,
   FundInFields,
+  FundTotals,
   GiveFields,
   GroceryEditFields,
   GroceryFields,
@@ -153,6 +156,12 @@ interface MovesAsked extends MoveFilters {
   /** The month's 1st; none for this month. */
   month?: string;
 }
+
+const sameTotals = (one: FundTotals, other: FundTotals): boolean =>
+  one.fund_id === other.fund_id &&
+  one.put_in === other.put_in &&
+  one.spent === other.spent &&
+  one.refunded === other.refunded;
 
 /** Whether Funds' filters leave anything out. */
 const keepsSome = ({ fund, person }: MoveFilters): boolean =>
@@ -372,6 +381,8 @@ export default class EntriesService extends Service {
     this.movePages += 1;
     this.moves = {
       ...more,
+      // Only the first page says what the month came to.
+      totals: this.moves.totals,
       entries: [...this.moves.entries, ...more.entries],
     };
   }
@@ -814,20 +825,47 @@ export default class EntriesService extends Service {
   }
 
   /**
-   * A save or a decision that moved a fund's cash: the funds, what each
-   * member can spend, and To pay, which says what the home fund has, are read
-   * again when next shown (Phase 5, B91, B97). The funds on screen take the answer's (B61); a new expense's has none (B93).
+   * A save or a decision that moved a fund's cash: what each member can
+   * spend, and To pay, which says what the home fund has, are read again when
+   * next shown (Phase 5, B91, B97). The funds take the answer's (B61, B118);
+   * a new expense's has none (B93), so they are read again too. The grocery
+   * fund's in and out on Home follows (B121).
    */
-  private async fundsChanged({
-    fund,
-    funds,
-    occurred_on,
-  }: SavedEntry): Promise<void> {
+  private async fundsChanged(saved: SavedEntry): Promise<void> {
+    const { fund, funds } = saved;
     if (!fund && !funds) return;
     this.store.markStale('spendable');
     this.store.markStale('bills-to-pay');
-    if (funds) await this.funds.showSaved(funds, monthOf(occurred_on));
-    else this.store.markStale('fund');
+    if (funds) {
+      this.funds.showSaved(funds);
+      this.showTotals(saved);
+    } else {
+      this.store.markStale('fund');
+      this.store.markStale(FUND_TOTALS);
+    }
+    await this.funds.inOutChanged(funds ?? []);
+  }
+
+  /**
+   * What a save's month came to in the funds it changed: Funds says it, if it
+   * shows that month (Phase 5, B120). The moves kept from before are read
+   * again when next shown, unless they say the same.
+   */
+  private showTotals({ totals, occurred_on }: SavedEntry): void {
+    const { moves } = this;
+    const shown = moves?.month === monthOf(occurred_on) ? moves : null;
+    const before = shown?.totals ?? [];
+    const isSaid = (now: FundTotals) =>
+      before.some((each) => sameTotals(each, now));
+    if (!totals || totals.every(isSaid)) return;
+    this.store.markStale(FUND_TOTALS);
+    if (!shown) return;
+    const nowOf = (fundId: string) =>
+      totals.find(({ fund_id }) => fund_id === fundId);
+    this.moves = {
+      ...shown,
+      totals: before.map((each) => nowOf(each.fund_id) ?? each),
+    };
   }
 
   /**

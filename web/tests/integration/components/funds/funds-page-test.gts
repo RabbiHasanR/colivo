@@ -18,9 +18,12 @@ import {
   returnEntry,
 } from 'colivo-web/tests/helpers/entries';
 import {
+  GROCERY_FUND_ID,
   HIJAM,
+  HOME_FUND_ID,
   MARUF,
   SHUSIL,
+  fundTotals,
   groceryFund,
   holder,
   homeFund,
@@ -65,40 +68,35 @@ module('Integration | Component | funds/funds-page', function (hooks) {
   });
 
   test('a card per fund shows its cash, what moved this month and everyone who has some of it', async function (assert) {
-    // GIVEN the home fund: ৳5,000 in, ৳580 spent and ৳500 refunded this
-    //       month; Rabbi (owner) holds ৳3,120, Maruf has ৳800 for a plumber
-    //       and ৳0 left for the cook is Hijam's; the grocery fund: ৳6,000 in
-    //       and ৳4,280 spent; Shusil (keeper) holds ৳1,220, Maruf has ৳500
-    //       for groceries, not spent
+    // GIVEN the home fund: Rabbi (owner) holds ৳3,120, Maruf has ৳800 left
+    //       for a plumber; the grocery fund: Shusil (keeper) holds ৳1,220,
+    //       Maruf has ৳500 for groceries, not spent; the month's moves say
+    //       ৳5,000 in, ৳580 spent and ৳500 refunded, and ৳6,000 in and
+    //       ৳4,280 spent
     // WHEN  Funds shows
     // THEN  the home fund's card is first: ৳3,920, its three figures, then
-    //       Rabbi and Maruf, not Hijam, who has none left; the grocery
-    //       fund's has no Refunded
+    //       Rabbi and Maruf; the grocery fund's has no Refunded
+    this.owner.lookup('service:entries').moves = movesMonth({
+      totals: [
+        fundTotals(GROCERY_FUND_ID, { put_in: '6000.00', spent: '4280.00' }),
+        fundTotals(HOME_FUND_ID, {
+          put_in: '5000.00',
+          spent: '580.00',
+          refunded: '500.00',
+        }),
+      ],
+    });
     this.owner.lookup('service:funds').shown = [
       groceryFund({
         total: '1720.00',
-        put_in_total: '6000.00',
-        spent_total: '4280.00',
         holders: [holder(SHUSIL, '1220.00')],
         with_shoppers: [shopper(MARUF)],
       }),
       homeFund({
         total: '3920.00',
-        put_in_total: '5000.00',
-        spent_total: '580.00',
-        refunded_total: '500.00',
         holders: [holder(owner, '3120.00', 'owner')],
         with_shoppers: [
-          shopper(HIJAM, '900.00', {
-            bill: COOK_BILL_REF,
-            spent: '900.00',
-            left: '0.00',
-          }),
-          shopper(MARUF, '1000.00', {
-            given_for: 'Plumber',
-            spent: '200.00',
-            left: '800.00',
-          }),
+          shopper(MARUF, '800.00', { given_for: 'Plumber', not_spent: false }),
         ],
       }),
     ];

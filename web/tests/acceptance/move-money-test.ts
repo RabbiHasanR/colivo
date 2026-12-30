@@ -157,7 +157,6 @@ module('Acceptance | move money', function (hooks) {
         with_shoppers: [
           shopper(MARUF, '800.00', {
             given_for: 'Plumber',
-            given_on: '2026-12-12',
           }),
         ],
       }),

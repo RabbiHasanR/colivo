@@ -1,34 +1,37 @@
 import type { TOC } from '@ember/component/template-only';
+import type { FundTotals } from '../../services/entries';
 import type { Fund } from '../../services/funds';
-import { fundName, givenForNote, holderNote, isNone } from '../../utils/funds';
+import { fundName, givenForNote, holderNote } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import Card from '../ui/card';
 
 const ROW = 'flex justify-between gap-3 border-t border-divider py-2.5 text-sm';
 
 /** The month's money: "In ৳5,000 · Spent ৳580 · Refunded ৳500". */
-function movedText(fund: Fund): string {
-  const moved = [
-    `In ${formatTaka(fund.put_in_total)}`,
-    `Spent ${formatTaka(fund.spent_total)}`,
-  ];
+function movedText(
+  { kind }: Fund,
+  { put_in, spent, refunded }: FundTotals,
+): string {
+  const moved = [`In ${formatTaka(put_in)}`, `Spent ${formatTaka(spent)}`];
   // Only the home fund pays members back.
-  if (fund.kind === 'home') {
-    moved.push(`Refunded ${formatTaka(fund.refunded_total)}`);
-  }
+  if (kind === 'home') moved.push(`Refunded ${formatTaka(refunded)}`);
   return moved.join(' · ');
 }
 
-/** The members with some of the fund's money left to spend. */
-const withSome = (fund: Fund): Fund['with_shoppers'] =>
-  fund.with_shoppers.filter((each) => !isNone(each.left));
+interface FundCardSignature {
+  Args: {
+    fund: Fund;
+    /** What the month came to in it, once its moves are read (B120). */
+    totals?: FundTotals;
+  };
+}
 
 /**
  * A fund on Funds (Phase 5, B62): its cash now, what moved this month, and
  * everyone who has some of it: its holders, and members given some, with
  * what it is for.
  */
-const FundCard: TOC<{ Args: { fund: Fund } }> = <template>
+const FundCard: TOC<FundCardSignature> = <template>
   <Card
     class="flex min-w-0 flex-col gap-2.5 p-4"
     data-test-fund-card={{@fund.kind}}
@@ -48,9 +51,11 @@ const FundCard: TOC<{ Args: { fund: Fund } }> = <template>
           data-test-running-low
         >Running low</span>
       {{/if}}
-      <span class="text-[13px] text-muted tabular-nums" data-test-fund-moved>
-        {{movedText @fund}}
-      </span>
+      {{#if @totals}}
+        <span class="text-[13px] text-muted tabular-nums" data-test-fund-moved>
+          {{movedText @fund @totals}}
+        </span>
+      {{/if}}
     </div>
     <ul class="flex flex-col">
       {{#each @fund.holders as |holder|}}
@@ -62,7 +67,7 @@ const FundCard: TOC<{ Args: { fund: Fund } }> = <template>
             }}</span>
         </li>
       {{/each}}
-      {{#each (withSome @fund) as |member|}}
+      {{#each @fund.with_shoppers as |member|}}
         <li class={{ROW}}>
           <span>{{member.name}}
             <span class="text-muted">{{givenForNote member}}</span></span>
