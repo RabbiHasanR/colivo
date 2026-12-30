@@ -95,7 +95,10 @@ export default class FundInOut extends Component {
                         <td
                           class="{{CELL}}
                             text-right
-                            {{if (eq row.kind 'put_in') 'text-primary'}}"
+                            {{if
+                              (eq row.kind 'put_in')
+                              'font-semibold text-primary'
+                            }}"
                         >{{words.amount}}</td>
                       </tr>
                     {{/let}}
