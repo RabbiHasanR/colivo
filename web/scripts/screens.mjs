@@ -400,14 +400,8 @@ function fund(id, kind, changes = {}) {
     keepers: [],
     total: '0.00',
     holders: [],
-    put_in: [],
-    put_in_total: '0.00',
-    spent: [],
-    spent_total: '0.00',
-    refunded_total: '0.00',
     running_low: false,
-    // Group 5: the cash its holders hold, and the money with shoppers.
-    held: changes.total ?? '0.00',
+    // Group 5: the money with shoppers.
     with_shoppers: [],
     waiting: [],
     with_shoppers_total: '0.00',
@@ -415,22 +409,36 @@ function fund(id, kind, changes = {}) {
   };
 }
 
-/** Grocery money given to `who` (group 5), none of it spent yet. */
-function shopper([id, name], given, changes = {}) {
+/** Grocery money left with `who` (group 5), none of it spent yet. */
+function shopper([id, name], left, changes = {}) {
   return {
     id,
     name,
     bill: null,
     given_for: null,
-    given,
-    given_on: '2026-12-11',
-    spent: '0.00',
-    spent_waiting: false,
-    left: given,
+    not_spent: true,
+    left,
     handing_back: '0.00',
-    can_spend: given,
+    can_spend: left,
     ...changes,
   };
+}
+
+/** What December came to in a fund (Phase 5, group 19): nothing, unless
+ * `changes` say. */
+function fundTotals(fund_id, changes = {}) {
+  return {
+    fund_id,
+    put_in: '0.00',
+    spent: '0.00',
+    refunded: '0.00',
+    ...changes,
+  };
+}
+
+/** A row of Home's in and out (Phase 5, group 19). */
+function inOutRow(id, day, kind, what, [, who], amount, left = null) {
+  return { id, occurred_on: day, kind, what, who, amount, left };
 }
 
 /** December's groceries as the owner sees them (WebExpenses.html). */
@@ -723,7 +731,18 @@ const API = {
     entries: [],
     next_cursor: null,
     people: [],
+    totals: [
+      fundTotals('f1', { put_in: '2000.00', spent: '1360.00' }),
+      fundTotals('f2'),
+    ],
   },
+  // Phase 5, group 19: Home's in and out, for the keeper (WebKeeperHome).
+  'funds/f1/in-out': [
+    inOutRow('e4', '2026-12-10', 'spent', 'Vegetables, eggs', HIJAM, '620.00'),
+    inOutRow('e5', '2026-12-09', 'spent', 'Fish, dal', RABBI, '740.00'),
+    inOutRow('e7', '2026-12-09', 'put_in', null, MARUF, '2000.00'),
+    inOutRow('m1', '2026-12-02', 'given', null, RABBI, '1450.00', '0.00'),
+  ],
   'entries/waiting': GROCERIES.filter((each) => each.can_confirm),
   'entries/e1': ENTRY_PAGE,
   // Group 10: none of my entries rejected or deleted, unless a page says.
@@ -742,12 +761,6 @@ const API = {
         holder(HIJAM, 'manager', '0.00'),
         holder(RABBI, 'owner', '0.00'),
       ],
-      put_in: [
-        moneyIn('e7', '2026-12-09', RABBI, MARUF, '2000.00', 'confirmed'),
-      ],
-      put_in_total: '2000.00',
-      spent: GROCERIES.filter((each) => each.fund),
-      spent_total: '1360.00',
     }),
     fund('f2', 'home', {
       holders: [
@@ -1426,23 +1439,13 @@ const STAFF_AWAY = [
 
 /**
  * Group 5, as the keeper Maruf sees it (WebGroceryFund.html,
- * WebKeeperHome.html): he holds ৳140 and gave Hijam ৳500; Rabbi spent all
- * ৳1,450 he was given.
+ * WebKeeperHome.html): he holds ৳140 and gave Hijam ৳500.
  */
 const GIVEN_FUNDS = [
   {
     ...API.funds[0],
     total: '640.00',
-    held: '140.00',
-    with_shoppers: [
-      shopper(HIJAM, '500.00'),
-      shopper(RABBI, '1450.00', {
-        given_on: '2026-12-02',
-        spent: '1450.00',
-        left: '0.00',
-        can_spend: '0.00',
-      }),
-    ],
+    with_shoppers: [shopper(HIJAM, '500.00')],
     with_shoppers_total: '500.00',
   },
   API.funds[1],
@@ -1457,20 +1460,12 @@ const SHOPPER_FUNDS = [
     ...API.funds[0],
     keepers: [],
     total: '640.00',
-    held: '560.00',
     running_low: false,
     holders: [
       holder(HIJAM, 'manager', '560.00'),
       holder(RABBI, 'owner', '0.00'),
     ],
-    with_shoppers: [
-      shopper(MARUF, '500.00', {
-        spent: '420.00',
-        spent_waiting: true,
-        left: '80.00',
-        can_spend: '80.00',
-      }),
-    ],
+    with_shoppers: [shopper(MARUF, '80.00', { not_spent: false })],
     with_shoppers_total: '80.00',
   },
   API.funds[1],
@@ -1531,7 +1526,7 @@ const WAITING_FUNDS = [
       }),
       holder(RABBI, 'owner', '0.00'),
     ],
-    put_in: [
+    waiting: [
       moneyIn('w1', '2026-12-12', HIJAM, RABBI, '500.00', 'waiting', {
         created_by: 'Maruf',
         created_by_role: 'member',
@@ -1541,9 +1536,6 @@ const WAITING_FUNDS = [
       moneyIn('w2', '2026-12-11', RABBI, MARUF, '1000.00', 'waiting', {
         can_confirm: true,
       }),
-      ...API.funds[0].put_in,
-    ],
-    waiting: [
       moving('w3', 'give', HIJAM, MARUF, '100.00', {
         waiting_for: { id: 'm2', name: 'Hijam Shusil' },
         can_withdraw: true,
@@ -1577,8 +1569,6 @@ const FUNDS_PAGE = {
   funds: [
     fund('f1', 'grocery', {
       total: '1720.00',
-      put_in_total: '6000.00',
-      spent_total: '4280.00',
       holders: [
         holder(HIJAM, 'manager', '720.00'),
         holder(RABBI, 'owner', '500.00'),
@@ -1587,9 +1577,6 @@ const FUNDS_PAGE = {
     }),
     fund('f2', 'home', {
       total: '6950.00',
-      put_in_total: '23000.00',
-      spent_total: '15550.00',
-      refunded_total: '500.00',
       holders: [
         holder(HIJAM, 'manager', '1500.00', {
           locked: '1500.00',
@@ -1630,6 +1617,14 @@ const FUNDS_PAGE = {
     ],
     next_cursor: null,
     people: [HIJAM, MARUF, RABBI].map(([id, name]) => ({ id, name })),
+    totals: [
+      fundTotals('f1', { put_in: '6000.00', spent: '4280.00' }),
+      fundTotals('f2', {
+        put_in: '23000.00',
+        spent: '15550.00',
+        refunded: '500.00',
+      }),
+    ],
   },
 };
 
@@ -1725,11 +1720,9 @@ const BILL_FUNDS = [
   SHOPPER_FUNDS[0],
   fund('f2', 'home', {
     total: '5581.00',
-    held: '5000.00',
     holders: [holder(RABBI, 'owner', '5000.00')],
     with_shoppers: [
       shopper(MARUF, '581.00', {
-        given_on: '2026-12-10',
         bill: SERVICE_CHARGE,
       }),
     ],
