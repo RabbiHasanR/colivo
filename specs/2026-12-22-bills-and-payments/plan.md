@@ -836,13 +836,15 @@ Added on 30 Dec 2026, asked for by the user, from the manual check
 
 ### Backend
 
-- `ledger/service.py`: `funds_out` loses the month. What the holders have and
-  what was given are summed by the database in as few queries as stay plain; the
-  last money given to each member is chosen by the database, where every one
-  ever given is read now. `month_totals` sums the month by fund. `entries_out`
-  looks up items, bills, contacts and returns only when an entry has one.
+- `ledger/service.py`: `funds_out` loses the month. `cash_of` sums what the
+  holders have and what was given in one query, and replaces the three functions
+  that send seven; `last_given` has the database choose the last money given to
+  each member, where every one ever given is read now. `month_totals` sums the
+  month by fund, and `in_out` lists Home's rows. `entries_out` looks up items,
+  bills, contacts and returns only when an entry has one.
 - `ledger/schemas.py`: `FundOut`, `ShopperOut`, `MovesOut` and `SavedEntryOut`
-  as in the API section; new `FundTotalsOut` and `InOutRowOut`.
+  as in the API section; new `FundTotalsOut` and `InOutRowOut`. A fund's waiting
+  rows are `EntryRowOut` with the amount a correction replaces.
 - `ledger/router.py`: `GET /funds` without the month;
   `GET /funds/{fund_id}/in-out`.
 
@@ -853,20 +855,23 @@ Added on 30 Dec 2026, asked for by the user, from the manual check
 ### Web
 
 - `services/funds.ts`, `data/builders/funds.ts`: one kept answer, with no month
-  to keep track of. `services/entries.ts`: a save or a decision puts `totals` on
-  screen, and with a filter on joins the row to the list only if it belongs.
+  to keep track of; a save writes its funds into it. `services/entries.ts`: a
+  save or a decision puts `totals` on screen, and with a filter on joins the row
+  to the list only if it belongs.
 - `components/funds/funds-page.gts`: the tab stays; See it in All.
   `fund-card.gts` takes its fund's totals.
-- `components/funds/fund-in-out.gts`: reads its own rows.
+- `components/funds/fund-in-out.gts`: reads its own rows, and again after a
+  decision on Home.
 - `components/funds/{move-money-dialog,give-form}.gts`: names from the kept
   spendable answer, which has every current member; the bills to pay when A bill
   is chosen.
 - `scripts/screens.mjs`: the new answers.
 
-### To settle at the design sketch
+### Settled at the design sketch (30 Dec 2026)
 
-- Whether the names come from `GET /entries/spendable` or an answer of names
-  alone.
+- The names come from `GET /entries/spendable`, which Add expense keeps too. An
+  answer of names alone would be one more endpoint to save very little.
+- `GET /funds/{fund_id}/in-out` takes no month: Home only asks for this one.
 
 ## 20. A refund from any fund (slice 18)
 

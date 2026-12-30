@@ -1340,7 +1340,7 @@ Web acceptance: `web/tests/acceptance/expenses-test.ts` › Expenses asks once f
 
 - The answer is named `choices`, and its lists `payees` and `bills`.
 - The landlord stays out of a member's list, as today; Landlord rent still starts with them.
-- + Someone new is saved as Other, so it then shows as "Karim Store (Other)", as on Bill types.
+- "+ Someone new" is saved as Other, so it then shows as "Karim Store (Other)", as on Bill types.
 - A bill not paid yet still opens To pay: that is where it is.
 
 ### Tests that change (approved at Gate 2)
@@ -1364,5 +1364,95 @@ Found while building, approved by the user (29 Dec 2026):
 - `add-groceries`: "someone new to pay is offered…" lists "Rahima Begum (Cook)" (B110).
 
 Cases added while building: T116.3 also saves household things from the pocket, which change no bill to pay; T116.4 also has a bill added, whose message stands when the bills to pay can't be read.
+
+Any other test found to need a change while building is brought to the user first.
+
+## Group 19 — Funds asks for less
+
+_Approved at Gate 2 (30 Dec 2026). The backend is built in the order B120, B121, B118, B119._
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_funds_say_the_cash_now_and_the_moves_say_what_the_month_came_to` (Our Flat starts in October; Rabbi put ৳2,000 in the grocery fund on 31 October and ৳1,000 in November, gave Maruf ৳500 of it, who spent ৳300, and refunded Hijam ৳2,000 of the home fund's ৳5,000: the funds have exactly their agreed fields, ৳2,700 and ৳3,000, with ৳200 left with Maruf; November's moves say what each fund took in, spent and refunded, also with a person chosen; October's say its own)
+Web acceptance: `web/tests/acceptance/funds-test.ts` › Funds opens with two requests, another month makes one, and a save on a fund's tab reads nothing (Rabbi opens Funds, then November, then December again; on the Grocery fund tab he puts ৳2,000 in the home fund: one request, still on that tab, the home fund's card says the new In, and See it in All lists the row)
+
+### B118 — The cash now
+
+- [x] T118.1 unit — `test_funds_list_only_members_with_money_left` (whatever month it was given; not someone who spent it all)
+- [x] T118.2 unit — `test_money_given_says_whether_any_was_spent_since_the_last_give` (parameterised: nothing spent; some spent; spent, then given more; a rejected spend)
+- [x] T118.3 integration — a waiting correction in the funds says the amount it replaces
+- [x] T118.4 web unit — service: after a save or a decision, the kept funds take its answer, so showing them again reads nothing
+- [ ] T118.5 integration — the exact fields _(not selected: in the acceptance test)_
+
+### B119 — Queries don't grow
+
+- [x] T119.1 unit — the funds take the same queries however many entries, holders, gives and waiting rows, and no more than the number reached
+- [x] T119.2 unit — a month's moves take the same queries however many, and no more than the number reached
+- [x] T119.3 unit — a save's answer takes the same queries however many entries, and no more than the number reached
+
+### B120 — The month's totals
+
+- [x] T120.1 unit — what went in, was spent and was refunded, by fund (six tests of the funds' totals, now read from the moves)
+- [x] T120.2 unit — the totals are the same whatever the filters (parameterised: fund, person)
+- [x] T120.3 unit — no totals on the pages after the first
+- [x] T120.4 unit — a save answers the totals of its entry's month, for the funds it changed; a new expense answers none
+- [x] T120.5 web integration — a fund's card reads its line from the month's totals
+- [x] T120.6 web unit — service: the totals on screen take a save's answer, stay as they are when it is of another month, and stay when more rows load (parameterised)
+- [x] T120.7 web unit — service: once the totals changed, Funds reads its moves when next opened (parameterised: money put in and confirmed; an expense paid from a fund)
+- [ ] T120.8 web — another month makes one request _(not selected: in the acceptance test)_
+
+### B121 — Home's in and out
+
+- [x] T121.1 unit — `test_a_funds_in_and_out_lists_this_month_latest_first` (on one day spends, then money put in, then money given; not last month's, nor a rejected one)
+- [x] T121.2 unit — a spend says its items, written out or priced (parameterised)
+- [x] T121.3 integration — a member reads it: 200 with exactly its fields
+- [x] T121.4 integration — another home's fund answers 404
+- [x] T121.5 integration — an id that isn't one answers 422
+- [x] T121.6 web integration — the card says each row in words, with "৳50 left" or Settled
+- [x] T121.7 web acceptance — Home asks for it only for a member who keeps the grocery fund
+- [x] T121.8 web acceptance — the keeper rejects money put in on Needs you: the card is read again once, without that row
+- [ ] T121.9 web — the card can't be read _(not selected: the loading card's own tests check it)_
+
+### B122 — The tab stays
+
+- [x] T122.1 web acceptance — money saved from the Grocery fund tab with Maruf chosen: the tab and Maruf stay, nothing is read, and See it in All lists the row
+- [x] T122.2 web integration — the link shows only when All lists the row and the tab doesn't (parameterised: the tab lists it; the person chosen leaves it out; confirmed in another month; still waiting from another month)
+
+### B123 — Move money
+
+- [x] T123.1 web acceptance — opening it asks for who can pay and nothing else; for nothing if Add expense just read it, or for a member who holds no fund
+- [x] T123.2 web integration — the bills to pay are asked for only for A bill (parameterised: Groceries, Something else, A bill, opened from a bill, a home fund keeper)
+- [x] T123.3 web integration — when they can't be read, Which bill? says so with Try again, and what was typed stays
+
+### Choices (approved at Gate 2)
+
+- The new answers are built first (B120, B121), so no check is lost when the old fields go (B118).
+- No 403 test: everyone in the home may read all three answers.
+- The one query for the cash held and given needs no new test: the tests of the cash cover that rule, and stay as they are.
+- Funds in the browser looks wrong from B118 until the web half is built, as it still expects the old answer.
+
+### Tests that change (approved at Gate 2)
+
+Removed, as the funds have no month:
+
+- `test_api.py`: `test_funds_of_a_month_the_page_doesnt_offer_answer_400`; `test_moves_of_a_month_not_offered_answer_400` checks the moves.
+- `services/funds`: "going back to a month shows that month's funds".
+- `services/entries`: "with another month on screen, a save has its funds read again once"; the test after it covers it.
+
+Backend:
+
+- `test_service.py` and one test of `test_api.py`: the calls of `home_funds` lose the month and the time, with the same checks.
+- Totals read from the moves (T120.1): `test_the_months_money_put_in_and_spends_are_listed_with_totals`, `test_spent_from_the_fund_lists_spends_of_held_cash_only`, `test_a_bill_paid_from_held_cash_shows_in_the_home_funds_spent`, `test_a_fund_says_what_it_refunded_in_the_month`, `test_spent_from_a_fund_counts_money_given_and_less_returns` and `test_a_refund_is_not_in_what_was_spent`. The rows the first three list move to the in and out.
+- `test_funds_show_money_with_shoppers` (T118.1), `test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holders` (T119.1), `test_an_entry_dated_last_month_answers_that_months_funds` and `test_a_saved_expense_answers_no_funds` (T120.4).
+- They lose a field that is gone: `test_money_with_members_names_the_bill_money_was_given_for`, `test_the_fund_total_counts_money_with_shoppers_and_running_low_reads_held` and `test_a_saved_correction_answers_with_the_total_and_funds_it_changed`.
+- `test_api.py`, Maruf at ৳0 left is no longer listed: `test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back`, `test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest`, `test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part` and `test_money_given_for_a_one_off_bill_pays_its_real_price_with_pocket_for_the_rest`.
+- `test_api.py`, money put in read from the moves: `test_money_put_in_is_confirmed_by_its_holder_who_then_spends_it_on_groceries`, `test_funds_of_a_month_answer_its_money_put_in_and_the_cash_held`, `test_a_manager_chooses_a_keeper_who_confirms_money_put_in_for_another_member` and `test_a_member_then_the_holder_confirm_money_someone_else_put_in`. `test_money_put_in_says_who_added_it_their_role_and_when` reads the entry's page.
+- `test_a_months_lists_send_only_what_their_rows_need`: the moves also have `totals`.
+
+Web:
+
+- Helpers: the funds and `movesMonth()` take the new shape, and one for the in and out is new. Tests that open Move money give `spendableApi` instead of `membersApi`, with the same checks.
+- `services/entries`: `GET funds` is no longer expected after a decision, a give, a hand-back, an edit or a delete; after a new expense it still is. "a save dated in another month than the funds on screen…" sends only its save.
+- `funds` acceptance: "Move money reads what … chooses from only when it opens" (T123.1); "once money … got is saved, Funds says where it is" and "once money is saved, the list is back on every fund…" (T122.1); "Funds' filters stay when the month changes and go when it closes", if it needs the new answers.
+- `home` acceptance: "Home asks only for what it shows (a fund keeper)" (T121.7).
+- `funds-page`: "a card per fund shows its cash…" (T120.5). `you-hold-card`: the three tests of the in and out (T121.6). `give-form`: it reads the bills to pay itself, with the same checks.
 
 Any other test found to need a change while building is brought to the user first.

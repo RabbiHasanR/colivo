@@ -652,10 +652,13 @@ saving went back to All.
   who keeps the grocery fund.
 - **After a save Funds stays on its tab,** as Expenses does, with **See it in
   All** when the tab doesn't list the row. Nothing is read again.
-- **Move money opens with names only.** The bills to pay are read when money is
+- **Move money opens with the small list of who can pay,** which Add expense
+  keeps too, and shows only their names. The bills to pay are read when money is
   given for a bill.
 - **"Not spent" on a card** means nothing spent since the last money given; it
   meant nothing spent in the month.
+- **Another month is one request within a minute of reading the funds.** After
+  that the cash is read again too, as someone else may have moved money.
 
 ### A refund from any fund (group 20)
 
@@ -736,7 +739,8 @@ these replace them. Entry page, Return or exchange and Reject stay.
 | Expenses, Funds (groups 16 and 17) | `WebExpenses.html`, `WebGroceryFund.html` | The next 30 rows load near the end of the list, with "Loading…" on **Show more** meanwhile. |
 | Add expense, entry page, bill page (group 18) | `WebSetBills.html` | Paid to shows the kind after the name, "Rahima (Cook)", as the mockup's Paid to does ("Rahima Begum (cook)"), with a capital as Bill types has it. No photo: the user agreed (29 Dec 2026), as a drop-down can't show one. |
 | Expenses (group 18) | none: the message isn't in the mockups (group 10) | After a paid expense is saved the tab stays, where it went to All. The message gains the link **See it in All** when the tab open doesn't list the expense. The user agreed (29 Dec 2026). A bill not paid yet still opens To pay. |
-| Funds (group 19) | `WebGroceryFund.html` | After a save the tab stays, where it went to All; the message gains **See it in All** when the tab doesn't list the row. Nothing else on the page changes. |
+| Funds (group 19) | `WebGroceryFund.html` | After a save the tab stays, where it went to All; the message gains **See it in All** when the tab doesn't list the row. Which bill? shows the loading card while the bills are read. Nothing else on the page changes. |
+| Home (group 19) | `WebKeeperHome.html` | Grocery fund in and out shows the loading card while its rows are read, and Try again when they can't be. The rows and words stay. |
 | Refund a member (group 20) | `WebPayments.html` | **Which fund?** at the top, a choice per fund I hold cash of: "Home fund · you hold ৳2,000". The user agreed (30 Dec 2026). |
 | Put money in, Hand over cash (group 21) | `WebIPaid.html`, `WebHandover.html` | **+ New fund** after the funds, for the owner and managers, with **Name of the new fund** (e.g. "New sofa") under it. "Where does it go?" lists every other open fund by name, instead of "To the home fund" alone. The user agreed (30 Dec 2026). |
 | Funds (group 21) | `WebGroceryFund.html` | A card and a tab per new fund, after the home fund and the grocery fund, A to Z. A closed fund has no card or tab; its rows stay under All. |
@@ -882,16 +886,17 @@ before, with fewer queries.
 
 | Method | Path | Request | Response |
 | ------ | ---- | ------- | -------- |
-| GET | `/funds` _(changed)_ | Loses `month` | 200 a row per fund: `id`, `kind`, `keepers`, `total`, `running_low`, `holders`, `with_shoppers` (who, what for, what is left, handed back and free to spend) and `waiting`, as list rows (`EntryRowOut`). Loses `put_in`, `spent`, their totals, `refunded_total`, and the month's part of `with_shoppers` |
+| GET | `/funds` _(changed)_ | Loses `month` | 200 a row per fund: `id`, `kind`, `keepers`, `total`, `with_shoppers_total`, `running_low`, `holders`, `with_shoppers` (those with some left: who, what for, whether none is spent since the last money given, what is left, handed back and free to spend) and `waiting`, as list rows (`EntryRowOut`) with the amount a correction replaces. Loses `put_in`, `spent`, their totals, `refunded_total`, and the month's part of `with_shoppers` |
 | GET | `/entries/moves` _(changed)_ | as before | Gains `totals`, a row per fund: `put_in`, `spent` and `refunded` in the month, whatever the filters. Only on the first page; else null |
-| GET | `/funds/{fund_id}/in-out` _(new)_ | `month?` | 200 the month's rows of Home's card: day, what, who, amount, in or out. 404 another home's fund |
+| GET | `/funds/{fund_id}/in-out` _(new)_ | — | 200 this month's rows of Home's card: day, whether put in, spent or given, what was bought, who, the amount, and what is left of money given. 404 another home's fund |
 
 `SavedEntryOut` has `funds` in the new shape, and `totals` for the entry's month
 and the funds it changed; both null for a new expense, as before.
 `PUT /funds/{fund_id}/keepers` answers the new shape.
 
 `keepers` stays though Funds doesn't show it: Settings then needs no request of
-its own, and it is a few names.
+its own, and it is a few names. `with_shoppers_total` stays for Home's "Plus
+৳500 given to Maruf", as the web adds up no money.
 
 **Group 20.** `POST /entries/refund` gains `fund_id` (required). 400 more than I
 hold of that fund; 404 another home's fund; the rest as before.
@@ -1098,6 +1103,9 @@ diagram are in [data-model.md](../data-model.md); the decision is under
 | Rows of the moves | Keep `EntryRowOut` | A shape of their own would save 1.7 of 11.4 KB and be a second field list to keep |
 | `payers` in Expenses' summary | Stays | The user asked why it is there: it fills Who paid, in 0.2 KB |
 | After a save | Stay on the tab | User agreed, as on Expenses (group 18) |
+| Names in Move money | From `GET /entries/spendable` | User agreed. Add expense and Move money share one kept answer. Rejected: an endpoint of names alone, which saves very little |
+| Home's in and out | No `month` | KISS: Home only asks for this month |
+| A save's funds | Written into the kept answer | Home and Settings then read nothing after a save. Rejected: having the funds read again |
 | Money in a new fund | Counts as the home fund's | User's choice; replaces 19 Nov 2026's "kept off the monthly bill". Rejected: apart from the bills, where moving cash between funds would make balances wrong |
 | When new funds are built | In this phase | User's choice; replaces 24 Dec 2026's "after the MVP". Rejected: a phase of its own after this one is merged |
 | Who makes a fund | The owner and managers | User agreed: as new bills and contacts |

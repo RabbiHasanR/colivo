@@ -486,9 +486,10 @@ All.
 - B122 — Money saved leaves Funds on its tab and says so, without reading
   anything. When the tab doesn't list the row and All does, the message links to
   All. [web]
-- B123 — Move money opens with the members' names and nothing else about them.
-  The bills to pay are asked for only when money is given for a bill, or not at
-  all if they were read within a minute. [web]
+- B123 — Move money opens with the small list of who can pay, which Add expense
+  keeps too, and shows only their names. The bills to pay are asked for only
+  when money is given for a bill, or not at all if they were read within a
+  minute. [web]
 
 ### A refund from any fund (group 20)
 
