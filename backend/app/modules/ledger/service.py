@@ -486,6 +486,12 @@ def in_out(
     members = members_of(session, viewer.home_id)
     spends = [entry for entry in entries if entry.kind in EXPENSES]
     from_held = [entry for entry in spends if entry.shared_from == SharedFrom.HELD]
+    # Until its member confirms it, money given is still with its giver (B65).
+    gives = [
+        entry
+        for entry in entries
+        if entry.kind == EntryKind.GIVE and entry.status == EntryStatus.CONFIRMED
+    ]
     rows = [
         InOutRowOut(
             id=row.id,
@@ -511,12 +517,12 @@ def in_out(
         for entry in entries
         if entry.kind == EntryKind.FUND_IN
     ]
-    # The day of each member's latest, which comes first. Until they confirm
-    # it, it is still with its giver (B65).
+    # The day of each member's latest, which comes first, and what each was for.
     given_on: dict[uuid.UUID, date] = {}
-    for entry in entries:
-        if entry.kind == EntryKind.GIVE and entry.status == EntryStatus.CONFIRMED:
-            given_on.setdefault(entry.member_id, entry.occurred_on)
+    given_for: dict[uuid.UUID, list[str | None]] = {}
+    for row in entries_out(session, gives, viewer, members):
+        given_on.setdefault(row.member.id, row.occurred_on)
+        given_for.setdefault(row.member.id, []).append(row.bill_name)
     _, given = cash_of(session, [fund.id])
     moves = waiting_moves(session, [fund.id])
     rows += [
@@ -524,7 +530,7 @@ def in_out(
             id=member_id,
             occurred_on=day,
             kind=InOutKind.GIVEN,
-            what=None,
+            what=purposes_text(given_for[member_id]),
             who=members[member_id].name,
             amount=sum(
                 (
@@ -542,6 +548,21 @@ def in_out(
     ]
     # Sorting keeps the order of one day's rows.
     return sorted(rows, key=lambda row: row.occurred_on, reverse=True)
+
+
+def purposes_text(purposes: Sequence[str | None]) -> str | None:
+    """What a month's money given was for: "Cook, groceries" (Phase 5, B150).
+
+    Args:
+        purposes: The bill or the words of each, latest first; none for
+            groceries.
+
+    Returns:
+        Each of them once, or none when it was all for groceries.
+    """
+    if not any(purposes):
+        return None
+    return ", ".join(dict.fromkeys(purpose or "groceries" for purpose in purposes))
 
 
 def returned_to_funds(

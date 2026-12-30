@@ -588,7 +588,9 @@ fund's missing Spent in B137. B24, B61 and B68 hold for every fund.
 - B149 — Money given to you has a row per fund: what for, how much is left and
   which fund, with Spend › or Pay ›, and Hand back › to that fund's holders. [web]
 - B150 — A new fund's card says what was spent in the month. Home's Grocery fund
-  in and out names a bill the grocery fund paid. [backend] [web]
+  in and out names a bill the grocery fund paid, and what money given was for:
+  "Given for Cook, groceries". The card says "for shopping" only when what is
+  given out is all for groceries. [backend] [web]
 - B151 — A fund can't be closed while a member still has money given from it
   (400). What a closed fund paid a part of can't be returned, deleted or corrected
   (400), and its page doesn't offer it. [backend] [web]

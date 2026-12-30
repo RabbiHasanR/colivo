@@ -4,6 +4,7 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { owner } from 'colivo-web/tests/helpers/members';
+import { COOK_BILL_REF } from 'colivo-web/tests/helpers/bills';
 import { HIJAM, MARUF } from 'colivo-web/tests/helpers/entries';
 import {
   SHUSIL,
@@ -148,6 +149,19 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
       [shopper(MARUF)],
       'Plus ৳500 given to Maruf for shopping',
     ],
+    [
+      'given to Maruf for a bill',
+      [shopper(MARUF, '500.00', { bill: COOK_BILL_REF })],
+      'Plus ৳500 given to Maruf',
+    ],
+    [
+      'given to Hijam for groceries and to Maruf for curtains',
+      [
+        shopper(HIJAM, '300.00'),
+        shopper(MARUF, '200.00', { given_for: 'Curtains' }),
+      ],
+      'Plus ৳500 given to Hijam and Maruf',
+    ],
     ['all settled', [], null],
   ] as const;
   for (const [name, withShoppers, line] of given) {
@@ -229,5 +243,33 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
         ['2 Dec', 'Given for groceries · spent ৳1,450', 'Rabbi', 'Settled'],
       ],
     );
+  });
+
+  test("Home's in and out says what the money was given for", async function (assert) {
+    // GIVEN Shusil holds the grocery fund; Maruf was given money of it for
+    //       the cook's bill and for groceries, and spent ৳450
+    // WHEN  Shusil sees Home
+    // THEN  the row says "Given for Cook, groceries · spent ৳450"
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: SHUSIL.name,
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund({ holders: [holder(SHUSIL, '140.00')] }),
+      homeFund(),
+    ];
+    const row = inOutRow({
+      kind: 'given',
+      what: 'Cook, groceries',
+      amount: '450.00',
+      left: '50.00',
+    });
+    worker.use(inOutApi([row]));
+
+    await render(<template><FundInOut /></template>);
+
+    assert
+      .dom('[data-test-in-out] tbody td')
+      .hasText('Given for Cook, groceries · spent ৳450');
   });
 });

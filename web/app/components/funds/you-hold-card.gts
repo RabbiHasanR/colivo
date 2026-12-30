@@ -5,7 +5,7 @@ import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
-import { fundOf, heldBy, withShoppers } from '../../utils/funds';
+import { fundOf, givenFor, heldBy, withShoppers } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { buttonClasses } from '../ui/button';
 
@@ -25,12 +25,19 @@ export default class YouHoldCard extends Component {
     return fund && mine ? { fund, cash: mine.cash } : undefined;
   }
 
-  /** "Plus ৳500 given to Maruf for shopping", while some is out (B29). */
+  /**
+   * "Plus ৳500 given to Maruf for shopping", while some is out (B29); "for
+   * shopping" only when it is all for groceries (Phase 5, B150).
+   */
   get givenOut(): string | undefined {
-    const out = this.holding && withShoppers(this.holding.fund);
-    return out
-      ? `Plus ${out.amount} given to ${out.names} for shopping`
-      : undefined;
+    const { fund } = this.holding ?? {};
+    const out = fund && withShoppers(fund);
+    if (!out) return undefined;
+    const isShopping = fund.with_shoppers.every(
+      (each) => givenFor(each) === 'groceries',
+    );
+    const line = `Plus ${out.amount} given to ${out.names}`;
+    return isShopping ? `${line} for shopping` : line;
   }
 
   <template>

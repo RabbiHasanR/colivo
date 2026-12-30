@@ -862,7 +862,8 @@ class InOutRowOut(BaseModel):
     # For money given, the day of the month's latest.
     occurred_on: date
     kind: InOutKind
-    # What was bought: the items, or the bill's name; none for other kinds.
+    # What was bought: the items, or the bill's name. For money given, what it
+    # was for, none when it was all for groceries. None for money put in.
     what: str | None
     # Who put it in, spent it or was given it.
     who: str

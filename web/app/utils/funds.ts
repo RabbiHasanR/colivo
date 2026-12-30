@@ -278,9 +278,9 @@ export function handSources<
 }
 
 /**
- * A row of the grocery fund's in and out in words (B24, B29; Phase 5, B121):
- * money put in, what was bought, or "Given for groceries · spent ৳450" with
- * "৳50 left" or Settled.
+ * A row of the grocery fund's in and out in words (B24, B29; Phase 5, B121,
+ * B150): money put in, what was bought, or "Given for groceries · spent ৳450"
+ * with "৳50 left" or Settled.
  */
 export function inOutWords(row: {
   kind: string;
@@ -294,7 +294,7 @@ export function inOutWords(row: {
   if (row.kind === 'given') {
     const left = row.left ?? '0';
     return {
-      what: `Given for groceries · spent ${formatTaka(row.amount)}`,
+      what: `Given for ${row.what ?? 'groceries'} · spent ${formatTaka(row.amount)}`,
       amount: isNone(left) ? 'Settled' : `${formatTaka(left)} left`,
     };
   }

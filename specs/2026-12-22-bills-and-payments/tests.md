@@ -1710,6 +1710,8 @@ Web acceptance: `web/tests/acceptance/any-fund-test.ts` › a holder gives money
 
 - [x] T150.1 unit — New sofa's Spent counts held and given, less returns ✅
 - [x] T150.2 unit — Home's in and out names a bill the grocery fund paid ✅
+- [x] T150.3 unit — Home's in and out says what money was given for, each once, latest first (parameterised) _(added after the group was built, asked for by the user)_ ✅
+- [x] T150.4 web integration — the row says "Given for Cook, groceries", and the card says "for shopping" only when it is all for groceries (parameterised) _(added with T150.3)_ ✅
 
 ### B151 — Closing
 

@@ -14688,6 +14688,46 @@ def test_the_grocery_funds_in_and_out_names_a_bill_it_paid(
     assert spent == [("Cook", 500)]
 
 
+@pytest.mark.parametrize(
+    ("purposes", "what"),
+    [
+        (["groceries"], None),
+        (["Cook"], "Cook"),
+        (["Curtains", "Curtains"], "Curtains"),
+        (["groceries", "Cook"], "Cook, groceries"),
+    ],
+)
+def test_the_grocery_funds_in_and_out_says_what_money_was_given_for(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    purposes: list[str],
+    what: str | None,
+) -> None:
+    """
+    GIVEN Rabbi (owner) gave Maruf ৳500 of the grocery fund for each purpose:
+          groceries, the cook's bill or curtains, a day apart
+    WHEN  its in and out is read
+    THEN  Maruf's one row says each purpose once, latest first; none when it
+          was all for groceries
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    for day, purpose in enumerate(purposes, start=10):
+        given_for: dict[str, Any] = {"note": purpose}
+        if purpose == "groceries":
+            given_for = {}
+        elif purpose == "Cook":
+            given_for = {"bill_id": cooks_bill(session, flat, clock)}
+        data = give(funds, flat.maruf, occurred_on=date(2026, 11, day), **given_for)
+        give_confirmed(session, flat.rabbi, data, clock())
+
+    rows = service.in_out(session, flat.maruf, funds.grocery.id, clock())
+
+    given = [(row.who, row.what) for row in rows if row.kind == InOutKind.GIVEN]
+    assert given == [("Maruf", what)]
+
+
 def test_a_fund_with_money_given_out_cant_close(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
