@@ -1384,9 +1384,9 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › Funds opens with two re
 
 ### B119 — Queries don't grow
 
-- [x] T119.1 unit — the funds take the same queries however many entries, holders, gives and waiting rows, and no more than the number reached
-- [x] T119.2 unit — a month's moves take the same queries however many, and no more than the number reached
-- [x] T119.3 unit — a save's answer takes the same queries however many entries, and no more than the number reached
+- [x] T119.1 unit — the funds take the same queries however many entries, holders, gives and waiting rows, and no more than the number reached (11, was 23) ✅
+- [x] T119.2 unit — a month's moves take the same queries however many, and no more than the number reached (11, was 16) ✅
+- [x] T119.3 unit — a save's answer takes the same queries however many entries, and no more than the number reached (23, was 45) ✅
 
 ### B120 — The month's totals
 

@@ -4882,7 +4882,7 @@ def test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holde
           grocery fund
     WHEN  3 more members keep it, each with the same moves, and the funds are
           read again
-    THEN  reading them takes as many queries as before
+    THEN  reading them takes as many queries as before, 11 at most
     """
 
     def read() -> object:
@@ -4895,7 +4895,63 @@ def test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holde
     for member in three_more_members(session, flat):
         every_move_with(session, flat, funds, member, bill_id, clock)
 
-    assert queries_of(session, read) == before
+    after = queries_of(session, read)
+
+    assert after == before
+    assert after <= 11
+
+
+def test_reading_a_months_moves_takes_the_same_queries_however_many(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN every kind of move between Rabbi (owner) and Maruf, in November
+    WHEN  3 more members have the same moves, and November's moves are read
+          again
+    THEN  reading them takes as many queries as before, 11 at most
+    """
+
+    def read() -> object:
+        return service.month_moves(session, flat.maruf, NOVEMBER, clock())
+
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    every_move_with(session, flat, funds, flat.maruf, bill_id, clock)
+    before = queries_of(session, read)
+    for member in three_more_members(session, flat):
+        every_move_with(session, flat, funds, member, bill_id, clock)
+
+    after = queries_of(session, read)
+
+    assert after == before
+    assert after <= 11
+
+
+def test_a_saves_answer_takes_the_same_queries_however_many_entries(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN every kind of move between Rabbi (owner) and Maruf
+    WHEN  Rabbi gives Maruf ৳10, 3 more members have the same moves, and he
+          gives Maruf ৳10 again
+    THEN  the second save takes as many queries as the first, 23 at most
+    """
+
+    def save() -> object:
+        data = give(funds, flat.maruf, amount=Decimal(10))
+        return service.record_give(session, flat.rabbi, data, clock())
+
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    bill_id = cooks_bill(session, flat, clock)
+    every_move_with(session, flat, funds, flat.maruf, bill_id, clock)
+    before = queries_of(session, save)
+    for member in three_more_members(session, flat):
+        every_move_with(session, flat, funds, member, bill_id, clock)
+
+    after = queries_of(session, save)
+
+    assert after == before
+    assert after <= 23
 
 
 def test_reading_a_months_entries_takes_the_same_queries_however_many(

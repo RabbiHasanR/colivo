@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import ColumnElement, case, func, tuple_
+from sqlalchemy import ColumnElement, Text, case, func, literal, tuple_, union_all
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, and_, col, or_, select
@@ -213,6 +213,8 @@ FROM_HOLDER = (EntryKind.GIVE, EntryKind.REFUND)
 # still with someone in it; a return is on its entry's page (Phase 5, B76).
 EXPENSES = (EntryKind.GROCERY, EntryKind.BILL)
 MOVES = (EntryKind.FUND_IN, EntryKind.GIVE, EntryKind.HANDOVER, EntryKind.REFUND)
+# What corrections are for (Phase 5, B45).
+CORRECTED = (*EXPENSES, EntryKind.FUND_IN)
 STAFF_CONFIRMS = (EntryKind.GROCERY, EntryKind.BILL, EntryKind.RETURN)
 # Entries someone else may record in my name, which my updates tell me of
 # (B50); and the decisions that take an entry away, which they show (B44).
@@ -296,11 +298,10 @@ def funds_out(
     fund_ids = [fund.id for fund in funds]
     members = members_of(session, viewer.home_id)
     keepers = keepers_of(session, fund_ids)
-    held = held_by_member(session, fund_ids)
-    given = given_by_member(session, fund_ids)
+    held, given = cash_of(session, fund_ids)
     last = last_given(session, fund_ids)
     moves = waiting_moves(session, fund_ids)
-    rows = {row.id: row for row in entries_out(session, moves, viewer)}
+    rows = {row.id: row for row in entries_out(session, moves, viewer, members)}
     answer = []
     for fund in funds:
         holders = [
@@ -428,7 +429,7 @@ def in_out(
             amount=row.shared_part,
             left=None,
         )
-        for row in entries_out(session, from_held, viewer)
+        for row in entries_out(session, from_held, viewer, members)
     ]
     rows += [
         InOutRowOut(
@@ -449,7 +450,7 @@ def in_out(
     for entry in entries:
         if entry.kind == EntryKind.GIVE and entry.status == EntryStatus.CONFIRMED:
             given_on.setdefault(entry.member_id, entry.occurred_on)
-    given = given_by_member(session, [fund.id])
+    _, given = cash_of(session, [fund.id])
     moves = waiting_moves(session, [fund.id])
     rows += [
         InOutRowOut(
@@ -587,7 +588,7 @@ def holders_of(session: Session, fund: Fund) -> list[HolderOut]:
         The fund's keepers first, then the owner and managers.
     """
     members = members_of(session, fund.home_id)
-    held = held_by_member(session, [fund.id])
+    held, _ = cash_of(session, [fund.id])
     moves = waiting_moves(session, [fund.id])
     return [
         holder_out(fund.id, holder, held, moves, members)
@@ -1725,20 +1726,24 @@ def held_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> Dec
     Returns:
         The cash, 0 with none.
     """
-    return held_by_member(session, [fund_id], member_id)[fund_id, member_id]
+    held, _ = cash_of(session, [fund_id], member_id)
+    return held[fund_id, member_id]
 
 
-def held_by_member(
+def cash_of(
     session: Session,
     fund_ids: Sequence[uuid.UUID],
     member_id: uuid.UUID | None = None,
-) -> Cash:
-    """The cash of funds each member holds now, summed from entries (BR-23).
+) -> tuple[Cash, Cash]:
+    """The cash of funds each member holds, and the money given to them left.
 
-    In: money put in and handovers they received, once confirmed. Out: the
-    shared part of groceries they bought from it, the cash they hand over
-    and the money they give or refund, waiting or confirmed, so a waiting one
-    holds its cash at once and a rejected or withdrawn one gives it back.
+    Summed from the entries (BR-23, B27), in one query (Phase 5, B119).
+
+    Money put in, given or handed over is the receiver's once confirmed. What
+    is spent, given, refunded or handed over leaves its sender while it waits
+    too, so a waiting one can't be spent twice, and a rejected or withdrawn
+    one gives it back. A confirmed return's shared part is back in the cash
+    that paid it (Phase 5, B37).
 
     Args:
         session: The database session.
@@ -1746,102 +1751,51 @@ def held_by_member(
         member_id: Only this member, or everyone.
 
     Returns:
-        The cash by fund and member, 0 with none.
+        The cash held and the money given left to spend, each by fund and
+        member, 0 with none.
     """
+    confirmed = col(Entry.status) == EntryStatus.CONFIRMED
+    in_funds = col(Entry.fund_id).in_(fund_ids)
+    spent = col(Entry.amount) - col(Entry.pocket_part)
+    held_source = literal(SharedFrom.HELD, Text).label("source")
+    given_source = literal(SharedFrom.GIVEN, Text).label("source")
     # A move between the funds lands in its other fund.
     lands_in = func.coalesce(Entry.to_fund_id, Entry.fund_id)
-    received = (
-        select(lands_in, Entry.holder_id, func.sum(Entry.amount))
-        .where(
+    moved = union_all(
+        select(
+            lands_in.label("fund_id"),
+            col(Entry.holder_id).label("member_id"),
+            held_source,
+            col(Entry.amount).label("amount"),
+        ).where(
             lands_in.in_(fund_ids),
             col(Entry.kind).in_([EntryKind.FUND_IN, EntryKind.HANDOVER]),
-            Entry.status == EntryStatus.CONFIRMED,
-        )
-        .group_by(lands_in, col(Entry.holder_id))
-    )
-    gave = (
-        select(Entry.fund_id, Entry.holder_id, func.sum(Entry.amount))
-        .where(
-            col(Entry.fund_id).in_(fund_ids),
-            col(Entry.kind).in_(FROM_HOLDER),
-            COUNTED,
-        )
-        .group_by(col(Entry.fund_id), col(Entry.holder_id))
-    )
-    if member_id is not None:
-        received = received.where(Entry.holder_id == member_id)
-        gave = gave.where(Entry.holder_id == member_id)
-    held = no_cash()
-    for fund_id, holder_id, amount in session.exec(received):
-        held[fund_id, holder_id] += amount
-    for fund_id, holder_id, amount in session.exec(gave):
-        held[fund_id, holder_id] -= amount
-    spent = spent_by_member(session, fund_ids, SharedFrom.HELD, member_id)
-    for key, amount in spent.items():
-        held[key] -= amount
-    return held
-
-
-def spent_by_member(
-    session: Session,
-    fund_ids: Sequence[uuid.UUID],
-    source: SharedFrom,
-    member_id: uuid.UUID | None,
-) -> Cash:
-    """What members spent on groceries and bills, or handed over, from funds.
-
-    Less the shared part of their confirmed returns (Phase 5, B37).
-
-    Args:
-        session: The database session.
-        fund_ids: The funds.
-        source: From the cash they hold, or the money given to them.
-        member_id: Only this member, or everyone.
-
-    Returns:
-        The sums by fund and member, waiting ones included.
-    """
-    query = (
+            confirmed,
+        ),
         select(
-            Entry.fund_id,
-            Entry.member_id,
-            func.sum(Entry.amount - Entry.pocket_part),
-        )
-        .where(
-            col(Entry.fund_id).in_(fund_ids),
-            col(Entry.kind).in_(
-                [EntryKind.GROCERY, EntryKind.BILL, EntryKind.HANDOVER]
-            ),
-            Entry.shared_from == source,
-            COUNTED,
-        )
-        .group_by(col(Entry.fund_id), col(Entry.member_id))
-    )
-    # A confirmed return's shared part is back in the cash that paid it
-    # (Phase 5, B37); a waiting one moves nothing.
-    back = (
+            col(Entry.fund_id), col(Entry.holder_id), held_source, -col(Entry.amount)
+        ).where(in_funds, col(Entry.kind).in_(FROM_HOLDER), COUNTED),
         select(
-            Entry.fund_id,
-            Entry.member_id,
-            func.sum(Entry.amount - Entry.pocket_part),
-        )
-        .where(
-            col(Entry.fund_id).in_(fund_ids),
-            Entry.kind == EntryKind.RETURN,
-            Entry.shared_from == source,
-            Entry.status == EntryStatus.CONFIRMED,
-        )
-        .group_by(col(Entry.fund_id), col(Entry.member_id))
-    )
+            col(Entry.fund_id), col(Entry.member_id), given_source, col(Entry.amount)
+        ).where(in_funds, Entry.kind == EntryKind.GIVE, confirmed),
+        select(
+            col(Entry.fund_id), col(Entry.member_id), col(Entry.shared_from), -spent
+        ).where(
+            in_funds, col(Entry.kind).in_([*EXPENSES, EntryKind.HANDOVER]), COUNTED
+        ),
+        select(
+            col(Entry.fund_id), col(Entry.member_id), col(Entry.shared_from), spent
+        ).where(in_funds, Entry.kind == EntryKind.RETURN, confirmed),
+    ).subquery()
+    each = (moved.c.fund_id, moved.c.member_id, moved.c.source)
+    query = select(*each, func.sum(moved.c.amount)).group_by(*each)
     if member_id is not None:
-        query = query.where(Entry.member_id == member_id)
-        back = back.where(Entry.member_id == member_id)
-    spent = no_cash()
-    for fund, member, amount in session.exec(query):
-        spent[fund, member] += amount
-    for fund, member, amount in session.exec(back):
-        spent[fund, member] -= amount
-    return spent
+        query = query.where(moved.c.member_id == member_id)
+    held, given = no_cash(), no_cash()
+    for fund_id, holder_id, source, amount in session.exec(query):
+        cash = held if source == SharedFrom.HELD else given
+        cash[fund_id, holder_id] = amount
+    return held, given
 
 
 def no_cash() -> Cash:
@@ -2174,10 +2128,11 @@ def still_holds(session: Session, member: Membership) -> Decimal:
             COUNTED,
         )
     )
+    held, given = cash_of(session, fund_ids, member.id)
     return sum(
         [
-            *held_by_member(session, fund_ids, member.id).values(),
-            *given_by_member(session, fund_ids, member.id).values(),
+            *held.values(),
+            *given.values(),
             *(entry.amount for entry in waiting if keeps_here(entry, member.id)),
         ],
         Decimal("0.00"),
@@ -2255,46 +2210,8 @@ def given_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> De
     Returns:
         The money, 0 with none.
     """
-    return given_by_member(session, [fund_id], member_id)[fund_id, member_id]
-
-
-def given_by_member(
-    session: Session,
-    fund_ids: Sequence[uuid.UUID],
-    member_id: uuid.UUID | None = None,
-) -> Cash:
-    """The money given to each shopper they can still spend (B27).
-
-    In: money given to them. Out: the shared part of groceries they paid
-    from it and what they hand back, waiting or confirmed, so a waiting
-    spend or hand-back holds it at once.
-
-    Args:
-        session: The database session.
-        fund_ids: The funds it was given from.
-        member_id: Only this shopper, or everyone.
-
-    Returns:
-        The money by fund and member, 0 with none.
-    """
-    got = (
-        select(Entry.fund_id, Entry.member_id, func.sum(Entry.amount))
-        .where(
-            col(Entry.fund_id).in_(fund_ids),
-            Entry.kind == EntryKind.GIVE,
-            Entry.status == EntryStatus.CONFIRMED,
-        )
-        .group_by(col(Entry.fund_id), col(Entry.member_id))
-    )
-    if member_id is not None:
-        got = got.where(Entry.member_id == member_id)
-    given = no_cash()
-    for fund_id, shopper_id, amount in session.exec(got):
-        given[fund_id, shopper_id] += amount
-    spent = spent_by_member(session, fund_ids, SharedFrom.GIVEN, member_id)
-    for key, amount in spent.items():
-        given[key] -= amount
-    return given
+    _, given = cash_of(session, [fund_id], member_id)
+    return given[fund_id, member_id]
 
 
 def lines_of(session: Session, entry_id: uuid.UUID) -> list[LineOut]:
@@ -2322,12 +2239,14 @@ def lines_by_entry(
     Returns:
         Each entry's items in order, none for items written out.
     """
+    lines: dict[uuid.UUID, list[LineOut]] = defaultdict(list)
+    if not entry_ids:
+        return lines
     items = session.exec(
         select(EntryItem)
         .where(col(EntryItem.entry_id).in_(entry_ids))
         .order_by(col(EntryItem.position))
     )
-    lines: dict[uuid.UUID, list[LineOut]] = defaultdict(list)
     for item in items:
         lines[item.entry_id].append(LineOut(name=item.name, price=item.price))
     return lines
@@ -2349,28 +2268,38 @@ def entry_out(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
 
 
 def entries_out(
-    session: Session, entries: Sequence[Entry], viewer: Membership
+    session: Session,
+    entries: Sequence[Entry],
+    viewer: Membership,
+    members: Mapping[uuid.UUID, Membership] | None = None,
 ) -> list[EntryOut]:
     """Entries as ``viewer`` sees them.
 
-    The names, funds and items are read for all of them together, so the
-    number of queries doesn't grow with the entries (B62).
+    The names, funds and items are read for all of them together, and only
+    what one of them has, so the number of queries doesn't grow with the
+    entries (B62; Phase 5, B119).
 
     Args:
         session: The database session.
         entries: The entries, all of the viewer's home.
         viewer: Who is asking.
+        members: The home's members, when the caller has read them.
 
     Returns:
         The entries with their names, in the same order.
     """
-    members = members_of(session, viewer.home_id)
+    if not entries:
+        return []
+    members = members or members_of(session, viewer.home_id)
     funds = session.exec(select(Fund).where(Fund.home_id == viewer.home_id))
     kinds = {fund.id: fund.kind for fund in funds}
-    lines = lines_by_entry(session, [entry.id for entry in entries])
+    # Money moved has no items, and only expenses are returned.
+    lines = lines_by_entry(session, [e.id for e in entries if e.kind not in MOVES])
     categories, bills, payees = bill_refs(session, entries)
-    returned = returned_entries(session, [entry.id for entry in entries])
-    originals = kinds_of(session, [e.original_id for e in entries if e.original_id])
+    returned = returned_entries(session, [e.id for e in entries if e.kind in EXPENSES])
+    # A correction is of its original's kind; a return isn't.
+    returns = [entry for entry in entries if entry.kind == EntryKind.RETURN]
+    originals = kinds_of(session, [e.original_id for e in returns if e.original_id])
     pending = pending_corrections(session, entries)
     previous = previous_amounts(session, entries)
     current = current_versions(session, entries)
@@ -2432,7 +2361,8 @@ def entries_out(
             bill=entry.bill_id and bills[entry.bill_id],
             paid_to=entry.paid_to_contact_id and payees[entry.paid_to_contact_id],
             original_id=entry.original_id,
-            original_kind=entry.original_id and originals[entry.original_id],
+            original_kind=entry.original_id
+            and originals.get(entry.original_id, entry.kind),
             returned=entry.returned,
             taken=entry.taken,
             taken_receipt_id=entry.taken_receipt_id,
@@ -2561,7 +2491,7 @@ def pending_corrections(
         The correction by the first entry of its chain; chains with none
         waiting aren't in it.
     """
-    firsts = [first_version(e) for e in entries if e.kind != EntryKind.RETURN]
+    firsts = [first_version(entry) for entry in entries if entry.kind in CORRECTED]
     if not firsts:
         return {}
     rows = session.exec(
@@ -2615,6 +2545,8 @@ def returned_entries(
         The money back by entry, 0 while its returns wait; entries with none
         aren't in it.
     """
+    if not entry_ids:
+        return {}
     confirmed = case(
         (col(Entry.status) == EntryStatus.CONFIRMED, Entry.amount), else_=Decimal(0)
     )
@@ -2676,7 +2608,7 @@ def bill_refs(
 ]:
     """The bill categories, bills and Paid to contacts bills paid name (B12).
 
-    One query each, whatever the number of entries (B62).
+    One query for each the entries name, whatever their number (B62).
 
     Args:
         session: The database session.
@@ -2688,24 +2620,24 @@ def bill_refs(
     category_ids = {entry.bill_category_id for entry in entries} - {None}
     bill_ids = {entry.bill_id for entry in entries} - {None}
     contact_ids = {entry.paid_to_contact_id for entry in entries} - {None}
-    categories = {
-        row.id: category_ref(row)
-        for row in session.exec(
+    categories: dict[uuid.UUID, BillCategoryRef] = {}
+    bills: dict[uuid.UUID, BillRef] = {}
+    payees: dict[uuid.UUID, PaidToRef] = {}
+    if category_ids:
+        rows = session.exec(
             select(BillCategory).where(col(BillCategory.id).in_(category_ids))
         )
-    }
-    bills = {
-        bill.id: bill_ref(bill, category)
-        for bill, category in session.exec(
+        categories = {row.id: category_ref(row) for row in rows}
+    if bill_ids:
+        named = session.exec(
             select(Bill, BillCategory)
             .join(BillCategory, col(Bill.bill_category_id) == BillCategory.id)
             .where(col(Bill.id).in_(bill_ids))
         )
-    }
-    payees = {
-        row.id: PaidToRef(id=row.id, name=row.name)
-        for row in session.exec(select(Contact).where(col(Contact.id).in_(contact_ids)))
-    }
+        bills = {bill.id: bill_ref(bill, category) for bill, category in named}
+    if contact_ids:
+        contacts = session.exec(select(Contact).where(col(Contact.id).in_(contact_ids)))
+        payees = {row.id: PaidToRef(id=row.id, name=row.name) for row in contacts}
     return categories, bills, payees
 
 
@@ -3023,8 +2955,7 @@ def spendable_on(session: Session, entry: Entry) -> SpendableOut:
     funds = {fund.kind: fund.id for fund in rows}
     grocery, home = funds.get(FundKind.GROCERY), funds.get(FundKind.HOME)
     buyer = entry.member_id
-    held = held_by_member(session, list(funds.values()), buyer)
-    given = given_by_member(session, list(funds.values()), buyer)
+    held, given = cash_of(session, list(funds.values()), buyer)
     if entry.status != EntryStatus.REJECTED:
         own = given if entry.shared_from == SharedFrom.GIVEN else held
         own[entry.fund_id, buyer] += entry.amount - entry.pocket_part
@@ -3051,8 +2982,7 @@ def spendable_by(session: Session, home_id: uuid.UUID) -> list[MemberSpendableOu
     rows = session.exec(select(Fund).where(Fund.home_id == home_id))
     funds = {fund.kind: fund.id for fund in rows}
     grocery, home = funds.get(FundKind.GROCERY), funds.get(FundKind.HOME)
-    held = held_by_member(session, list(funds.values()))
-    given = given_by_member(session, list(funds.values()))
+    held, given = cash_of(session, list(funds.values()))
     return [
         MemberSpendableOut(
             id=member.id,
@@ -4275,7 +4205,7 @@ def month_moves(
     page, next_cursor = page_of(session, [*listed, *kept], cursor)
     between = select(Entry.member_id, Entry.holder_id).where(*listed).distinct()
     named = {person for pair in session.exec(between) for person in pair}
-    members = members_of(session, viewer.home_id).values()
+    members = members_of(session, viewer.home_id)
     totals = None
     if cursor is None:
         # "grocery" sorts before "home"; no home has a custom fund yet.
@@ -4284,9 +4214,11 @@ def month_moves(
         totals = month_totals(session, fund_ids, month)
     return MovesOut(
         month=month,
-        entries=[*entries_out(session, page, viewer)],
+        entries=[*entries_out(session, page, viewer, members)],
         next_cursor=next_cursor,
-        people=[MemberRef(id=m.id, name=m.name) for m in members if m.id in named],
+        people=[
+            MemberRef(id=m.id, name=m.name) for m in members.values() if m.id in named
+        ],
         totals=totals,
     )
 
@@ -5180,7 +5112,8 @@ def bills_to_pay(
     total = to_pay_summary(lines, earlier).total
     # Every holder's home fund cash, until Phase 7 sets some aside (B15).
     home_fund = fund_by_kind(session, home.id, FundKind.HOME)
-    free = sum(held_by_member(session, [home_fund.id]).values(), Decimal("0.00"))
+    held, _ = cash_of(session, [home_fund.id])
+    free = sum(held.values(), Decimal("0.00"))
     return BillsToPayOut(
         month=month,
         months=months,
@@ -5394,10 +5327,7 @@ def correctable(entry: Entry) -> bool:
         True for the version that counts of groceries, a bill paid or money
         put in.
     """
-    return (
-        entry.kind in (EntryKind.GROCERY, EntryKind.BILL, EntryKind.FUND_IN)
-        and entry.status == EntryStatus.CONFIRMED
-    )
+    return entry.kind in CORRECTED and entry.status == EntryStatus.CONFIRMED
 
 
 def may_correct(entry: Entry, viewer: Membership) -> bool:
