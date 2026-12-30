@@ -1418,9 +1418,9 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › Funds opens with two re
 
 ### B123 — Move money
 
-- [x] T123.1 web acceptance — opening it asks for who can pay and nothing else; for nothing if Add expense just read it, or for a member who holds no fund
-- [x] T123.2 web integration — the bills to pay are asked for only for A bill (parameterised: Groceries, Something else, A bill, opened from a bill, a home fund keeper)
-- [x] T123.3 web integration — when they can't be read, Which bill? says so with Try again, and what was typed stays
+- [x] T123.1 web acceptance — opening it asks for who can pay and nothing else; for nothing if Add expense just read it, or for a member who holds no fund ✅
+- [x] T123.2 web integration — the bills to pay are asked for only for A bill (parameterised: Groceries, Something else, A bill, opened from a bill, a home fund keeper) ✅
+- [x] T123.3 web integration — when they can't be read, Which bill? says so with Try again, and what was typed stays ✅
 
 ### Choices (approved at Gate 2)
 

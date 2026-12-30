@@ -4,6 +4,7 @@ import { fn, get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { service } from '@ember/service';
+import type BillsService from '../../services/bills';
 import type { BillsToPay, ToPayLine } from '../../services/bills';
 import type EntriesService from '../../services/entries';
 import type { Entry, GiveFields } from '../../services/entries';
@@ -33,6 +34,7 @@ import { choiceClasses } from '../ui/choice-classes';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
+import LoadingCard from '../ui/loading-card';
 import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
@@ -52,8 +54,6 @@ interface GiveFormSignature {
     funds: Fund[];
     /** The home's current members, who can get it. */
     members: Array<{ id: string; name: string }>;
-    /** What the home still owes, for money for a bill. */
-    toPay?: BillsToPay;
     /** The bill to pay it opens on: To pay's Give money (B67). */
     bill?: string | null;
     /** The current time; tests fix it. */
@@ -66,15 +66,19 @@ interface GiveFormSignature {
 /**
  * Move money → Give money (Phase 5, B67): a holder gives a member some of
  * the cash they hold: for groceries, for a bill, one that isn't in our
- * bills too, or for something else in their own words. It keeps its id
- * until it is saved, so a retry gives it once.
+ * bills too, or for something else in their own words. The bills to pay are
+ * read only for money for a bill (B123). It keeps its id until it is saved,
+ * so a retry gives it once.
  */
 export default class GiveForm extends Component<GiveFormSignature> {
+  @service declare bills: BillsService;
   @service declare entries: EntriesService;
   @service declare session: SessionService;
 
   readonly id = newId();
   @tracked typedPurpose: string | null = this.args.bill ? 'bill' : null;
+  /** What the home still owes, once read for A bill. */
+  @tracked toPay: BillsToPay | null = null;
   /** Which bill?: a bill to pay's `lineId`, or another. */
   @tracked billId = this.args.bill ?? '';
   /** A bill that isn't in our bills (B67, B69). */
@@ -114,8 +118,7 @@ export default class GiveForm extends Component<GiveFormSignature> {
 
   /** The bills to pay of this month and earlier ones. */
   get lines(): ToPayLine[] {
-    const { toPay, bill } = this.args;
-    return toPay ? billsToChoose(toPay, bill) : [];
+    return this.toPay ? billsToChoose(this.toPay, this.args.bill) : [];
   }
 
   get line(): ToPayLine | undefined {
@@ -125,7 +128,7 @@ export default class GiveForm extends Component<GiveFormSignature> {
   }
 
   get billOptions(): SelectOption[] {
-    const month = this.args.toPay?.month ?? '';
+    const month = this.toPay?.month ?? '';
     return [
       { value: '', label: 'Choose the bill' },
       ...this.lines.map((line) => ({
@@ -138,6 +141,11 @@ export default class GiveForm extends Component<GiveFormSignature> {
 
   get isBill(): boolean {
     return this.purpose === 'bill';
+  }
+
+  /** The bill can't be chosen yet, so the money can't be given for it. */
+  get waitsForBills(): boolean {
+    return this.isBill && !this.toPay;
   }
 
   /** A bill that isn't in our bills. */
@@ -183,6 +191,12 @@ export default class GiveForm extends Component<GiveFormSignature> {
   get fieldErrors(): Record<string, string[]> {
     return this.refusal?.fieldErrors ?? {};
   }
+
+  readBills = (): Promise<BillsToPay> => this.bills.toPayNow();
+
+  showBills = (toPay: BillsToPay): void => {
+    this.toPay = toPay;
+  };
 
   @action setPurpose(value: string): void {
     this.typedPurpose = value;
@@ -273,20 +287,26 @@ export default class GiveForm extends Component<GiveFormSignature> {
           </div>
         </fieldset>
         {{#if this.isBill}}
-          <Field
-            @label="Which bill?"
-            @errors={{get this.fieldErrors "bill_id"}}
-            data-test-field="bill_id"
-            as |id|
+          <LoadingCard
+            @title="Which bill?"
+            @load={{this.readBills}}
+            @show={{this.showBills}}
           >
-            <Select
-              id={{id}}
-              @options={{this.billOptions}}
-              @value={{this.billId}}
-              @onChange={{this.setBill}}
-              data-test-give-bill
-            />
-          </Field>
+            <Field
+              @label="Which bill?"
+              @errors={{get this.fieldErrors "bill_id"}}
+              data-test-field="bill_id"
+              as |id|
+            >
+              <Select
+                id={{id}}
+                @options={{this.billOptions}}
+                @value={{this.billId}}
+                @onChange={{this.setBill}}
+                data-test-give-bill
+              />
+            </Field>
+          </LoadingCard>
         {{/if}}
         {{#if this.isAnother}}
           <AnotherBill
@@ -362,7 +382,11 @@ export default class GiveForm extends Component<GiveFormSignature> {
         {{#if this.refusal.message}}
           <FormError data-test-give-error>{{this.refusal.message}}</FormError>
         {{/if}}
-        <Button type="submit" data-test-save-give>Give money</Button>
+        <Button
+          type="submit"
+          disabled={{this.waitsForBills}}
+          data-test-save-give
+        >Give money</Button>
         <p class="text-xs text-muted" data-test-give-who-confirms>The money
           stays in your cash, locked, until they confirm they got it.</p>
       </Stack>

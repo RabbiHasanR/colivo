@@ -47,7 +47,7 @@ import {
   keeper,
   shopper,
 } from 'colivo-web/tests/helpers/funds';
-import { membersApi, owner } from 'colivo-web/tests/helpers/members';
+import { owner } from 'colivo-web/tests/helpers/members';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 
 module('Acceptance | move money', function (hooks) {
@@ -92,7 +92,7 @@ module('Acceptance | move money', function (hooks) {
       });
     worker.use(
       loggedInAs('owner'),
-      ...membersApi([owner, MARUF]),
+      spendableApi([spends(owner), spends(MARUF)]),
       ...billCategoriesApi(startingBills),
       ...fundsApi([groceryFund(), homeFund({ holders: [rabbi] })]),
       movesApi(),
@@ -154,11 +154,7 @@ module('Acceptance | move money', function (hooks) {
     const withMaruf = [
       groceryFund(),
       homeFund({
-        with_shoppers: [
-          shopper(MARUF, '800.00', {
-            given_for: 'Plumber',
-          }),
-        ],
+        with_shoppers: [shopper(MARUF, '800.00', { given_for: 'Plumber' })],
       }),
     ];
     const canSpend = [spends(MARUF, { given_for_bills: '800.00' })];

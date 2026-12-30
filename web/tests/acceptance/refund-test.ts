@@ -21,6 +21,8 @@ import {
   decideEntryApi,
   movesApi,
   refundEntry,
+  spendableApi,
+  spends,
   saveRefundApi,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
@@ -33,7 +35,7 @@ import {
   holder,
   homeFund,
 } from 'colivo-web/tests/helpers/funds';
-import { membersApi, owner } from 'colivo-web/tests/helpers/members';
+import { owner } from 'colivo-web/tests/helpers/members';
 
 module('Acceptance | refund', function (hooks) {
   setupApplicationTest(hooks);
@@ -52,7 +54,7 @@ module('Acceptance | refund', function (hooks) {
     const sent: RefundFields[] = [];
     worker.use(
       loggedInAs('owner'),
-      ...membersApi([owner, HIJAM, MARUF]),
+      spendableApi([spends(owner), spends(HIJAM), spends(MARUF)]),
       movesApi(),
       ...fundsApi([groceryFund(), homeFund({ holders: [rabbi] })]),
       ...uploadsApi(),

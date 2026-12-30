@@ -5,14 +5,12 @@ import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { LinkTo } from '@ember/routing';
 import { service } from '@ember/service';
-import type BillsService from '../../services/bills';
-import type { BillsToPay } from '../../services/bills';
+import type EntriesService from '../../services/entries';
 import type { Entry } from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
-import type MembersService from '../../services/members';
 import type SessionService from '../../services/session';
-import { fundOf, handSources, heldBy, homeFirst } from '../../utils/funds';
+import { handSources, heldBy, homeFirst } from '../../utils/funds';
 import { eq } from '../../utils/template';
 import { choiceClasses } from '../ui/choice-classes';
 import FormDialog from '../ui/form-dialog';
@@ -22,13 +20,8 @@ import HandForm from './hand-form';
 import PutInForm from './put-in-form';
 import RefundForm from './refund-form';
 
-/** What the forms choose from. */
-interface Choices {
-  /** The current members; none for someone who holds no fund. */
-  members: Array<{ id: string; name: string }>;
-  /** What the home owes, for whoever gives money for bills. */
-  toPay?: BillsToPay;
-}
+/** Who the forms choose from. */
+type People = Array<{ id: string; name: string }>;
 
 interface MoveMoneyDialogSignature {
   Args: {
@@ -46,13 +39,12 @@ interface MoveMoneyDialogSignature {
 
 /**
  * Move money (Phase 5, B64): the one form for money that stays with someone
- * at home, offering each person only what they can do. It reads what it
+ * at home, offering each person only what they can do. It reads who it
  * chooses from as it opens. Money that left the home is Add expense's (B73).
  */
 export default class MoveMoneyDialog extends Component<MoveMoneyDialogSignature> {
-  @service declare bills: BillsService;
+  @service declare entries: EntriesService;
   @service declare funds: FundsService;
-  @service declare members: MembersService;
   @service declare session: SessionService;
 
   @tracked typedMove: string | null = null;
@@ -98,14 +90,12 @@ export default class MoveMoneyDialog extends Component<MoveMoneyDialogSignature>
     this.typedMove = move;
   }
 
-  readChoices = async (): Promise<Choices> => {
-    const givesForBills = heldBy(fundOf(this.shown, 'home'), this.myId);
-    const [members, toPay] = await Promise.all([
-      this.holdsFund ? this.members.current() : [],
-      givesForBills ? this.bills.toPayNow() : undefined,
-    ]);
-    return { members, toPay };
-  };
+  /**
+   * The current members, from Add expense's small list of who can pay; no one
+   * for someone who holds no fund, as they put in only their own (B123).
+   */
+  readPeople = async (): Promise<People> =>
+    this.holdsFund ? this.entries.spendableBy() : [];
 
   <template>
     <FormDialog
@@ -137,23 +127,18 @@ export default class MoveMoneyDialog extends Component<MoveMoneyDialogSignature>
             {{/each}}
           </div>
         </fieldset>
-        <LoadingCard
-          @title="Move money"
-          @load={{this.readChoices}}
-          as |choices|
-        >
+        <LoadingCard @title="Move money" @load={{this.readPeople}} as |members|>
           {{#if (eq this.move "put")}}
             <PutInForm
               @funds={{this.shown}}
               @fund={{this.fund}}
-              @members={{choices.members}}
+              @members={{members}}
               @onSaved={{@onSaved}}
             />
           {{else if (eq this.move "give")}}
             <GiveForm
               @funds={{this.shown}}
-              @members={{choices.members}}
-              @toPay={{choices.toPay}}
+              @members={{members}}
               @bill={{@bill}}
               @onSaved={{@onSaved}}
             />
@@ -166,7 +151,7 @@ export default class MoveMoneyDialog extends Component<MoveMoneyDialogSignature>
           {{else}}
             <RefundForm
               @funds={{this.shown}}
-              @members={{choices.members}}
+              @members={{members}}
               @onSaved={{@onSaved}}
             />
           {{/if}}

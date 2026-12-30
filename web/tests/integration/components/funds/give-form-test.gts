@@ -1,11 +1,19 @@
 import { module, test } from 'qunit';
 import { http, HttpResponse } from 'msw';
-import { click, fillIn, findAll, render, select } from '@ember/test-helpers';
+import {
+  click,
+  fillIn,
+  find,
+  findAll,
+  render,
+  select,
+} from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import {
   COOK_BILL_ID,
   billsToPay,
+  billsToPayApi,
   toPayLine,
 } from 'colivo-web/tests/helpers/bills';
 import {
@@ -26,6 +34,7 @@ import {
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
+import { requestLog } from 'colivo-web/tests/helpers/requests';
 import GiveForm from 'colivo-web/components/funds/give-form';
 
 const texts = (selector: string) =>
@@ -81,7 +90,7 @@ const now = new Date('2026-12-12T04:00:00Z');
 
 module('Integration | Component | funds/give-form', function (hooks) {
   setupRenderingTest(hooks);
-  setupMsw(hooks);
+  setupMsw(hooks, billsToPayApi(toPay));
 
   const keepers = [
     // [who, their role, what they give for]
@@ -102,9 +111,7 @@ module('Integration | Component | funds/give-form', function (hooks) {
       });
 
       await render(
-        <template>
-          <GiveForm @funds={{funds}} @members={{PEOPLE}} @toPay={{toPay}} />
-        </template>,
+        <template><GiveForm @funds={{funds}} @members={{PEOPLE}} /></template>,
       );
 
       assert.deepEqual(texts('[data-test-give-for]'), [...purposes]);
@@ -125,12 +132,7 @@ module('Integration | Component | funds/give-form', function (hooks) {
     this.owner.lookup('service:session').me = me('owner', { id: owner.id });
     await render(
       <template>
-        <GiveForm
-          @funds={{funds}}
-          @members={{PEOPLE}}
-          @toPay={{toPay}}
-          @now={{now}}
-        />
+        <GiveForm @funds={{funds}} @members={{PEOPLE}} @now={{now}} />
       </template>,
     );
 
@@ -175,12 +177,7 @@ module('Integration | Component | funds/give-form', function (hooks) {
 
     await render(
       <template>
-        <GiveForm
-          @funds={{funds}}
-          @members={{PEOPLE}}
-          @toPay={{toPay}}
-          @bill={{COOK_BILL_ID}}
-        />
+        <GiveForm @funds={{funds}} @members={{PEOPLE}} @bill={{COOK_BILL_ID}} />
       </template>,
     );
 
@@ -204,7 +201,6 @@ module('Integration | Component | funds/give-form', function (hooks) {
         <GiveForm
           @funds={{funds}}
           @members={{PEOPLE}}
-          @toPay={{toPay}}
           @bill={{gas}}
           @now={{now}}
         />
@@ -270,12 +266,7 @@ module('Integration | Component | funds/give-form', function (hooks) {
       this.owner.lookup('service:session').me = me('owner', { id: owner.id });
       await render(
         <template>
-          <GiveForm
-            @funds={{funds}}
-            @members={{PEOPLE}}
-            @toPay={{toPay}}
-            @now={{now}}
-          />
+          <GiveForm @funds={{funds}} @members={{PEOPLE}} @now={{now}} />
         </template>,
       );
 
@@ -296,6 +287,80 @@ module('Integration | Component | funds/give-form', function (hooks) {
     });
   }
 
+  const reads = [
+    // [the case, who gives, the bill it opens on, what is pressed, asked for]
+    ['Groceries', owner, null, null, 0],
+    ['Something else', owner, null, 'other', 0],
+    ['A bill', owner, null, 'bill', 1],
+    ['opened from a bill', owner, COOK_BILL_ID, null, 1],
+    ['a home fund keeper, who starts on A bill', MARUF, null, null, 1],
+  ] as const;
+  for (const [what, person, bill, purpose, count] of reads) {
+    test(`the bills to pay are asked for only for A bill: ${what}`, async function (assert) {
+      // GIVEN Rabbi (owner) holds both funds, Maruf keeps the home fund
+      // WHEN  one of them opens Give money: ${what}
+      // THEN  the bills to pay are asked for ${count ? 'once' : 'never'}
+      const log = requestLog();
+      worker.use(log.handler);
+      this.owner.lookup('service:session').me = me(
+        person === owner ? 'owner' : 'member',
+        { id: person.id, name: person.name },
+      );
+      await render(
+        <template>
+          <GiveForm @funds={{funds}} @members={{PEOPLE}} @bill={{bill}} />
+        </template>,
+      );
+
+      if (purpose) await click(`[data-test-give-for="${purpose}"]`);
+
+      assert.deepEqual(
+        await log.sent(),
+        Array<string>(count).fill('GET bills/to-pay'),
+      );
+      assert.dom('[data-test-give-bill]').exists({ count });
+    });
+  }
+
+  test("when the bills to pay can't be read, Which bill? says so and what was typed stays", async function (assert) {
+    // GIVEN Rabbi (owner) typed ৳800 for Hijam; the server fails
+    // WHEN  he chooses A bill, then Try again, once the server is back
+    // THEN  Which bill? says it can't be read, and Give money waits for it;
+    //       then it lists the bills; Hijam and ৳800 stay all along
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+    worker.use(
+      http.get('*/api/v1/bills/to-pay', () =>
+        HttpResponse.json(
+          { success: false, message: 'Failed', errors: ['Failed'] },
+          { status: 500 },
+        ),
+      ),
+    );
+    const typed = () =>
+      ['[data-test-give-to]', '[data-test-give-amount]'].map(
+        (field) => (find(field) as HTMLSelectElement | HTMLInputElement).value,
+      );
+    await render(
+      <template><GiveForm @funds={{funds}} @members={{PEOPLE}} /></template>,
+    );
+    await select('[data-test-give-to]', HIJAM.id);
+    await fillIn('[data-test-give-amount]', '800');
+
+    await click('[data-test-give-for="bill"]');
+    assert
+      .dom('[data-test-load-error]')
+      .includesText('Which bill?')
+      .includesText("Couldn't load this.");
+    assert.dom('[data-test-save-give]').isDisabled();
+    assert.deepEqual(typed(), [HIJAM.id, '800']);
+
+    worker.use(billsToPayApi(toPay));
+    await click('[data-test-try-again]');
+    assert.dom('[data-test-give-bill]').exists();
+    assert.dom('[data-test-save-give]').isNotDisabled();
+    assert.deepEqual(typed(), [HIJAM.id, '800']);
+  });
+
   test('money given to no one says so, and is not sent', async function (assert) {
     // GIVEN Rabbi (owner) opened Give money
     // WHEN  he types ৳800 and gives it, without saying who gets it
@@ -304,9 +369,7 @@ module('Integration | Component | funds/give-form', function (hooks) {
     worker.use(saveGiveApi((fields) => giveEntry({ id: fields.id }), sent));
     this.owner.lookup('service:session').me = me('owner', { id: owner.id });
     await render(
-      <template>
-        <GiveForm @funds={{funds}} @members={{PEOPLE}} @toPay={{toPay}} />
-      </template>,
+      <template><GiveForm @funds={{funds}} @members={{PEOPLE}} /></template>,
     );
     await fillIn('[data-test-give-amount]', '800');
 
@@ -338,9 +401,7 @@ module('Integration | Component | funds/give-form', function (hooks) {
     );
     this.owner.lookup('service:session').me = me('owner', { id: owner.id });
     await render(
-      <template>
-        <GiveForm @funds={{funds}} @members={{PEOPLE}} @toPay={{toPay}} />
-      </template>,
+      <template><GiveForm @funds={{funds}} @members={{PEOPLE}} /></template>,
     );
     await click('[data-test-give-for="bill"]');
     await select('[data-test-give-bill]', 'another');
@@ -368,9 +429,7 @@ module('Integration | Component | funds/give-form', function (hooks) {
       name: MARUF.name,
     });
     await render(
-      <template>
-        <GiveForm @funds={{funds}} @members={{PEOPLE}} @toPay={{toPay}} />
-      </template>,
+      <template><GiveForm @funds={{funds}} @members={{PEOPLE}} /></template>,
     );
 
     await select('[data-test-give-bill]', 'another');

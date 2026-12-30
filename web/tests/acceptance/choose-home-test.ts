@@ -22,6 +22,8 @@ import { roomsApi } from 'colivo-web/tests/helpers/rooms';
 import {
   ENTRY_ID,
   entry,
+  spendableApi,
+  spends,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import {
@@ -39,7 +41,7 @@ import {
   homeFund,
   keeper,
 } from 'colivo-web/tests/helpers/funds';
-import { owner, publicMembersApi } from 'colivo-web/tests/helpers/members';
+import { owner } from 'colivo-web/tests/helpers/members';
 
 module('Acceptance | choose a home', function (hooks) {
   setupApplicationTest(hooks);
@@ -258,7 +260,7 @@ module('Acceptance | choose a home', function (hooks) {
     // THEN  Whose money is it? lists his first, then Maruf's
     worker.use(
       ...homesApi(undefined, { loggedIn: true }),
-      publicMembersApi([owner, MARUF]),
+      spendableApi([spends(owner), spends(MARUF)]),
       ...fundsApi([
         groceryFund({
           keepers: [keeper(owner)],

@@ -45,7 +45,6 @@ import {
   thisMonth,
   thisMonthLabel,
 } from 'colivo-web/utils/months';
-import { billsToPayApi } from 'colivo-web/tests/helpers/bills';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   membersApi,
@@ -149,7 +148,6 @@ module('Acceptance | funds', function (hooks) {
       loggedInAs('member'),
       ...uploadsApi(),
       movesApi(),
-      publicMembersApi([owner, MARUF, SHUSIL]),
       http.get('*/api/v1/funds', () =>
         HttpResponse.json({
           success: true,
@@ -273,7 +271,8 @@ module('Acceptance | funds', function (hooks) {
       groceryFund({
         keepers: [keeper(SHUSIL)],
         holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL, shusilHolds)],
-        with_shoppers: shusilHolds === '2000.00' ? [] : [marufHas],
+        // Only while he has some of it.
+        with_shoppers: shusilHolds === '1500.00' ? [marufHas] : [],
       }),
       homeFund(),
     ];
@@ -284,7 +283,7 @@ module('Acceptance | funds', function (hooks) {
     worker.use(
       loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }),
       movesApi(),
-      publicMembersApi(PEOPLE),
+      spendableApi(PEOPLE.map((each) => spends(each))),
       http.get('*/api/v1/funds', () =>
         HttpResponse.json({
           success: true,
@@ -389,7 +388,6 @@ module('Acceptance | funds', function (hooks) {
       waitingEntriesApi([waiting]),
       http.post('*/api/v1/entries/:id/confirm', () => {
         shusilHolds = '1580.00';
-        marufHas = { ...marufHas, left: '0.00', handing_back: '0.00' };
         return HttpResponse.json({
           success: true,
           message: 'Entry confirmed',
@@ -534,7 +532,7 @@ module('Acceptance | funds', function (hooks) {
     worker.use(
       loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }),
       movesApi(),
-      publicMembersApi(PEOPLE),
+      spendableApi(PEOPLE.map((each) => spends(each))),
       http.get('*/api/v1/funds', () =>
         HttpResponse.json({
           success: true,
@@ -685,7 +683,7 @@ module('Acceptance | funds', function (hooks) {
     worker.use(
       loggedInAs('member', { id: SHUSIL.id, name: SHUSIL.name }),
       waitingEntriesApi([]),
-      publicMembersApi([owner, MARUF, SHUSIL]),
+      spendableApi([spends(owner), spends(MARUF), spends(SHUSIL)]),
       ...fundsApi([
         groceryFund({
           keepers: [keeper(SHUSIL)],
@@ -733,6 +731,7 @@ module('Acceptance | funds', function (hooks) {
       ...uploadsApi(),
       movesApi(),
       ...membersApi(PEOPLE),
+      spendableApi(PEOPLE.map((each) => spends(each))),
       http.get('*/api/v1/funds', () =>
         HttpResponse.json({
           success: true,
@@ -1009,13 +1008,19 @@ module('Acceptance | funds', function (hooks) {
   });
 
   const readers = [
-    // [who, what the form reads as it opens]
-    ['the owner', 'owner', ['GET bills/to-pay', 'GET members']],
-    ['a member who holds no fund', 'member', []],
+    // [who, the page opened first, what the form reads as it opens]
+    ['the owner', 'owner', '/funds', ['GET entries/spendable']],
+    [
+      'the owner, who just opened Add expense,',
+      'owner',
+      '/expenses?add=groceries',
+      [],
+    ],
+    ['a member who holds no fund', 'member', '/funds', []],
   ] as const;
-  for (const [who, role, reads] of readers) {
+  for (const [who, role, first, reads] of readers) {
     test(`Move money reads what ${who} chooses from only when it opens`, async function (assert) {
-      // GIVEN the owner holds both funds; ${who} opened Funds
+      // GIVEN the owner holds both funds; ${who} opened ${first}, then Funds
       // WHEN  they press + Move money
       // THEN  it asks for ${reads.join(' and ') || 'nothing'}
       const log = requestLog();
@@ -1027,13 +1032,13 @@ module('Acceptance | funds', function (hooks) {
         log.handler,
         loggedInAs(role),
         movesApi(),
-        ...membersApi([owner]),
+        spendableApi([spends(owner)]),
         ...fundsApi([
           groceryFund({ holders: mine }),
           homeFund({ holders: mine }),
         ]),
-        billsToPayApi(),
       );
+      await visit(first);
       await visit('/funds');
       await log.sent();
       log.clear();
@@ -1084,9 +1089,8 @@ module('Acceptance | funds', function (hooks) {
       worker.use(
         loggedInAs('owner'),
         movesApi(),
-        ...membersApi([owner, HIJAM]),
+        spendableApi([spends(owner), spends(HIJAM)]),
         ...uploadsApi(),
-        billsToPayApi(),
         ...fundsApi([
           groceryFund(),
           homeFund({
@@ -1189,9 +1193,8 @@ module('Acceptance | funds', function (hooks) {
       log.handler,
       loggedInAs('owner'),
       movesApi(movesMonth({ people: [MARUF] })),
-      ...membersApi([owner, MARUF]),
+      spendableApi([spends(owner), spends(MARUF)]),
       ...uploadsApi(),
-      billsToPayApi(),
       ...fundsApi([
         groceryFund(),
         homeFund({

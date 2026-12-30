@@ -11,6 +11,7 @@ import {
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { billsToPay, billsToPayApi } from 'colivo-web/tests/helpers/bills';
+import { spendableApi, spends } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   HIJAM,
@@ -22,11 +23,7 @@ import {
   homeFund,
   shopper,
 } from 'colivo-web/tests/helpers/funds';
-import {
-  membersApi,
-  owner,
-  publicMembersApi,
-} from 'colivo-web/tests/helpers/members';
+import { owner } from 'colivo-web/tests/helpers/members';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import MoveMoneyDialog from 'colivo-web/components/funds/move-money-dialog';
 
@@ -51,7 +48,10 @@ module('Integration | Component | funds/move-money-dialog', function (hooks) {
       groceryFund({ holders: [...staff, holder(SHUSIL, '500.00')] }),
       homeFund({ holders: staff }),
     ];
-    worker.use(...membersApi(PEOPLE), billsToPayApi(billsToPay()));
+    worker.use(
+      spendableApi(PEOPLE.map((each) => spends(each))),
+      billsToPayApi(billsToPay()),
+    );
   });
 
   const people = [
@@ -67,7 +67,6 @@ module('Integration | Component | funds/move-money-dialog', function (hooks) {
       //       keeps the grocery fund, and Maruf holds nothing
       // WHEN  ${person.name} opens Move money
       // THEN  Whose money is it? offers ${givers.join(', ') || 'nothing: it is not asked'}
-      if (role === 'member') worker.use(publicMembersApi(PEOPLE));
       this.owner.lookup('service:session').me = me(role, {
         id: person.id,
         name: person.name,
@@ -110,7 +109,6 @@ module('Integration | Component | funds/move-money-dialog', function (hooks) {
       //       keeps the grocery fund, and Maruf holds nothing
       // WHEN  ${who} opens Move money
       // THEN  What are you doing? offers ${moves.join(', ')}
-      if (role === 'member') worker.use(publicMembersApi(PEOPLE));
       const fundsService = this.owner.lookup('service:funds');
       if (given) {
         const [grocery, home] = fundsService.shown!;
