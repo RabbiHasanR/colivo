@@ -41,15 +41,15 @@ export default class ToPayTab extends Component<ToPayTabSignature> {
     this.bills.showToPay(toPay, this.args.month);
 
   /**
-   * The owner and managers record any bill paid, and whoever holds home
-   * fund cash an entered one: an Estimated line is added as a bill first,
+   * The owner and managers record any bill paid, and whoever holds cash
+   * of a fund an entered one: an Estimated line is added as a bill first,
    * which only the owner and managers do.
    */
   marksPaid = (line: ToPayLine): boolean =>
     this.session.isOwnerOrManager || (this.holdsFund && line.bill_id !== null);
 
   /**
-   * Whoever holds home fund cash can give some for a bill entered, or for an
+   * Whoever holds cash of a fund can give some for a bill entered, or for an
    * Estimated one of this month: the payment of an earlier one would count in
    * the month it is paid (B96).
    */

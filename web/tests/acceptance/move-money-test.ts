@@ -24,6 +24,7 @@ import {
   payBillApi,
 } from 'colivo-web/tests/helpers/bills';
 import {
+  cashOf,
   type GiveFields,
   ME_ID,
   decideEntryApi,
@@ -164,7 +165,7 @@ module('Acceptance | move money', function (hooks) {
         with_shoppers: [shopper(MARUF, '800.00', { given_for: 'Plumber' })],
       }),
     ];
-    const canSpend = [spends(MARUF, { given_for_bills: '800.00' })];
+    const canSpend = [spends(MARUF, cashOf(HOME_FUND, { given: '800.00' }))];
     await click('[data-test-log-out]');
     worker.use(
       loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
@@ -181,7 +182,7 @@ module('Acceptance | move money', function (hooks) {
       .dom(`[data-test-waiting-entry="${give!.id}"]`)
       .includesText('Rabbi Hasan gave you ৳800 · Plumber');
     await click(`[data-test-confirm-entry="${give!.id}"]`);
-    assert.dom('[data-test-given-for-bill]').hasText('Plumber · ৳800');
+    assert.dom('[data-test-given-for]').hasText('Plumber · ৳800');
 
     worker.use(
       ...fundsApi(withMaruf),
@@ -212,7 +213,9 @@ module('Acceptance | move money', function (hooks) {
     await click('[data-test-pay-given]');
     assert.dom('[data-test-expense-bill]').hasValue('another');
     assert.dom('[data-test-expense-bill-name]').hasValue('Plumber');
-    assert.dom('[data-test-expense-paid-from]').hasValue('given');
+    assert
+      .dom('[data-test-expense-paid-from]')
+      .hasValue(`${HOME_FUND_ID}-given`);
     await fillIn('[data-test-expense-amount]', '1000');
     await triggerEvent('[data-test-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
@@ -221,11 +224,19 @@ module('Acceptance | move money', function (hooks) {
 
     assert.deepEqual(
       paid.map(
-        ({ bill_category_id, note, amount, paid_from, with_pocket }) => ({
+        ({
           bill_category_id,
           note,
           amount,
           paid_from,
+          fund_id,
+          with_pocket,
+        }) => ({
+          bill_category_id,
+          note,
+          amount,
+          paid_from,
+          fund_id,
           with_pocket,
         }),
       ),
@@ -235,6 +246,7 @@ module('Acceptance | move money', function (hooks) {
           note: 'Plumber',
           amount: '1000',
           paid_from: 'given',
+          fund_id: HOME_FUND_ID,
           with_pocket: true,
         },
       ],

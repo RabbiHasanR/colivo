@@ -3,7 +3,7 @@ import { setupTest } from 'colivo-web/tests/helpers';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import type FundsService from 'colivo-web/services/funds';
-import { movesApi } from 'colivo-web/tests/helpers/entries';
+import { movesApi, spendableApi } from 'colivo-web/tests/helpers/entries';
 import {
   GROCERY_FUND_ID,
   MARUF,
@@ -76,6 +76,43 @@ module('Unit | Service | funds', function (hooks) {
     ]);
     assert.strictEqual(listed[2]?.name, 'Sofa and table');
   });
+
+  const changes = [
+    // [what is done to New sofa, how, the save sent]
+    [
+      'closed',
+      (funds: FundsService) => funds.close(SOFA_ID),
+      `POST funds/${SOFA_ID}/close`,
+    ],
+    [
+      'renamed',
+      (funds: FundsService) => funds.rename(SOFA_ID, 'Sofa and table'),
+      `PUT funds/${SOFA_ID}`,
+    ],
+  ] as const;
+  for (const [what, change, save] of changes) {
+    test(`once a fund is ${what}, Paid from is read again when next shown`, async function (assert) {
+      // GIVEN Add expense read who can pay, and from which funds
+      // WHEN  the owner has New sofa ${what}, and Add expense opens again
+      // THEN  who can pay is read again, as it names the funds
+      const log = requestLog();
+      const sofa = newSofa();
+      worker.use(
+        log.handler,
+        spendableApi(),
+        renameFundApi(sofa),
+        closeFundApi(sofa),
+      );
+      const entries = this.owner.lookup('service:entries');
+      await entries.spendableBy();
+      log.clear();
+
+      await change(fundsService(this.owner));
+      await entries.spendableBy();
+
+      assert.deepEqual(await log.sent(), [save, 'GET entries/spendable']);
+    });
+  }
 
   test('a closed fund leaves the cached list, with nothing read', async function (assert) {
     // GIVEN the funds were read; the home made New sofa

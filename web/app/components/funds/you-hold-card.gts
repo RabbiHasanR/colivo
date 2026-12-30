@@ -63,7 +63,7 @@ export default class YouHoldCard extends Component {
               >Give for groceries</LinkTo>
               <LinkTo
                 @route="authenticated.expenses.index"
-                @query={{hash add="groceries" from="grocery_fund" month=null}}
+                @query={{hash add="groceries" from="grocery" month=null}}
                 class={{buttonClasses "secondary"}}
                 data-test-spent-from-fund
               >I spent from the fund</LinkTo>

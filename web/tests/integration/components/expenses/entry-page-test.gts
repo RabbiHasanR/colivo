@@ -13,6 +13,8 @@ import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { pngFile, uploadsApi, viewUrl } from 'colivo-web/tests/helpers/files';
 import {
+  spendable,
+  cashOf,
   ENTRY_ID,
   HIJAM,
   ME_ID,
@@ -37,6 +39,7 @@ import {
   returnEntry,
 } from 'colivo-web/tests/helpers/entries';
 import {
+  GROCERY_FUND_ID,
   fundsApi,
   groceryFund,
   holder,
@@ -335,7 +338,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       fund: GROCERY_FUND,
       can_edit: true,
       history: [],
-      spendable: { grocery_fund: '500.00', given: '0.00', home_fund: '0.00' },
+      spendable: spendable(cashOf(GROCERY_FUND, { held: '500.00' })),
     });
     worker.use(choicesApi(), editEntryApi({ ...mine, amount: '450.00' }, sent));
     this.owner.lookup('service:session').me = me('member');
@@ -348,7 +351,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     assert
       .dom('[data-test-groceries-items]')
       .hasValue('Potatoes, onions, eggs');
-    assert.dom('[data-test-groceries-paid-from]').hasValue('grocery_fund');
+    assert.dom('[data-test-groceries-paid-from]').hasValue(GROCERY_FUND_ID);
     assert.dom('[data-test-groceries-shared-part]').hasValue('300');
     assert.dom('[data-test-groceries-bought-by]').doesNotExist();
     assert.dom('[data-test-groceries-who-confirms]').doesNotExist();
@@ -363,7 +366,8 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
         amount: '450',
         items: 'Potatoes, onions, eggs',
         receipt_id: RECEIPT_ID,
-        paid_from: 'grocery_fund',
+        paid_from: 'held',
+        fund_id: GROCERY_FUND_ID,
         with_pocket: true,
         shared_part: '300',
         reason: 'typo',
@@ -388,7 +392,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       reject_reason: 'receipt_unclear',
       can_edit: true,
       history: [],
-      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+      spendable: spendable(),
     });
     worker.use(
       choicesApi(),
@@ -448,7 +452,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       reject_reason: 'amount_mismatch',
       can_edit: true,
       history: [],
-      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+      spendable: spendable(),
     });
     worker.use(
       ...uploadsApi(),
@@ -517,7 +521,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       bill_name: 'LED bulbs, Bucket',
       can_edit: true,
       history: [],
-      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+      spendable: spendable(),
     });
     worker.use(choicesApi([household]), editEntryApi(mine, sent));
     this.owner.lookup('service:session').me = me('member');
@@ -921,7 +925,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       status: 'confirmed',
       can_correct: true,
       history: [],
-      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+      spendable: spendable(),
     });
     worker.use(
       choicesApi([household, billCategory()], [rahima]),
@@ -1037,7 +1041,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       paid_to: karim,
       can_edit: true,
       history: [],
-      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+      spendable: spendable(),
     });
     worker.use(choicesApi([], [rahima]), editEntryApi(mine, sent));
     this.owner.lookup('service:session').me = me('member');
@@ -1060,11 +1064,62 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
     );
   });
 
+  test('an expense says it was paid from a new fund by the name it was given', async function (assert) {
+    // GIVEN Maruf's groceries paid from New sofa and his pocket
+    // WHEN  Rabbi (owner) opens them
+    // THEN  it says "paid from New sofa + pocket", its name as it is
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:entries').opened = entry({
+      pocket_part: '50.00',
+      shared_part: '400.00',
+      shared_from: 'held',
+      fund: SOFA,
+      history: [],
+    });
+
+    await render(<template><EntryPage /></template>);
+
+    assert
+      .dom('[data-test-entry-facts]')
+      .includesText('paid from New sofa + pocket');
+  });
+
+  test("an expense a closed fund paid says why it can't change", async function (assert) {
+    // GIVEN Maruf's groceries paid from New sofa, closed since: the API lets
+    //       nobody change them and says why
+    // WHEN  Rabbi (owner) opens them
+    // THEN  the page says it, with no button to return, edit, correct or
+    //       delete them
+    const why = "New sofa is closed, so what it paid for can't change.";
+    this.owner.lookup('service:session').me = me('owner');
+    this.owner.lookup('service:entries').opened = entry({
+      status: 'confirmed',
+      pocket_part: '0.00',
+      shared_part: '450.00',
+      shared_from: 'held',
+      fund: SOFA,
+      history: [],
+      cant_change: why,
+    });
+
+    await render(<template><EntryPage /></template>);
+
+    assert.dom('[data-test-cant-change]').hasText(why);
+    for (const button of [
+      'return-entry',
+      'edit-entry',
+      'correct-entry',
+      'delete-entry',
+    ]) {
+      assert.dom(`[data-test-${button}]`).doesNotExist();
+    }
+  });
+
   const editable = {
     status: 'waiting' as const,
     can_edit: true,
     history: [],
-    spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+    spendable: spendable(),
   };
   for (const [what, edited] of [
     ['groceries', entry(editable)],

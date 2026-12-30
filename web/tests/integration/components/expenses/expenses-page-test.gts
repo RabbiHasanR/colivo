@@ -50,7 +50,7 @@ import {
 } from 'colivo-web/tests/helpers/entries';
 import type { EntriesMonth } from 'colivo-web/tests/helpers/entries';
 import ExpensesPage from 'colivo-web/components/expenses/expenses-page';
-import { GROCERY_FUND, HOME_FUND } from 'colivo-web/tests/helpers/funds';
+import { GROCERY_FUND, HOME_FUND, SOFA } from 'colivo-web/tests/helpers/funds';
 
 const RABBI = { id: ME_ID, name: 'Rabbi Hasan' };
 
@@ -592,6 +592,53 @@ module('Integration | Component | expenses/expenses-page', function (hooks) {
 
     assert.dom('[data-test-filter-member]').hasValue(MARUF.id);
     assert.dom('[data-test-filter-member] option:checked').hasText('Maruf');
+  });
+
+  test('Paid from offers the funds that paid in the month, and the one chosen stays in another', async function (assert) {
+    // GIVEN the grocery fund and New sofa paid some of December's expenses,
+    //       and only the home fund some of November's
+    // WHEN  Rabbi (owner) chooses New sofa, and Expenses then shows November
+    // THEN  Paid from offered December's two; the rows are asked for by the
+    //       fund; in November it offers the home fund, and New sofa, still
+    //       chosen
+    const asked: Array<string | null> = [];
+    const entries = this.owner.lookup('service:entries');
+    this.owner.lookup('service:session').me = me('owner');
+    worker.use(entriesApi(), summaryApi({ funds: [GROCERY_FUND, SOFA] }));
+    await entries.openMonth('2026-12-01');
+    await render(<template><ExpensesPage @tab="all" /></template>);
+    assert.deepEqual(texts('[data-test-filter-source] option'), [
+      'Any source',
+      'Own pocket',
+      'Money given',
+      'Grocery fund',
+      'New sofa',
+    ]);
+    worker.use(
+      http.get('*/api/v1/entries', ({ request }) => {
+        const { searchParams } = new URL(request.url);
+        asked.push(searchParams.get('fund'), searchParams.get('source'));
+        return undefined;
+      }),
+    );
+
+    await fillIn('[data-test-filter-source]', SOFA.id);
+    assert.deepEqual(asked, [SOFA.id, null]);
+    worker.use(
+      entriesApi(entriesMonth({ month: '2026-11-01' })),
+      summaryApi({ month: '2026-11-01', funds: [HOME_FUND] }),
+    );
+    await entries.openMonth('2026-11-01');
+    await settled();
+
+    assert.deepEqual(texts('[data-test-filter-source] option'), [
+      'Any source',
+      'Own pocket',
+      'Money given',
+      'Home fund',
+      'New sofa',
+    ]);
+    assert.dom('[data-test-filter-source] option:checked').hasText('New sofa');
   });
 
   test("a filter that can't be read says so and goes back to what is on screen", async function (assert) {

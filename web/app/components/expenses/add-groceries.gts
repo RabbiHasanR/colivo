@@ -6,16 +6,12 @@ import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type {
-  MemberSpendable,
-  Entry,
-  GroceryFields,
-} from '../../services/entries';
+import type { Entry, WhoCanPay } from '../../services/entries';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import {
+  canSpendFrom,
   corrects,
-  GROCERY_SOURCES,
   hasPocketPart,
   isOffered,
   itemsText,
@@ -23,9 +19,10 @@ import {
   keepsSource,
   linesSum,
   NEW_RECEIPT_LABEL,
+  paidFromFields,
   paidFromOptions,
   paidFromText,
-  PART_LABELS,
+  partLabel,
   partHint,
   payerOptions,
   pocketText,
@@ -34,6 +31,7 @@ import {
   saveChangeText,
   sendsAgain,
   sourceOf,
+  spendableOf,
   startingSource,
   type Spendable,
   whoConfirmsText,
@@ -73,10 +71,10 @@ interface AddGroceriesSignature {
     /** The home's current members, for the owner's and managers' Bought by (B2). */
     members?: Buyer[];
     /** What each member can spend now; those with nothing left out (B60). */
-    spendableBy?: MemberSpendable[];
+    spendableBy?: WhoCanPay;
     /** The home's current contacts, whom they may have been paid to. */
     contacts?: Payee[];
-    /** The money it opens from, by its Paid from value: "grocery_fund". */
+    /** The money it opens from, as a link names it: "grocery". */
     from?: string | null;
     /** The current time; tests fix it. */
     now?: Date;
@@ -145,7 +143,10 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       return;
     }
     this.typedDate = entry.occurred_on;
-    this.typedPaidFrom = sourceOf(entry);
+    const source = sourceOf(entry);
+    this.typedPaidFrom = source;
+    // Its fund's money may be gone since it was rejected.
+    if (!isOffered(this.paidFrom, source)) this.typedPaidFrom = null;
     if (this.fromFund && (this.sourceKept || hasPocketPart(entry))) {
       this.sharedPart = amountToType(entry.shared_part);
     }
@@ -189,18 +190,11 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     return payerOptions(this.args.members ?? [], this.myId);
   }
 
-  /**
-   * What the buyer can spend of the grocery fund cash they hold (B19), the
-   * grocery money given to them (B27) and the home fund cash they hold
-   * (B33).
-   */
+  /** What the buyer can spend: cash they hold, and money given (B147). */
   get spendable(): Spendable {
     // An edit's answer says what its buyer can spend, its own part included.
     const own = this.args.entry?.spendable;
-    if (own) return own;
-    const { grocery_fund, given, home_fund } =
-      this.args.spendableBy?.find((each) => each.id === this.boughtBy) ?? {};
-    return { grocery_fund, given, home_fund };
+    return own ?? spendableOf(this.args.spendableBy, this.boughtBy);
   }
 
   get paidFrom(): SelectOption[] {
@@ -214,16 +208,16 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     if (!mine && !this.session.isOwnerOrManager) {
       return [{ value: 'pocket', label: pocketText(false) }];
     }
-    return paidFromOptions(mine, this.spendable, GROCERY_SOURCES);
+    return paidFromOptions(mine, this.spendable);
   }
 
   get paidFromHint(): string | undefined {
     return this.sourceKept ? KEEPS_SOURCE_HINT : undefined;
   }
 
-  /** The source the API is sent; every Paid from value is one. */
-  get source(): GroceryFields['paid_from'] {
-    return (this.typedPaidFrom ?? 'pocket') as GroceryFields['paid_from'];
+  /** Paid from's value. */
+  get source(): string {
+    return this.typedPaidFrom ?? 'pocket';
   }
 
   /** From shared money: what it doesn't cover is the pocket's (B61). */
@@ -232,13 +226,13 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   }
 
   get sharedPartLabel(): string {
-    return PART_LABELS[this.source] ?? '';
+    return partLabel(this.source, this.spendable.funds);
   }
 
   get sharedPartHint(): string | undefined {
     if (this.sourceKept) return undefined;
     const mine = this.boughtBy === this.myId;
-    return partHint(mine, this.spendable[this.source]);
+    return partHint(mine, canSpendFrom(this.source, this.spendable));
   }
 
   get whoConfirms(): string {
@@ -325,7 +319,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         ? { lines: this.lines }
         : { amount: this.amount, items: this.items }),
       receipt_id: this.receipt.id,
-      paid_from: this.source,
+      ...paidFromFields(this.source),
       with_pocket: this.fromFund,
       // Left empty, the API takes all the buyer holds, up to the amount.
       ...(this.fromFund && this.sharedPart

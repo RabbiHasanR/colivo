@@ -40,6 +40,7 @@ import {
   summaryApi,
 } from 'colivo-web/tests/helpers/entries';
 import {
+  HOME_FUND_ID,
   fundsApi,
   groceryFund,
   holder,
@@ -143,19 +144,27 @@ module('Acceptance | bills to pay', function (hooks) {
       `/expenses?add=bill&bill=${added[0]!.id}&tab=to-pay`,
     );
     assert.dom('[data-test-expense-amount]').hasValue('2500');
-    await select('[data-test-expense-paid-from]', 'home_fund');
+    await select('[data-test-expense-paid-from]', HOME_FUND_ID);
     await triggerEvent('[data-test-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
     });
     await click('[data-test-save-expense]');
 
     assert.deepEqual(
-      paid.map(({ bill_id, amount, paid_from }) => ({
+      paid.map(({ bill_id, amount, paid_from, fund_id }) => ({
         bill_id,
         amount,
         paid_from,
+        fund_id,
       })),
-      [{ bill_id: added[0]!.id, amount: '2500', paid_from: 'home_fund' }],
+      [
+        {
+          bill_id: added[0]!.id,
+          amount: '2500',
+          paid_from: 'held',
+          fund_id: HOME_FUND_ID,
+        },
+      ],
     );
     assert.strictEqual(currentURL(), '/expenses?tab=to-pay');
     assert.dom('[data-test-to-pay-line]').doesNotExist();

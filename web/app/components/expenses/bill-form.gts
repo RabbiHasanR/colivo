@@ -8,12 +8,7 @@ import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
 import type { Bill, BillsToPay, ToPayLine } from '../../services/bills';
 import type EntriesService from '../../services/entries';
-import type {
-  BillPaymentFields,
-  Choices,
-  MemberSpendable,
-  Entry,
-} from '../../services/entries';
+import type { Choices, Entry, WhoCanPay } from '../../services/entries';
 import type SessionService from '../../services/session';
 import {
   ANOTHER_BILL,
@@ -23,7 +18,7 @@ import {
 } from '../../utils/bills';
 import { todayIn } from '../../utils/dates';
 import {
-  BILL_SOURCES,
+  canSpendFrom,
   corrects,
   hasPocketPart,
   isOffered,
@@ -31,9 +26,10 @@ import {
   keepsSource,
   linesSum,
   NEW_RECEIPT_LABEL,
+  paidFromFields,
   paidFromOptions,
   paidFromText,
-  PART_LABELS,
+  partLabel,
   partHint,
   payerOptions,
   reasonCheck,
@@ -41,6 +37,7 @@ import {
   saveChangeText,
   sendsAgain,
   sourceOf,
+  spendableOf,
   startingSource,
   type Spendable,
   whoConfirmsText,
@@ -105,7 +102,7 @@ interface BillFormSignature {
     /** The home's current members, who may have paid it. */
     members?: Array<{ id: string; name: string }>;
     /** What each member can spend now; those with nothing left out. */
-    spendableBy?: MemberSpendable[];
+    spendableBy?: WhoCanPay;
     /** The home's bills (bill categories) that are not removed. */
     categories?: Category[];
     /** The home's current contacts, whom it may have been paid to. */
@@ -156,7 +153,7 @@ export default class BillForm extends Component<BillFormSignature> {
   @tracked dueOn = '';
   @tracked typedDate: string | null = null;
   @tracked typedPayer: string | null = null;
-  @tracked source: BillPaymentFields['paid_from'] = 'pocket';
+  @tracked source = 'pocket';
   @tracked sharedPart = '';
   @tracked paidTo: PaidToTyped = UNTOUCHED;
   @tracked receipt: UploadedFile | null = null;
@@ -188,7 +185,10 @@ export default class BillForm extends Component<BillFormSignature> {
       price: amountToType(price),
     }));
     if (!this.hasLines) this.typedAmount = amountToType(entry.amount);
-    this.setPaidFrom(sourceOf(entry));
+    const source = sourceOf(entry);
+    this.setPaidFrom(source);
+    // Its fund's money may be gone since it was rejected.
+    if (!isOffered(this.paidFrom, source)) this.setPaidFrom('pocket');
     if (this.fromFund && (this.sourceKept || hasPocketPart(entry))) {
       this.sharedPart = amountToType(entry.shared_part);
     }
@@ -420,14 +420,11 @@ export default class BillForm extends Component<BillFormSignature> {
     return this.args.entry?.member.id ?? this.typedPayer ?? this.myId;
   }
 
-  /** What the payer can spend on bills: home fund cash and money given. */
+  /** What the payer can spend: cash they hold, and money given (B147). */
   get spendable(): Spendable {
     // An entry says what its payer can spend, its own part included.
     const own = this.args.entry?.spendable;
-    if (own) return own;
-    const { home_fund, given_for_bills } =
-      this.args.spendableBy?.find((each) => each.id === this.payer) ?? {};
-    return { home_fund, given: given_for_bills };
+    return own ?? spendableOf(this.args.spendableBy, this.payer);
   }
 
   get paidFrom(): SelectOption[] {
@@ -436,7 +433,7 @@ export default class BillForm extends Component<BillFormSignature> {
       return [{ value: this.source, label: paidFromText(entry, this.myId) }];
     }
     const mine = this.payer === this.myId;
-    return paidFromOptions(mine, this.spendable, BILL_SOURCES);
+    return paidFromOptions(mine, this.spendable);
   }
 
   get paidFromHint(): string | undefined {
@@ -449,13 +446,13 @@ export default class BillForm extends Component<BillFormSignature> {
   }
 
   get sharedPartLabel(): string {
-    return PART_LABELS[this.source] ?? '';
+    return partLabel(this.source, this.spendable.funds);
   }
 
   get sharedPartHint(): string | undefined {
     if (this.sourceKept) return undefined;
     const mine = this.payer === this.myId;
-    return partHint(mine, this.spendable[this.source]);
+    return partHint(mine, canSpendFrom(this.source, this.spendable));
   }
 
   get saveLabel(): string {
@@ -547,8 +544,7 @@ export default class BillForm extends Component<BillFormSignature> {
   }
 
   @action setPaidFrom(value: string): void {
-    // Every Paid from value is a source.
-    this.source = value as BillPaymentFields['paid_from'];
+    this.source = value;
     this.sharedPart = '';
   }
 
@@ -639,7 +635,7 @@ export default class BillForm extends Component<BillFormSignature> {
     return {
       ...(this.hasLines ? { lines: this.lines } : { amount: this.amount }),
       occurred_on: this.date,
-      paid_from: this.source,
+      ...paidFromFields(this.source),
       with_pocket: this.fromFund,
       // Left empty, the API takes all the payer has, up to the amount.
       ...(this.fromFund && this.sharedPart

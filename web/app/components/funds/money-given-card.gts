@@ -5,83 +5,72 @@ import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
-import { fundOf, givenFor, handingBackText, isNone } from '../../utils/funds';
+import {
+  givenFor,
+  givenInAddress,
+  handingBackText,
+  inWords,
+  isNone,
+} from '../../utils/funds';
 import { dayMonth } from '../../utils/dates';
 import { formatTaka } from '../../utils/money';
 
 type Shopper = Fund['with_shoppers'][number];
 
-/** The money given to me from a fund, while some is left. */
-function leftWith(fund: Fund | undefined, myId: string | undefined) {
-  const mine = fund?.with_shoppers.find((each) => each.id === myId);
-  return mine && !isNone(mine.left) ? mine : undefined;
+/** The money given to me from a fund, on its row. */
+interface Row {
+  fundId: string;
+  mine: Shopper;
+  /** What Spend, Pay and Hand back open on: "home-given". */
+  from: string;
+  forGroceries: boolean;
 }
+
+const canSpend = ({ can_spend }: Shopper): boolean => !isNone(can_spend);
+const isWaiting = ({ handing_back }: Shopper): boolean => !isNone(handing_back);
 
 /**
  * "Money given to you" on Home (colivo-design/web/WebMemberHome.html) and
- * Funds: the grocery money left with me, to spend or hand back (B28), and
- * the home fund money given for a bill, to pay it or hand it back (Phase 5,
- * B26, B27). Nothing while none is left.
+ * Funds: a row for each fund some was given from and is left (Phase 5, B149):
+ * what it is for, to spend (B28) or to pay (B26, B68), or hand back. Nothing
+ * while none is left.
  */
 export default class MoneyGivenCard extends Component {
   @service declare funds: FundsService;
   @service declare session: SessionService;
 
-  get fund(): Fund | undefined {
-    return fundOf(this.funds.shown, 'grocery');
+  get rows(): Row[] {
+    const myId = this.session.me?.membership.id;
+    return (this.funds.shown ?? []).flatMap((fund) => {
+      const mine = fund.with_shoppers.find(({ id }) => id === myId);
+      if (!mine || isNone(mine.left)) return [];
+      return [
+        {
+          fundId: fund.id,
+          mine,
+          from: givenInAddress(fund),
+          forGroceries: !mine.bill && !mine.given_for,
+        },
+      ];
+    });
   }
 
-  /** The grocery money given to me, while some is left. */
-  get mine(): Shopper | undefined {
-    return leftWith(this.fund, this.session.me?.membership.id);
-  }
-
-  /** The home fund money given to me, while some is left. */
-  get forBill(): Shopper | undefined {
-    return leftWith(this.homeFund, this.session.me?.membership.id);
-  }
-
-  /** The bill Pay › pays: one the home owes, or none, by its words. */
-  get billId(): string | null {
-    return this.forBill?.bill?.id ?? null;
-  }
-
-  /** What it was given for in words, when that is no bill we owe (B68). */
-  get words(): string | null {
-    return this.forBill?.given_for ?? null;
-  }
+  /** "For groceries · ৳500", "Cook · ৳1,500". */
+  what = ({ mine, forGroceries }: Row): string => {
+    const what = forGroceries ? 'For groceries' : givenFor(mine);
+    return `${what} · ${formatTaka(mine.left)}`;
+  };
 
   /** "From the home fund · due 31 Dec". */
-  get forBillFrom(): string {
-    const due = this.forBill?.bill?.due_on;
-    return due
-      ? `From the home fund · due ${dayMonth(due)}`
-      : 'From the home fund';
-  }
-
-  get shows(): boolean {
-    return Boolean(this.mine ?? this.forBill);
-  }
-
-  get homeFund(): Fund | undefined {
-    return fundOf(this.funds.shown, 'home');
-  }
-
-  get canPayBill(): boolean {
-    return Boolean(this.forBill && !isNone(this.forBill.can_spend));
-  }
-
-  /** Spend and Hand back, while some is free to spend. */
-  get canSpend(): boolean {
-    return Boolean(this.mine && !isNone(this.mine.can_spend));
-  }
-
-  get waiting(): boolean {
-    return Boolean(this.mine && !isNone(this.mine.handing_back));
-  }
+  whereFrom = ({ fundId, mine }: Row): string => {
+    const fund = this.funds.shown?.find(({ id }) => id === fundId) ?? null;
+    const due = mine.bill?.due_on;
+    const from = `From ${inWords(fund)}`;
+    return due ? `${from} · due ${dayMonth(due)}` : from;
+  };
 
   <template>
-    {{#if this.shows}}
+    {{#if this.rows.length}}
       <section
         aria-label="Money given to you"
         class="overflow-hidden rounded-card bg-tag-grocery-fund text-tag-grocery-fund-ink"
@@ -89,80 +78,59 @@ export default class MoneyGivenCard extends Component {
       >
         <h2 class="px-4 pt-3.5 pb-1.5 text-[15px] font-semibold">Money given to
           you</h2>
-        {{#if this.mine}}
+        {{#each this.rows key="fundId" as |row|}}
           <div
             class="flex items-center justify-between gap-2.5 border-t border-tag-grocery-fund-line px-4 py-3"
+            data-test-given={{row.fundId}}
           >
-            <span class="flex flex-col gap-0.5">
+            <span class="flex min-w-0 flex-col gap-0.5">
               <span
-                class="text-sm font-semibold text-tag-grocery-fund-strong"
+                class="text-sm font-semibold wrap-anywhere text-tag-grocery-fund-strong"
                 data-test-given-for
-              >For groceries · {{formatTaka this.mine.left}}</span>
-              <span class="text-xs" data-test-given-from>From the grocery fund</span>
-              {{#if this.waiting}}
+              >{{this.what row}}</span>
+              <span
+                class="text-xs wrap-anywhere"
+                data-test-given-from
+              >{{this.whereFrom row}}</span>
+              {{#if (isWaiting row.mine)}}
                 <span class="text-xs" data-test-handing-back>{{handingBackText
-                    this.mine.handing_back
+                    row.mine.handing_back
                   }}</span>
               {{/if}}
             </span>
-            {{#if this.canSpend}}
-              <span class="flex flex-wrap items-center gap-3">
-                <LinkTo
-                  @route="authenticated.expenses.index"
-                  @query={{hash add="groceries" from="given" month=null}}
-                  class="text-[13px] font-semibold"
-                  data-test-spend-given
-                >Spend ›</LinkTo>
+            {{#if (canSpend row.mine)}}
+              <span class="flex shrink-0 flex-col items-end gap-1.5">
+                {{#if row.forGroceries}}
+                  <LinkTo
+                    @route="authenticated.expenses.index"
+                    @query={{hash add="groceries" from=row.from month=null}}
+                    class="text-[13px] font-semibold"
+                    data-test-spend-given
+                  >Spend ›</LinkTo>
+                {{else}}
+                  <LinkTo
+                    @route="authenticated.expenses.index"
+                    @query={{hash
+                      add="bill"
+                      bill=row.mine.bill.id
+                      name=row.mine.given_for
+                      from=row.from
+                      month=null
+                    }}
+                    class="text-[13px] font-semibold"
+                    data-test-pay-given
+                  >Pay ›</LinkTo>
+                {{/if}}
                 <LinkTo
                   @route="authenticated.funds"
-                  @query={{hash fund="grocery-given" move="hand" month=null}}
+                  @query={{hash fund=row.from move="hand" month=null}}
                   class="text-[13px] font-semibold"
                   data-test-hand-back
                 >Hand back ›</LinkTo>
               </span>
             {{/if}}
           </div>
-        {{/if}}
-        {{#if this.forBill}}
-          <div
-            class="flex items-center justify-between gap-2.5 border-t border-tag-grocery-fund-line px-4 py-3"
-          >
-            <span class="flex flex-col gap-0.5">
-              <span
-                class="text-sm font-semibold text-tag-grocery-fund-strong"
-                data-test-given-for-bill
-              >{{givenFor this.forBill}}
-                ·
-                {{formatTaka this.forBill.left}}</span>
-              <span
-                class="text-xs"
-                data-test-given-from-bill
-              >{{this.forBillFrom}}</span>
-            </span>
-            {{#if this.canPayBill}}
-              <span class="flex shrink-0 flex-col items-end gap-1.5">
-                <LinkTo
-                  @route="authenticated.expenses.index"
-                  @query={{hash
-                    add="bill"
-                    bill=this.billId
-                    name=this.words
-                    from="given"
-                    month=null
-                  }}
-                  class="text-[13px] font-semibold"
-                  data-test-pay-given
-                >Pay ›</LinkTo>
-                <LinkTo
-                  @route="authenticated.funds"
-                  @query={{hash fund="home-given" move="hand" month=null}}
-                  class="text-[13px] font-semibold"
-                  data-test-hand-back-bill
-                >Hand back ›</LinkTo>
-              </span>
-            {{/if}}
-          </div>
-        {{/if}}
+        {{/each}}
       </section>
     {{/if}}
   </template>

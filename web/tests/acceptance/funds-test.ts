@@ -19,6 +19,7 @@ import {
   notLoggedIn,
 } from 'colivo-web/tests/helpers/accounts';
 import {
+  cashOf,
   type Entry,
   type FundInFields,
   type GiveFields,
@@ -37,6 +38,7 @@ import {
   saveGroceriesApi,
   saveHandoverApi,
   spendableApi,
+  whoCanPay,
   spends,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
@@ -232,7 +234,7 @@ module('Acceptance | funds', function (hooks) {
     // Shusil logs in on this computer.
     worker.use(
       loggedInAs('member', { id: SHUSIL.id, name: 'Shusil' }),
-      spendableApi([spends(SHUSIL, { grocery_fund: '2000.00' })]),
+      spendableApi([spends(SHUSIL, cashOf(GROCERY_FUND, { held: '2000.00' }))]),
     );
     await visit('/');
     assert
@@ -255,7 +257,7 @@ module('Acceptance | funds', function (hooks) {
 
     assert.deepEqual(
       bought.map(({ paid_from, with_pocket }) => [paid_from, with_pocket]),
-      [['grocery_fund', true]],
+      [['held', true]],
     );
   });
 
@@ -452,7 +454,9 @@ module('Acceptance | funds', function (hooks) {
       homeFund(),
     ];
     const spendable = () =>
-      confirmed ? [spends(MARUF, { given: '500.00' })] : [];
+      confirmed
+        ? [spends(MARUF, cashOf(GROCERY_FUND, { given: '500.00' }))]
+        : [];
     worker.use(
       loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
       ...uploadsApi(),
@@ -469,7 +473,7 @@ module('Acceptance | funds', function (hooks) {
         HttpResponse.json({
           success: true,
           message: 'Entries',
-          data: spendable(),
+          data: whoCanPay(spendable()),
         }),
       ),
       http.post('*/api/v1/entries/:id/confirm', () => {
@@ -497,7 +501,7 @@ module('Acceptance | funds', function (hooks) {
     await click(`[data-test-confirm-entry="${give.id}"]`);
     assert.dom('[data-test-given-for]').hasText('For groceries · ৳500');
     await click('[data-test-spend-given]');
-    await fillIn('[data-test-groceries-paid-from]', 'given');
+    await fillIn('[data-test-groceries-paid-from]', `${GROCERY_FUND_ID}-given`);
     await fillIn('[data-test-groceries-amount]', '450');
     await fillIn('[data-test-groceries-items]', 'Rice, dal');
     await triggerEvent('[data-test-receipt] input', 'change', {

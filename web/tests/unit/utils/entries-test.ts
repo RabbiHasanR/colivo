@@ -1,13 +1,15 @@
 import { module, test } from 'qunit';
+import type { components } from 'colivo-web/data/types/api.generated';
 import {
-  SOURCE_FILTERS,
   filterEntries,
   historyReason,
   historyText,
   itemsText,
   linesSum,
+  paidFromOptions,
   paidFromText,
   paidParts,
+  sourceFilters,
   updateText,
   waitingText,
   type EntryFilters,
@@ -19,6 +21,7 @@ import { household } from 'colivo-web/tests/helpers/bill-categories';
 import {
   HIJAM,
   ME_ID,
+  cashOf,
   correctionEntry,
   entry,
   historyRow,
@@ -52,6 +55,8 @@ module('Unit | Utils | entries', function () {
     id: 'hijams',
     member: HIJAM,
     pocket_part: '0.00',
+    shared_from: 'held',
+    fund: GROCERY_FUND,
     status: 'confirmed',
   });
   const any: EntryFilters = { member: '', source: '', status: '' };
@@ -103,7 +108,7 @@ module('Unit | Utils | entries', function () {
         shared_from: 'given',
         fund: GROCERY_FUND,
       },
-      ['Grocery money given 800.00', "Hijam's pocket 440.00"],
+      ['Grocery fund money given 800.00', "Hijam's pocket 440.00"],
     ],
     [
       'the home fund alone',
@@ -182,31 +187,35 @@ module('Unit | Utils | entries', function () {
   });
   const given = [
     // [the case, the entry's pocket part of ৳450, its Paid from]
-    ['all from the money given', '0.00', 'Grocery money given'],
-    ['with the pocket', '50.00', 'Grocery money given + pocket'],
+    ['all from the money given', '0.00', 'Grocery fund money given'],
+    ['with the pocket', '50.00', 'Grocery fund money given + pocket'],
   ] as const;
   for (const [name, pocketPart, words] of given) {
     test(`Paid from and the source filter read grocery money given (${name})`, function (assert) {
       // GIVEN Maruf's ৳450 of groceries paid from money given to him, with
       //       ৳${pocketPart} from his pocket; and my own from my pocket
       // WHEN  Paid from is shown, and the rows are filtered by given money
-      // THEN  it reads "${words}"; the filter offers Money given, for
-      //       groceries or a bill, and keeps only Maruf's
+      // THEN  it reads "${words}"; the filter offers my pocket, Money given,
+      //       of any fund, then the funds, and keeps only Maruf's
       const marufsGiven = entry({
         id: 'marufs-given',
         pocket_part: pocketPart,
         shared_from: 'given',
+        fund: GROCERY_FUND,
       });
 
       assert.strictEqual(paidFromText(marufsGiven, ME_ID), words);
       assert.deepEqual(
-        SOURCE_FILTERS.map((each) => each.label),
+        sourceFilters([SOFA, HOME_FUND, GROCERY_FUND]).map(
+          (each) => each.label,
+        ),
         [
           'Any source',
           'Own pocket',
-          'Grocery fund',
           'Money given',
+          'Grocery fund',
           'Home fund',
+          'New sofa',
         ],
       );
       assert.deepEqual(
@@ -215,6 +224,65 @@ module('Unit | Utils | entries', function () {
           source: 'given',
         }).map((each) => each.id),
         ['marufs-given'],
+      );
+    });
+  }
+
+  const choices = [
+    // [whose, what they can spend, the choices]
+    [
+      'mine, of every fund',
+      true,
+      [
+        cashOf(GROCERY_FUND, { held: '1550.00', given: '300.00' }),
+        cashOf(HOME_FUND, { held: '3000.00' }),
+        cashOf(SOFA, { held: '900.00', given: '600.00' }),
+      ],
+      [
+        'My pocket',
+        'Grocery fund (৳1,550)',
+        'Home fund (৳3,000)',
+        'New sofa (৳900)',
+        'Grocery fund money given (৳300)',
+        'New sofa money given (৳600)',
+      ],
+    ],
+    [
+      "another's, with only money given",
+      false,
+      [cashOf(SOFA, { given: '600.00' })],
+      [
+        'Their pocket',
+        'Grocery fund (৳0 to spend), not to be chosen',
+        'Home fund (৳0 to spend), not to be chosen',
+        'New sofa money given (৳600)',
+      ],
+    ],
+    [
+      'with nothing to spend',
+      true,
+      [],
+      [
+        'My pocket',
+        'Grocery fund (৳0 to spend), not to be chosen',
+        'Home fund (৳0 to spend), not to be chosen',
+      ],
+    ],
+  ] as const;
+  for (const [whose, mine, cash, listed] of choices) {
+    test(`Paid from lists the pocket, the funds, then money given (${whose})`, function (assert) {
+      // GIVEN the home has New sofa beside the starting two funds
+      // WHEN  Paid from is listed: ${whose}
+      // THEN  it is ${listed.join('; ')}
+      const funds = [GROCERY_FUND, HOME_FUND, SOFA];
+
+      const options = paidFromOptions(mine, { funds, cash });
+
+      assert.deepEqual(
+        options.map(({ label, disabled }) =>
+          disabled ? `${label}, not to be chosen` : label,
+        ),
+        [...listed],
       );
     });
   }
@@ -249,7 +317,7 @@ module('Unit | Utils | entries', function () {
       assert.deepEqual(
         filterEntries([mine, hijamsHome, marufsFund], {
           ...any,
-          source: 'home_fund',
+          source: HOME_FUND.id,
         }).map((each) => each.id),
         ['hijams-home'],
       );
@@ -300,6 +368,16 @@ module('Unit | Utils | entries', function () {
         fund: HOME_FUND,
       }),
       'Maruf hands back ৳1,500 of home fund money',
+    ],
+    [
+      "a new fund's money given, handed back",
+      entry({
+        kind: 'handover',
+        amount: '300.00',
+        shared_from: 'given',
+        fund: SOFA,
+      }),
+      'Maruf hands back ৳300 of New sofa money',
     ],
   ] as const;
   for (const [what, handover, words] of handovers) {
@@ -414,7 +492,11 @@ module('Unit | Utils | entries', function () {
         action: 'edited',
         changes: [
           { field: 'receipt', old: 'one', new: 'two' },
-          { field: 'paid_from', old: 'pocket', new: 'grocery_fund+pocket' },
+          {
+            field: 'paid_from',
+            old: { paid_from: 'pocket', fund: null, with_pocket: false },
+            new: { paid_from: 'held', fund: GROCERY_FUND, with_pocket: true },
+          },
         ],
       },
       'Receipt replaced · Paid from My pocket → Grocery fund + pocket',
@@ -509,21 +591,46 @@ module('Unit | Utils | entries', function () {
     });
   }
 
-  test("a bill paid's history names home fund money given", function (assert) {
-    // GIVEN a bill paid's edit from money given to money given + pocket
-    // WHEN  its Change is written, the entry being the home fund's
-    // THEN  it reads "Paid from Home fund money given → Home fund money
-    //       given + pocket"
-    const row = historyRow({
-      action: 'edited',
-      changes: [{ field: 'paid_from', old: 'given', new: 'given+pocket' }],
-    });
-
-    assert.strictEqual(
-      historyText(row, true, HOME_FUND),
-      'Paid from Home fund money given → Home fund money given + pocket',
-    );
+  type PaidFrom = components['schemas']['PaidFromOut'];
+  const pocket: PaidFrom = {
+    paid_from: 'pocket',
+    fund: null,
+    with_pocket: false,
+  };
+  const givenOf = (fund: typeof SOFA, with_pocket = false): PaidFrom => ({
+    paid_from: 'given',
+    fund,
+    with_pocket,
   });
+  const moved = [
+    // [Paid from before, after, whether the entry is mine, the words]
+    [
+      givenOf(HOME_FUND),
+      givenOf(HOME_FUND, true),
+      true,
+      'Home fund money given → Home fund money given + pocket',
+    ],
+    [
+      { paid_from: 'held', fund: GROCERY_FUND, with_pocket: false },
+      { paid_from: 'held', fund: SOFA, with_pocket: true },
+      true,
+      'Grocery fund → New sofa + pocket',
+    ],
+    [givenOf(SOFA), pocket, false, 'New sofa money given → Their pocket'],
+  ] as Array<[PaidFrom, PaidFrom, boolean, string]>;
+  for (const [before, after, mine, words] of moved) {
+    test(`an entry's history names the fund it was paid from: ${words}`, function (assert) {
+      // GIVEN an edit moved an entry's Paid from
+      // WHEN  its Change is written
+      // THEN  it reads "Paid from ${words}"
+      const row = historyRow({
+        action: 'edited',
+        changes: [{ field: 'paid_from', old: before, new: after }],
+      });
+
+      assert.strictEqual(historyText(row, mine), `Paid from ${words}`);
+    });
+  }
 
   test('updateText says who rejected or deleted my entry, what it was and why', function (assert) {
     // GIVEN my groceries, money put in, money given, a handover and a

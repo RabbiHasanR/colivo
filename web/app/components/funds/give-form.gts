@@ -17,7 +17,7 @@ import {
   toPayChoiceText,
 } from '../../utils/bills';
 import { todayIn } from '../../utils/dates';
-import { fundOf, heldBy, holdText } from '../../utils/funds';
+import { fundOf, fundsIHold, heldChoice } from '../../utils/funds';
 import { newId } from '../../utils/ids';
 import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
@@ -38,15 +38,18 @@ import LoadingCard from '../ui/loading-card';
 import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
+import FundChoice from './fund-choice';
 
-/** What is it for? Each fund gives for its own (FR-71). */
+/** What is it for? Any fund gives for each (Phase 5, B143). */
 const PURPOSES = [
-  { value: 'groceries', label: 'Groceries', fund: 'grocery' },
-  { value: 'bill', label: 'A bill', fund: 'home' },
-  { value: 'other', label: 'Something else', fund: 'home' },
+  { value: 'groceries', label: 'Groceries' },
+  { value: 'bill', label: 'A bill' },
+  { value: 'other', label: 'Something else' },
 ];
 
 const NO_ONE = 'Choose who gets the money.';
+const NO_BILL = 'Choose the bill.';
+const NO_WORDS = 'Say what it is for.';
 
 interface GiveFormSignature {
   Args: {
@@ -65,8 +68,8 @@ interface GiveFormSignature {
 
 /**
  * Move money → Give money (Phase 5, B67): a holder gives a member some of
- * the cash they hold: for groceries, for a bill, one that isn't in our
- * bills too, or for something else in their own words. The bills to pay are
+ * the cash they hold of any fund (B142): for groceries, for a bill, one that
+ * isn't in our bills too, or for something else in their own words. The bills to pay are
  * read only for money for a bill (B123). It keeps its id until it is saved,
  * so a retry gives it once.
  */
@@ -76,7 +79,10 @@ export default class GiveForm extends Component<GiveFormSignature> {
   @service declare session: SessionService;
 
   readonly id = newId();
-  @tracked typedPurpose: string | null = this.args.bill ? 'bill' : null;
+  readonly purposes = PURPOSES;
+  @tracked purpose = this.args.bill ? 'bill' : 'groceries';
+  /** The fund picked in Which fund?; none starts by what it is for. */
+  @tracked fundId: string | null = null;
   /** What the home still owes, once read for A bill. */
   @tracked toPay: BillsToPay | null = null;
   /** Which bill?: a bill to pay's `lineId`, or another. */
@@ -94,26 +100,27 @@ export default class GiveForm extends Component<GiveFormSignature> {
     return this.session.me?.membership.id ?? '';
   }
 
-  /** What I can give for: groceries or bills, by the funds I hold. */
-  get purposes(): typeof PURPOSES {
-    return PURPOSES.filter(({ fund }) =>
-      heldBy(fundOf(this.args.funds, fund), this.myId),
-    );
+  /** The funds I can give from: those I hold cash of (B142). */
+  get funds(): Fund[] {
+    return fundsIHold(this.args.funds, this.myId);
   }
 
-  get purpose(): string {
-    return this.typedPurpose ?? this.purposes[0]?.value ?? '';
+  get choices(): Array<{ value: string; label: string }> {
+    return this.funds.map((fund) => heldChoice(fund, this.myId));
   }
 
-  /** The fund it comes from. */
+  /**
+   * The fund it comes from: the one picked, else the grocery fund for
+   * groceries and the home fund otherwise, else the first I hold (B142).
+   */
   get fund(): Fund | undefined {
-    const kind = this.purpose === 'groceries' ? 'grocery' : 'home';
-    return fundOf(this.args.funds, kind);
-  }
-
-  /** "You hold ৳3,120 of the home fund.", what a handover locks left out. */
-  get holds(): string {
-    return holdText(this.fund, this.myId);
+    const { funds } = this;
+    const usual = this.purpose === 'groceries' ? 'grocery' : 'home';
+    return (
+      funds.find(({ id }) => id === this.fundId) ??
+      fundOf(funds, usual) ??
+      funds[0]
+    );
   }
 
   /** The bills to pay of this month and earlier ones. */
@@ -199,7 +206,11 @@ export default class GiveForm extends Component<GiveFormSignature> {
   };
 
   @action setPurpose(value: string): void {
-    this.typedPurpose = value;
+    this.purpose = value;
+  }
+
+  @action setFund(id: string): void {
+    this.fundId = id;
   }
 
   /** Another bill starts at what is left of it. */
@@ -228,8 +239,17 @@ export default class GiveForm extends Component<GiveFormSignature> {
     this.typedDate = value;
   }
 
+  /** What isn't said yet of what it is for: the API would take it as money
+   * for groceries (B143). */
+  private get unsaid(): Record<string, string[]> {
+    if (this.isBill && !this.billId) return { bill_id: [NO_BILL] };
+    const words = this.isAnother ? this.another.name : this.words;
+    const asksWords = this.isAnother || this.purpose === 'other';
+    return asksWords && !words.trim() ? { note: [NO_WORDS] } : {};
+  }
+
   /** What it is for: a bill to pay, a new bill, or words, an Estimated bill's
-   * name among them; none said, the API asks for it. */
+   * name among them; nothing for groceries. */
   private get paysFor(): Pick<GiveFields, 'bill_id' | 'new_bill' | 'note'> {
     if (this.line?.estimated) return { note: this.line.name };
     if (this.line) return { bill_id: this.line.bill_id };
@@ -241,7 +261,10 @@ export default class GiveForm extends Component<GiveFormSignature> {
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.refusal = checksRefusal(this.memberId ? {} : { member_id: [NO_ONE] });
+    this.refusal = checksRefusal({
+      ...this.unsaid,
+      ...(this.memberId ? {} : { member_id: [NO_ONE] }),
+    });
     const { fund } = this;
     if (this.refusal || !fund) return;
     try {
@@ -263,133 +286,140 @@ export default class GiveForm extends Component<GiveFormSignature> {
   }
 
   <template>
-    <form {{on "submit" this.submit}} data-test-give-form>
-      <Stack>
-        <fieldset class="flex min-w-0 flex-col">
-          <legend class="pb-1.5 text-xs text-muted">What is it for?</legend>
-          <div class="flex flex-wrap gap-1.5">
-            {{#each this.purposes as |choice|}}
-              <label
-                class={{choiceClasses (eq choice.value this.purpose)}}
-                data-test-give-for={{choice.value}}
+    {{#if this.fund}}<form {{on "submit" this.submit}} data-test-give-form>
+        <Stack>
+          <fieldset class="flex min-w-0 flex-col">
+            <legend class="pb-1.5 text-xs text-muted">What is it for?</legend>
+            <div class="flex flex-wrap gap-1.5">
+              {{#each this.purposes as |choice|}}
+                <label
+                  class={{choiceClasses (eq choice.value this.purpose)}}
+                  data-test-give-for={{choice.value}}
+                >
+                  <input
+                    type="radio"
+                    class="sr-only"
+                    name="give-for"
+                    value={{choice.value}}
+                    checked={{eq choice.value this.purpose}}
+                    {{on "change" (fn this.setPurpose choice.value)}}
+                  />
+                  {{choice.label}}
+                </label>
+              {{/each}}
+            </div>
+          </fieldset>
+          {{#if this.isBill}}
+            <LoadingCard
+              @title="Which bill?"
+              @load={{this.readBills}}
+              @show={{this.showBills}}
+            >
+              <Field
+                @label="Which bill?"
+                @errors={{get this.fieldErrors "bill_id"}}
+                data-test-field="bill_id"
+                as |id|
               >
-                <input
-                  type="radio"
-                  class="sr-only"
-                  name="give-for"
-                  value={{choice.value}}
-                  checked={{eq choice.value this.purpose}}
-                  {{on "change" (fn this.setPurpose choice.value)}}
+                <Select
+                  id={{id}}
+                  @options={{this.billOptions}}
+                  @value={{this.billId}}
+                  @onChange={{this.setBill}}
+                  data-test-give-bill
                 />
-                {{choice.label}}
-              </label>
-            {{/each}}
-          </div>
-        </fieldset>
-        {{#if this.isBill}}
-          <LoadingCard
-            @title="Which bill?"
-            @load={{this.readBills}}
-            @show={{this.showBills}}
-          >
+              </Field>
+            </LoadingCard>
+          {{/if}}
+          {{#if this.isAnother}}
+            <AnotherBill
+              @bill={{this.another}}
+              @onChange={{this.setAnother}}
+              @errors={{this.fieldErrors}}
+            />
+          {{/if}}
+          {{#if (eq this.purpose "other")}}
             <Field
-              @label="Which bill?"
-              @errors={{get this.fieldErrors "bill_id"}}
-              data-test-field="bill_id"
+              @label="Say what it is for"
+              @errors={{get this.fieldErrors "note"}}
+              data-test-field="note"
               as |id|
             >
-              <Select
+              <TextInput
                 id={{id}}
-                @options={{this.billOptions}}
-                @value={{this.billId}}
-                @onChange={{this.setBill}}
-                data-test-give-bill
+                placeholder="e.g. new curtains"
+                maxlength="200"
+                @value={{this.words}}
+                @onInput={{this.setWords}}
+                data-test-give-words
               />
             </Field>
-          </LoadingCard>
-        {{/if}}
-        {{#if this.isAnother}}
-          <AnotherBill
-            @bill={{this.another}}
-            @onChange={{this.setAnother}}
-            @errors={{this.fieldErrors}}
+          {{/if}}
+          <FundChoice
+            @choices={{this.choices}}
+            @chosen={{this.fund.id}}
+            @onChange={{this.setFund}}
           />
-        {{/if}}
-        {{#if (eq this.purpose "other")}}
           <Field
-            @label="Say what it is for"
-            @errors={{get this.fieldErrors "note"}}
-            data-test-field="note"
+            @label="Who gets the money?"
+            @errors={{get this.fieldErrors "member_id"}}
+            data-test-field="member_id"
             as |id|
           >
-            <TextInput
+            <Select
               id={{id}}
-              placeholder="e.g. new curtains"
-              maxlength="200"
-              @value={{this.words}}
-              @onInput={{this.setWords}}
-              data-test-give-words
+              @options={{this.people}}
+              @value={{this.memberId}}
+              @onChange={{this.setMember}}
+              data-test-give-to
             />
           </Field>
-        {{/if}}
-        <p class="text-[13px] text-muted" data-test-you-hold>{{this.holds}}</p>
-        <Field
-          @label="Who gets the money?"
-          @errors={{get this.fieldErrors "member_id"}}
-          data-test-field="member_id"
-          as |id|
-        >
-          <Select
-            id={{id}}
-            @options={{this.people}}
-            @value={{this.memberId}}
-            @onChange={{this.setMember}}
-            data-test-give-to
-          />
-        </Field>
-        <div
-          class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] items-start gap-3"
-        >
-          <Field
-            @label="Amount (৳)"
-            @hint={{this.amountHint}}
-            @errors={{get this.fieldErrors "amount"}}
-            data-test-field="amount"
-            as |id|
+          <div
+            class="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] items-start gap-3"
           >
-            <TextInput
-              id={{id}}
-              inputmode="decimal"
-              @value={{this.amount}}
-              @onInput={{this.setAmount}}
-              data-test-give-amount
-            />
-          </Field>
-          <Field
-            @label="Date"
-            @errors={{get this.fieldErrors "occurred_on"}}
-            data-test-field="occurred_on"
-            as |id|
-          >
-            <DateInput
-              id={{id}}
-              @value={{this.date}}
-              @onInput={{this.setDate}}
-              data-test-give-date
-            />
-          </Field>
-        </div>
-        {{#if this.refusal.message}}
-          <FormError data-test-give-error>{{this.refusal.message}}</FormError>
-        {{/if}}
-        <Button
-          type="submit"
-          disabled={{this.waitsForBills}}
-          data-test-save-give
-        >Give money</Button>
-        <p class="text-xs text-muted" data-test-give-who-confirms>The money
-          stays in your cash, locked, until they confirm they got it.</p>
-      </Stack>
-    </form>
+            <Field
+              @label="Amount (৳)"
+              @hint={{this.amountHint}}
+              @errors={{get this.fieldErrors "amount"}}
+              data-test-field="amount"
+              as |id|
+            >
+              <TextInput
+                id={{id}}
+                inputmode="decimal"
+                @value={{this.amount}}
+                @onInput={{this.setAmount}}
+                data-test-give-amount
+              />
+            </Field>
+            <Field
+              @label="Date"
+              @errors={{get this.fieldErrors "occurred_on"}}
+              data-test-field="occurred_on"
+              as |id|
+            >
+              <DateInput
+                id={{id}}
+                @value={{this.date}}
+                @onInput={{this.setDate}}
+                data-test-give-date
+              />
+            </Field>
+          </div>
+          {{#if this.refusal.message}}
+            <FormError data-test-give-error>{{this.refusal.message}}</FormError>
+          {{/if}}
+          <Button
+            type="submit"
+            disabled={{this.waitsForBills}}
+            data-test-save-give
+          >Give money</Button>
+          <p class="text-xs text-muted" data-test-give-who-confirms>The money
+            stays in your cash, locked, until they confirm they got it.</p>
+        </Stack>
+      </form>{{else}}
+      <p class="text-sm text-muted" data-test-no-cash-to-give>You hold no cash
+        to give.</p>
+    {{/if}}
   </template>
 }

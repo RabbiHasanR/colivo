@@ -84,7 +84,7 @@ module('Integration | Component | funds/you-hold-card', function (hooks) {
       );
     assert
       .dom('[data-test-spent-from-fund]')
-      .hasAttribute('href', '/expenses?add=groceries&from=grocery_fund');
+      .hasAttribute('href', '/expenses?add=groceries&from=grocery');
     assert.deepEqual(
       findAll('[data-test-in-out] tbody tr').map((row) =>
         [...row.querySelectorAll('th, td')].map((cell) =>

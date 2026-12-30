@@ -3,7 +3,13 @@ import type { components } from 'colivo-web/data/types/api.generated';
 import { startingBills } from './bill-categories';
 import { choices } from './choices';
 import { billsToPay } from './bills';
-import { entriesMonth, monthSummary, movesMonth, spends } from './entries';
+import {
+  entriesMonth,
+  monthSummary,
+  movesMonth,
+  spends,
+  whoCanPay,
+} from './entries';
 import { viewUrl } from './files';
 import { homeSummary } from './home-summary';
 import { mealDefaults, mealMonth, onlyRabbiToday } from './meals';
@@ -158,7 +164,7 @@ export const newHomeSetup = http.get(
       return HttpResponse.json({
         success: true,
         message: 'Entries',
-        data: [spends(owner)],
+        data: whoCanPay([spends(owner)]),
       });
     }
     if (path.endsWith('/entries/moves')) {

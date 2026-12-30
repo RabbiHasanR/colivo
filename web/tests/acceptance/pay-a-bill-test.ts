@@ -25,6 +25,7 @@ import {
 } from 'colivo-web/tests/helpers/bills';
 import { choicesApi } from 'colivo-web/tests/helpers/choices';
 import {
+  cashOf,
   entriesApi,
   entriesMonth,
   entry,
@@ -33,6 +34,7 @@ import {
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
+  HOME_FUND_ID,
   MARUF,
   fundsApi,
   groceryFund,
@@ -64,7 +66,7 @@ module('Acceptance | pay a bill', function (hooks) {
       loggedInAs('member', { id: MARUF.id, name: MARUF.name }),
       ...uploadsApi(),
       ...fundsApi(funds),
-      spendableApi([spends(MARUF, { given_for_bills: '1500.00' })]),
+      spendableApi([spends(MARUF, cashOf(HOME_FUND, { given: '1500.00' }))]),
       billsToPayApi(billsToPay({ lines: [toPayLine()], total: '2500.00' })),
       choicesApi([billCategory({ paid_to: paidToRahima })]),
       payBillApi((fields) => {
@@ -88,11 +90,13 @@ module('Acceptance | pay a bill', function (hooks) {
     );
 
     await visit('/');
-    assert.dom('[data-test-given-for-bill]').hasText('Cook · ৳1,500');
+    assert.dom('[data-test-given-for]').hasText('Cook · ৳1,500');
 
     await click('[data-test-pay-given]');
     assert.dom('[data-test-expense-bill]').hasValue(COOK_BILL_ID);
-    assert.dom('[data-test-expense-paid-from]').hasValue('given');
+    assert
+      .dom('[data-test-expense-paid-from]')
+      .hasValue(`${HOME_FUND_ID}-given`);
     await fillIn('[data-test-expense-amount]', '1600');
     await triggerEvent('[data-test-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
@@ -100,10 +104,11 @@ module('Acceptance | pay a bill', function (hooks) {
     await click('[data-test-save-expense]');
 
     assert.deepEqual(
-      sent.map(({ bill_id, amount, paid_from, with_pocket }) => ({
+      sent.map(({ bill_id, amount, paid_from, fund_id, with_pocket }) => ({
         bill_id,
         amount,
         paid_from,
+        fund_id,
         with_pocket,
       })),
       [
@@ -111,6 +116,7 @@ module('Acceptance | pay a bill', function (hooks) {
           bill_id: COOK_BILL_ID,
           amount: '1600',
           paid_from: 'given',
+          fund_id: HOME_FUND_ID,
           with_pocket: true,
         },
       ],

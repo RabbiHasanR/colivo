@@ -238,7 +238,8 @@ export default class FundsPage extends Component<FundsPageSignature> {
       >
         <p class="text-sm leading-normal text-muted">It leaves Funds and takes
           no more money. Its entries stay, and its name is free again. You can't
-          open it again.</p>
+          open it again. What it paid for can't be returned or changed after
+          that.</p>
       </ConfirmDialog>
     {{/if}}
   </template>

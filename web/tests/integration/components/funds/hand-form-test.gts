@@ -72,13 +72,15 @@ module('Integration | Component | funds/hand-form', function (hooks) {
         <HandForm @funds={{funds}} @from="grocery" @now={{now}} />
       </template>,
     );
-    assert.deepEqual(texts('[data-test-hand-from]'), [
+    assert.deepEqual(texts('[data-test-fund-choice]'), [
       'Home fund',
       'Grocery fund',
     ]);
-    assert.dom(`[data-test-hand-from="${GROCERY_FUND_ID}"] input`).isChecked();
+    assert
+      .dom(`[data-test-fund-choice="${GROCERY_FUND_ID}"] input`)
+      .isChecked();
 
-    await click(`[data-test-hand-from="${HOME_FUND_ID}"]`);
+    await click(`[data-test-fund-choice="${HOME_FUND_ID}"]`);
     assert.dom('[data-test-hand-where]').doesNotExist();
     assert
       .dom('[data-test-you-hold]')
@@ -141,7 +143,7 @@ module('Integration | Component | funds/hand-form', function (hooks) {
       await render(
         <template><HandForm @funds={{funds}} @now={{now}} /></template>,
       );
-      assert.dom('[data-test-hand-from]').doesNotExist();
+      assert.dom('[data-test-fund-choice]').doesNotExist();
       assert
         .dom('[data-test-you-hold]')
         .hasText(`You have ৳80 of the ${name} money given to you.`);
@@ -163,6 +165,35 @@ module('Integration | Component | funds/hand-form', function (hooks) {
       ]);
     });
   }
+
+  test('money given to me goes by the name of its fund', async function (assert) {
+    // GIVEN Maruf keeps the home fund and was given ৳80 of the grocery fund and
+    //       ৳300 of New sofa
+    // WHEN  he opens Hand over cash on New sofa's
+    // THEN  Which fund? names each: "New sofa money given to you" is chosen
+    const given = { with_shoppers: [shopper(MARUF, '300.00')] };
+    const funds = [
+      groceryFund({ with_shoppers: [shopper(MARUF, '80.00')] }),
+      homeFund({ holders: [holder(MARUF, '1000.00')] }),
+      newSofa(given),
+    ];
+    const from = `${SOFA_ID}-given`;
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+
+    await render(
+      <template><HandForm @funds={{funds}} @from={{from}} /></template>,
+    );
+
+    assert.deepEqual(texts('[data-test-fund-choice]'), [
+      'Home fund',
+      'Grocery fund money given to you',
+      'New sofa money given to you',
+    ]);
+    assert.dom(`[data-test-fund-choice="${from}"] input`).isChecked();
+  });
 
   test('the owner moves cash into the other fund, and can keep it', async function (assert) {
     // GIVEN Rabbi (owner) holds ৳300 of the grocery fund; Shusil keeps the

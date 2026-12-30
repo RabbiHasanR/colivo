@@ -8,7 +8,7 @@ import { service } from '@ember/service';
 import type BillsService from '../../services/bills';
 import type { Bill, BillsToPay } from '../../services/bills';
 import type EntriesService from '../../services/entries';
-import type { Choices, Entry, MemberSpendable } from '../../services/entries';
+import type { Choices, Entry, WhoCanPay } from '../../services/entries';
 import { eq } from '../../utils/template';
 import { choiceClasses } from '../ui/choice-classes';
 import FormDialog from '../ui/form-dialog';
@@ -32,7 +32,7 @@ interface AddExpenseDialogSignature {
     bill?: string | null;
     /** The words of the bill it opens on: Pay ›'s (B68). */
     name?: string | null;
-    /** The money it opens from, by its Paid from value. */
+    /** The money it opens from, as a link names it: "home-given". */
     from?: string | null;
     onClose: () => void;
     /** Called once an expense is saved, and the new bill's name, if any. */
@@ -60,7 +60,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
     : 'groceries';
 
   /** Who can pay, and what each of them can spend. */
-  @tracked whoCanPay: MemberSpendable[] = [];
+  @tracked whoCanPay: WhoCanPay = { funds: [], members: [] };
   /** Whom any of them can be paid to (B99), and our bills. */
   @tracked choices: Choices = { payees: [], bills: [] };
   /** What the home still owes, for A bill. */
@@ -136,7 +136,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
           {{#if (eq this.kind "groceries")}}
             <AddGroceries
               @from={{this.from}}
-              @members={{this.whoCanPay}}
+              @members={{this.whoCanPay.members}}
               @spendableBy={{this.whoCanPay}}
               @contacts={{this.choices.payees}}
               @onRefused={{this.readAgain}}
@@ -148,7 +148,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
                 @bill={{@bill}}
                 @name={{@name}}
                 @from={{this.from}}
-                @members={{this.whoCanPay}}
+                @members={{this.whoCanPay.members}}
                 @spendableBy={{this.whoCanPay}}
                 @categories={{this.choices.bills}}
                 @contacts={{this.choices.payees}}
@@ -161,7 +161,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
           {{else if (eq this.kind "household")}}
             <BillForm
               @household={{true}}
-              @members={{this.whoCanPay}}
+              @members={{this.whoCanPay.members}}
               @spendableBy={{this.whoCanPay}}
               @categories={{this.choices.bills}}
               @contacts={{this.choices.payees}}
@@ -171,7 +171,7 @@ export default class AddExpenseDialog extends Component<AddExpenseDialogSignatur
           {{else}}
             <BillForm
               @other={{true}}
-              @members={{this.whoCanPay}}
+              @members={{this.whoCanPay.members}}
               @spendableBy={{this.whoCanPay}}
               @categories={{this.choices.bills}}
               @contacts={{this.choices.payees}}

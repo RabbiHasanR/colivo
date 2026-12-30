@@ -1650,9 +1650,9 @@ Web acceptance: `web/tests/acceptance/any-fund-test.ts` › a holder gives money
 
 ### B142 — The Give form
 
-- [x] T142.1 web integration — always three purposes; Which fund? lists the funds I hold cash of, and starts on the grocery fund for groceries, the home fund otherwise, else the first (parameterised)
-- [x] T142.2 web integration — a fund I picked stays when the purpose changes
-- [x] T142.3 web integration — "You hold no cash to give."
+- [x] T142.1 web integration — always three purposes; Which fund? lists the funds I hold cash of, and starts on the grocery fund for groceries, the home fund otherwise, else the first (parameterised) ✅
+- [x] T142.2 web integration — a fund I picked stays when the purpose changes ✅
+- [x] T142.3 web integration — "You hold no cash to give." ✅
 
 ### B143 — Giving from any fund
 
@@ -1660,7 +1660,7 @@ Web acceptance: `web/tests/acceptance/any-fund-test.ts` › a holder gives money
 - [x] T143.2 unit — more than I hold of that fund is refused (400), whatever I hold of others ✅
 - [x] T143.3 unit — someone who doesn't hold New sofa is refused (403) ✅
 - [x] T143.4 unit — a closed fund is refused (400) ✅
-- [x] T143.5 web integration — with no bill or words, the form asks and sends nothing (parameterised)
+- [x] T143.5 web integration — with no bill or words, the form asks and sends nothing (parameterised) ✅
 
 ### B144 — Money given
 
@@ -1688,21 +1688,23 @@ Web acceptance: `web/tests/acceptance/any-fund-test.ts` › a holder gives money
 - [x] T147.1 unit — a row per fund with money, every member listed, in the same number of queries however many funds ✅
 - [x] T147.2 unit — an entry's page counts its own part, and names the open funds ✅
 - [x] T147.3 integration — the answer has open funds only ✅
-- [x] T147.4 web unit — the choices, their order and words (parameterised)
-- [x] T147.5 web integration — both forms send the fund chosen (parameterised)
-- [x] T147.6 web unit — after closing or renaming a fund, Paid from is read again when next shown (parameterised)
+- [x] T147.4 web unit — the choices, their order and words (parameterised) ✅
+- [x] T147.5 web integration — both forms send the fund chosen (parameterised) ✅
+- [x] T147.6 web unit — after closing or renaming a fund, Paid from is read again when next shown (parameterised) ✅
+- [x] T147.7 web integration — a rejected expense sent again starts at the pocket once its new fund has nothing left, in both forms _(added while building)_ ✅
+- [x] T147.8 web integration — an entry's page keeps a new fund's name as it was given, "paid from New sofa" _(added while building)_ ✅
 
 ### B148 — The filter
 
 - [x] T148.1 unit — a fund keeps only what its held cash paid; Money given keeps every fund's (parameterised) ✅
 - [x] T148.2 unit — the month's `funds`: closed ones too, not those that only gave money ✅
 - [x] T148.3 integration — `source` and `fund` together are 422 ✅
-- [x] T148.4 web integration — it lists the month's funds, and one chosen stays listed in another month
+- [x] T148.4 web integration — it lists the month's funds, and one chosen stays listed in another month ✅
 
 ### B149 — Money given to you
 
-- [x] T149.1 web integration — a row per fund, its words and links (parameterised)
-- [x] T149.2 web integration — Hand over cash says "New sofa money given to you"
+- [x] T149.1 web integration — a row per fund, its words and links (parameterised) ✅
+- [x] T149.2 web integration — Hand over cash says "New sofa money given to you" ✅
 
 ### B150 — Cards
 
@@ -1715,13 +1717,13 @@ Web acceptance: `web/tests/acceptance/any-fund-test.ts` › a holder gives money
 - [x] T151.2 unit — a return, a delete, an edit and a correction are refused (400, parameterised) ✅
 - [x] T151.3 unit — the page offers none of them and says why ✅
 - [x] T151.4 integration — on two connections, a return and a close at the same moment never leave money in a closed fund ✅
-- [x] T151.5 web integration — the page shows the sentence, with no buttons
+- [x] T151.5 web integration — the page shows the sentence, with no buttons ✅
 
 ### B152 — History
 
 - [x] T152.1 unit — both funds are named, by today's name after a rename ✅
 - [x] T152.2 unit — changes kept before this group are still read (parameterised) ✅
-- [x] T152.3 web unit — the words (parameterised)
+- [x] T152.3 web unit — the words (parameterised) ✅
 
 ### B153 — To pay
 

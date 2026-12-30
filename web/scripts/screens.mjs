@@ -346,6 +346,7 @@ const MARUF = ['m3', 'Maruf'];
 const GROCERY_FUND = { id: 'f1', kind: 'grocery', name: 'Grocery fund' };
 const HOME_FUND = { id: 'f2', kind: 'home', name: 'Home fund' };
 const SOFA = { id: 'f3', kind: 'custom', name: 'New sofa' };
+const STARTING_FUNDS = [GROCERY_FUND, HOME_FUND];
 
 /** Groceries all paid from the grocery fund cash the buyer holds (group 4). */
 const FROM_THE_FUND = (amount) => ({
@@ -535,7 +536,7 @@ const ENTRY_PAGE = grocery(
         note: null,
       },
     ],
-    spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+    spendable: { funds: STARTING_FUNDS, cash: [] },
     receipt_url: RECEIPT_PHOTO,
     receipt_type: 'image/svg+xml',
   },
@@ -692,7 +693,10 @@ const CORRECTABLE_BILL = {
     bill_class: 'other',
     starting: 'household',
   },
-  spendable: { grocery_fund: '0.00', given: '500.00', home_fund: '0.00' },
+  spendable: {
+    funds: STARTING_FUNDS,
+    cash: [{ fund_id: 'f2', held: '0.00', given: '500.00' }],
+  },
 };
 
 /** Rabbi's ৳2,000 refund to Hijam by bKash, waiting for him (group 8). */
@@ -729,6 +733,7 @@ const API = {
     month: '2026-12-01',
     spent: { total: '3580.00', groceries: '3580.00', bills: '0.00' },
     payers: [HIJAM, MARUF, RABBI].map(([id, name]) => ({ id, name })),
+    funds: STARTING_FUNDS,
   },
   // Phase 5, group 12: Funds' own list, empty unless a page gives some.
   'entries/moves': {
@@ -1677,6 +1682,23 @@ const SOFA_PAGE = {
   },
 };
 
+/**
+ * Group 23: New sofa, ৳600 of it given to Maruf for curtains, who was given
+ * ৳500 of the grocery fund too.
+ */
+const ANY_FUND = {
+  ...SOFA_PAGE,
+  funds: [
+    SHOPPER_FUNDS[0],
+    SOFA_PAGE.funds[1],
+    fund(SOFA, {
+      ...SOFA_PAGE.funds[2],
+      with_shoppers: [shopper(MARUF, '600.00', { given_for: 'Curtains' })],
+      with_shoppers_total: '600.00',
+    }),
+  ],
+};
+
 /** Money given to Maruf, and his own that Hijam recorded (group 15). */
 const ASKS_MARUF = [
   moving('w5', 'give', MARUF, HIJAM, '500.00', {
@@ -1715,17 +1737,25 @@ const homeCards = (answer) =>
   );
 
 /** Who can pay, A to Z, and what each can spend, from the sample funds. */
-function spendableBy([grocery, home]) {
+function spendableBy(funds) {
   const of = (people, id) =>
     people.find((each) => each.id === id)?.can_spend ?? '0.00';
-  return [HIJAM, MARUF, RABBI].map(([id, name]) => ({
-    id,
-    name,
-    grocery_fund: of(grocery.holders, id),
-    given: of(grocery.with_shoppers, id),
-    home_fund: of(home.holders, id),
-    given_for_bills: of(home.with_shoppers, id),
-  }));
+  const cashOf = (id) =>
+    funds
+      .map((each) => ({
+        fund_id: each.id,
+        held: of(each.holders, id),
+        given: of(each.with_shoppers, id),
+      }))
+      .filter(({ held, given }) => Number(held) || Number(given));
+  return {
+    funds: funds.map(({ id, kind, name }) => ({ id, kind, name })),
+    members: [HIJAM, MARUF, RABBI].map(([id, name]) => ({
+      id,
+      name,
+      cash: cashOf(id),
+    })),
+  };
 }
 
 /** What Add expense chooses from (Phase 5, group 18): names, never phones. */
@@ -2017,7 +2047,7 @@ const PAGES = [
     loggedIn: true,
     height: 1000,
     api: ADDS,
-    select: ['[data-test-expense-paid-from]', 'home_fund'],
+    select: ['[data-test-expense-paid-from]', 'f2'],
   },
   {
     name: 'expense-mark-estimated',
@@ -2095,7 +2125,7 @@ const PAGES = [
   {
     ...asMember('expense-fund-part', '/expenses?add=groceries'),
     height: 1000,
-    select: ['[data-test-groceries-paid-from]', 'grocery_fund'],
+    select: ['[data-test-groceries-paid-from]', 'f1'],
   },
   // Phase 4, group 5: money given for groceries, on Funds, Give money and
   // Home, for the keeper who gave it and the shopper.
@@ -2143,7 +2173,10 @@ const PAGES = [
     then: '[data-test-expense-save-bill]',
   },
   {
-    ...asMember('expense-pay-given', '/expenses?add=bill&bill=bl2&from=given'),
+    ...asMember(
+      'expense-pay-given',
+      '/expenses?add=bill&bill=bl2&from=home-given',
+    ),
     height: 1000,
     api: { ...MEMBER, funds: BILL_FUNDS },
   },
@@ -2161,7 +2194,7 @@ const PAGES = [
     ...asMember('expense-given-part', '/expenses?add=groceries'),
     height: 1000,
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
-    select: ['[data-test-groceries-paid-from]', 'given'],
+    select: ['[data-test-groceries-paid-from]', 'f1-given'],
   },
   // Phase 4, group 6: Hand over cash, for a keeper and for the owner
   // moving cash between the funds; Home's home fund card and stat cards; a
@@ -2225,6 +2258,56 @@ const PAGES = [
     loggedIn: true,
     api: SOFA_PAGE,
     click: '[data-test-close-fund]',
+  },
+  // Phase 5, group 23: money from any fund, on Give money, Home, Add expense
+  // and the page of an entry a closed fund paid.
+  {
+    name: 'any-fund-give',
+    path: '/funds?move=give',
+    loggedIn: true,
+    height: 1000,
+    api: ANY_FUND,
+  },
+  {
+    name: 'any-fund-give-other',
+    path: '/funds?move=give',
+    loggedIn: true,
+    height: 1000,
+    api: ANY_FUND,
+    click: '[data-test-give-for="other"]',
+  },
+  {
+    ...asMember('any-fund-home', '/'),
+    height: 1300,
+    api: { ...MEMBER, 'entries/waiting': [], ...ANY_FUND },
+  },
+  {
+    ...asMember(
+      'any-fund-pay',
+      '/expenses?add=bill&name=Curtains&from=f3-given',
+    ),
+    height: 1100,
+    api: { ...MEMBER, ...ANY_FUND },
+  },
+  {
+    name: 'any-fund-closed',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: {
+      'entries/e1': {
+        ...ENTRY_PAGE,
+        status: 'confirmed',
+        pocket_part: '0.00',
+        shared_part: '1240.00',
+        shared_from: 'held',
+        fund: SOFA,
+        can_withdraw: false,
+        can_edit: false,
+        can_delete: false,
+        spendable: null,
+        cant_change: "New sofa is closed, so what it paid for can't change.",
+      },
+    },
   },
   {
     ...asMember('home-handing', '/'),

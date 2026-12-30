@@ -347,7 +347,7 @@ module('Integration | Component | settings/funds-page', function (hooks) {
     assert
       .dom('[data-test-close-fund-dialog] p')
       .hasText(
-        "It leaves Funds and takes no more money. Its entries stay, and its name is free again. You can't open it again.",
+        "It leaves Funds and takes no more money. Its entries stay, and its name is free again. You can't open it again. What it paid for can't be returned or changed after that.",
       );
     assert.dom('[data-test-confirm]').hasText('Close fund');
     await click('[data-test-confirm]');

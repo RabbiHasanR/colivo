@@ -135,7 +135,7 @@ module('Acceptance | new fund', function (hooks) {
 
     await click('[data-test-move-money]');
     await click('[data-test-move="hand"]');
-    await click(`[data-test-hand-from="${SOFA_ID}"]`);
+    await click(`[data-test-fund-choice="${SOFA_ID}"]`);
     await click(`[data-test-hand-where="${HOME_FUND_ID}"]`);
     await select('[data-test-hand-to]', ME_ID);
     await fillIn('[data-test-hand-amount]', '3000');

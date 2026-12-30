@@ -1,5 +1,13 @@
 import { dayMonth } from './dates';
-import { inWords, type NamedFund } from './funds';
+import {
+  fundWords,
+  givenFrom,
+  givenInAddress,
+  inWords,
+  isNone,
+  newLast,
+  type NamedFund,
+} from './funds';
 import { formatTaka } from './money';
 import { byName, firstName } from './names';
 import { methodText, paidForText, purposeText } from './payments';
@@ -29,50 +37,98 @@ export function pocketText(mine: boolean): string {
   return mine ? 'My pocket' : 'Their pocket';
 }
 
+/** What a payer can spend: the open funds, and their money of each (B147). */
+export interface Spendable {
+  funds: readonly NamedFund[];
+  /** The funds they have some of: cash they hold, and money given to them. */
+  cash: ReadonlyArray<{ fund_id: string; held: string; given: string }>;
+}
+
+/** What a member can spend of the open funds, from who can pay. */
+export const spendableOf = (
+  whoCanPay:
+    | {
+        funds: Spendable['funds'];
+        members: ReadonlyArray<{ id: string; cash: Spendable['cash'] }>;
+      }
+    | undefined,
+  memberId: string,
+): Spendable => ({
+  funds: whoCanPay?.funds ?? [],
+  cash: whoCanPay?.members.find(({ id }) => id === memberId)?.cash ?? [],
+});
+
+/** Shared money an expense can be paid from: a fund's cash, held or given. */
+interface Source {
+  /** What Paid from calls it: the fund's id, or that with "-given". */
+  value: string;
+  /** What a link that opens the form calls it: "grocery", "home-given". */
+  link: string;
+  name: string;
+  amount: string;
+}
+
 /**
- * What a buyer can spend of each shared source, by its value:
- * grocery_fund, given, home_fund.
+ * The shared money a payer can choose (Phase 5, B147): the grocery fund and
+ * the home fund, whatever they hold, each new fund they hold cash of, then
+ * the money given to them from each fund.
  */
-export type Spendable = Record<string, string | undefined>;
+function sourcesOf({ funds, cash }: Spendable): Source[] {
+  const of = (fund: NamedFund) =>
+    cash.find(({ fund_id }) => fund_id === fund.id);
+  const held = funds
+    .map((fund) => ({
+      value: fund.id,
+      link: fund.kind,
+      name: sourceWords(fund, false),
+      amount: of(fund)?.held ?? '0',
+    }))
+    .filter(({ link, amount }) => link !== 'custom' || !isNone(amount));
+  const given = funds
+    .map((fund) => ({
+      value: givenFrom(fund.id),
+      link: givenInAddress(fund),
+      name: sourceWords(fund, true),
+      amount: of(fund)?.given ?? '0',
+    }))
+    .filter(({ amount }) => !isNone(amount));
+  return [...held, ...given];
+}
 
-/** Shared money an expense can be paid from. */
-type Source = { value: string; name: string };
-
-/** What pays for groceries, beside the pocket (Phase 4: B19, B27, B33). */
-export const GROCERY_SOURCES: Source[] = [
-  { value: 'grocery_fund', name: 'Grocery fund' },
-  { value: 'given', name: 'Grocery money given' },
-  { value: 'home_fund', name: 'Home fund' },
-];
-
-/** What pays bills and household things: never the grocery fund (B61). */
-export const BILL_SOURCES: Source[] = [
-  { value: 'home_fund', name: 'Home fund' },
-  { value: 'given', name: 'Money given for bills' },
-];
+/** What a payer can spend of the source chosen in Paid from. */
+export const canSpendFrom = (
+  source: string,
+  spendable: Spendable,
+): string | undefined =>
+  sourcesOf(spendable).find(({ value }) => value === source)?.amount;
 
 /**
  * Paid from's choices for a payer: their pocket, then the shared money it
- * may be, with what they can spend of each. A fund with nothing to spend is
- * listed but can't be chosen (Phase 4, B59); money given is listed while
- * some is left.
+ * may be, with what they can spend of each. One with nothing to spend is
+ * listed but can't be chosen (Phase 4, B59).
  */
 export function paidFromOptions(
   mine: boolean,
   spendable: Spendable,
-  sources: readonly Source[],
-): Array<{ value: string; label: string; disabled?: boolean }> {
-  const canSpend = (value: string) => Number(spendable[value] ?? 0) > 0;
+): Array<{ value: string; label: string; link?: string; disabled?: boolean }> {
   return [
     { value: 'pocket', label: pocketText(mine) },
-    ...sources
-      .filter(({ value }) => value !== 'given' || canSpend(value))
-      .map(({ value, name }) =>
-        canSpend(value)
-          ? { value, label: `${name} (${formatTaka(spendable[value] ?? '0')})` }
-          : { value, label: `${name} (৳0 to spend)`, disabled: true },
-      ),
+    ...sourcesOf(spendable).map(({ value, link, name, amount }) =>
+      isNone(amount)
+        ? { value, link, label: `${name} (৳0 to spend)`, disabled: true }
+        : { value, link, label: `${name} (${formatTaka(amount)})` },
+    ),
   ];
+}
+
+/** Paid from as the API is sent it: whose money, and its fund (B144, B145). */
+export function paidFromFields(source: string): {
+  paid_from: 'pocket' | 'held' | 'given';
+  fund_id?: string;
+} {
+  if (source === 'pocket') return { paid_from: 'pocket' };
+  const [fund_id = '', given] = source.split(/-(?=given$)/);
+  return { paid_from: given ? 'given' : 'held', fund_id };
 }
 
 /**
@@ -81,9 +137,11 @@ export function paidFromOptions(
  */
 export function startingSource(
   from: string | null | undefined,
-  choices: ReadonlyArray<{ value: string; disabled?: boolean }>,
+  choices: ReturnType<typeof paidFromOptions>,
 ): string {
-  const start = choices.find((each) => each.value === from && !each.disabled);
+  const isAsked = ({ value, link }: { value: string; link?: string }) =>
+    value === from || link === from;
+  const start = choices.find((each) => isAsked(each) && !each.disabled);
   return start?.value ?? 'pocket';
 }
 
@@ -242,9 +300,10 @@ export function waitingText(entry: {
     return `${name} put ${amount} in ${inWords(entry.fund)}`;
   }
   if (entry.kind === 'handover' && entry.shared_from === 'given') {
-    const money =
-      entry.fund?.kind === 'home' ? 'home fund money' : 'grocery money';
-    return `${name} hands back ${amount} of ${money}`;
+    const { fund } = entry;
+    const whose =
+      fund?.kind === 'grocery' ? 'grocery' : fund && fundWords(fund);
+    return `${name} hands back ${amount} of ${whose} money`;
   }
   if (entry.kind === 'handover' && entry.to_fund) {
     return `${name} moves ${amount} from ${inWords(entry.fund)} to ${inWords(entry.to_fund)}`;
@@ -334,15 +393,14 @@ interface Row {
 }
 
 /**
- * Where an entry's money came from, as the Source filter and Paid from
- * name it: the buyer's pocket when all of it did (B1), else the grocery money given to them
- * (B27), or the cash they hold of the home fund (B33) or the grocery fund
- * (B19).
+ * Where an entry's money came from, as Paid from calls it: the payer's
+ * pocket when all of it did (B1), else its fund's id, or that with "-given"
+ * for money given to them (Phase 5, B147).
  */
 export function sourceOf(entry: Row): string {
-  if (entry.pocket_part === entry.amount) return 'pocket';
-  if (entry.shared_from === 'given') return 'given';
-  return entry.fund?.kind === 'home' ? 'home_fund' : 'grocery_fund';
+  const { fund } = entry;
+  if (entry.pocket_part === entry.amount || !fund) return 'pocket';
+  return entry.shared_from === 'given' ? givenFrom(fund.id) : fund.id;
 }
 
 /** Some of it came from the payer's own pocket. */
@@ -350,21 +408,40 @@ export function hasPocketPart(entry: { pocket_part: string }): boolean {
   return Number(entry.pocket_part) > 0;
 }
 
-/** Paid from, by an entry's shared source. */
-const SOURCE_WORDS: Record<string, string> = {
-  grocery_fund: 'Grocery fund',
-  given: 'Grocery money given',
-  home_fund: 'Home fund',
-};
+/** A fund's money in Paid from: "Home fund", "New sofa money given". */
+const sourceWords = ({ name }: NamedFund, given: boolean): string =>
+  given ? `${name} money given` : name;
 
-/** The Source filter's choices (B6); money given is for groceries or bills. */
-export const SOURCE_FILTERS = [
+/** Paid from's choices on Expenses that aren't a fund. */
+const ANY_FUND = [
   { value: '', label: 'Any source' },
   { value: 'pocket', label: 'Own pocket' },
-  { value: 'grocery_fund', label: 'Grocery fund' },
   { value: 'given', label: 'Money given' },
-  { value: 'home_fund', label: 'Home fund' },
 ];
+
+/**
+ * Paid from's choices on Expenses (B6; Phase 5, B148): the pocket, money given
+ * from any fund, then these funds, once each: the grocery fund, the home fund,
+ * then the new ones A to Z.
+ */
+export function sourceFilters(
+  funds: readonly NamedFund[],
+): Array<{ value: string; label: string }> {
+  const once = [...new Map(funds.map((fund) => [fund.id, fund])).values()];
+  const inOrder = once.sort((a, b) => a.kind.localeCompare(b.kind));
+  return [
+    ...ANY_FUND,
+    ...newLast(inOrder).map(({ id, name }) => ({ value: id, label: name })),
+  ];
+}
+
+/** What the API is asked for: whose money, or a fund's cash held (B148). */
+export const sourceQuery = (
+  source: string,
+): { source?: string; fund?: string } =>
+  ANY_FUND.some(({ value }) => value === source)
+    ? { source }
+    : { fund: source };
 
 /** The Expenses filters (B6); '' is any. */
 export interface EntryFilters {
@@ -418,6 +495,12 @@ export function rowsOn<T extends Row & { kind: string }>(
   return filterEntries(onTab, filters);
 }
 
+/** Whether an entry was paid from what the filter says (Phase 5, B148). */
+const isFrom = (entry: Row, source: string): boolean =>
+  source === 'given'
+    ? entry.shared_from === 'given'
+    : sourceOf(entry) === source;
+
 /** The rows the filters keep, in their order (B6). */
 export function filterEntries<T extends Row>(
   entries: readonly T[],
@@ -426,7 +509,7 @@ export function filterEntries<T extends Row>(
   return entries.filter(
     (entry) =>
       (!filters.member || entry.member.id === filters.member) &&
-      (!filters.source || sourceOf(entry) === filters.source) &&
+      (!filters.source || isFrom(entry, filters.source)) &&
       (!filters.status || entry.status === filters.status),
   );
 }
@@ -443,20 +526,16 @@ export function notCountedText(status: string): string | undefined {
   return NOT_COUNTED[status];
 }
 
-/** A shared source's words; money given for a bill is the home fund's. */
-function sourceWords(source: string, fund: NamedFund | null): string {
-  if (source === 'given' && fund?.kind === 'home') {
-    return 'Home fund money given';
-  }
-  return SOURCE_WORDS[source] ?? source;
-}
-
-/** A row's Paid from, for the person looking (B6, B19; Phase 5 B24). */
+/** A row's Paid from, for the person looking (B6, B19; Phase 5 B24, B147). */
 export function paidFromText(entry: Row, myId: string): string {
-  const source = sourceOf(entry);
-  if (source === 'pocket') return pocketText(entry.member.id === myId);
-  const words = sourceWords(source, entry.fund);
-  return hasPocketPart(entry) ? `${words} + pocket` : words;
+  return paidFromWords(
+    {
+      paid_from: entry.shared_from,
+      fund: entry.fund,
+      with_pocket: hasPocketPart(entry),
+    },
+    entry.member.id === myId,
+  );
 }
 
 /** What one source paid of an entry (B57). */
@@ -474,7 +553,6 @@ export function paidParts(
   entry: Row & { member: { name: string }; shared_part: string },
   myId: string,
 ): PaidPart[] {
-  const source = sourceOf(entry);
   const pocket = {
     source:
       entry.member.id === myId
@@ -482,9 +560,9 @@ export function paidParts(
         : `${firstName(entry.member.name)}'s pocket`,
     amount: entry.pocket_part,
   };
-  if (source === 'pocket') return [pocket];
+  if (!entry.fund) return [pocket];
   const shared = {
-    source: sourceWords(source, entry.fund),
+    source: sourceWords(entry.fund, entry.shared_from === 'given'),
     amount: entry.shared_part,
   };
   return hasPocketPart(entry) ? [shared, pocket] : [shared];
@@ -570,19 +648,28 @@ export function expenseType(entry: {
     : { label: 'Bill', tone: 'blue' };
 }
 
+/** What an expense was paid from: whose money, and its fund (B152). */
+interface PaidFrom {
+  paid_from: string | null;
+  fund: NamedFund | null;
+  with_pocket: boolean;
+}
+
+/** One side of a changed field: words, priced items or Paid from. */
+type ChangeValue =
+  string | ReadonlyArray<{ name: string; price: string }> | PaidFrom | null;
+
 /** A history row as these helpers read it (`HistoryOut`). */
 interface HistoryRow {
   action: string;
   changes: ReadonlyArray<{
     field: string;
-    old: string | ReadonlyArray<{ name: string; price: string }> | null;
-    new: string | ReadonlyArray<{ name: string; price: string }> | null;
+    old: ChangeValue;
+    new: ChangeValue;
   }>;
   reason?: string | null;
   note?: string | null;
 }
-
-type ChangeValue = HistoryRow['changes'][number]['old'];
 
 /** What happened, for every row but an edit. */
 const ACTION_WORDS: Record<string, string> = {
@@ -609,20 +696,21 @@ const FIELD_WORDS: Record<string, string> = {
   bill_category: 'Bill',
 };
 
-/** Paid from as rows say it: "My pocket", "Grocery fund + pocket" (B6). */
+/** Paid from as rows say it: "My pocket", "New sofa + pocket" (B6). */
 function paidFromWords(
-  value: string,
+  { paid_from, fund, with_pocket }: PaidFrom,
   mine: boolean,
-  fund: NamedFund | null,
 ): string {
-  const [source = '', pocket] = value.split('+');
-  if (source === 'pocket') return pocketText(mine);
-  const words = sourceWords(source, fund);
-  return pocket ? `${words} + pocket` : words;
+  if (!fund) return pocketText(mine);
+  const words = sourceWords(fund, paid_from === 'given');
+  return with_pocket ? `${words} + pocket` : words;
 }
 
 /** One side of an edited field, or "—" for none. */
-function valueText(field: string, value: ChangeValue): string {
+function valueText(field: string, value: ChangeValue, mine: boolean): string {
+  if (value !== null && typeof value === 'object' && 'paid_from' in value) {
+    return paidFromWords(value, mine);
+  }
   if (value === null || value.length === 0) return '—';
   if (typeof value !== 'string') {
     return value
@@ -642,7 +730,7 @@ function itemsSide(
   side: 'old' | 'new',
 ): string {
   const values = changes
-    .map((change) => valueText(change.field, change[side]))
+    .map((change) => valueText(change.field, change[side], false))
     .filter((text) => text !== '—');
   return values.join(', ') || '—';
 }
@@ -651,14 +739,9 @@ function itemsSide(
  * A history row's Change cell (B40): what happened, or for an edit each
  * field "old → new" in the form's order, "Amount ৳1,420 → ৳1,240"; items
  * written out and priced items read as one "Items" change. `mine`: the
- * entry's buyer is the person looking (Paid from's "My pocket"); `fund`:
- * the entry's, so money given for a bill reads as the home fund's.
+ * entry's buyer is the person looking (Paid from's "My pocket").
  */
-export function historyText(
-  row: HistoryRow,
-  mine: boolean,
-  fund: NamedFund | null = null,
-): string {
+export function historyText(row: HistoryRow, mine: boolean): string {
   const edited = ['edited', 'sent_again', 'corrected'].includes(row.action);
   if (!edited) return ACTION_WORDS[row.action] ?? row.action;
   const isItems = (field: string) => field === 'items' || field === 'lines';
@@ -674,9 +757,7 @@ export function historyText(
     } else {
       const words = FIELD_WORDS[change.field] ?? change.field;
       const side = (value: ChangeValue): string =>
-        change.field === 'paid_from' && typeof value === 'string'
-          ? paidFromWords(value, mine, fund)
-          : valueText(change.field, value);
+        valueText(change.field, value, mine);
       pieces.push(`${words} ${side(change.old)} → ${side(change.new)}`);
     }
   }
@@ -845,12 +926,13 @@ export function reasonCheck(
 export const KEEPS_SOURCE_HINT =
   'A correction keeps this. A new amount changes only the pocket part.';
 
-/** The shared part's label, by Paid from's source. */
-export const PART_LABELS: Record<string, string> = {
-  grocery_fund: 'From the grocery fund (৳)',
-  given: 'From the money given (৳)',
-  home_fund: 'From the home fund (৳)',
-};
+/** The shared part's label: "From New sofa (৳)", "From the money given (৳)". */
+export function partLabel(source: string, funds: readonly NamedFund[]): string {
+  const { paid_from, fund_id } = paidFromFields(source);
+  const fund = funds.find(({ id }) => id === fund_id) ?? null;
+  const from = paid_from === 'given' ? 'the money given' : inWords(fund);
+  return `From ${from} (৳)`;
+}
 
 /** A return's reasons, in the design's order (WebReturn.html; Phase 5, B34). */
 export const RETURN_REASONS = [

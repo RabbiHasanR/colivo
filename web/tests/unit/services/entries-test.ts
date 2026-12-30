@@ -35,6 +35,7 @@ import { ApiError } from 'colivo-web/utils/api-error';
 import { todayIn } from 'colivo-web/utils/dates';
 import { DEFAULT_TIME_ZONE } from 'colivo-web/utils/months';
 import {
+  cashOf,
   ENTRY_ID,
   HIJAM,
   ME_ID,
@@ -73,6 +74,7 @@ import {
   saveHandoverApi,
   monthSummary,
   spendableApi,
+  whoCanPay,
   spends,
   spent,
   summaryApi,
@@ -377,7 +379,9 @@ module('Unit | Service | entries', function (hooks) {
       'saving fund groceries',
       fromTheFund,
       (service: EntriesService) =>
-        service.saveGroceries(groceries({ paid_from: 'grocery_fund' })),
+        service.saveGroceries(
+          groceries({ paid_from: 'held', fund_id: GROCERY_FUND_ID }),
+        ),
       'POST entries/groceries',
       ['GET funds'],
     ],
@@ -520,11 +524,11 @@ module('Unit | Service | entries', function (hooks) {
     // THEN  only the give is sent; then what each can spend is read again:
     //       Shusil ৳1,500, and Maruf nothing until he confirms it
     const log = requestLog();
-    const now = [spends(SHUSIL, { grocery_fund: '1500.00' })];
+    const now = [spends(SHUSIL, cashOf(GROCERY_FUND, { held: '1500.00' }))];
     worker.use(
       log.handler,
       entriesApi(),
-      spendableApi([spends(SHUSIL, { grocery_fund: '2000.00' })]),
+      spendableApi([spends(SHUSIL, cashOf(GROCERY_FUND, { held: '2000.00' }))]),
       saveGiveApi((fields) => {
         worker.use(log.handler, spendableApi(now));
         return {
@@ -547,7 +551,7 @@ module('Unit | Service | entries', function (hooks) {
     });
 
     assert.deepEqual(await log.sent(), ['POST entries/give']);
-    assert.deepEqual(await entries.spendableBy(), now);
+    assert.deepEqual(await entries.spendableBy(), whoCanPay(now));
   });
 
   const fromFund = { shared_from: 'held', pocket_part: '0.00' } as const;
@@ -560,7 +564,9 @@ module('Unit | Service | entries', function (hooks) {
     [
       'groceries from a fund',
       (entries) =>
-        entries.saveGroceries(groceries({ paid_from: 'grocery_fund' })),
+        entries.saveGroceries(
+          groceries({ paid_from: 'held', fund_id: GROCERY_FUND_ID }),
+        ),
       ['GET entries/spendable'],
     ],
     [
@@ -571,7 +577,8 @@ module('Unit | Service | entries', function (hooks) {
           bill_id: COOK_BILL_ID,
           occurred_on: '2026-12-12',
           amount: '450',
-          paid_from: 'home_fund',
+          paid_from: 'held',
+          fund_id: HOME_FUND_ID,
           with_pocket: true,
           receipt_id: RECEIPT_ID,
         }),
@@ -593,7 +600,9 @@ module('Unit | Service | entries', function (hooks) {
       const log = requestLog();
       worker.use(
         log.handler,
-        spendableApi([spends(SHUSIL, { grocery_fund: '2000.00' })]),
+        spendableApi([
+          spends(SHUSIL, cashOf(GROCERY_FUND, { held: '2000.00' })),
+        ]),
         saveGroceriesApi(({ paid_from }) =>
           paid_from === 'pocket'
             ? entry()
@@ -1992,7 +2001,9 @@ module('Unit | Service | entries', function (hooks) {
     [
       'groceries were paid from a fund',
       (entries: EntriesService) =>
-        entries.saveGroceries(groceries({ paid_from: 'grocery_fund' })),
+        entries.saveGroceries(
+          groceries({ paid_from: 'held', fund_id: GROCERY_FUND_ID }),
+        ),
       ['GET entries/moves'],
     ],
     [

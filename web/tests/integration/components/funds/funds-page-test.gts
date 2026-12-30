@@ -690,17 +690,17 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     assert.dom('[data-test-entry="put"]').includesText('New sofa');
   });
 
-  test('a card says what was moved between funds, and one the home made has no Spent', async function (assert) {
+  test('a card says what was spent and moved between funds, one the home made too', async function (assert) {
     // GIVEN in December ৳500 left the home fund for New sofa, whose ৳3,000
-    //       came by moves; nothing was moved in or out of the grocery fund
+    //       came by moves, ৳600 of it spent; nothing was moved in or out of the grocery fund
     // WHEN  Funds shows
     // THEN  the home fund says "Moved out ৳500", New sofa "Moved in ৳3,000"
-    //       with no Spent, and the grocery fund neither
+    //       and "Spent ৳600", and the grocery fund neither
     this.owner.lookup('service:entries').moves = movesMonth({
       totals: [
         fundTotals(GROCERY_FUND_ID, { put_in: '6000.00' }),
         fundTotals(HOME_FUND_ID, { put_in: '5000.00', moved: '-500.00' }),
-        fundTotals(SOFA_ID, { moved: '3000.00' }),
+        fundTotals(SOFA_ID, { moved: '3000.00', spent: '600.00' }),
       ],
     });
     this.owner.lookup('service:funds').shown = [
@@ -714,7 +714,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     assert.deepEqual(texts('[data-test-fund-moved]'), [
       'In ৳5,000 · Spent ৳0 · Refunded ৳0 · Moved out ৳500',
       'In ৳6,000 · Spent ৳0 · Refunded ৳0',
-      'In ৳0 · Refunded ৳0 · Moved in ৳3,000',
+      'In ৳0 · Spent ৳600 · Refunded ৳0 · Moved in ৳3,000',
     ]);
   });
 });

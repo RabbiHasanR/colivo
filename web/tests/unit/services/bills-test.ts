@@ -87,7 +87,7 @@ module('Unit | Service | bills', function (hooks) {
       'groceries paid from the home fund',
       (lookup) =>
         (lookup('service:entries') as EntriesService).saveGroceries(
-          groceries({ paid_from: 'home_fund' }),
+          groceries({ paid_from: 'held', fund_id: HOME_FUND_ID }),
         ),
     ],
     [

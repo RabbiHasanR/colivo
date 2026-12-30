@@ -6277,13 +6277,34 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/PaidFrom"
+                  "enum": [
+                    "pocket",
+                    "given"
+                  ],
+                  "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ],
               "title": "Source"
+            }
+          },
+          {
+            "name": "fund",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fund"
             }
           },
           {
@@ -6356,7 +6377,7 @@
           "Ledger"
         ],
         "summary": "Spendable By",
-        "description": "Who can pay and what each can spend now, for Add expense (B60, B89).",
+        "description": "Who can pay and what each can spend now, for Add expense (B60, B147).",
         "operationId": "spendable_by_api_v1_entries_spendable_get",
         "parameters": [
           {
@@ -6383,12 +6404,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/MemberSpendableOut"
-                  },
-                  "title": "Response Spendable By Api V1 Entries Spendable Get",
-                  "$ref": "#/components/schemas/StandardResponse_list_MemberSpendableOut__"
+                  "$ref": "#/components/schemas/StandardResponse_WhoCanPayOut_"
                 }
               }
             }
@@ -8223,6 +8239,18 @@
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
           },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
           "with_pocket": {
             "type": "boolean",
             "title": "With Pocket",
@@ -8834,6 +8862,18 @@
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
           },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
           "with_pocket": {
             "type": "boolean",
             "title": "With Pocket",
@@ -8963,6 +9003,18 @@
           },
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
           },
           "with_pocket": {
             "type": "boolean",
@@ -9254,6 +9306,9 @@
                 "type": "array"
               },
               {
+                "$ref": "#/components/schemas/PaidFromOut"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -9269,6 +9324,9 @@
                   "$ref": "#/components/schemas/LineOut"
                 },
                 "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/PaidFromOut"
               },
               {
                 "type": "null"
@@ -10830,6 +10888,17 @@
             "title": "Can Correct",
             "default": false
           },
+          "cant_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cant Change"
+          },
           "replaced_by": {
             "anyOf": [
               {
@@ -11146,6 +11215,31 @@
         ],
         "title": "EntryStatus",
         "description": "Where an entry is: only `confirmed` counts (FR-75)."
+      },
+      "FundCashOut": {
+        "properties": {
+          "fund_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Fund Id"
+          },
+          "held": {
+            "type": "string",
+            "title": "Held"
+          },
+          "given": {
+            "type": "string",
+            "title": "Given"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fund_id",
+          "held",
+          "given"
+        ],
+        "title": "FundCashOut",
+        "description": "What a payer can spend of one fund: held, and given to them (B144, B145)."
       },
       "FundHolderOut": {
         "properties": {
@@ -11743,7 +11837,7 @@
           "amount"
         ],
         "title": "GiveIn",
-        "description": "Money a holder gives a member from the cash they hold (FR-69, FR-71).\n\nFrom the grocery fund for groceries; from the home fund for a bill the\nhome owes or anything else, in the giver's own words (Phase 5, B67)."
+        "description": "Money a holder gives a member from the cash they hold (FR-69, FR-71).\n\nAny fund's, for a bill the home owes, for something else in the giver's own\nwords, or naming nothing, for groceries (Phase 5, B143)."
       },
       "GridAwayOut": {
         "properties": {
@@ -11970,6 +12064,18 @@
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
           },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
           "with_pocket": {
             "type": "boolean",
             "title": "With Pocket",
@@ -12100,6 +12206,18 @@
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
           },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
           "with_pocket": {
             "type": "boolean",
             "title": "With Pocket",
@@ -12229,6 +12347,18 @@
           },
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
           },
           "with_pocket": {
             "type": "boolean",
@@ -14730,34 +14860,22 @@
             "type": "string",
             "title": "Name"
           },
-          "grocery_fund": {
-            "type": "string",
-            "title": "Grocery Fund"
-          },
-          "given": {
-            "type": "string",
-            "title": "Given"
-          },
-          "home_fund": {
-            "type": "string",
-            "title": "Home Fund"
-          },
-          "given_for_bills": {
-            "type": "string",
-            "title": "Given For Bills"
+          "cash": {
+            "items": {
+              "$ref": "#/components/schemas/FundCashOut"
+            },
+            "type": "array",
+            "title": "Cash"
           }
         },
         "type": "object",
         "required": [
           "id",
           "name",
-          "grocery_fund",
-          "given",
-          "home_fund",
-          "given_for_bills"
+          "cash"
         ],
         "title": "MemberSpendableOut",
-        "description": "Someone who can pay, and what they can spend of each shared source (B60).\n\nCash locked in a handover isn't counted."
+        "description": "Someone who can pay, and what they can spend (B60; Phase 5, B147)."
       },
       "MemberUpdateIn": {
         "properties": {
@@ -15059,12 +15177,40 @@
         "type": "string",
         "enum": [
           "pocket",
-          "grocery_fund",
-          "given",
-          "home_fund"
+          "held",
+          "given"
         ],
         "title": "PaidFrom",
-        "description": "Where groceries were paid from."
+        "description": "Whose money paid an expense: the last two are a fund's (Phase 5, B145)."
+      },
+      "PaidFromOut": {
+        "properties": {
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paid_from",
+          "fund",
+          "with_pocket"
+        ],
+        "title": "PaidFromOut",
+        "description": "What an expense was paid from, before or after a change (Phase 5, B152)."
       },
       "PaidOut": {
         "properties": {
@@ -16645,6 +16791,17 @@
             "title": "Can Correct",
             "default": false
           },
+          "cant_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cant Change"
+          },
           "replaced_by": {
             "anyOf": [
               {
@@ -17076,27 +17233,28 @@
       },
       "SpendableOut": {
         "properties": {
-          "grocery_fund": {
-            "type": "string",
-            "title": "Grocery Fund"
+          "funds": {
+            "items": {
+              "$ref": "#/components/schemas/FundRef"
+            },
+            "type": "array",
+            "title": "Funds"
           },
-          "given": {
-            "type": "string",
-            "title": "Given"
-          },
-          "home_fund": {
-            "type": "string",
-            "title": "Home Fund"
+          "cash": {
+            "items": {
+              "$ref": "#/components/schemas/FundCashOut"
+            },
+            "type": "array",
+            "title": "Cash"
           }
         },
         "type": "object",
         "required": [
-          "grocery_fund",
-          "given",
-          "home_fund"
+          "funds",
+          "cash"
         ],
         "title": "SpendableOut",
-        "description": "What a buyer can spend of each shared source on groceries they edit (B41).\n\nThe groceries' own shared part counts as not spent."
+        "description": "What a payer can spend on an expense they change (B41; Phase 5, B147).\n\nThe expense's own shared part counts as not spent."
       },
       "SpentOut": {
         "properties": {
@@ -19036,6 +19194,48 @@
         ],
         "title": "StandardResponse[UploadOut]"
       },
+      "StandardResponse_WhoCanPayOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WhoCanPayOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[WhoCanPayOut]"
+      },
       "StandardResponse_list_AwayOut__": {
         "properties": {
           "success": {
@@ -19450,52 +19650,6 @@
         ],
         "title": "StandardResponse[list[MealSessionOut]]"
       },
-      "StandardResponse_list_MemberSpendableOut__": {
-        "properties": {
-          "success": {
-            "type": "boolean",
-            "title": "Success"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "data": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/MemberSpendableOut"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Data"
-          },
-          "errors": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Errors"
-          }
-        },
-        "type": "object",
-        "required": [
-          "success",
-          "message"
-        ],
-        "title": "StandardResponse[list[MemberSpendableOut]]"
-      },
       "StandardResponse_list_PlannedOut__": {
         "properties": {
           "success": {
@@ -19768,6 +19922,13 @@
             },
             "type": "array",
             "title": "Payers"
+          },
+          "funds": {
+            "items": {
+              "$ref": "#/components/schemas/FundRef"
+            },
+            "type": "array",
+            "title": "Funds"
           }
         },
         "type": "object",
@@ -19775,7 +19936,8 @@
           "month",
           "spent",
           "to_pay",
-          "payers"
+          "payers",
+          "funds"
         ],
         "title": "SummaryOut",
         "description": "Expenses' cards, and who its Who paid filter lists (Phase 5, B84)."
@@ -20504,6 +20666,31 @@
         ],
         "title": "WaitingRowOut",
         "description": "A row that waits, among a fund's (Phase 5, B118)."
+      },
+      "WhoCanPayOut": {
+        "properties": {
+          "funds": {
+            "items": {
+              "$ref": "#/components/schemas/FundRef"
+            },
+            "type": "array",
+            "title": "Funds"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberSpendableOut"
+            },
+            "type": "array",
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "funds",
+          "members"
+        ],
+        "title": "WhoCanPayOut",
+        "description": "Who can pay an expense, and from what (Phase 5, B147)."
       },
       "WrittenMealOut": {
         "properties": {

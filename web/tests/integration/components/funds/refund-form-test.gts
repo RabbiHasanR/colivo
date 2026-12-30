@@ -62,7 +62,7 @@ module('Integration | Component | funds/refund-form', function (hooks) {
       'Shusil',
     ]);
     assert
-      .dom(`[data-test-refund-fund="${HOME_FUND_ID}"]`)
+      .dom(`[data-test-fund-choice="${HOME_FUND_ID}"]`)
       .hasText('Home fund · you hold ৳3,120');
     assert
       .dom('[data-test-refund-hint]')
@@ -142,8 +142,8 @@ module('Integration | Component | funds/refund-form', function (hooks) {
         </template>,
       );
 
-      assert.deepEqual(texts('[data-test-refund-fund]'), [...listed]);
-      assert.dom(`[data-test-refund-fund="${chosen}"] input`).isChecked();
+      assert.deepEqual(texts('[data-test-fund-choice]'), [...listed]);
+      assert.dom(`[data-test-fund-choice="${chosen}"] input`).isChecked();
     });
   }
 
@@ -160,7 +160,7 @@ module('Integration | Component | funds/refund-form', function (hooks) {
       <template><RefundForm @funds={{funds}} @members={{PEOPLE}} /></template>,
     );
 
-    await click(`[data-test-refund-fund="${GROCERY_FUND_ID}"]`);
+    await click(`[data-test-fund-choice="${GROCERY_FUND_ID}"]`);
 
     assert
       .dom('[data-test-refund-hint]')

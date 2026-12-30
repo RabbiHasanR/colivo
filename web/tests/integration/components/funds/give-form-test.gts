@@ -28,9 +28,11 @@ import {
   MARUF,
   PEOPLE,
   SHUSIL,
+  SOFA_ID,
   groceryFund,
   holder,
   homeFund,
+  newSofa,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -92,30 +94,161 @@ module('Integration | Component | funds/give-form', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks, billsToPayApi(toPay));
 
-  const keepers = [
-    // [who, their role, what they give for]
-    [owner, 'owner', ['Groceries', 'A bill', 'Something else']],
-    [SHUSIL, 'member', ['Groceries']],
-    [MARUF, 'member', ['A bill', 'Something else']],
+  const sofa = newSofa({ holders: [holder(owner, '900.00', 'owner')] });
+  const sofaOnly = newSofa({ holders: [holder(SHUSIL, '900.00')] });
+  const starts = [
+    // [who gives, the home's funds, the funds listed, for groceries, a bill
+    //  and something else]
+    [
+      'the owner, who holds them all',
+      owner,
+      [...funds, sofa],
+      [
+        'Grocery fund · you hold ৳500',
+        'Home fund · you hold ৳3,000',
+        'New sofa · you hold ৳900',
+      ],
+      [GROCERY_FUND_ID, HOME_FUND_ID, HOME_FUND_ID],
+    ],
+    [
+      'a home fund keeper',
+      MARUF,
+      [...funds, sofa],
+      ['Home fund · you hold ৳1,000'],
+      [HOME_FUND_ID, HOME_FUND_ID, HOME_FUND_ID],
+    ],
+    [
+      "a new fund's keeper",
+      SHUSIL,
+      [groceryFund(), homeFund(), sofaOnly],
+      ['New sofa · you hold ৳900'],
+      [SOFA_ID, SOFA_ID, SOFA_ID],
+    ],
   ] as const;
-  for (const [person, role, purposes] of keepers) {
-    test(`${person.name} gives money for ${purposes.join(', ')}`, async function (assert) {
-      // GIVEN Rabbi (owner) holds both funds, Shusil keeps the grocery fund
-      //       and Maruf the home fund
-      // WHEN  ${person.name} opens Give money
-      // THEN  What is it for? offers what the funds they hold are for,
-      //       starting on the first
-      this.owner.lookup('service:session').me = me(role, {
-        id: person.id,
-        name: person.name,
-      });
+  for (const [who, person, all, listed, starting] of starts) {
+    test(`Which fund? lists the funds I hold cash of, and starts by what it is for: ${who}`, async function (assert) {
+      // GIVEN ${who}
+      // WHEN  they open Give money, and choose each purpose in turn
+      // THEN  What is it for? always offers three, starting on Groceries;
+      //       Which fund? lists the funds they hold cash of, starting on the
+      //       grocery fund for groceries and on the home fund otherwise, if
+      //       they hold cash of it, else on the first
+      this.owner.lookup('service:session').me = me(
+        person === owner ? 'owner' : 'member',
+        { id: person.id, name: person.name },
+      );
+      const homeFunds = [...all];
+      await render(
+        <template>
+          <GiveForm @funds={{homeFunds}} @members={{PEOPLE}} />
+        </template>,
+      );
+      assert.deepEqual(texts('[data-test-give-for]'), [
+        'Groceries',
+        'A bill',
+        'Something else',
+      ]);
+      assert.dom('[data-test-give-for="groceries"] input').isChecked();
+      assert.deepEqual(texts('[data-test-fund-choice]'), [...listed]);
 
+      const chosen: string[] = [];
+      for (const purpose of ['groceries', 'bill', 'other']) {
+        await click(`[data-test-give-for="${purpose}"]`);
+        const input = find('[data-test-fund-choice] input:checked');
+        chosen.push((input as HTMLInputElement).value);
+      }
+
+      assert.deepEqual(chosen, [...starting]);
+    });
+  }
+
+  test('a fund I picked stays when I change what it is for', async function (assert) {
+    // GIVEN Rabbi (owner) holds the grocery fund, the home fund and New sofa
+    // WHEN  he picks New sofa for groceries, then says it is for a bill
+    // THEN  Which fund? is still New sofa
+    const all = [...funds, sofa];
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+    await render(
+      <template><GiveForm @funds={{all}} @members={{PEOPLE}} /></template>,
+    );
+
+    await click(`[data-test-fund-choice="${SOFA_ID}"]`);
+    await click('[data-test-give-for="bill"]');
+
+    assert.dom(`[data-test-fund-choice="${SOFA_ID}"] input`).isChecked();
+  });
+
+  test('with no cash of any fund, Give money says so', async function (assert) {
+    // GIVEN Shusil keeps the grocery fund, with ৳0 of it
+    // WHEN  he opens Give money
+    // THEN  it says he holds no cash to give, with no form
+    const empty = [groceryFund({ holders: [holder(SHUSIL)] }), homeFund()];
+    this.owner.lookup('service:session').me = me('member', {
+      id: SHUSIL.id,
+      name: SHUSIL.name,
+    });
+
+    await render(
+      <template><GiveForm @funds={{empty}} @members={{PEOPLE}} /></template>,
+    );
+
+    assert
+      .dom('[data-test-no-cash-to-give]')
+      .hasText('You hold no cash to give.');
+    assert.dom('[data-test-give-form]').doesNotExist();
+  });
+
+  const unsaid = [
+    // [what isn't said, the steps up to it, the field, what it asks]
+    [
+      'which bill',
+      async () => {
+        await click('[data-test-give-for="bill"]');
+      },
+      'bill_id',
+      'Choose the bill.',
+    ],
+    [
+      "another bill's name",
+      async () => {
+        await click('[data-test-give-for="bill"]');
+        await select('[data-test-give-bill]', 'another');
+      },
+      'bill_name',
+      'Say what it is for.',
+    ],
+    [
+      'what else it is for',
+      async () => {
+        await click('[data-test-give-for="other"]');
+        await fillIn('[data-test-give-words]', '  ');
+      },
+      'note',
+      'Say what it is for.',
+    ],
+  ] as const;
+  for (const [what, say, field, asked] of unsaid) {
+    test(`money given without saying ${what} asks for it, and is not sent`, async function (assert) {
+      // GIVEN Rabbi (owner) gives Hijam ৳800, not saying ${what}
+      // WHEN  he presses Give money
+      // THEN  it asks "${asked}", and nothing is sent, as the API would
+      //       take it as money for groceries
+      const sent: GiveFields[] = [];
+      worker.use(saveGiveApi((fields) => giveEntry({ id: fields.id }), sent));
+      this.owner.lookup('service:session').me = me('owner', { id: owner.id });
       await render(
         <template><GiveForm @funds={{funds}} @members={{PEOPLE}} /></template>,
       );
+      await say();
+      await select('[data-test-give-to]', HIJAM.id);
+      await fillIn('[data-test-give-amount]', '800');
 
-      assert.deepEqual(texts('[data-test-give-for]'), [...purposes]);
-      assert.dom('[data-test-give-for]:first-child input').isChecked();
+      await click('[data-test-save-give]');
+
+      assert
+        .dom(`[data-test-field="${field}"] [data-test-field-error]`)
+        .hasText(asked);
+      assert.deepEqual(sent, []);
     });
   }
 
@@ -124,8 +257,8 @@ module('Integration | Component | funds/give-form', function (hooks) {
     //       the cook is owed ৳1,500, and ৳300 from November; Gas is only
     //       estimated
     // WHEN  he chooses A bill, the cook's and Maruf, and gives it
-    // THEN  Which bill? lists the cook's two and + Another bill; it says he
-    //       holds ৳3,000; Amount starts at ৳1,500; Who gets the money?
+    // THEN  Which bill? lists the cook's two and + Another bill; Which fund?
+    //       says he holds ৳3,000; Amount starts at ৳1,500; Who gets the money?
     //       lists everyone but him; one give is sent for that bill
     const sent: GiveFields[] = [];
     worker.use(saveGiveApi((fields) => giveEntry({ id: fields.id }), sent));
@@ -144,8 +277,8 @@ module('Integration | Component | funds/give-form', function (hooks) {
       '+ Another bill',
     ]);
     assert
-      .dom('[data-test-you-hold]')
-      .hasText('You hold ৳3,000 of the home fund.');
+      .dom(`[data-test-fund-choice="${HOME_FUND_ID}"]`)
+      .hasText('Home fund · you hold ৳3,000');
     assert.deepEqual(texts('[data-test-give-to] option'), [
       'Choose who gets it',
       'Hijam Shusil',
@@ -293,7 +426,7 @@ module('Integration | Component | funds/give-form', function (hooks) {
     ['Something else', owner, null, 'other', 0],
     ['A bill', owner, null, 'bill', 1],
     ['opened from a bill', owner, COOK_BILL_ID, null, 1],
-    ['a home fund keeper, who starts on A bill', MARUF, null, null, 1],
+    ['a home fund keeper, who starts on Groceries', MARUF, null, null, 0],
   ] as const;
   for (const [what, person, bill, purpose, count] of reads) {
     test(`the bills to pay are asked for only for A bill: ${what}`, async function (assert) {
@@ -432,6 +565,7 @@ module('Integration | Component | funds/give-form', function (hooks) {
       <template><GiveForm @funds={{funds}} @members={{PEOPLE}} /></template>,
     );
 
+    await click('[data-test-give-for="bill"]');
     await select('[data-test-give-bill]', 'another');
 
     assert.dom('[data-test-expense-bill-name]').exists();

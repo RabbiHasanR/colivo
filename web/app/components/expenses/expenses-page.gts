@@ -27,9 +27,10 @@ import {
   notCountedText,
   paidFromText,
   rowsOn,
-  SOURCE_FILTERS,
+  sourceFilters,
   type EntryFilters,
 } from '../../utils/entries';
+import type { NamedFund } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { monthOf } from '../../utils/months';
 import { personOptions, firstName } from '../../utils/names';
@@ -107,7 +108,6 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   @service declare router: RouterService;
   @service declare session: SessionService;
 
-  readonly sources = SOURCE_FILTERS;
   readonly statuses = STATUSES;
 
   /** What Add expense last saved here, in words. */
@@ -218,6 +218,23 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     return personOptions([...paid, ...listed, ...chosen], this.myId);
   }
 
+  /**
+   * The funds that paid one of the month's expenses, that of one just saved
+   * and one chosen included (Phase 5, B148).
+   */
+  get paidByFunds(): NamedFund[] {
+    const held = this.expenses.filter((each) => each.shared_from === 'held');
+    return [
+      ...(this.entries.summary?.funds ?? []),
+      ...held.flatMap(({ fund }) => (fund ? [fund] : [])),
+      ...this.entries.chosenFund(this.filters.source),
+    ];
+  }
+
+  get sources(): SelectOption[] {
+    return sourceFilters(this.paidByFunds);
+  }
+
   /** A filter couldn't be read, said until other rows are on screen. */
   get couldntFilter(): boolean {
     return this.failed !== null && this.failed.over === this.entries.month;
@@ -241,6 +258,12 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
     const chosen = this.payers.find(({ value }) => value === id);
     if (chosen) this.entries.rememberChosen(chosen);
     await this.filterBy('member', id);
+  }
+
+  @action async chooseSource(source: string): Promise<void> {
+    const chosen = this.paidByFunds.find(({ id }) => id === source);
+    if (chosen) this.entries.rememberFund(chosen);
+    await this.filterBy('source', source);
   }
 
   showMore = (): Promise<void> => this.entries.showMore();
@@ -361,7 +384,7 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
           class={{FILTER}}
           @options={{this.sources}}
           @value={{this.filters.source}}
-          @onChange={{fn this.filterBy "source"}}
+          @onChange={{this.chooseSource}}
           data-test-filter-source
         />
         <Select

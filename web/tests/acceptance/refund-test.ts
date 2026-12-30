@@ -80,9 +80,9 @@ module('Acceptance | refund', function (hooks) {
     await click('[data-test-move-money]');
     await click('[data-test-move="refund"]');
     assert
-      .dom(`[data-test-refund-fund="${GROCERY_FUND_ID}"]`)
+      .dom(`[data-test-fund-choice="${GROCERY_FUND_ID}"]`)
       .hasText('Grocery fund · you hold ৳3,000');
-    await click(`[data-test-refund-fund="${GROCERY_FUND_ID}"]`);
+    await click(`[data-test-fund-choice="${GROCERY_FUND_ID}"]`);
     await select('[data-test-refund-to]', MARUF.id);
     await fillIn('[data-test-refund-date]', '2026-12-12');
     await fillIn('[data-test-refund-amount]', '1000');
@@ -161,7 +161,7 @@ module('Acceptance | refund', function (hooks) {
     await click('[data-test-move-money]');
     await click('[data-test-move="refund"]');
     assert
-      .dom(`[data-test-refund-fund="${HOME_FUND_ID}"]`)
+      .dom(`[data-test-fund-choice="${HOME_FUND_ID}"]`)
       .hasText('Home fund · you hold ৳3,000');
 
     worker.use(

@@ -31,10 +31,13 @@ import {
 } from 'colivo-web/tests/helpers/bills';
 import { salma } from 'colivo-web/tests/helpers/contacts';
 import {
+  spendable,
   HIJAM,
   MARUF,
   ME_ID,
   RECEIPT_ID,
+  cashOf,
+  whoCanPay,
   type BillCorrection,
   type CorrectionFields,
   correctEntryApi,
@@ -46,7 +49,13 @@ import {
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import BillForm from 'colivo-web/components/expenses/bill-form';
 import { lineId } from 'colivo-web/utils/bills';
-import { HOME_FUND } from 'colivo-web/tests/helpers/funds';
+import {
+  HOME_FUND_ID,
+  GROCERY_FUND,
+  HOME_FUND,
+  SOFA,
+  SOFA_ID,
+} from 'colivo-web/tests/helpers/funds';
 
 /** 10 am in Dhaka on 12 Dec 2026. */
 const now = new Date('2026-12-12T04:00:00Z');
@@ -332,18 +341,26 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
     );
   });
 
-  test('a bill is paid from the pocket, the home fund or money given for bills, never the grocery fund', async function (assert) {
+  test('a bill is paid from the pocket, any fund held or any money given', async function (assert) {
     // GIVEN I (the owner) can spend ৳5,450 of the home fund and ৳500 of the
     //       grocery fund; Maruf has ৳1,500 given to him for a bill, and
     //       ৳300 for groceries
     // WHEN  I choose the home fund, then that Maruf paid
-    // THEN  mine offers my pocket and the home fund; Maruf's starts again at
-    //       his pocket and offers the money given for bills
+    // THEN  mine offers my pocket and both funds; Maruf's starts again at his
+    //       pocket and offers the money given from each
     this.owner.lookup('service:session').me = me('owner');
-    const spendableBy = [
-      spends(RABBI, { home_fund: '5450.00', grocery_fund: '500.00' }),
-      spends(MARUF, { given: '300.00', given_for_bills: '1500.00' }),
-    ];
+    const spendableBy = whoCanPay([
+      spends(
+        RABBI,
+        cashOf(GROCERY_FUND, { held: '500.00' }),
+        cashOf(HOME_FUND, { held: '5450.00' }),
+      ),
+      spends(
+        MARUF,
+        cashOf(GROCERY_FUND, { given: '300.00' }),
+        cashOf(HOME_FUND, { given: '1500.00' }),
+      ),
+    ]);
     await render(
       <template>
         <BillForm
@@ -359,16 +376,19 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
 
     assert.deepEqual(optionsOf('[data-test-expense-paid-from]'), [
       'My pocket',
+      'Grocery fund (৳500)',
       'Home fund (৳5,450)',
     ]);
-    await select('[data-test-expense-paid-from]', 'home_fund');
+    await select('[data-test-expense-paid-from]', HOME_FUND_ID);
     await select('[data-test-expense-who-paid]', MARUF.id);
 
     assert.dom('[data-test-expense-paid-from]').hasValue('pocket');
     assert.deepEqual(optionsOf('[data-test-expense-paid-from]'), [
       'Their pocket',
+      'Grocery fund (৳0 to spend)',
       'Home fund (৳0 to spend)',
-      'Money given for bills (৳1,500)',
+      'Grocery fund money given (৳300)',
+      'Home fund money given (৳1,500)',
     ]);
   });
 
@@ -391,9 +411,12 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
         payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
       );
       this.owner.lookup('service:session').me = me('member');
-      const spendableBy = [
-        spends({ id: ME_ID, name: 'Maruf' }, { given_for_bills: '1500.00' }),
-      ];
+      const spendableBy = whoCanPay([
+        spends(
+          { id: ME_ID, name: 'Maruf' },
+          cashOf(HOME_FUND, { given: '1500.00' }),
+        ),
+      ]);
       await render(
         <template>
           <BillForm
@@ -409,7 +432,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       await select('[data-test-expense-bill]', COOK_BILL_ID);
       assert.dom('[data-test-expense-shared-part]').doesNotExist();
 
-      await select('[data-test-expense-paid-from]', 'given');
+      await select('[data-test-expense-paid-from]', `${HOME_FUND_ID}-given`);
       assert
         .dom('[data-test-field="shared_part"]')
         .includesText('From the money given (৳)')
@@ -424,20 +447,85 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       await click('[data-test-save-expense]');
 
       assert.deepEqual(
-        sent.map(({ bill_id, paid_from, with_pocket, shared_part }) => ({
-          bill_id,
-          paid_from,
-          with_pocket,
-          ...(shared_part ? { shared_part } : {}),
-        })),
+        sent.map(
+          ({ bill_id, paid_from, fund_id, with_pocket, shared_part }) => ({
+            bill_id,
+            paid_from,
+            fund_id,
+            with_pocket,
+            ...(shared_part ? { shared_part } : {}),
+          }),
+        ),
         [
           {
             bill_id: COOK_BILL_ID,
             paid_from: 'given',
+            fund_id: HOME_FUND_ID,
             with_pocket: true,
             ...part,
           },
         ],
+      );
+    });
+  }
+
+  const anyFund = [
+    // [the money, Paid from's value, its part's label, what is sent of it]
+    ['cash held of a new fund', SOFA_ID, 'From New sofa (৳)', 'held'],
+    [
+      'money given from a new fund',
+      `${SOFA_ID}-given`,
+      'From the money given (৳)',
+      'given',
+    ],
+  ] as const;
+  for (const [money, value, label, paid_from] of anyFund) {
+    test(`bills paid from ${money} name the fund`, async function (assert) {
+      // GIVEN Maruf keeps New sofa, with ৳900 of it, and was given ৳600 of it
+      // WHEN  he pays ৳1,000 of bills from ${money}, with a receipt
+      // THEN  its part reads "${label}"; the save says whose money it was and
+      //       names New sofa, with his pocket for the rest
+      const sent: BillPaymentFields[] = [];
+      worker.use(
+        ...uploadsApi(),
+        payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
+      );
+      this.owner.lookup('service:session').me = me('member');
+      const spendableBy = whoCanPay(
+        [
+          spends(
+            { id: ME_ID, name: 'Maruf' },
+            cashOf(SOFA, { held: '900.00', given: '600.00' }),
+          ),
+        ],
+        [GROCERY_FUND, HOME_FUND, SOFA],
+      );
+      await render(
+        <template>
+          <BillForm
+            @spendableBy={{spendableBy}}
+            @categories={{categories}}
+            @toPay={{owing}}
+          />
+        </template>,
+      );
+      await select('[data-test-expense-bill]', COOK_BILL_ID);
+
+      await select('[data-test-expense-paid-from]', value);
+      assert.dom('[data-test-field="shared_part"]').includesText(label);
+      await fillIn('[data-test-expense-amount]', '1000');
+      await triggerEvent('[data-test-receipt] input', 'change', {
+        files: [pngFile('receipt.png')],
+      });
+      await click('[data-test-save-expense]');
+
+      assert.deepEqual(
+        sent.map(({ paid_from, fund_id, with_pocket }) => ({
+          paid_from,
+          fund_id,
+          with_pocket,
+        })),
+        [{ paid_from, fund_id: SOFA_ID, with_pocket: true }],
       );
     });
   }
@@ -464,7 +552,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       receipt_id: '01a1fd00-0000-7000-8000-0000000f00aa',
       status: 'confirmed',
       can_correct: true,
-      spendable: { grocery_fund: '0.00', given: '1500.00', home_fund: '0.00' },
+      spendable: spendable(cashOf(HOME_FUND, { given: '1500.00' })),
     });
     worker.use(
       ...uploadsApi(),
@@ -504,6 +592,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       occurred_on: '2026-12-12',
       amount: '1700',
       paid_from: 'given',
+      fund_id: HOME_FUND_ID,
       with_pocket: true,
       shared_part: '1500',
       note: null,
@@ -511,6 +600,34 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       receipt_id: RECEIPT_ID,
       reason: 'Receipt says 1,700',
     });
+  });
+
+  test('a bill sent again once its new fund has nothing left starts at my pocket', async function (assert) {
+    // GIVEN Maruf's rejected cook's bill was paid from New sofa, of which he
+    //       has nothing left
+    // WHEN  he opens the form to fix it
+    // THEN  Paid from starts at his pocket, as New sofa isn't offered
+    this.owner.lookup('service:session').me = me('member');
+    const rejected = entry({
+      kind: 'bill',
+      member: { id: ME_ID, name: 'Maruf' },
+      status: 'rejected',
+      pocket_part: '0.00',
+      shared_part: '450.00',
+      shared_from: 'held',
+      fund: SOFA,
+      bill: COOK_BILL_REF,
+      spendable: { funds: [GROCERY_FUND, HOME_FUND, SOFA], cash: [] },
+    });
+
+    await render(
+      <template>
+        <BillForm @entry={{rejected}} @contacts={{contacts}} />
+      </template>,
+    );
+
+    assert.dom('[data-test-expense-paid-from]').hasValue('pocket');
+    assert.dom('[data-test-expense-shared-part]').doesNotExist();
   });
 
   test("the owner's correction of a bill paid on the spot may change its category and source", async function (assert) {
@@ -539,7 +656,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       note: 'Bulbs',
       status: 'confirmed',
       can_correct: true,
-      spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '900.00' },
+      spendable: spendable(cashOf(HOME_FUND, { held: '900.00' })),
     });
     worker.use(
       correctEntryApi(
@@ -561,21 +678,24 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
     assert.dom('[data-test-expense-bill]').hasValue(household.id);
     assert.deepEqual(optionsOf('[data-test-expense-paid-from]'), [
       'Their pocket',
+      'Grocery fund (৳0 to spend)',
       'Home fund (৳900)',
     ]);
-    assert.dom('[data-test-expense-paid-from]').hasValue('home_fund');
+    assert.dom('[data-test-expense-paid-from]').hasValue(HOME_FUND_ID);
     await select('[data-test-expense-bill]', cook.id);
     await fillIn('[data-test-expense-shared-part]', '200');
     await fillIn('[data-test-expense-reason]', 'Wrong bill');
     await click('[data-test-save-expense]');
 
-    const [{ bill_category_id, paid_from, with_pocket, shared_part } = {}] =
-      sent as BillCorrection[];
+    const [
+      { bill_category_id, paid_from, fund_id, with_pocket, shared_part } = {},
+    ] = sent as BillCorrection[];
     assert.deepEqual(
-      { bill_category_id, paid_from, with_pocket, shared_part },
+      { bill_category_id, paid_from, fund_id, with_pocket, shared_part },
       {
         bill_category_id: cook.id,
-        paid_from: 'home_fund',
+        paid_from: 'held',
+        fund_id: HOME_FUND_ID,
         with_pocket: true,
         shared_part: '200',
       },
@@ -910,7 +1030,9 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       payBillApi((fields) => entry({ id: fields.id, kind: 'bill' }), sent),
     );
     this.owner.lookup('service:session').me = me('owner');
-    const spendableBy = [spends(RABBI, { home_fund: '3000.00' })];
+    const spendableBy = whoCanPay([
+      spends(RABBI, cashOf(HOME_FUND, { held: '3000.00' })),
+    ]);
     const left = billsToPay({ lines: [toPayLine({ amount: '1000.00' })] });
     await render(
       <template>
@@ -929,7 +1051,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
     assert.dom('[data-test-expense-bill]').hasValue(COOK_BILL_ID);
     assert.dom('[data-test-expense-amount]').hasValue('1000');
     assert.dom('[data-test-expense-paid-to]').hasValue(paidToRahima.id);
-    await select('[data-test-expense-paid-from]', 'home_fund');
+    await select('[data-test-expense-paid-from]', HOME_FUND_ID);
     await triggerEvent('[data-test-receipt] input', 'change', {
       files: [pngFile('receipt.png')],
     });
@@ -943,7 +1065,8 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
           bill_id: COOK_BILL_ID,
           occurred_on: '2026-12-12',
           amount: '1000',
-          paid_from: 'home_fund',
+          paid_from: 'held',
+          fund_id: HOME_FUND_ID,
           with_pocket: true,
           paid_to_contact_id: paidToRahima.id,
           receipt_id: RECEIPT_ID,
@@ -1100,7 +1223,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
 
   const starts = [
     // [the case, the money given for bills, what Paid from starts at]
-    ['while some is left', '1500.00', 'given'],
+    ['while some is left', '1500.00', `${HOME_FUND_ID}-given`],
     ['with none left', '0.00', 'pocket'],
   ] as const;
   for (const [name, given, source] of starts) {
@@ -1110,13 +1233,13 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       // THEN  Paid from starts at "${source}"; the money given's part is
       //       asked for only when it starts there
       this.owner.lookup('service:session').me = me('member');
-      const mine = [spends(RABBI, { given_for_bills: given })];
+      const mine = whoCanPay([spends(RABBI, cashOf(HOME_FUND, { given }))]);
 
       await render(
         <template>
           <BillForm
             @bill={{COOK_BILL_ID}}
-            @from="given"
+            @from="home-given"
             @spendableBy={{mine}}
             @categories={{categories}}
             @contacts={{contacts}}
@@ -1129,7 +1252,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       assert.dom('[data-test-expense-paid-from]').hasValue(source);
       assert
         .dom('[data-test-expense-shared-part]')
-        .exists({ count: source === 'given' ? 1 : 0 });
+        .exists({ count: source === 'pocket' ? 0 : 1 });
     });
   }
 
@@ -1153,7 +1276,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
         <template>
           <BillForm
             @name={{name}}
-            @from="given"
+            @from="home-given"
             @members={{members}}
             @categories={{categories}}
             @contacts={{contacts}}

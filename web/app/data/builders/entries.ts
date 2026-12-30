@@ -16,8 +16,8 @@ export type SavedEntry = Schemas['SavedEntryOut'];
 export type EntriesMonth = Schemas['EntriesOut'];
 /** What a month spent and has to pay, and who paid something (Phase 5, B84). */
 export type MonthSummary = Schemas['SummaryOut'];
-/** What a member can spend now, from each shared source (B60). */
-export type MemberSpendable = Schemas['MemberSpendableOut'];
+/** Who can pay, and what each can spend of each fund (B60; Phase 5, B147). */
+export type WhoCanPay = Schemas['WhoCanPayOut'];
 /** What Add expense and the edit forms choose from (Phase 5, B107). */
 export type Choices = Schemas['ChoicesOut'];
 /** A month's money that moved but stayed at home (Phase 5, B76). */
@@ -65,7 +65,9 @@ export interface ExpensesQuery {
   month?: string;
   kind?: string;
   member_id?: string;
+  /** 'pocket' or 'given'; or `fund`, whose held cash paid (B148). */
   source?: string;
+  fund?: string;
   status?: string;
 }
 
@@ -116,9 +118,15 @@ export function getSummary(month?: string) {
   return readRequest(path, { resource: 'payer', list: 'payers' }, types);
 }
 
-/** Every current member and what they can spend now (Phase 5, B85, B89). */
+/**
+ * Every current member and what they can spend now, a record each, and the
+ * funds as the answer's meta (Phase 5, B85, B147).
+ */
 export function getSpendable() {
-  return readRequest('entries/spendable', { resource: 'spendable' });
+  return readRequest('entries/spendable', {
+    resource: 'spendable',
+    list: 'members',
+  });
 }
 
 /**

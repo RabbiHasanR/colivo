@@ -17,15 +17,12 @@ function movedBetween(moved: string): string {
 
 /**
  * The month's money: "In ৳5,000", "Spent ৳580", "Refunded ৳500", "Moved out
- * ৳500". Nothing is spent from a fund the home made yet (B137).
+ * ৳500" (B137, B150).
  */
-function movedParts(
-  { put_in, spent, refunded, moved }: FundTotals,
-  { kind }: Fund,
-): string[] {
+function movedParts({ put_in, spent, refunded, moved }: FundTotals): string[] {
   return [
     `In ${formatTaka(put_in)}`,
-    kind === 'custom' ? '' : `Spent ${formatTaka(spent)}`,
+    `Spent ${formatTaka(spent)}`,
     `Refunded ${formatTaka(refunded)}`,
     movedBetween(moved),
   ].filter(Boolean);
@@ -66,7 +63,7 @@ const FundCard: TOC<FundCardSignature> = <template>
       {{/if}}
       {{#if @totals}}
         <span class="text-[13px] text-muted tabular-nums" data-test-fund-moved>
-          {{#each (movedParts @totals @fund) as |part index|}}
+          {{#each (movedParts @totals) as |part index|}}
             {{if index "·"}}
             <span class="whitespace-nowrap">{{part}}</span>
           {{/each}}

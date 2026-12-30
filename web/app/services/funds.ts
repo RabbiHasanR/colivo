@@ -66,18 +66,26 @@ export default class FundsService extends Service {
   }
 
   /**
-   * Rename a fund the home made (Phase 5, B133). Money moves name their fund,
-   * so they are read again when next shown.
+   * Rename a fund the home made (Phase 5, B133). Money moves and who can pay
+   * name it, so they are read again when next shown.
    */
   async rename(id: string, name: string): Promise<void> {
     await this.store.request(saveFundName(id, name));
     this.store.markStale('entry');
+    this.store.markStale('spendable');
   }
 
-  /** Close a fund the home made (Phase 5, B134): it leaves the funds. */
+  /**
+   * Close a fund the home made (Phase 5, B134): it leaves the funds. It pays
+   * for nothing more, and what it paid for can't change (B151), so who can
+   * pay, the entries and To pay are read again when next shown.
+   */
   async close(id: string): Promise<void> {
     await this.store.request(saveFundClosed(id));
     this.store.removeFromList(getFunds(), 'fund', id);
+    this.store.markStale('spendable');
+    this.store.markStale('entry');
+    this.store.markStale('bills-to-pay');
   }
 
   /** Read a fund's money in and out this month, latest first. */

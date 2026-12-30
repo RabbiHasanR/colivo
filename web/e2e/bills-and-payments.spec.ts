@@ -112,7 +112,7 @@ test('a member pays rent, and pays the cook with money given and their pocket', 
   await maruf.goto('/');
   await maruf.locator('[data-test-pay-given]').click();
   await expect(maruf.locator('[data-test-expense-paid-from]')).toHaveValue(
-    'given',
+    /-given$/,
   );
   await expect(maruf.locator('[data-test-expense-amount]')).toHaveValue('2500');
   await addReceipt(maruf, '[data-test-receipt]');

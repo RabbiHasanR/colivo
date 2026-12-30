@@ -174,7 +174,10 @@ export default class EntryPage extends Component {
     if (this.isReturn) {
       return `${formatDate(entry.occurred_on)} · returned by ${firstName(entry.member.name)}`;
     }
-    const paidFrom = paidFromText(entry, this.myId).toLowerCase();
+    const words = paidFromText(entry, this.myId);
+    // A new fund keeps the name it was given.
+    const paidFrom =
+      entry.fund?.kind === 'custom' ? words : words.toLowerCase();
     const who = firstName(entry.member.name);
     const payee = entry.paid_to?.name;
     const what = this.isBill
@@ -223,16 +226,9 @@ export default class EntryPage extends Component {
     return this.entry?.original_id ?? '';
   }
 
-  /**
-   * A history row's Change cell; "My pocket" when I bought them, and money
-   * given named by the entry's fund.
-   */
+  /** A history row's Change cell; "My pocket" when I bought them. */
   change = (row: HistoryRow): string =>
-    historyText(
-      row,
-      this.entry?.member.id === this.myId,
-      this.entry?.fund ?? null,
-    );
+    historyText(row, this.entry?.member.id === this.myId);
 
   /**
    * What the form chooses from is read as it opens: a payment's holders
@@ -446,6 +442,12 @@ export default class EntryPage extends Component {
                     >Corrected · see the current one ›</LinkTo>
                   {{else}}
                     <EntryStatus @entry={{this.entry}} />
+                  {{/if}}
+                  {{#if this.entry.cant_change}}
+                    <p
+                      class="text-[13px] text-muted"
+                      data-test-cant-change
+                    >{{this.entry.cant_change}}</p>
                   {{/if}}
                   <div class="flex flex-wrap items-center gap-2 pt-1">
                     {{#if this.entry.can_return}}

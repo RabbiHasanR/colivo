@@ -123,7 +123,9 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
   await confirmOnHome(maruf, 'Shusil gave you ৳500 for groceries');
   await maruf.goto('/expenses');
   await maruf.locator('[data-test-add-expense]').click();
-  await maruf.locator('[data-test-groceries-paid-from]').selectOption('given');
+  await maruf
+    .locator('[data-test-groceries-paid-from]')
+    .selectOption({ label: 'Grocery fund money given (৳500)' });
   await maruf.locator('[data-test-groceries-amount]').fill('420');
   await maruf.locator('[data-test-groceries-items]').fill('Rice, dal');
   await maruf.locator('[data-test-receipt] input').setInputFiles(receipt);

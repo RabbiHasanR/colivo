@@ -95,7 +95,7 @@ export default class MoveMoneyDialog extends Component<MoveMoneyDialogSignature>
    * for someone who holds no fund, as they put in only their own (B123).
    */
   readPeople = async (): Promise<People> =>
-    this.holdsFund ? this.entries.spendableBy() : [];
+    this.holdsFund ? (await this.entries.spendableBy()).members : [];
 
   <template>
     <FormDialog

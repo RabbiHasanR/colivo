@@ -13,6 +13,7 @@ import type { UploadedFile } from '../../utils/files';
 import {
   handSources,
   holderChoice,
+  holdText,
   inWords,
   NEW_FUND,
   newFundHolders,
@@ -33,6 +34,7 @@ import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
+import FundChoice from './fund-choice';
 import NewFundField from './new-fund-field';
 
 const PHOTO_LABEL = '+ Photo of the handover (optional)';
@@ -100,11 +102,10 @@ export default class HandForm extends Component<HandFormSignature> {
   get holds(): string {
     const { source } = this;
     if (!source) return '';
-    const amount = formatTaka(source.amount);
-    const fund = inWords(source.fund);
-    return source.given
-      ? `You have ${amount} of ${fund} money given to you.`
-      : `You hold ${amount} of ${fund}.`;
+    const { fund, given, amount } = source;
+    return given
+      ? `You have ${formatTaka(amount)} of ${inWords(fund)} money given to you.`
+      : holdText(fund, this.myId);
   }
 
   get fund(): Fund | undefined {
@@ -249,27 +250,11 @@ export default class HandForm extends Component<HandFormSignature> {
     <form {{on "submit" this.submit}} data-test-hand-form>
       <Stack>
         {{#if this.asksSource}}
-          <fieldset class="flex min-w-0 flex-col">
-            <legend class="pb-1.5 text-xs text-muted">Which fund?</legend>
-            <div class="flex flex-wrap gap-1.5">
-              {{#each this.sources as |choice|}}
-                <label
-                  class={{choiceClasses (eq choice.value this.source.value)}}
-                  data-test-hand-from={{choice.value}}
-                >
-                  <input
-                    type="radio"
-                    class="sr-only"
-                    name="hand-from"
-                    value={{choice.value}}
-                    checked={{eq choice.value this.source.value}}
-                    {{on "change" (fn this.setSource choice.value)}}
-                  />
-                  {{choice.label}}
-                </label>
-              {{/each}}
-            </div>
-          </fieldset>
+          <FundChoice
+            @choices={{this.sources}}
+            @chosen={{this.source.value}}
+            @onChange={{this.setSource}}
+          />
         {{/if}}
         {{#if this.places.length}}
           <fieldset class="flex min-w-0 flex-col">

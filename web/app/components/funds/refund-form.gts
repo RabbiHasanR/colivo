@@ -1,6 +1,6 @@
 import Component from '@glimmer/component';
 import { tracked } from '@glimmer/tracking';
-import { fn, get } from '@ember/helper';
+import { get } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { action } from '@ember/object';
 import { service } from '@ember/service';
@@ -10,23 +10,21 @@ import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import type { UploadedFile } from '../../utils/files';
-import { heldBy, inWords, isNone } from '../../utils/funds';
+import { fundsIHold, heldChoice, inWords } from '../../utils/funds';
 import { newId } from '../../utils/ids';
-import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { byName } from '../../utils/names';
 import { PAYMENT_METHODS } from '../../utils/payments';
 import { checksRefusal, refusalFrom, type Refusal } from '../../utils/refusal';
-import { eq } from '../../utils/template';
 import FilePicker from '../files/file-picker';
 import Button from '../ui/button';
-import { choiceClasses } from '../ui/choice-classes';
 import DateInput from '../ui/date-input';
 import Field from '../ui/field';
 import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
+import FundChoice from './fund-choice';
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
@@ -70,19 +68,18 @@ export default class RefundForm extends Component<RefundFormSignature> {
     return this.session.me?.membership.id ?? '';
   }
 
-  /** The funds I hold cash of, with what a handover locks left out. */
-  get choices(): Array<{ fund: Fund; label: string }> {
-    return this.args.funds.flatMap((fund) => {
-      const mine = heldBy(fund, this.myId)?.can_spend ?? '0';
-      if (isNone(mine)) return [];
-      const label = `${fund.name} · you hold ${formatTaka(mine)}`;
-      return [{ fund, label }];
-    });
+  /** The funds I can refund from: those I hold cash of. */
+  get funds(): Fund[] {
+    return fundsIHold(this.args.funds, this.myId);
+  }
+
+  get choices(): Array<{ value: string; label: string }> {
+    return this.funds.map((fund) => heldChoice(fund, this.myId));
   }
 
   /** The fund it comes from: the one chosen, or the first. */
   get fund(): Fund | undefined {
-    const funds = this.choices.map((choice) => choice.fund);
+    const { funds } = this;
     return funds.find(({ id }) => id === this.fundId) ?? funds[0];
   }
 
@@ -174,27 +171,11 @@ export default class RefundForm extends Component<RefundFormSignature> {
     {{#if this.fund}}
       <form {{on "submit" this.submit}} data-test-refund-form>
         <Stack>
-          <fieldset class="flex min-w-0 flex-col">
-            <legend class="pb-1.5 text-xs text-muted">Which fund?</legend>
-            <div class="flex flex-wrap gap-1.5">
-              {{#each this.choices as |choice|}}
-                <label
-                  class={{choiceClasses (eq choice.fund.id this.fund.id)}}
-                  data-test-refund-fund={{choice.fund.id}}
-                >
-                  <input
-                    type="radio"
-                    class="sr-only"
-                    name="refund-fund"
-                    value={{choice.fund.id}}
-                    checked={{eq choice.fund.id this.fund.id}}
-                    {{on "change" (fn this.setFund choice.fund.id)}}
-                  />
-                  {{choice.label}}
-                </label>
-              {{/each}}
-            </div>
-          </fieldset>
+          <FundChoice
+            @choices={{this.choices}}
+            @chosen={{this.fund.id}}
+            @onChange={{this.setFund}}
+          />
           <Field
             @label="Who gets the money?"
             @errors={{get this.fieldErrors "member_id"}}

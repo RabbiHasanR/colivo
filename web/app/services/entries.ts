@@ -40,7 +40,7 @@ import {
   type GroceryFields,
   type ExpensesQuery,
   type HandoverFields,
-  type MemberSpendable,
+  type WhoCanPay,
   type MonthSummary,
   type MovesMonth,
   type MovesQuery,
@@ -56,11 +56,13 @@ import {
   changesBills,
   isCorrection,
   kindOn,
+  sourceQuery,
   placeOf,
   rowsOn,
   type EntryFilters,
 } from '../utils/entries';
 import { linesLeft } from '../utils/bills';
+import type { NamedFund } from '../utils/funds';
 import { monthOf } from '../utils/months';
 import {
   EVERY_MOVE,
@@ -92,7 +94,7 @@ export type {
   GroceryEditFields,
   GroceryFields,
   HandoverFields,
-  MemberSpendable,
+  WhoCanPay,
   MonthSummary,
   MovesMonth,
   PaidFor,
@@ -147,7 +149,7 @@ const rowsOf = ({
   month,
   kind: kindOn(tab),
   member_id: member,
-  source,
+  ...sourceQuery(source),
   status,
 });
 
@@ -227,6 +229,9 @@ export default class EntriesService extends Service {
   /** The names of those chosen in Who paid and Person, by id. */
   private chosenNames = new Map<string, string>();
 
+  /** The funds chosen in Paid from, by id. */
+  private chosenFunds = new Map<string, NamedFund>();
+
   /** What Funds was last asked for: its filters show it at once. */
   @tracked movesAsked: MovesAsked = EVERY_MOVE;
 
@@ -266,6 +271,17 @@ export default class EntriesService extends Service {
   chosenPerson(id: string): Array<{ id: string; name: string }> {
     const name = this.chosenNames.get(id);
     return id && name ? [{ id, name }] : [];
+  }
+
+  /** A fund chosen in Paid from: listed also in a month it paid nothing in. */
+  rememberFund(fund: NamedFund): void {
+    this.chosenFunds.set(fund.id, fund);
+  }
+
+  /** The fund Paid from is on, if any. */
+  chosenFund(source: string): NamedFund[] {
+    const fund = this.chosenFunds.get(source);
+    return fund ? [fund] : [];
   }
 
   /** Choose who paid, paid from or a status on Expenses (Phase 5, B83). */
@@ -427,11 +443,16 @@ export default class EntriesService extends Service {
     return { ...meta, entries: [...content.data] };
   }
 
-  /** What each member can spend now, for Add expense (B60; Phase 5, B85). */
-  async spendableBy(): Promise<MemberSpendable[]> {
+  /** Who can pay and what each can spend now, for Add expense (B60, B147). */
+  async spendableBy(): Promise<WhoCanPay> {
     const { content } =
-      await this.store.request<Doc<MemberSpendable[]>>(getSpendable());
-    return this.store.plainList<MemberSpendable>('spendable', content.data);
+      await this.store.request<Doc<WhoCanPay['members']>>(getSpendable());
+    const { funds } = content.meta as Pick<WhoCanPay, 'funds'>;
+    const members = this.store.plainList<WhoCanPay['members'][number]>(
+      'spendable',
+      content.data,
+    );
+    return { funds, members };
   }
 
   /** What the form of an expense chooses from (Phase 5, B109). */

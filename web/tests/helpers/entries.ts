@@ -88,6 +88,7 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     pending_correction: null,
     previous_amount: null,
     replaced_by: null,
+    cant_change: null,
     ...fields,
   };
 }
@@ -183,6 +184,7 @@ export function monthSummary(fields: Partial<MonthSummary> = {}): MonthSummary {
     spent: spent('0.00'),
     to_pay: { total: '0.00', count: 0 },
     payers: [],
+    funds: [],
     ...fields,
   };
 }
@@ -200,21 +202,39 @@ export function movesMonth(fields: Partial<MovesMonth> = {}): MovesMonth {
 }
 
 export type MemberSpendable = Schemas['MemberSpendableOut'];
+export type WhoCanPay = Schemas['WhoCanPayOut'];
+type FundCash = Schemas['FundCashOut'];
 
-/** What someone can spend now (B60): nothing, unless `fields` has some. */
+/** The funds every home starts with, as Paid from lists them. */
+const STARTING_FUNDS = [GROCERY_FUND, HOME_FUND];
+
+/** What someone can spend of a fund: held, given to them, or both. */
+export function cashOf(
+  { id }: { id: string },
+  { held = '0.00', given = '0.00' }: { held?: string; given?: string },
+): FundCash {
+  return { fund_id: id, held, given };
+}
+
+/** What someone can spend now (B60; Phase 5, B147): nothing, unless `cash`. */
 export function spends(
   { id, name }: { id: string; name: string },
-  fields: Partial<MemberSpendable> = {},
+  ...cash: FundCash[]
 ): MemberSpendable {
-  return {
-    id,
-    name,
-    grocery_fund: '0.00',
-    given: '0.00',
-    home_fund: '0.00',
-    given_for_bills: '0.00',
-    ...fields,
-  };
+  return { id, name, cash };
+}
+
+/** Who can pay, and the open funds: the starting two, unless given. */
+export function whoCanPay(
+  members: MemberSpendable[] = [],
+  funds: WhoCanPay['funds'] = STARTING_FUNDS,
+): WhoCanPay {
+  return { funds, members };
+}
+
+/** What an entry's payer can spend on it (B41), of the starting two funds. */
+export function spendable(...cash: FundCash[]): Schemas['SpendableOut'] {
+  return { funds: STARTING_FUNDS, cash };
 }
 
 const answer = (data: unknown, status = 200) =>
@@ -284,9 +304,11 @@ export function summaryApi(fields: Partial<MonthSummary> = {}) {
   );
 }
 
-/** `GET /entries/spendable` answering what each of `members` can spend. */
-export function spendableApi(members: MemberSpendable[] = []) {
-  return http.get('*/api/v1/entries/spendable', () => answer(members));
+/** `GET /entries/spendable` answering `whoCanPay(members, funds)`. */
+export function spendableApi(...given: Parameters<typeof whoCanPay>) {
+  return http.get('*/api/v1/entries/spendable', () =>
+    answer(whoCanPay(...given)),
+  );
 }
 
 /** `GET /entries/moves` answering `month`, whichever month is asked for. */

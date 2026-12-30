@@ -83,6 +83,17 @@ export function fundNamed<T extends NamedFund>(
   return funds.find(({ id, kind }) => id === asked || kind === asked);
 }
 
+/** A fund as an address names it: "home", or the id of one the home made. */
+const inAddress = ({ id, kind }: NamedFund): string =>
+  kind === 'custom' ? id : kind;
+
+/** Money given from a fund, by the fund's id or its name in an address. */
+export const givenFrom = (fund: string): string => `${fund}-given`;
+
+/** Where a form opens on the money given from a fund: "home-given". */
+export const givenInAddress = (fund: NamedFund): string =>
+  givenFrom(inAddress(fund));
+
 /** A fund's name within a sentence: "home fund", "New sofa". */
 export function fundWords({ kind, name }: Omit<NamedFund, 'id'>): string {
   return kind === 'custom' ? name : name.toLowerCase();
@@ -174,6 +185,13 @@ export function heldBy<T extends { id: string }>(
   return fund?.holders.find((each) => each.id === myId);
 }
 
+/** The cash I hold of a fund and can move: "0" for none. */
+const canSpendOf = (
+  fund:
+    { holders: ReadonlyArray<{ id: string; can_spend: string }> } | undefined,
+  myId: string,
+): string => heldBy(fund, myId)?.can_spend ?? '0';
+
 /**
  * What I can move of a fund: "You hold ৳3,120 of the home fund.", with what
  * a handover locks left out (B30).
@@ -186,15 +204,32 @@ export function holdText(
     | undefined,
   myId: string,
 ): string {
-  const mine = heldBy(fund, myId)?.can_spend ?? '0';
-  return `You hold ${formatTaka(mine)} of ${inWords(fund ?? null)}.`;
+  return `You hold ${formatTaka(canSpendOf(fund, myId))} of ${inWords(fund ?? null)}.`;
+}
+
+/** The funds I hold cash of, with what a handover locks left out. */
+export function fundsIHold<
+  T extends NamedFund & {
+    holders: ReadonlyArray<{ id: string; can_spend: string }>;
+  },
+>(funds: readonly T[], myId: string): T[] {
+  return funds.filter((fund) => !isNone(canSpendOf(fund, myId)));
+}
+
+/** A fund to choose: "Home fund · you hold ৳3,000" (Phase 5, B142). */
+export function heldChoice(
+  fund: Parameters<typeof canSpendOf>[0] & NamedFund,
+  myId: string,
+): { value: string; label: string } {
+  const held = formatTaka(canSpendOf(fund, myId));
+  return { value: fund.id, label: `${fund.name} · you hold ${held}` };
 }
 
 /** Money I can hand over: cash I hold of a fund, or was given from it. */
 export interface HandSource<T> {
   /** Its fund's id, or that with "-given" for money given to me. */
   value: string;
-  /** What Home's links call it: "home", "home-given". */
+  /** What a link calls it: "home", "home-given", a new fund's id. */
   link: string;
   label: string;
   fund: T;
@@ -215,12 +250,12 @@ export function handSources<
 >(funds: readonly T[] | null, myId: string): Array<HandSource<T>> {
   const sources: Array<HandSource<T>> = [];
   for (const fund of homeFirst(funds)) {
-    const { id: fundId, kind, name } = fund;
+    const { id: fundId, name } = fund;
     const held = fund.holders.find(({ id }) => id === myId);
     if (held) {
       sources.push({
         value: fundId,
-        link: kind,
+        link: inAddress(fund),
         label: name,
         fund,
         given: false,
@@ -230,12 +265,9 @@ export function handSources<
     const given = fund.with_shoppers.find(({ id }) => id === myId);
     if (given && !isNone(given.can_spend)) {
       sources.push({
-        value: `${fundId}-given`,
-        link: `${kind}-given`,
-        label:
-          kind === 'home'
-            ? 'Home fund money given to you'
-            : 'Grocery money given to you',
+        value: givenFrom(fundId),
+        link: givenInAddress(fund),
+        label: `${name} money given to you`,
         fund,
         given: true,
         amount: given.can_spend,

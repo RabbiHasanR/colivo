@@ -9,6 +9,11 @@ import {
   triggerEvent,
 } from '@ember/test-helpers';
 import { setupRenderingTest } from 'colivo-web/tests/helpers';
+import {
+  GROCERY_FUND_ID,
+  HOME_FUND,
+  GROCERY_FUND,
+} from 'colivo-web/tests/helpers/funds';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import {
@@ -30,8 +35,8 @@ import {
 import { choicesApi } from 'colivo-web/tests/helpers/choices';
 import { speedNet } from 'colivo-web/tests/helpers/contacts';
 import {
+  cashOf,
   type GroceryFields,
-  type MemberSpendable,
   entry,
   saveGroceriesApi,
   spendableApi,
@@ -236,10 +241,11 @@ module(
       //       chooses A bill
       // THEN  groceries' Paid from is the grocery fund; the bill's is his
       //       pocket
-      const mine = spends(owner, {
-        grocery_fund: '2000.00',
-        home_fund: '5000.00',
-      });
+      const mine = spends(
+        owner,
+        cashOf(GROCERY_FUND, { held: '2000.00' }),
+        cashOf(HOME_FUND, { held: '5000.00' }),
+      );
       worker.use(choicesApi([internet]), billsToPayApi(), spendableApi([mine]));
       (this.owner as unknown as { setupRouter(): void }).setupRouter();
       this.owner.lookup('service:session').me = me('owner', { id: owner.id });
@@ -247,14 +253,14 @@ module(
         <template>
           <AddExpenseDialog
             @kind="groceries"
-            @from="grocery_fund"
+            @from="grocery"
             @onClose={{noop}}
             @onSaved={{noop}}
             @onAdded={{noop}}
           />
         </template>,
       );
-      assert.dom('[data-test-groceries-paid-from]').hasValue('grocery_fund');
+      assert.dom('[data-test-groceries-paid-from]').hasValue(GROCERY_FUND_ID);
 
       await click('[data-test-expense-for="bill"]');
 
@@ -350,16 +356,24 @@ module(
       assert.dom('[data-test-expense-bill]').hasValue('');
     });
 
-    for (const [what, from, left, paidFrom, label] of [
+    for (const [what, from, startsAt, left, paidFrom, label] of [
       [
         'some of the fund is left',
-        'grocery_fund',
-        { grocery_fund: '500.00' },
-        'grocery_fund',
+        'grocery',
+        GROCERY_FUND_ID,
+        [cashOf(GROCERY_FUND, { held: '500.00' })],
+        GROCERY_FUND_ID,
         '৳500',
       ],
-      ['none of the money given is left', 'given', {}, 'pocket', 'pocket'],
-    ] as Array<[string, string, Partial<MemberSpendable>, string, string]>) {
+      [
+        'none of the money given is left',
+        'grocery-given',
+        `${GROCERY_FUND_ID}-given`,
+        [],
+        'pocket',
+        'pocket',
+      ],
+    ] as const) {
       test(`refused as the money was spent meanwhile, what was typed stays and Paid from says what is left (${what})`, async function (assert) {
         // GIVEN Rabbi (owner) had ৳2,000 of the grocery fund and ৳2,000
         //       given to him, and typed ৳1,500 of fish from one of them; it
@@ -368,13 +382,16 @@ module(
         // THEN  the refusal shows; the fish and ৳1,500 stay; Paid from says
         //       what is left, or is his pocket when it is no longer offered
         const message = "Can't save: not enough money.";
-        const had = { grocery_fund: '2000.00', given: '2000.00' };
+        const had = cashOf(GROCERY_FUND, {
+          held: '2000.00',
+          given: '2000.00',
+        });
         worker.use(
           ...uploadsApi(),
           choicesApi([]),
           spendableApi([spends(owner, had)]),
           http.post('*/api/v1/entries/groceries', () => {
-            worker.use(spendableApi([spends(owner, left)]));
+            worker.use(spendableApi([spends(owner, ...left)]));
             return refused(message);
           }),
         );
@@ -391,7 +408,7 @@ module(
             />
           </template>,
         );
-        assert.dom('[data-test-groceries-paid-from]').hasValue(from);
+        assert.dom('[data-test-groceries-paid-from]').hasValue(startsAt);
         await fillIn('[data-test-groceries-items]', 'Fish');
         await fillIn('[data-test-groceries-amount]', '1500');
         await triggerEvent('[data-test-receipt] input', 'change', {
@@ -433,7 +450,7 @@ module(
         ...uploadsApi(),
         choicesApi([internet]),
         billsToPayApi(billsToPay({ lines: [gas], total: '1080.00' })),
-        spendableApi([spends(owner, { home_fund: '2000.00' })]),
+        spendableApi([spends(owner, cashOf(HOME_FUND, { held: '2000.00' }))]),
         addBillApi((fields) => {
           const now = { ...gas, bill_id: fields.id, estimated: false };
           worker.use(billsToPayApi(billsToPay({ lines: [now] })));

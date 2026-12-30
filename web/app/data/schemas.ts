@@ -256,6 +256,8 @@ export const schemas = [
     can_delete: true,
     history: true,
     spendable: true,
+    // Why nothing about it can change (Phase 5, group 23).
+    cant_change: true,
     // Its receipt's link and type, on its page (group 11).
     receipt_url: true,
     receipt_type: true,
@@ -279,10 +281,7 @@ export const schemas = [
   // Who can pay, and what each can spend, for Add expense (group 15).
   resource<Schemas['MemberSpendableOut']>('spendable', {
     name: true,
-    grocery_fund: true,
-    given: true,
-    home_fund: true,
-    given_for_bills: true,
+    cash: true,
   }),
   // Whom an expense can be paid to and our bills, for its form (group 18): the
   // only one of its type.

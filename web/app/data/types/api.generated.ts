@@ -1833,7 +1833,7 @@ export interface paths {
         };
         /**
          * Spendable By
-         * @description Who can pay and what each can spend now, for Add expense (B60, B89).
+         * @description Who can pay and what each can spend now, for Add expense (B60, B147).
          */
         get: operations["spendable_by_api_v1_entries_spendable_get"];
         put?: never;
@@ -2401,6 +2401,8 @@ export interface components {
             /** Lines */
             lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
+            /** Fund Id */
+            fund_id?: string | null;
             /**
              * With Pocket
              * @default false
@@ -2594,6 +2596,8 @@ export interface components {
             /** Lines */
             lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
+            /** Fund Id */
+            fund_id?: string | null;
             /**
              * With Pocket
              * @default false
@@ -2634,6 +2638,8 @@ export interface components {
             /** Lines */
             lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
+            /** Fund Id */
+            fund_id?: string | null;
             /**
              * With Pocket
              * @default false
@@ -2747,9 +2753,9 @@ export interface components {
         ChangeOut: {
             field: components["schemas"]["EntryField"];
             /** Old */
-            old: string | components["schemas"]["LineOut"][] | null;
+            old: string | components["schemas"]["LineOut"][] | components["schemas"]["PaidFromOut"] | null;
             /** New */
-            new: string | components["schemas"]["LineOut"][] | null;
+            new: string | components["schemas"]["LineOut"][] | components["schemas"]["PaidFromOut"] | null;
         };
         /**
          * ChangeRequestIn
@@ -3338,6 +3344,8 @@ export interface components {
              * @default false
              */
             can_correct: boolean;
+            /** Cant Change */
+            cant_change?: string | null;
             /** Replaced By */
             replaced_by?: string | null;
         };
@@ -3406,6 +3414,21 @@ export interface components {
          * @enum {string}
          */
         EntryStatus: "waiting" | "confirmed" | "rejected" | "withdrawn" | "deleted" | "replaced";
+        /**
+         * FundCashOut
+         * @description What a payer can spend of one fund: held, and given to them (B144, B145).
+         */
+        FundCashOut: {
+            /**
+             * Fund Id
+             * Format: uuid
+             */
+            fund_id: string;
+            /** Held */
+            held: string;
+            /** Given */
+            given: string;
+        };
         /**
          * FundHolderOut
          * @description Someone who holds the home fund, for its card on Home (B58).
@@ -3612,8 +3635,8 @@ export interface components {
          * GiveIn
          * @description Money a holder gives a member from the cash they hold (FR-69, FR-71).
          *
-         *     From the grocery fund for groceries; from the home fund for a bill the
-         *     home owes or anything else, in the giver's own words (Phase 5, B67).
+         *     Any fund's, for a bill the home owes, for something else in the giver's own
+         *     words, or naming nothing, for groceries (Phase 5, B143).
          */
         GiveIn: {
             /**
@@ -3747,6 +3770,8 @@ export interface components {
             /** Lines */
             lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
+            /** Fund Id */
+            fund_id?: string | null;
             /**
              * With Pocket
              * @default false
@@ -3792,6 +3817,8 @@ export interface components {
             /** Lines */
             lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
+            /** Fund Id */
+            fund_id?: string | null;
             /**
              * With Pocket
              * @default false
@@ -3832,6 +3859,8 @@ export interface components {
             /** Lines */
             lines?: components["schemas"]["LineIn"][] | null;
             paid_from: components["schemas"]["PaidFrom"];
+            /** Fund Id */
+            fund_id?: string | null;
             /**
              * With Pocket
              * @default false
@@ -4824,9 +4853,7 @@ export interface components {
         };
         /**
          * MemberSpendableOut
-         * @description Someone who can pay, and what they can spend of each shared source (B60).
-         *
-         *     Cash locked in a handover isn't counted.
+         * @description Someone who can pay, and what they can spend (B60; Phase 5, B147).
          */
         MemberSpendableOut: {
             /**
@@ -4836,14 +4863,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /** Grocery Fund */
-            grocery_fund: string;
-            /** Given */
-            given: string;
-            /** Home Fund */
-            home_fund: string;
-            /** Given For Bills */
-            given_for_bills: string;
+            /** Cash */
+            cash: components["schemas"]["FundCashOut"][];
         };
         /**
          * MemberUpdateIn
@@ -4969,10 +4990,20 @@ export interface components {
         PaidFor: "rent" | "prepaid" | "postpaid" | "general";
         /**
          * PaidFrom
-         * @description Where groceries were paid from.
+         * @description Whose money paid an expense: the last two are a fund's (Phase 5, B145).
          * @enum {string}
          */
-        PaidFrom: "pocket" | "grocery_fund" | "given" | "home_fund";
+        PaidFrom: "pocket" | "held" | "given";
+        /**
+         * PaidFromOut
+         * @description What an expense was paid from, before or after a change (Phase 5, B152).
+         */
+        PaidFromOut: {
+            paid_from: components["schemas"]["PaidFrom"];
+            fund: components["schemas"]["FundRef"] | null;
+            /** With Pocket */
+            with_pocket: boolean;
+        };
         /**
          * PaidOut
          * @description What a member paid for the home in a month: their own money (B58).
@@ -5607,6 +5638,8 @@ export interface components {
              * @default false
              */
             can_correct: boolean;
+            /** Cant Change */
+            cant_change?: string | null;
             /** Replaced By */
             replaced_by?: string | null;
             /** Funds */
@@ -5766,17 +5799,15 @@ export interface components {
         };
         /**
          * SpendableOut
-         * @description What a buyer can spend of each shared source on groceries they edit (B41).
+         * @description What a payer can spend on an expense they change (B41; Phase 5, B147).
          *
-         *     The groceries' own shared part counts as not spent.
+         *     The expense's own shared part counts as not spent.
          */
         SpendableOut: {
-            /** Grocery Fund */
-            grocery_fund: string;
-            /** Given */
-            given: string;
-            /** Home Fund */
-            home_fund: string;
+            /** Funds */
+            funds: components["schemas"]["FundRef"][];
+            /** Cash */
+            cash: components["schemas"]["FundCashOut"][];
         };
         /**
          * SpentOut
@@ -6243,6 +6274,16 @@ export interface components {
             /** Errors */
             errors?: string[] | null;
         };
+        /** StandardResponse[WhoCanPayOut] */
+        StandardResponse_WhoCanPayOut_: {
+            /** Success */
+            success: boolean;
+            /** Message */
+            message: string;
+            data?: components["schemas"]["WhoCanPayOut"] | null;
+            /** Errors */
+            errors?: string[] | null;
+        };
         /** StandardResponse[list[AwayOut]] */
         StandardResponse_list_AwayOut__: {
             /** Success */
@@ -6339,17 +6380,6 @@ export interface components {
             message: string;
             /** Data */
             data?: components["schemas"]["MealSessionOut"][] | null;
-            /** Errors */
-            errors?: string[] | null;
-        };
-        /** StandardResponse[list[MemberSpendableOut]] */
-        StandardResponse_list_MemberSpendableOut__: {
-            /** Success */
-            success: boolean;
-            /** Message */
-            message: string;
-            /** Data */
-            data?: components["schemas"]["MemberSpendableOut"][] | null;
             /** Errors */
             errors?: string[] | null;
         };
@@ -6482,6 +6512,8 @@ export interface components {
             to_pay: components["schemas"]["ToPaySummaryOut"];
             /** Payers */
             payers: components["schemas"]["MemberRef"][];
+            /** Funds */
+            funds: components["schemas"]["FundRef"][];
         };
         /**
          * ToPayLine
@@ -6742,6 +6774,16 @@ export interface components {
             pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
             /** Previous Amount */
             previous_amount?: string | null;
+        };
+        /**
+         * WhoCanPayOut
+         * @description Who can pay an expense, and from what (Phase 5, B147).
+         */
+        WhoCanPayOut: {
+            /** Funds */
+            funds: components["schemas"]["FundRef"][];
+            /** Members */
+            members: components["schemas"]["MemberSpendableOut"][];
         };
         /**
          * WrittenMealOut
@@ -10211,7 +10253,8 @@ export interface operations {
                 kind?: ("grocery" | "bill") | null;
                 cursor?: string | null;
                 member_id?: string | null;
-                source?: components["schemas"]["PaidFrom"] | null;
+                source?: ("pocket" | "given") | null;
+                fund?: string | null;
                 status?: ("waiting" | "confirmed" | "rejected" | "withdrawn") | null;
             };
             header?: {
@@ -10259,7 +10302,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StandardResponse_list_MemberSpendableOut__"];
+                    "application/json": components["schemas"]["StandardResponse_WhoCanPayOut_"];
                 };
             };
             /** @description Validation Error */
