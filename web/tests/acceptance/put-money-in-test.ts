@@ -32,6 +32,7 @@ import {
   holder,
   homeFund,
   keeper,
+  HOME_FUND,
 } from 'colivo-web/tests/helpers/funds';
 
 module('Acceptance | put money in', function (hooks) {
@@ -64,7 +65,7 @@ module('Acceptance | put money in', function (hooks) {
         kind: 'fund_in',
         amount: '3887.50',
         pocket_part: '3887.50',
-        fund: 'home',
+        fund: HOME_FUND,
         holder: keeper(HIJAM),
         note: null,
         paid_for: 'rent',

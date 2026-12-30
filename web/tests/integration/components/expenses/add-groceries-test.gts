@@ -33,6 +33,7 @@ import {
   spends,
 } from 'colivo-web/tests/helpers/entries';
 import AddGroceries from 'colivo-web/components/expenses/add-groceries';
+import { GROCERY_FUND } from 'colivo-web/tests/helpers/funds';
 
 /** A UUID, as the form makes one for each new entry (NFR-08). */
 const UUID =
@@ -695,7 +696,7 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
       pocket_part: '0.00',
       shared_part: '450.00',
       shared_from: 'held',
-      fund: 'grocery',
+      fund: GROCERY_FUND,
       spendable: { grocery_fund: '500.00', given: '0.00', home_fund: '0.00' },
     });
 
@@ -785,7 +786,7 @@ module('Integration | Component | expenses/add-groceries', function (hooks) {
     pocket_part: '500.00',
     shared_part: '300.00',
     shared_from: 'held',
-    fund: 'grocery',
+    fund: GROCERY_FUND,
     receipt_id: '01a1fd00-0000-7000-8000-0000000f00aa',
     status: 'confirmed',
     can_correct: true,

@@ -161,7 +161,8 @@ const sameTotals = (one: FundTotals, other: FundTotals): boolean =>
   one.fund_id === other.fund_id &&
   one.put_in === other.put_in &&
   one.spent === other.spent &&
-  one.refunded === other.refunded;
+  one.refunded === other.refunded &&
+  one.moved === other.moved;
 
 /** Whether Funds' filters leave anything out. */
 const keepsSome = ({ fund, person }: MoveFilters): boolean =>
@@ -860,11 +861,15 @@ export default class EntriesService extends Service {
     if (!totals || totals.every(isSaid)) return;
     this.store.markStale(FUND_TOTALS);
     if (!shown) return;
-    const nowOf = (fundId: string) =>
-      totals.find(({ fund_id }) => fund_id === fundId);
+    const of = (list: readonly FundTotals[], fundId: string) =>
+      list.find(({ fund_id }) => fund_id === fundId);
     this.moves = {
       ...shown,
-      totals: before.map((each) => nowOf(each.fund_id) ?? each),
+      totals: [
+        ...before.map((each) => of(totals, each.fund_id) ?? each),
+        // A fund just made joins them (B127).
+        ...totals.filter(({ fund_id }) => !of(before, fund_id)),
+      ],
     };
   }
 

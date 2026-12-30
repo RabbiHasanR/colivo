@@ -14,6 +14,7 @@ import {
   saveReturnApi,
 } from 'colivo-web/tests/helpers/entries';
 import ReturnPage from 'colivo-web/components/expenses/return-page';
+import { GROCERY_FUND } from 'colivo-web/tests/helpers/funds';
 
 /** Maruf's confirmed ৳800 of wire on 12 Dec: ৳300 money given, ৳500 his. */
 function wire(fields: Partial<Entry> = {}): Entry {
@@ -22,7 +23,7 @@ function wire(fields: Partial<Entry> = {}): Entry {
     pocket_part: '500.00',
     shared_part: '300.00',
     shared_from: 'given',
-    fund: 'grocery',
+    fund: GROCERY_FUND,
     note: 'Wire, 10 m',
     status: 'confirmed',
     decided_by: 'Rabbi Hasan',

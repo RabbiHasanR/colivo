@@ -8,9 +8,24 @@ export type Fund = Schemas['FundOut'];
 export type KeepersFields = Schemas['KeepersIn'];
 export type FundTotals = Schemas['FundTotalsOut'];
 export type InOutRow = Schemas['InOutRowOut'];
+export type FundRef = Schemas['FundRef'];
 
 export const GROCERY_FUND_ID = '01a1fd00-0000-7000-8000-0000000f0001';
 export const HOME_FUND_ID = '01a1fd00-0000-7000-8000-0000000f0002';
+export const SOFA_ID = '01a1fd00-0000-7000-8000-0000000f0003';
+
+/** The funds as an entry names them; New sofa is one the home made. */
+export const GROCERY_FUND: FundRef = {
+  id: GROCERY_FUND_ID,
+  kind: 'grocery',
+  name: 'Grocery fund',
+};
+export const HOME_FUND: FundRef = {
+  id: HOME_FUND_ID,
+  kind: 'home',
+  name: 'Home fund',
+};
+export const SOFA: FundRef = { id: SOFA_ID, kind: 'custom', name: 'New sofa' };
 
 /** Hijam Shusil, a manager; Maruf and Shusil, members. */
 export const HIJAM: Member = member({
@@ -41,12 +56,17 @@ const EMPTY = {
 
 /** Our Flat's grocery fund, empty, with any field changed. */
 export function groceryFund(fields: Partial<Fund> = {}): Fund {
-  return { id: GROCERY_FUND_ID, kind: 'grocery', ...EMPTY, ...fields };
+  return { ...GROCERY_FUND, ...EMPTY, ...fields };
 }
 
 /** Our Flat's home fund, empty, with any field changed. */
 export function homeFund(fields: Partial<Fund> = {}): Fund {
-  return { id: HOME_FUND_ID, kind: 'home', ...EMPTY, ...fields };
+  return { ...HOME_FUND, ...EMPTY, ...fields };
+}
+
+/** Our Flat's fund "New sofa", empty, with any field changed. */
+export function newSofa(fields: Partial<Fund> = {}): Fund {
+  return { ...SOFA, ...EMPTY, ...fields };
 }
 
 /** What a month came to in a fund: nothing, unless `fields` says so. */
@@ -59,6 +79,7 @@ export function fundTotals(
     put_in: '0.00',
     spent: '0.00',
     refunded: '0.00',
+    moved: '0.00',
     ...fields,
   };
 }
@@ -116,6 +137,26 @@ export function fundsApi(
       });
     }),
   ];
+}
+
+/** `PUT /funds/:id` answering `fund` with the name sent, kept in `sent`. */
+export function renameFundApi(fund: Fund, sent: string[] = []) {
+  return http.put('*/api/v1/funds/:id', async ({ request }) => {
+    const { name } = (await request.json()) as Schemas['FundNameIn'];
+    sent.push(name);
+    return HttpResponse.json({
+      success: true,
+      message: 'Fund renamed',
+      data: { ...fund, name },
+    });
+  });
+}
+
+/** `POST /funds/:id/close` answering `fund`. */
+export function closeFundApi(fund: Fund) {
+  return http.post('*/api/v1/funds/:id/close', () =>
+    HttpResponse.json({ success: true, message: 'Fund closed', data: fund }),
+  );
 }
 
 export type Shopper = Fund['with_shoppers'][number];

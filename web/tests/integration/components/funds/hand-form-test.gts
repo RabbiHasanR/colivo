@@ -25,6 +25,8 @@ import {
   holder,
   homeFund,
   shopper,
+  SOFA_ID,
+  newSofa,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -74,9 +76,9 @@ module('Integration | Component | funds/hand-form', function (hooks) {
       'Home fund',
       'Grocery fund',
     ]);
-    assert.dom('[data-test-hand-from="grocery"] input').isChecked();
+    assert.dom(`[data-test-hand-from="${GROCERY_FUND_ID}"] input`).isChecked();
 
-    await click('[data-test-hand-from="home"]');
+    await click(`[data-test-hand-from="${HOME_FUND_ID}"]`);
     assert.dom('[data-test-hand-where]').doesNotExist();
     assert
       .dom('[data-test-you-hold]')
@@ -165,7 +167,7 @@ module('Integration | Component | funds/hand-form', function (hooks) {
   test('the owner moves cash into the other fund, and can keep it', async function (assert) {
     // GIVEN Rabbi (owner) holds ৳300 of the grocery fund; Shusil keeps the
     //       grocery fund and Maruf the home fund
-    // WHEN  he opens Hand over cash on the grocery fund, chooses To the home
+    // WHEN  he opens Hand over cash on the grocery fund, chooses the Home
     //       fund, himself and ৳300, and hands it over
     // THEN  Who gets the money? offers the home fund's holders, him too; it
     //       says it is saved right away; one move into the home fund is sent
@@ -189,10 +191,11 @@ module('Integration | Component | funds/hand-form', function (hooks) {
     );
     assert.deepEqual(texts('[data-test-hand-where]'), [
       'Same fund',
-      'To the home fund',
+      'Home fund',
+      '+ New fund',
     ]);
 
-    await click('[data-test-hand-where="other"]');
+    await click(`[data-test-hand-where="${HOME_FUND_ID}"]`);
     assert.deepEqual(texts('[data-test-hand-to] option'), [
       'Choose who gets it',
       'Me · owner',
@@ -216,5 +219,89 @@ module('Integration | Component | funds/hand-form', function (hooks) {
         amount: '300',
       },
     ]);
+  });
+
+  const places = [
+    // [where, its choice, who gets it, what is sent for it]
+    [
+      'New sofa, a fund the home made',
+      SOFA_ID,
+      SHUSIL.id,
+      { to_fund_id: SOFA_ID },
+    ],
+    ['a new fund', 'new', owner.id, { new_fund: { name: 'Trip' } }],
+  ] as const;
+  for (const [what, place, holderId, goes] of places) {
+    test(`Where does it go? lists every other fund and + New fund: ${what}`, async function (assert) {
+      // GIVEN Rabbi (owner) holds ৳3,120 of the home fund; Shusil keeps New
+      //       sofa, which the home made
+      // WHEN  he hands ৳500 of the home fund over to ${what}
+      // THEN  he could choose the same fund, the grocery fund, New sofa or
+      //       a new one; the one chosen is sent
+      const holders = [holder(owner, '3120.00', 'owner')];
+      const funds = [
+        groceryFund({ holders: [holder(owner, '0.00', 'owner')] }),
+        homeFund({ holders }),
+        newSofa({ holders: [holder(owner, '0.00', 'owner'), holder(SHUSIL)] }),
+      ];
+      const sent: HandoverFields[] = [];
+      worker.use(
+        saveHandoverApi((fields) => handoverEntry({ id: fields.id }), sent),
+      );
+      this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+      await render(
+        <template>
+          <HandForm @funds={{funds}} @from="home" @now={{now}} />
+        </template>,
+      );
+      assert.deepEqual(texts('[data-test-hand-where]'), [
+        'Same fund',
+        'Grocery fund',
+        'New sofa',
+        '+ New fund',
+      ]);
+
+      await click(`[data-test-hand-where="${place}"]`);
+      if (place === 'new') await fillIn('[data-test-new-fund-name]', 'Trip');
+      await select('[data-test-hand-to]', holderId);
+      await fillIn('[data-test-hand-amount]', '500');
+      await click('[data-test-save-hand]');
+
+      assert.deepEqual(sent, [
+        {
+          id: sent[0]!.id,
+          fund_id: HOME_FUND_ID,
+          ...goes,
+          holder_id: holderId,
+          from: 'held',
+          occurred_on: '2026-12-12',
+          amount: '500',
+        },
+      ]);
+    });
+  }
+
+  test('cash handed to a new fund with no name asks for it, and nothing is sent', async function (assert) {
+    // GIVEN Rabbi (owner) holds ৳3,120 of the home fund, and chose + New
+    //       fund, himself and ৳500, but no name
+    // WHEN  he hands it over
+    // THEN  it says "Name the new fund.", and nothing is sent
+    const funds = [homeFund({ holders: [holder(owner, '3120.00', 'owner')] })];
+    const sent: HandoverFields[] = [];
+    worker.use(
+      saveHandoverApi((fields) => handoverEntry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+    await render(<template><HandForm @funds={{funds}} /></template>);
+    await click('[data-test-hand-where="new"]');
+    await select('[data-test-hand-to]', owner.id);
+    await fillIn('[data-test-hand-amount]', '500');
+
+    await click('[data-test-save-hand]');
+
+    assert
+      .dom('[data-test-field="new_fund"]')
+      .includesText('Name the new fund.');
+    assert.deepEqual(sent, []);
   });
 });

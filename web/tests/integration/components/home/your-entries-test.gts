@@ -4,6 +4,7 @@ import { setupRenderingTest } from 'colivo-web/tests/helpers';
 import { me } from 'colivo-web/tests/helpers/accounts';
 import { ENTRY_ID, MARUF, entry } from 'colivo-web/tests/helpers/entries';
 import YourEntries from 'colivo-web/components/home/your-entries';
+import { GROCERY_FUND } from 'colivo-web/tests/helpers/funds';
 
 const FUND_IN_ID = '01a1fd00-0000-7000-8000-0000000e0010';
 
@@ -28,7 +29,7 @@ module('Integration | Component | home/your-entries', function (hooks) {
         id: FUND_IN_ID,
         kind: 'fund_in',
         amount: '1000.00',
-        fund: 'grocery',
+        fund: GROCERY_FUND,
         status: 'rejected',
         decided_by: 'Hijam Shusil',
         reject_reason: 'not_received',

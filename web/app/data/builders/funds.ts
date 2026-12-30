@@ -23,6 +23,16 @@ export function getInOut(id: string) {
   return readRequest(`funds/${id}/in-out`, { resource: 'in-out' });
 }
 
+/** Rename a fund the home made (Phase 5, B133): the cached one follows. */
+export function saveFundName(id: string, name: string) {
+  return saveRequest('PUT', `funds/${id}`, { name }, FUND);
+}
+
+/** Close a fund the home made, once it is empty (Phase 5, B134). */
+export function saveFundClosed(id: string) {
+  return saveRequest('POST', `funds/${id}/close`, undefined, FUND);
+}
+
 /** A fund's keepers from now on (B13): the answer updates the cached fund. */
 export function saveKeepers(id: string, membershipIds: string[]) {
   return saveRequest(

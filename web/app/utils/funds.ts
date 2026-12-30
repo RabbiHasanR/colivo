@@ -13,7 +13,7 @@ interface Candidate extends Person {
 
 /**
  * Who a fund's keeper chips offer, A to Z: the current members whose role is
- * member (the owner and managers hold both funds already), and anyone
+ * member (the owner and managers hold every fund already), and anyone
  * keeping it now.
  */
 export function keeperChoices(
@@ -67,23 +67,63 @@ const ROLE_WORDS: Record<string, string> = {
   keeper: 'Fund keeper',
 };
 
-/** A fund in words: "home fund", "grocery fund". */
-export function fundWords(kind: string | null): string {
-  return kind === 'home' ? 'home fund' : 'grocery fund';
+/** A fund as an entry names it, or a whole one: the API says its name. */
+export interface NamedFund {
+  id: string;
+  /** "grocery", "home", or "custom" for one the home made (Phase 5, B127). */
+  kind: string;
+  name: string;
 }
 
-/** A fund's name: "Home fund", "Grocery fund". */
-export function fundName(kind: string | null): string {
-  return kind === 'home' ? 'Home fund' : 'Grocery fund';
+/** The fund chosen by its id, or by its kind as Home's links name it. */
+export function fundNamed<T extends NamedFund>(
+  funds: readonly T[],
+  asked: string,
+): T | undefined {
+  return funds.find(({ id, kind }) => id === asked || kind === asked);
+}
+
+/** A fund's name within a sentence: "home fund", "New sofa". */
+export function fundWords({ kind, name }: Omit<NamedFund, 'id'>): string {
+  return kind === 'custom' ? name : name.toLowerCase();
+}
+
+/** A fund in a sentence: "the home fund", "New sofa"; nothing for no fund. */
+export function inWords(fund: Omit<NamedFund, 'id'> | null): string {
+  if (!fund) return '';
+  return fund.kind === 'custom' ? fund.name : `the ${fundWords(fund)}`;
+}
+
+/** The funds with those the home made last, A to Z (Phase 5, B131). */
+export function newLast<T extends NamedFund>(funds: readonly T[]): T[] {
+  const isNew = ({ kind }: T) => kind === 'custom';
+  return [
+    ...funds.filter((fund) => !isNew(fund)),
+    ...byName(funds.filter(isNew)),
+  ];
 }
 
 /** The home's funds as Funds lists them: the home fund first. */
-export function homeFirst<T extends { kind: string }>(
+export function homeFirst<T extends NamedFund>(
   funds: readonly T[] | null,
 ): T[] {
-  return [...(funds ?? [])].sort(
+  return newLast(funds ?? []).sort(
     (a, b) => Number(b.kind === 'home') - Number(a.kind === 'home'),
   );
+}
+
+/** The choice that makes a fund, after the home's own (Phase 5, B127). */
+export const NEW_FUND = { value: 'new', label: '+ New fund' } as const;
+export const NO_FUND_NAME = 'Name the new fund.';
+
+/**
+ * Who can get a new fund's first money (Phase 5, B127): the owner and the
+ * managers, who hold every fund. It has no keepers yet.
+ */
+export function newFundHolders<T extends { role: string }>(
+  funds: ReadonlyArray<{ holders: readonly T[] }>,
+): T[] {
+  return (funds[0]?.holders ?? []).filter(({ role }) => role !== 'keeper');
 }
 
 /** Why someone holds a fund, under Who holds the funds (B23). */
@@ -147,23 +187,24 @@ export function heldBy<T extends { id: string }>(
  */
 export function holdText(
   fund:
-    | {
-        kind: string;
+    | (NamedFund & {
         holders: ReadonlyArray<{ id: string; can_spend: string }>;
-      }
+      })
     | undefined,
   myId: string,
 ): string {
   const mine = heldBy(fund, myId)?.can_spend ?? '0';
-  return `You hold ${formatTaka(mine)} of the ${fundWords(fund?.kind ?? null)}.`;
+  return `You hold ${formatTaka(mine)} of ${inWords(fund ?? null)}.`;
 }
 
 /** Money I can hand over: cash I hold of a fund, or was given from it. */
-export interface HandSource {
-  /** "home" or "grocery"; "home-given" or "grocery-given" for money given. */
+export interface HandSource<T> {
+  /** Its fund's id, or that with "-given" for money given to me. */
   value: string;
+  /** What Home's links call it: "home", "home-given". */
+  link: string;
   label: string;
-  kind: string;
+  fund: T;
   given: boolean;
   /** What I can hand over of it, as the API sends it. */
   amount: string;
@@ -173,35 +214,38 @@ export interface HandSource {
  * What I can hand over or back (Phase 5, B70), the home fund first: the
  * cash of each fund I hold, and money given to me that isn't spent.
  */
-export function handSources(
-  funds: ReadonlyArray<{
-    kind: string;
+export function handSources<
+  T extends NamedFund & {
     holders: ReadonlyArray<{ id: string; can_spend: string }>;
     with_shoppers: ReadonlyArray<{ id: string; can_spend: string }>;
-  }> | null,
-  myId: string,
-): HandSource[] {
-  const sources: HandSource[] = [];
-  for (const { kind, holders, with_shoppers } of homeFirst(funds)) {
-    const held = holders.find(({ id }) => id === myId);
+  },
+>(funds: readonly T[] | null, myId: string): Array<HandSource<T>> {
+  const sources: Array<HandSource<T>> = [];
+  for (const fund of homeFirst(funds)) {
+    const { id: fundId, kind, name } = fund;
+    const held = fund.holders.find(({ id }) => id === myId);
     if (held) {
-      const amount = held.can_spend;
-      const label = fundName(kind);
-      sources.push({ value: kind, label, kind, given: false, amount });
-    }
-    const given = with_shoppers.find(({ id }) => id === myId);
-    if (given && !isNone(given.can_spend)) {
-      const amount = given.can_spend;
-      const label =
-        kind === 'home'
-          ? 'Home fund money given to you'
-          : 'Grocery money given to you';
       sources.push({
-        value: `${kind}-given`,
-        label,
-        kind,
+        value: fundId,
+        link: kind,
+        label: name,
+        fund,
+        given: false,
+        amount: held.can_spend,
+      });
+    }
+    const given = fund.with_shoppers.find(({ id }) => id === myId);
+    if (given && !isNone(given.can_spend)) {
+      sources.push({
+        value: `${fundId}-given`,
+        link: `${kind}-given`,
+        label:
+          kind === 'home'
+            ? 'Home fund money given to you'
+            : 'Grocery money given to you',
+        fund,
         given: true,
-        amount,
+        amount: given.can_spend,
       });
     }
   }

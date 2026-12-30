@@ -1,5 +1,5 @@
 import { dayMonth } from './dates';
-import { fundWords } from './funds';
+import { inWords, type NamedFund } from './funds';
 import { formatTaka } from './money';
 import { byName, firstName } from './names';
 import { methodText, paidForText, purposeText } from './payments';
@@ -197,8 +197,8 @@ export function waitingText(entry: {
   note: string | null;
   lines: ReadonlyArray<{ name: string }>;
   shared_from: string | null;
-  fund: string | null;
-  to_fund: string | null;
+  fund: NamedFund | null;
+  to_fund: NamedFund | null;
   paid_for?: string | null;
   bill_name?: string | null;
   bill?: { name: string } | null;
@@ -217,7 +217,7 @@ export function waitingText(entry: {
     return `${name} returned ${formatTaka(entry.returned ?? '0')} of ${of} · ${amount} back`;
   }
   if (waitsForItsMember(entry)) {
-    return `${entry.created_by} recorded ${amount} you put in the ${fundWords(entry.fund)}`;
+    return `${entry.created_by} recorded ${amount} you put in ${inWords(entry.fund)}`;
   }
   if (entry.kind === 'give') {
     const shopper = entry.can_confirm ? 'you' : name;
@@ -239,17 +239,18 @@ export function waitingText(entry: {
     return `${name} paid you ${amount} · ${purposeText(entry)}`;
   }
   if (entry.kind === 'fund_in') {
-    return `${name} put ${amount} in the grocery fund`;
+    return `${name} put ${amount} in ${inWords(entry.fund)}`;
   }
   if (entry.kind === 'handover' && entry.shared_from === 'given') {
-    const money = entry.fund === 'home' ? 'home fund money' : 'grocery money';
+    const money =
+      entry.fund?.kind === 'home' ? 'home fund money' : 'grocery money';
     return `${name} hands back ${amount} of ${money}`;
   }
   if (entry.kind === 'handover' && entry.to_fund) {
-    return `${name} moves ${amount} from the ${fundWords(entry.fund)} to the ${fundWords(entry.to_fund)}`;
+    return `${name} moves ${amount} from ${inWords(entry.fund)} to ${inWords(entry.to_fund)}`;
   }
   if (entry.kind === 'handover') {
-    return `${name} hands over ${amount} of the ${fundWords(entry.fund)}`;
+    return `${name} hands over ${amount} of ${inWords(entry.fund)}`;
   }
   // Groceries a member recorded for someone else name who added them (B31).
   const addedBy =
@@ -328,7 +329,7 @@ interface Row {
   amount: string;
   pocket_part: string;
   shared_from: string | null;
-  fund: string | null;
+  fund: NamedFund | null;
   status: string;
 }
 
@@ -341,7 +342,7 @@ interface Row {
 export function sourceOf(entry: Row): string {
   if (entry.pocket_part === entry.amount) return 'pocket';
   if (entry.shared_from === 'given') return 'given';
-  return entry.fund === 'home' ? 'home_fund' : 'grocery_fund';
+  return entry.fund?.kind === 'home' ? 'home_fund' : 'grocery_fund';
 }
 
 /** Some of it came from the payer's own pocket. */
@@ -386,14 +387,14 @@ export function changesBills({
   bill_category,
 }: {
   kind: string;
-  fund: string | null;
+  fund: NamedFund | null;
   bill: object | null;
   bill_category: { starting: string | null } | null;
 }): boolean {
   if (kind !== 'bill' && kind !== 'grocery') return false;
   const paysBill =
     kind === 'bill' && (bill || bill_category?.starting !== 'household');
-  return Boolean(paysBill) || fund === 'home';
+  return Boolean(paysBill) || fund?.kind === 'home';
 }
 
 /** The kind each of Expenses' tabs lists; the others list both (B52). */
@@ -443,8 +444,8 @@ export function notCountedText(status: string): string | undefined {
 }
 
 /** A shared source's words; money given for a bill is the home fund's. */
-function sourceWords(source: string, fund: string | null): string {
-  if (source === 'given' && fund === 'home') {
+function sourceWords(source: string, fund: NamedFund | null): string {
+  if (source === 'given' && fund?.kind === 'home') {
     return 'Home fund money given';
   }
   return SOURCE_WORDS[source] ?? source;
@@ -612,7 +613,7 @@ const FIELD_WORDS: Record<string, string> = {
 function paidFromWords(
   value: string,
   mine: boolean,
-  fund: string | null,
+  fund: NamedFund | null,
 ): string {
   const [source = '', pocket] = value.split('+');
   if (source === 'pocket') return pocketText(mine);
@@ -656,7 +657,7 @@ function itemsSide(
 export function historyText(
   row: HistoryRow,
   mine: boolean,
-  fund: string | null = null,
+  fund: NamedFund | null = null,
 ): string {
   const edited = ['edited', 'sent_again', 'corrected'].includes(row.action);
   if (!edited) return ACTION_WORDS[row.action] ?? row.action;
@@ -712,7 +713,7 @@ export function updateText(
     kind: string;
     amount: string;
     shared_from: string | null;
-    fund: string | null;
+    fund: NamedFund | null;
     member: { id: string; name: string };
     created_by: string;
     decided_by: string | null;
@@ -762,13 +763,13 @@ export function updateText(
 function recordedText(entry: {
   kind: string;
   amount: string;
-  fund: string | null;
+  fund: NamedFund | null;
   created_by: string;
 }): string {
   const who = firstName(entry.created_by);
   const amount = formatTaka(entry.amount);
   return entry.kind === 'fund_in'
-    ? `${who} recorded ${amount} you put in the ${fundWords(entry.fund)}`
+    ? `${who} recorded ${amount} you put in ${inWords(entry.fund)}`
     : `${who} added groceries for you ${amount}`;
 }
 

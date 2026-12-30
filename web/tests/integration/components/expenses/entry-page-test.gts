@@ -41,6 +41,8 @@ import {
   groceryFund,
   holder,
   homeFund,
+  GROCERY_FUND,
+  HOME_FUND,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
 import {
@@ -131,7 +133,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       pocket_part: '440.00',
       shared_part: '800.00',
       shared_from: 'held',
-      fund: 'grocery',
+      fund: GROCERY_FUND,
       history: [],
     });
 
@@ -329,7 +331,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       pocket_part: '150.00',
       shared_part: '300.00',
       shared_from: 'held',
-      fund: 'grocery',
+      fund: GROCERY_FUND,
       can_edit: true,
       history: [],
       spendable: { grocery_fund: '500.00', given: '0.00', home_fund: '0.00' },
@@ -561,7 +563,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       occurred_on: '2026-12-12',
       amount: '3887.50',
       pocket_part: '3887.50',
-      fund: 'home',
+      fund: HOME_FUND,
       holder: { id: HIJAM.id, name: HIJAM.name },
       paid_for: 'rent',
       method: 'bkash',
@@ -587,7 +589,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
   const moves = [
     // [the money that moved, its title, its facts]
     [
-      giveEntry({ fund: 'home', bill_name: 'Plumber' }),
+      giveEntry({ fund: HOME_FUND, bill_name: 'Plumber' }),
       'Given for Plumber',
       '12 Dec 2026 · from Hijam to Maruf · home fund',
     ],
@@ -597,7 +599,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       '12 Dec 2026 · from Maruf to Hijam · home fund',
     ],
     [
-      handoverEntry({ fund: 'grocery', shared_from: 'given' }),
+      handoverEntry({ fund: GROCERY_FUND, shared_from: 'given' }),
       'Handed back',
       '12 Dec 2026 · from Maruf to Hijam · grocery fund',
     ],
@@ -695,7 +697,7 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       occurred_on: '2026-12-12',
       amount: '3887.50',
       pocket_part: '3887.50',
-      fund: 'home',
+      fund: HOME_FUND,
       holder: { id: HIJAM.id, name: HIJAM.name },
       paid_for: 'rent',
       method: 'bkash',

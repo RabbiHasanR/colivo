@@ -23,6 +23,7 @@ import {
   groceryFund,
   holder,
   homeFund,
+  GROCERY_FUND_ID,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -61,7 +62,7 @@ module('Integration | Component | funds/refund-form', function (hooks) {
       'Shusil',
     ]);
     assert
-      .dom('[data-test-refund-fund="home"]')
+      .dom(`[data-test-refund-fund="${HOME_FUND_ID}"]`)
       .hasText('Home fund · you hold ৳3,120');
     assert
       .dom('[data-test-refund-hint]')
@@ -98,25 +99,25 @@ module('Integration | Component | funds/refund-form', function (hooks) {
       'both',
       { home: '2000.00', grocery: '500.00' },
       ['Home fund · you hold ৳2,000', 'Grocery fund · you hold ৳500'],
-      'home',
+      HOME_FUND_ID,
     ],
     [
       'only the home fund',
       { home: '2000.00', grocery: '0.00' },
       ['Home fund · you hold ৳2,000'],
-      'home',
+      HOME_FUND_ID,
     ],
     [
       'only the grocery fund',
       { home: '0.00', grocery: '500.00' },
       ['Grocery fund · you hold ৳500'],
-      'grocery',
+      GROCERY_FUND_ID,
     ],
     [
       'the home fund, ৳800 of it locked in a handover',
       { home: '2000.00', grocery: '0.00', locked: '800.00', left: '1200.00' },
       ['Home fund · you hold ৳1,200'],
-      'home',
+      HOME_FUND_ID,
     ],
   ] as const;
   for (const [what, cash, listed, chosen] of held) {
@@ -159,7 +160,7 @@ module('Integration | Component | funds/refund-form', function (hooks) {
       <template><RefundForm @funds={{funds}} @members={{PEOPLE}} /></template>,
     );
 
-    await click('[data-test-refund-fund="grocery"]');
+    await click(`[data-test-refund-fund="${GROCERY_FUND_ID}"]`);
 
     assert
       .dom('[data-test-refund-hint]')

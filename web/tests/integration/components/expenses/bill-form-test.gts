@@ -46,6 +46,7 @@ import {
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import BillForm from 'colivo-web/components/expenses/bill-form';
 import { lineId } from 'colivo-web/utils/bills';
+import { HOME_FUND } from 'colivo-web/tests/helpers/funds';
 
 /** 10 am in Dhaka on 12 Dec 2026. */
 const now = new Date('2026-12-12T04:00:00Z');
@@ -456,7 +457,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       pocket_part: '100.00',
       shared_part: '1500.00',
       shared_from: 'given',
-      fund: 'home',
+      fund: HOME_FUND,
       bill_category: COOK,
       bill: COOK_BILL_REF,
       note: null,
@@ -527,7 +528,7 @@ module('Integration | Component | expenses/bill-form', function (hooks) {
       pocket_part: '0.00',
       shared_part: '300.00',
       shared_from: 'held',
-      fund: 'home',
+      fund: HOME_FUND,
       member: { id: HIJAM.id, name: HIJAM.name },
       bill_category: {
         id: household.id,

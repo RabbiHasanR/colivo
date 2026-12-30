@@ -21,6 +21,7 @@ import {
   groceryFund,
   holder,
   homeFund,
+  HOME_FUND,
 } from 'colivo-web/tests/helpers/funds';
 
 module('Acceptance | fix and resend', function (hooks) {
@@ -44,7 +45,7 @@ module('Acceptance | fix and resend', function (hooks) {
       kind: 'fund_in',
       amount: '3887.50',
       pocket_part: '3887.50',
-      fund: 'home',
+      fund: HOME_FUND,
       holder: HIJAM,
       paid_for: 'rent',
       method: 'bkash',

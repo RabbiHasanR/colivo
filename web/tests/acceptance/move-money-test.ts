@@ -46,6 +46,7 @@ import {
   homeFund,
   keeper,
   shopper,
+  HOME_FUND,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -79,7 +80,7 @@ module('Acceptance | move money', function (hooks) {
         pocket_part: '0.00',
         shared_part: '800.00',
         shared_from: 'held',
-        fund: 'home',
+        fund: HOME_FUND,
         member: keeper(MARUF),
         holder: { id: ME_ID, name: owner.name },
         note: 'Plumber',
@@ -187,7 +188,7 @@ module('Acceptance | move money', function (hooks) {
           pocket_part: '200.00',
           shared_part: '800.00',
           shared_from: 'given',
-          fund: 'home',
+          fund: HOME_FUND,
           member: keeper(MARUF),
           bill_category: {
             id: household.id,

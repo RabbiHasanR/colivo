@@ -7,6 +7,7 @@ import {
   paidForText,
   purposeText,
 } from 'colivo-web/utils/payments';
+import { HOME_FUND } from 'colivo-web/tests/helpers/funds';
 
 module('Unit | Utils | payments', function () {
   test('paidForText says what a payment was for, as Put money in says it', function (assert) {
@@ -48,7 +49,7 @@ module('Unit | Utils | payments', function () {
       ['New sofa', 'New sofa'],
       [null, 'General payment'],
     ] as const) {
-      const paid = fundInEntry({ fund: 'home', paid_for: 'general', note });
+      const paid = fundInEntry({ fund: HOME_FUND, paid_for: 'general', note });
 
       assert.deepEqual(
         [purposeText(paid), moveText(paid), waitingText(paid)],

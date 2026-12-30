@@ -15,7 +15,13 @@ import {
   entry,
   returnEntry,
 } from 'colivo-web/tests/helpers/entries';
-import { MARUF, SHUSIL, keeper } from 'colivo-web/tests/helpers/funds';
+import {
+  MARUF,
+  SHUSIL,
+  keeper,
+  GROCERY_FUND,
+  HOME_FUND,
+} from 'colivo-web/tests/helpers/funds';
 import NeedsYou from 'colivo-web/components/home/needs-you';
 
 module('Integration | Component | home/needs-you', function (hooks) {
@@ -112,7 +118,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
         kind: 'fund_in',
         amount: '2000.00',
         pocket_part: '2000.00',
-        fund: 'grocery',
+        fund: GROCERY_FUND,
         holder: keeper(SHUSIL),
         note: null,
         can_confirm: true,
@@ -139,7 +145,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
         kind: 'fund_in',
         amount: '3887.50',
         pocket_part: '3887.50',
-        fund: 'home',
+        fund: HOME_FUND,
         holder: HIJAM,
         note: null,
         paid_for: 'rent',
@@ -167,7 +173,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
         kind: 'fund_in',
         amount: '3887.50',
         pocket_part: '3887.50',
-        fund: 'home',
+        fund: HOME_FUND,
         holder: HIJAM,
         note: null,
         paid_for: 'rent',
@@ -198,7 +204,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
         amount: '80.00',
         pocket_part: '0.00',
         shared_from: 'given',
-        fund: 'grocery',
+        fund: GROCERY_FUND,
         holder: keeper(SHUSIL),
         note: null,
         can_confirm: true,
@@ -229,7 +235,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
         amount: '1000.00',
         pocket_part: '0.00',
         shared_from: 'held',
-        fund: 'home',
+        fund: HOME_FUND,
         holder: keeper(SHUSIL),
         note: null,
         can_confirm: true,
@@ -260,7 +266,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
     this.owner.lookup('service:entries').waiting = [
       entry({
         kind: 'give',
-        fund: 'grocery',
+        fund: GROCERY_FUND,
         holder: HIJAM,
         waiting_for: MARUF,
         can_confirm: true,
@@ -286,7 +292,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
         amount: '1500.00',
         pocket_part: '0.00',
         shared_from: 'held',
-        fund: 'home',
+        fund: HOME_FUND,
         holder: { id: 'rabbi', name: 'Rabbi Hasan' },
         note: null,
         created_by: 'Rabbi Hasan',
@@ -324,7 +330,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
         amount: '500.00',
         pocket_part: '0.00',
         shared_from: 'held',
-        fund: 'grocery',
+        fund: GROCERY_FUND,
         holder: HIJAM,
         note: null,
         created_by: HIJAM.name,
@@ -363,7 +369,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
         kind: 'fund_in',
         amount: '1000.00',
         pocket_part: '1000.00',
-        fund: 'grocery',
+        fund: GROCERY_FUND,
         holder: keeper(SHUSIL),
         note: null,
         created_by: HIJAM.name,
@@ -418,7 +424,7 @@ module('Integration | Component | home/needs-you', function (hooks) {
         pocket_part: '0.00',
         shared_part: '1000.00',
         shared_from: 'held',
-        fund: 'home',
+        fund: HOME_FUND,
         member: HIJAM,
         note: null,
         bill_category: {

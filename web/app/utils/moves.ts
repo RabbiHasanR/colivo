@@ -1,6 +1,6 @@
 import { formatDate } from './dates';
 import { isCorrection } from './entries';
-import { fundWords } from './funds';
+import { fundWords, inWords, type NamedFund } from './funds';
 import { formatTaka } from './money';
 import { firstName } from './names';
 import { methodText, purposeText } from './payments';
@@ -18,8 +18,8 @@ interface Move {
   member: Person;
   holder: Person | null;
   shared_from: string | null;
-  fund: string | null;
-  to_fund: string | null;
+  fund: NamedFund | null;
+  to_fund: NamedFund | null;
   paid_for: string | null;
   bill_name: string | null;
   original_id: string | null;
@@ -60,7 +60,7 @@ export function movesOf<T extends Move>(
   );
 }
 
-/** Funds' filters (Phase 5, B105): a fund's kind or 'all', and a person or ''. */
+/** Funds' filters (Phase 5, B105): a fund's id or 'all', and a person or ''. */
 export interface MoveFilters {
   fund: string;
   person: string;
@@ -76,7 +76,7 @@ export function keptMoves<T extends Move>(
   return moves.filter((move) => {
     const { from, to } = moveBetween(move);
     return (
-      (fund === 'all' || move.fund === fund || move.to_fund === fund) &&
+      (fund === 'all' || move.fund?.id === fund || move.to_fund?.id === fund) &&
       (!person || from.id === person || to.id === person)
     );
   });
@@ -91,7 +91,7 @@ export function moveText(entry: Move): string {
   if (entry.kind === 'fund_in') {
     return entry.paid_for ? purposeText(entry) : 'Put in';
   }
-  if (entry.to_fund) return `Moved to the ${fundWords(entry.to_fund)}`;
+  if (entry.to_fund) return `Moved to ${inWords(entry.to_fund)}`;
   return entry.shared_from === 'given' ? 'Handed back' : 'Handed over';
 }
 
@@ -136,7 +136,7 @@ export function moveFactsText(
   return [
     formatDate(entry.occurred_on),
     `from ${firstName(from.name)} to ${firstName(to.name)}`,
-    fundWords(entry.fund),
+    entry.fund && fundWords(entry.fund),
     entry.method && methodText(entry.method),
     entry.transaction_ref && `Transaction ID ${entry.transaction_ref}`,
   ]

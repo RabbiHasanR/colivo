@@ -40,6 +40,11 @@ import {
   homeFund,
   keeper,
   shopper,
+  GROCERY_FUND,
+  HOME_FUND,
+  SOFA,
+  SOFA_ID,
+  newSofa,
 } from 'colivo-web/tests/helpers/funds';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
@@ -53,8 +58,7 @@ const texts = (selector: string) =>
   );
 
 /** A fund's card, and one of its parts. */
-const card = (kind: string, part = '') =>
-  `[data-test-fund-card="${kind}"] ${part}`;
+const card = (id: string, part = '') => `[data-test-fund-card="${id}"] ${part}`;
 
 /** The list's rows, each as its cells' text. */
 const rows = () =>
@@ -119,18 +123,18 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       'Home fund',
       'Grocery fund',
     ]);
-    assert.dom(card('home', '[data-test-fund-total]')).hasText('৳3,920');
+    assert.dom(card(HOME_FUND_ID, '[data-test-fund-total]')).hasText('৳3,920');
     assert
-      .dom(card('home', '[data-test-fund-moved]'))
+      .dom(card(HOME_FUND_ID, '[data-test-fund-moved]'))
       .hasText('In ৳5,000 · Spent ৳580 · Refunded ৳500');
-    assert.deepEqual(texts(card('home', 'li')), [
+    assert.deepEqual(texts(card(HOME_FUND_ID, 'li')), [
       'Rabbi Hasan owner ৳3,120',
       'Maruf for Plumber ৳800',
     ]);
     assert
-      .dom(card('grocery', '[data-test-fund-moved]'))
+      .dom(card(GROCERY_FUND_ID, '[data-test-fund-moved]'))
       .hasText('In ৳6,000 · Spent ৳4,280 · Refunded ৳0');
-    assert.deepEqual(texts(card('grocery', 'li')), [
+    assert.deepEqual(texts(card(GROCERY_FUND_ID, 'li')), [
       'Shusil fund keeper ৳1,220',
       'Maruf for groceries, not spent ৳500',
     ]);
@@ -182,13 +186,13 @@ module('Integration | Component | funds/funds-page', function (hooks) {
 
     await render(<template><FundsPage /></template>);
 
-    assert.deepEqual(texts(card('grocery', 'li')), [
+    assert.deepEqual(texts(card(GROCERY_FUND_ID, 'li')), [
       'Hijam Shusil fund keeper · handing ৳100 to Rabbi, waiting ৳140',
     ]);
     assert
-      .dom(card('grocery', '[data-test-running-low]'))
+      .dom(card(GROCERY_FUND_ID, '[data-test-running-low]'))
       .hasText('Running low');
-    assert.dom(card('home', '[data-test-running-low]')).doesNotExist();
+    assert.dom(card(HOME_FUND_ID, '[data-test-running-low]')).doesNotExist();
   });
 
   test('the list says what each money that moved was, between whom, and where it stands', async function (assert) {
@@ -203,7 +207,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
     this.owner.lookup('service:entries').moves = movesMonth({
       entries: [
-        fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' }),
+        fundInEntry({ id: 'rent', fund: HOME_FUND, paid_for: 'rent' }),
         entry({ id: 'groceries' }),
         fundInEntry({
           id: 'own',
@@ -216,7 +220,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
         giveEntry({
           id: 'for-cook',
           amount: '1500.00',
-          fund: 'home',
+          fund: HOME_FUND,
           bill: COOK_BILL_REF,
           bill_name: 'Cook',
           ...confirmed,
@@ -225,7 +229,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
           id: 'back',
           amount: '80.00',
           shared_from: 'given',
-          fund: 'grocery',
+          fund: GROCERY_FUND,
           ...confirmed,
         }),
         handoverEntry({
@@ -237,8 +241,8 @@ module('Integration | Component | funds/funds-page', function (hooks) {
         handoverEntry({
           id: 'moved',
           amount: '300.00',
-          fund: 'grocery',
-          to_fund: 'home',
+          fund: GROCERY_FUND,
+          to_fund: HOME_FUND,
           member: rabbi,
           holder: rabbi,
           created_by: owner.name,
@@ -460,19 +464,19 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     //       home fund; with Maruf, only what he paid or got of it; Person
     //       offers everyone, me, then the month's others A to Z
     this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
-    const rent = fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' });
+    const rent = fundInEntry({ id: 'rent', fund: HOME_FUND, paid_for: 'rent' });
     const moved = handoverEntry({
       id: 'moved',
-      fund: 'grocery',
-      to_fund: 'home',
+      fund: GROCERY_FUND,
+      to_fund: HOME_FUND,
       member: keeper(SHUSIL),
     });
     const refund = refundEntry({ id: 'refund', holder: keeper(owner) });
     const older = { ...rent, id: 'older', occurred_on: '2026-12-01' };
     const kept: Record<string, Entry[]> = {
       '': [rent, giveEntry({ id: 'give' }), moved, refund],
-      '?fund=home': [rent, moved, refund, older],
-      [`?fund=home&member_id=${MARUF.id}`]: [rent, older],
+      [`?fund=${HOME_FUND_ID}`]: [rent, moved, refund, older],
+      [`?fund=${HOME_FUND_ID}&member_id=${MARUF.id}`]: [rent, older],
     };
     worker.use(
       http.get('*/api/v1/entries/moves', ({ request }) =>
@@ -501,7 +505,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       'Shusil',
     ]);
 
-    await click('[data-test-fund-tab="home"]');
+    await click(`[data-test-fund-tab="${HOME_FUND_ID}"]`);
     assert.deepEqual(listed(), ['rent', 'moved', 'refund', 'older']);
 
     await select('[data-test-filter-person]', MARUF.id);
@@ -535,7 +539,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     // THEN  it says so; All is chosen again, over the same rows
     this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
     const both = [
-      fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' }),
+      fundInEntry({ id: 'rent', fund: HOME_FUND, paid_for: 'rent' }),
       giveEntry({ id: 'give' }),
     ];
     worker.use(movesApi(movesMonth({ entries: both })));
@@ -550,7 +554,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       ),
     );
 
-    await click('[data-test-fund-tab="home"]');
+    await click(`[data-test-fund-tab="${HOME_FUND_ID}"]`);
 
     assert
       .dom('[data-test-couldnt-read]')
@@ -563,19 +567,19 @@ module('Integration | Component | funds/funds-page', function (hooks) {
 
   const saves = [
     // [the case, the tab open, the person chosen, what differs, linked]
-    ['the tab lists it', 'home', '', {}, false],
-    ["another fund's tab is open", 'grocery', '', {}, true],
-    ['the person chosen leaves it out', 'grocery', HIJAM.id, {}, false],
+    ['the tab lists it', HOME_FUND_ID, '', {}, false],
+    ["another fund's tab is open", GROCERY_FUND_ID, '', {}, true],
+    ['the person chosen leaves it out', GROCERY_FUND_ID, HIJAM.id, {}, false],
     [
       'confirmed in another month',
-      'grocery',
+      GROCERY_FUND_ID,
       '',
       { occurred_on: '2026-11-30' },
       false,
     ],
     [
       'still waiting from another month',
-      'grocery',
+      GROCERY_FUND_ID,
       '',
       {
         occurred_on: '2026-11-30',
@@ -601,7 +605,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
         saveFundInApi(() =>
           fundInEntry({
             id: 'saved',
-            fund: 'home',
+            fund: HOME_FUND,
             holder: keeper(owner),
             status: 'confirmed',
             waiting_for: null,
@@ -646,5 +650,71 @@ module('Integration | Component | funds/funds-page', function (hooks) {
 
     assert.dom(from('recorded')).hasText('Maruf added by Rabbi');
     assert.dom(from('own')).hasText('Maruf');
+  });
+
+  test('the funds the home made come last, A to Z, each with its card and its tab', async function (assert) {
+    // GIVEN the home made Trip, then New sofa, which ৳1,000 was put in
+    // WHEN  Rabbi (owner) opens Funds and chooses the tab New sofa
+    // THEN  the cards and the tabs are the home fund, the grocery fund, New
+    //       sofa and Trip; its moves are asked for by its id
+    const trip = newSofa({ id: 'trip', name: 'Trip' });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund(),
+      homeFund(),
+      trip,
+      newSofa(),
+    ];
+    const put = fundInEntry({ id: 'put', fund: SOFA });
+    const kept: Record<string, Entry[]> = {
+      '': [put, giveEntry({ id: 'give' })],
+      [`?fund=${SOFA_ID}`]: [put],
+    };
+    worker.use(
+      http.get('*/api/v1/entries/moves', ({ request }) =>
+        HttpResponse.json({
+          success: true,
+          message: 'Entries',
+          data: movesMonth({ entries: kept[new URL(request.url).search] }),
+        }),
+      ),
+    );
+    await this.owner.lookup('service:entries').openMoves();
+    await render(<template><FundsPage /></template>);
+    const names = ['Home fund', 'Grocery fund', 'New sofa', 'Trip'];
+    assert.deepEqual(texts('[data-test-fund-card] h2'), names);
+    assert.deepEqual(texts('[data-test-fund-tab]'), ['All', ...names]);
+
+    await click(`[data-test-fund-tab="${SOFA_ID}"]`);
+
+    assert.deepEqual(listed(), ['put']);
+    assert.dom('[data-test-entry="put"]').includesText('New sofa');
+  });
+
+  test('a card says what was moved between funds, and one the home made has no Spent', async function (assert) {
+    // GIVEN in December ৳500 left the home fund for New sofa, whose ৳3,000
+    //       came by moves; nothing was moved in or out of the grocery fund
+    // WHEN  Funds shows
+    // THEN  the home fund says "Moved out ৳500", New sofa "Moved in ৳3,000"
+    //       with no Spent, and the grocery fund neither
+    this.owner.lookup('service:entries').moves = movesMonth({
+      totals: [
+        fundTotals(GROCERY_FUND_ID, { put_in: '6000.00' }),
+        fundTotals(HOME_FUND_ID, { put_in: '5000.00', moved: '-500.00' }),
+        fundTotals(SOFA_ID, { moved: '3000.00' }),
+      ],
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund(),
+      homeFund(),
+      newSofa(),
+    ];
+
+    await render(<template><FundsPage /></template>);
+
+    assert.deepEqual(texts('[data-test-fund-moved]'), [
+      'In ৳5,000 · Spent ৳0 · Refunded ৳0 · Moved out ৳500',
+      'In ৳6,000 · Spent ৳0 · Refunded ৳0',
+      'In ৳0 · Refunded ৳0 · Moved in ৳3,000',
+    ]);
   });
 });

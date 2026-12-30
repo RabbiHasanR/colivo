@@ -302,6 +302,7 @@ export const schemas = [
   // what waits (Phase 5, group 19).
   resource<Schemas['FundOut']>('fund', {
     kind: true,
+    name: true,
     keepers: true,
     total: true,
     with_shoppers_total: true,

@@ -33,6 +33,11 @@ import {
   holder,
   homeFund,
   keeper,
+  GROCERY_FUND,
+  HOME_FUND,
+  SHUSIL,
+  SOFA_ID,
+  newSofa,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
 import PutInForm from 'colivo-web/components/funds/put-in-form';
@@ -138,7 +143,7 @@ module('Integration | Component | funds/put-in-form', function (hooks) {
     member: { id: MARUF.id, name: MARUF.name },
     amount: '1000.00',
     pocket_part: '1000.00',
-    fund: 'home',
+    fund: HOME_FUND,
     holder: { id: HIJAM.id, name: HIJAM.name },
     paid_for: 'rent',
     method: 'bkash',
@@ -198,7 +203,7 @@ module('Integration | Component | funds/put-in-form', function (hooks) {
     const sent: CorrectionFields[] = [];
     const putIn = entry({
       ...rent,
-      fund: 'grocery',
+      fund: GROCERY_FUND,
       paid_for: null,
       method: null,
       transaction_ref: null,
@@ -248,10 +253,10 @@ module('Integration | Component | funds/put-in-form', function (hooks) {
       'Home fund',
       'Grocery fund',
     ]);
-    assert.dom('[data-test-put-in-fund="home"] input').isChecked();
+    assert.dom(`[data-test-put-in-fund="${HOME_FUND_ID}"] input`).isChecked();
     assert.dom('[data-test-payment-purpose="rent"] input').isChecked();
 
-    await click('[data-test-put-in-fund="grocery"]');
+    await click(`[data-test-put-in-fund="${GROCERY_FUND_ID}"]`);
     assert.dom('[data-test-payment-purpose]').doesNotExist();
     await select('[data-test-who-got-it]', owner.id);
     await fillIn('[data-test-payment-amount]', '2000');
@@ -313,7 +318,11 @@ module('Integration | Component | funds/put-in-form', function (hooks) {
   });
 
   /** Maruf's ৳1,000 for a sofa, in his own words, which Hijam got. */
-  const sofa = fundInEntry({ fund: 'home', paid_for: 'general', note: 'Sofa' });
+  const sofa = fundInEntry({
+    fund: HOME_FUND,
+    paid_for: 'general',
+    note: 'Sofa',
+  });
   const changes = [
     // [how it is changed, the payment, the request's address]
     ['an edit', { ...sofa, can_edit: true }, 'entries/:id'],
@@ -422,4 +431,129 @@ module('Integration | Component | funds/put-in-form', function (hooks) {
       assert.dom('[data-test-payment-who-confirms]').hasText(words);
     });
   }
+
+  /** Fill in the rest of the form: ৳3,000 of cash Rabbi got, and a receipt. */
+  const fillTheRest = async () => {
+    await select('[data-test-who-got-it]', owner.id);
+    await fillIn('[data-test-payment-amount]', '3000');
+    await fillIn('[data-test-payment-date]', '2026-12-30');
+    await select('[data-test-payment-method]', 'cash');
+    await triggerEvent('[data-test-payment-receipt] input', 'change', {
+      files: [pngFile('receipt.png')],
+    });
+  };
+
+  test('money put in can make a new fund, which asks its name and not what it is for', async function (assert) {
+    // GIVEN Rabbi (owner) is logged in; Shusil keeps the home fund, which
+    //       Rabbi and Hijam (manager) hold too
+    // WHEN  he chooses + New fund, names it "New sofa", and puts in ৳3,000
+    //       of cash he got himself
+    // THEN  it doesn't ask what the money is for, and offers Rabbi and Hijam
+    //       only; the fund's name is sent with the money, and no fund's id
+    const sent: FundInFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveFundInApi((fields) => fundInEntry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+    const kept = [homeFund({ holders: [...holders, holder(SHUSIL)] })];
+    await render(<template><PutInForm @funds={{kept}} /></template>);
+    assert.deepEqual(texts('[data-test-put-in-fund]'), [
+      'Home fund',
+      '+ New fund',
+    ]);
+
+    await click('[data-test-put-in-fund="new"]');
+    assert.dom('[data-test-payment-purpose]').doesNotExist();
+    assert.deepEqual(texts('[data-test-who-got-it] option'), [
+      'Choose who got it',
+      'Me · owner',
+      'Hijam Shusil · manager',
+    ]);
+    await fillIn('[data-test-new-fund-name]', 'New sofa');
+    await fillTheRest();
+    await click('[data-test-save-payment]');
+
+    assert.deepEqual(sent, [
+      {
+        id: sent[0]!.id,
+        new_fund: { name: 'New sofa' },
+        holder_id: owner.id,
+        occurred_on: '2026-12-30',
+        amount: '3000',
+        method: 'cash',
+        receipt_id: RECEIPT_ID,
+      },
+    ]);
+  });
+
+  test('money put in a new fund with no name asks for it, and nothing is sent', async function (assert) {
+    // GIVEN Rabbi (owner) filled in the form for + New fund, but no name
+    // WHEN  he saves it
+    // THEN  it says "Name the new fund.", and nothing is sent
+    const sent: FundInFields[] = [];
+    worker.use(
+      ...uploadsApi(),
+      saveFundInApi((fields) => fundInEntry({ id: fields.id }), sent),
+    );
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+    await render(<template><PutInForm @funds={{funds}} /></template>);
+    await click('[data-test-put-in-fund="new"]');
+    await fillTheRest();
+
+    await click('[data-test-save-payment]');
+
+    assert
+      .dom('[data-test-field="new_fund"]')
+      .includesText('Name the new fund.');
+    assert.deepEqual(sent, []);
+  });
+
+  test('a name in use is refused, and what was typed stays', async function (assert) {
+    // GIVEN the home has a fund called New sofa
+    // WHEN  Rabbi (owner) puts ৳3,000 in + New fund called "New sofa"
+    // THEN  the form says there's already one; the name and amount stay
+    const message = "There's already a fund called New sofa.";
+    worker.use(
+      ...uploadsApi(),
+      http.post('*/api/v1/entries/fund-in', () =>
+        HttpResponse.json(
+          { success: false, message, errors: [message] },
+          { status: 409 },
+        ),
+      ),
+    );
+    this.owner.lookup('service:session').me = me('owner', { id: owner.id });
+    await render(<template><PutInForm @funds={{funds}} /></template>);
+    await click('[data-test-put-in-fund="new"]');
+    await fillIn('[data-test-new-fund-name]', 'New sofa');
+    await fillTheRest();
+
+    await click('[data-test-save-payment]');
+
+    assert.dom('[data-test-payment-error]').hasText(message);
+    assert.dom('[data-test-new-fund-name]').hasValue('New sofa');
+    assert.dom('[data-test-payment-amount]').hasValue('3000');
+  });
+
+  test("a member puts money into a fund the home made, but can't make one", async function (assert) {
+    // GIVEN Maruf (a member) is logged in, and the home made New sofa
+    // WHEN  he opens the form and chooses New sofa
+    // THEN  it is the last of Which fund?, with no + New fund, and doesn't
+    //       ask what the money is for
+    const three = [...funds, newSofa({ holders })];
+    this.owner.lookup('service:session').me = me('member', {
+      id: MARUF.id,
+      name: MARUF.name,
+    });
+    await render(<template><PutInForm @funds={{three}} /></template>);
+
+    assert.deepEqual(texts('[data-test-put-in-fund]'), [
+      'Home fund',
+      'Grocery fund',
+      'New sofa',
+    ]);
+    await click(`[data-test-put-in-fund="${SOFA_ID}"]`);
+    assert.dom('[data-test-payment-purpose]').doesNotExist();
+  });
 });

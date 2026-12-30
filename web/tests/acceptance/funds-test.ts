@@ -66,6 +66,8 @@ import {
   fundTotals,
   HOME_FUND_ID,
   shopper,
+  GROCERY_FUND,
+  HOME_FUND,
 } from 'colivo-web/tests/helpers/funds';
 
 module('Acceptance | funds', function (hooks) {
@@ -89,12 +91,16 @@ module('Acceptance | funds', function (hooks) {
     await visit('/settings/funds');
     log.clear();
 
-    await click(`[data-test-fund="grocery"] [data-test-keeper="${MARUF.id}"]`);
+    await click(
+      `[data-test-fund="${GROCERY_FUND_ID}"] [data-test-keeper="${MARUF.id}"]`,
+    );
     await click('[data-test-save-keepers]');
 
     assert.deepEqual(sent, { [GROCERY_FUND_ID]: [MARUF.id] });
     assert
-      .dom(`[data-test-fund="grocery"] [data-test-keeper="${MARUF.id}"]`)
+      .dom(
+        `[data-test-fund="${GROCERY_FUND_ID}"] [data-test-keeper="${MARUF.id}"]`,
+      )
       .hasText('✓ Maruf');
     assert.deepEqual(await log.sent(), [
       `PUT funds/${GROCERY_FUND_ID}/keepers`,
@@ -115,8 +121,8 @@ module('Acceptance | funds', function (hooks) {
     await visit('/settings/funds');
 
     assert.deepEqual(
-      findAll('[data-test-fund="grocery"] [data-test-keeper]').map((chip) =>
-        chip.textContent?.trim(),
+      findAll(`[data-test-fund="${GROCERY_FUND_ID}"] [data-test-keeper]`).map(
+        (chip) => chip.textContent?.trim(),
       ),
       ['+ Maruf', '+ Shusil'],
     );
@@ -162,7 +168,7 @@ module('Acceptance | funds', function (hooks) {
             kind: 'fund_in',
             amount: '2000.00',
             pocket_part: '2000.00',
-            fund: 'grocery',
+            fund: GROCERY_FUND,
             holder: keeper(SHUSIL),
             note: null,
             can_withdraw: true,
@@ -178,7 +184,7 @@ module('Acceptance | funds', function (hooks) {
     );
     await visit('/funds');
     await click('[data-test-move-money]');
-    await click('[data-test-put-in-fund="grocery"]');
+    await click(`[data-test-put-in-fund="${GROCERY_FUND_ID}"]`);
     await select('[data-test-who-got-it]', SHUSIL.id);
     await fillIn('[data-test-payment-amount]', '2000');
     await triggerEvent('[data-test-payment-receipt] input', 'change', {
@@ -200,7 +206,7 @@ module('Acceptance | funds', function (hooks) {
       kind: 'fund_in',
       amount: '2000.00',
       pocket_part: '2000.00',
-      fund: 'grocery',
+      fund: GROCERY_FUND,
       holder: keeper(SHUSIL),
       note: null,
       can_confirm: true,
@@ -300,7 +306,7 @@ module('Acceptance | funds', function (hooks) {
             pocket_part: '0.00',
             shared_part: '500.00',
             shared_from: 'held',
-            fund: 'grocery',
+            fund: GROCERY_FUND,
             holder: keeper(SHUSIL),
             note: null,
             receipt_id: null,
@@ -342,7 +348,7 @@ module('Acceptance | funds', function (hooks) {
             pocket_part: '0.00',
             shared_part: '80.00',
             shared_from: 'given',
-            fund: 'grocery',
+            fund: GROCERY_FUND,
             holder: keeper(SHUSIL),
             note: null,
             receipt_id: null,
@@ -378,7 +384,7 @@ module('Acceptance | funds', function (hooks) {
       pocket_part: '0.00',
       shared_part: '80.00',
       shared_from: 'given',
-      fund: 'grocery',
+      fund: GROCERY_FUND,
       holder: keeper(SHUSIL),
       note: null,
       receipt_id: null,
@@ -428,7 +434,7 @@ module('Acceptance | funds', function (hooks) {
       pocket_part: '0.00',
       shared_part: '500.00',
       shared_from: 'held',
-      fund: 'grocery',
+      fund: GROCERY_FUND,
       holder: keeper(SHUSIL),
       note: null,
       receipt_id: null,
@@ -556,7 +562,7 @@ module('Acceptance | funds', function (hooks) {
             pocket_part: '0.00',
             shared_part: '1000.00',
             shared_from: 'held',
-            fund: 'grocery',
+            fund: GROCERY_FUND,
             member: keeper(SHUSIL),
             holder: keeper(owner),
             note: null,
@@ -593,7 +599,7 @@ module('Acceptance | funds', function (hooks) {
       pocket_part: '0.00',
       shared_part: '1000.00',
       shared_from: 'held',
-      fund: 'grocery',
+      fund: GROCERY_FUND,
       member: keeper(SHUSIL),
       holder: keeper(owner),
       note: null,
@@ -627,7 +633,9 @@ module('Acceptance | funds', function (hooks) {
 
     await click(`[data-test-confirm-entry="${waiting.id}"]`);
     await visit('/settings/funds');
-    await click(`[data-test-fund="grocery"] [data-test-keeper="${SHUSIL.id}"]`);
+    await click(
+      `[data-test-fund="${GROCERY_FUND_ID}"] [data-test-keeper="${SHUSIL.id}"]`,
+    );
     await click('[data-test-save-keepers]');
 
     assert.deepEqual(kept, { [GROCERY_FUND_ID]: [] });
@@ -650,7 +658,7 @@ module('Acceptance | funds', function (hooks) {
           pocket_part: '0.00',
           shared_part: '1000.00',
           shared_from: 'held',
-          fund: 'home',
+          fund: HOME_FUND,
           note: null,
           receipt_id: null,
           can_confirm: true,
@@ -695,7 +703,9 @@ module('Acceptance | funds', function (hooks) {
     await visit('/');
     await click('[data-test-money-put-in]');
 
-    assert.dom('[data-test-put-in-fund="grocery"] input').isChecked();
+    assert
+      .dom(`[data-test-put-in-fund="${GROCERY_FUND_ID}"] input`)
+      .isChecked();
     assert.deepEqual(
       findAll('[data-test-whose-money] option').map((each) =>
         each.textContent?.trim(),
@@ -750,17 +760,20 @@ module('Acceptance | funds', function (hooks) {
         });
       }),
       saveFundInApi(
-        (fields) => entry({ id: fields.id, kind: 'fund_in', fund: 'grocery' }),
+        (fields) =>
+          entry({ id: fields.id, kind: 'fund_in', fund: GROCERY_FUND }),
         putIn,
       ),
     );
 
     await visit('/settings/funds');
-    await click(`[data-test-fund="grocery"] [data-test-keeper="${MARUF.id}"]`);
+    await click(
+      `[data-test-fund="${GROCERY_FUND_ID}"] [data-test-keeper="${MARUF.id}"]`,
+    );
     await click('[data-test-save-keepers]');
     await visit('/funds');
     await click('[data-test-move-money]');
-    await click('[data-test-put-in-fund="grocery"]');
+    await click(`[data-test-put-in-fund="${GROCERY_FUND_ID}"]`);
     await select('[data-test-whose-money]', SHUSIL.id);
     await select('[data-test-who-got-it]', MARUF.id);
     await fillIn('[data-test-payment-amount]', '500');
@@ -801,7 +814,7 @@ module('Acceptance | funds', function (hooks) {
       'GET funds',
       'GET me',
     ]);
-    assert.dom('[data-test-fund-card="home"]').exists();
+    assert.dom(`[data-test-fund-card="${HOME_FUND_ID}"]`).exists();
   });
 
   test("acceptance: Funds opens with two requests, another month makes one, and a save on a fund's tab reads nothing", async function (assert) {
@@ -833,7 +846,7 @@ module('Acceptance | funds', function (hooks) {
           message: 'Money moved',
           data: movesMonth({
             month,
-            entries: asked.get('fund') === 'grocery' ? [] : putIn,
+            entries: asked.get('fund') === GROCERY_FUND_ID ? [] : putIn,
             totals: [
               fundTotals(GROCERY_FUND_ID),
               homeTotals(putIn.length ? '7000.00' : '5000.00'),
@@ -851,7 +864,7 @@ module('Acceptance | funds', function (hooks) {
           occurred_on: fields.occurred_on,
           member: me,
           holder: me,
-          fund: 'home',
+          fund: HOME_FUND,
           paid_for: 'rent',
           amount: '2000.00',
           status: 'confirmed',
@@ -874,7 +887,7 @@ module('Acceptance | funds', function (hooks) {
     await visit('/funds');
     const again = await log.sent();
     log.clear();
-    await click('[data-test-fund-tab="grocery"]');
+    await click(`[data-test-fund-tab="${GROCERY_FUND_ID}"]`);
     await click('[data-test-move-money]');
     await select('[data-test-who-got-it]', ME_ID);
     await fillIn('[data-test-payment-amount]', '2000');
@@ -890,10 +903,10 @@ module('Acceptance | funds', function (hooks) {
     assert.deepEqual(again, []);
     assert.deepEqual(await log.sent(), ['POST entries/fund-in']);
     assert
-      .dom('[data-test-fund-tab="grocery"]')
+      .dom(`[data-test-fund-tab="${GROCERY_FUND_ID}"]`)
       .hasAttribute('aria-pressed', 'true');
     assert
-      .dom('[data-test-fund-card="home"] [data-test-fund-moved]')
+      .dom(`[data-test-fund-card="${HOME_FUND_ID}"] [data-test-fund-moved]`)
       .hasText('In ৳7,000 · Spent ৳0 · Refunded ৳0');
     await click('[data-test-see-in-all]');
     assert.dom(`[data-test-entry="${putIn[0]?.id}"]`).exists();
@@ -938,7 +951,7 @@ module('Acceptance | funds', function (hooks) {
     //       cursor; the tab asks for the home fund's; Maruf for his of it
     const log = requestLog();
     const hijams = fundInEntry({ id: 'hijams', member: HIJAM });
-    const marufs = fundInEntry({ id: 'marufs', fund: 'home' });
+    const marufs = fundInEntry({ id: 'marufs', fund: HOME_FUND });
     worker.use(
       log.handler,
       loggedInAs('owner'),
@@ -970,14 +983,16 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-show-more]').doesNotExist();
     log.clear();
 
-    await click('[data-test-fund-tab="home"]');
-    assert.deepEqual(await log.sent(), ['GET entries/moves?fund=home']);
+    await click(`[data-test-fund-tab="${HOME_FUND_ID}"]`);
+    assert.deepEqual(await log.sent(), [
+      `GET entries/moves?fund=${HOME_FUND_ID}`,
+    ]);
     assert.dom('[data-test-entry]').exists({ count: 1 });
     log.clear();
 
     await select('[data-test-filter-person]', MARUF.id);
     assert.deepEqual(await log.sent(), [
-      `GET entries/moves?fund=home&member_id=${MARUF.id}`,
+      `GET entries/moves?fund=${HOME_FUND_ID}&member_id=${MARUF.id}`,
     ]);
     assert.dom('[data-test-entry="marufs"]').exists();
   });
@@ -1102,7 +1117,7 @@ module('Acceptance | funds', function (hooks) {
             id: fields.id,
             kind: 'fund_in',
             amount: '1000.00',
-            fund: 'home',
+            fund: HOME_FUND,
             paid_for: 'rent',
             status: waitingFor ? 'waiting' : 'confirmed',
             waiting_for: waitingFor,
@@ -1110,7 +1125,7 @@ module('Acceptance | funds', function (hooks) {
         ),
       );
       await visit('/funds');
-      await click('[data-test-fund-tab="grocery"]');
+      await click(`[data-test-fund-tab="${GROCERY_FUND_ID}"]`);
       await click('[data-test-move-money]');
       await select('[data-test-who-got-it]', id);
       await fillIn('[data-test-payment-amount]', '1000');
@@ -1157,7 +1172,7 @@ module('Acceptance | funds', function (hooks) {
       ...fundsApi(),
     );
     await visit('/funds');
-    await click('[data-test-fund-tab="home"]');
+    await click(`[data-test-fund-tab="${HOME_FUND_ID}"]`);
     await select('[data-test-filter-person]', MARUF.id);
     log.clear();
 
@@ -1169,7 +1184,7 @@ module('Acceptance | funds', function (hooks) {
     await visit('/funds');
 
     assert.deepEqual(november, [
-      `GET entries/moves?month=2026-11-01&fund=home&member_id=${MARUF.id}`,
+      `GET entries/moves?month=2026-11-01&fund=${HOME_FUND_ID}&member_id=${MARUF.id}`,
     ]);
     assert
       .dom('[data-test-fund-tab="all"]')
@@ -1198,7 +1213,7 @@ module('Acceptance | funds', function (hooks) {
       saveFundInApi(() => {
         const rent = fundInEntry({
           id: 'rent',
-          fund: 'home',
+          fund: HOME_FUND,
           paid_for: 'rent',
           status: 'confirmed',
           waiting_for: null,
@@ -1212,7 +1227,7 @@ module('Acceptance | funds', function (hooks) {
       }),
     );
     await visit('/funds');
-    await click('[data-test-fund-tab="grocery"]');
+    await click(`[data-test-fund-tab="${GROCERY_FUND_ID}"]`);
     await select('[data-test-filter-person]', MARUF.id);
     await click('[data-test-move-money]');
     await select('[data-test-who-got-it]', ME_ID);
@@ -1226,7 +1241,7 @@ module('Acceptance | funds', function (hooks) {
 
     assert.deepEqual(await log.sent(), ['POST entries/fund-in']);
     assert
-      .dom('[data-test-fund-tab="grocery"]')
+      .dom(`[data-test-fund-tab="${GROCERY_FUND_ID}"]`)
       .hasAttribute('aria-pressed', 'true');
     assert.dom('[data-test-filter-person]').hasValue(MARUF.id);
     log.clear();

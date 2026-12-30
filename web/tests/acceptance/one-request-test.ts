@@ -22,6 +22,8 @@ import {
   groceryFund,
   holder,
   homeFund,
+  GROCERY_FUND,
+  GROCERY_FUND_ID,
 } from 'colivo-web/tests/helpers/funds';
 import { contactsApi, rahima, salma } from 'colivo-web/tests/helpers/contacts';
 import { member, membersApi, owner } from 'colivo-web/tests/helpers/members';
@@ -256,7 +258,7 @@ module('Acceptance | one request per save', function (hooks) {
           kind: 'fund_in',
           amount: '2000.00',
           pocket_part: '2000.00',
-          fund: 'grocery',
+          fund: GROCERY_FUND,
           member: { id: owner.id, name: owner.name },
           holder: { id: owner.id, name: owner.name },
           status: 'confirmed',
@@ -271,7 +273,7 @@ module('Acceptance | one request per save', function (hooks) {
     );
     await visit('/funds');
     await click('[data-test-move-money]');
-    await click('[data-test-put-in-fund="grocery"]');
+    await click(`[data-test-put-in-fund="${GROCERY_FUND_ID}"]`);
     await select('[data-test-who-got-it]', owner.id);
     await fillIn('[data-test-payment-amount]', '2000');
     await triggerEvent('[data-test-payment-receipt] input', 'change', {
@@ -281,7 +283,9 @@ module('Acceptance | one request per save', function (hooks) {
 
     await click('[data-test-save-payment]');
 
-    assert.dom('[data-test-fund-card="grocery"]').includesText('৳2,000');
+    assert
+      .dom(`[data-test-fund-card="${GROCERY_FUND_ID}"]`)
+      .includesText('৳2,000');
     assert.deepEqual(await log.sent(), ['POST entries/fund-in']);
   });
 });

@@ -12,6 +12,8 @@ import {
   waitingText,
   type EntryFilters,
 } from 'colivo-web/utils/entries';
+import { holdText } from 'colivo-web/utils/funds';
+import { moveText } from 'colivo-web/utils/moves';
 import { purposeText } from 'colivo-web/utils/payments';
 import { household } from 'colivo-web/tests/helpers/bill-categories';
 import {
@@ -23,7 +25,16 @@ import {
   refundEntry,
   type Entry,
   type History,
+  fundInEntry,
+  handoverEntry,
 } from 'colivo-web/tests/helpers/entries';
+import {
+  GROCERY_FUND,
+  HOME_FUND,
+  SOFA,
+  holder,
+  newSofa,
+} from 'colivo-web/tests/helpers/funds';
 
 const MARUF_ID = '01a1fd00-0000-7000-8000-0000000003b1';
 const SHUSIL_ID = '01a1fd00-0000-7000-8000-0000000003b3';
@@ -79,7 +90,7 @@ module('Unit | Utils | entries', function () {
         pocket_part: '440.00',
         shared_part: '800.00',
         shared_from: 'held',
-        fund: 'grocery',
+        fund: GROCERY_FUND,
       },
       ['Grocery fund 800.00', 'My pocket 440.00'],
     ],
@@ -90,7 +101,7 @@ module('Unit | Utils | entries', function () {
         pocket_part: '440.00',
         shared_part: '800.00',
         shared_from: 'given',
-        fund: 'grocery',
+        fund: GROCERY_FUND,
       },
       ['Grocery money given 800.00', "Hijam's pocket 440.00"],
     ],
@@ -100,7 +111,7 @@ module('Unit | Utils | entries', function () {
         pocket_part: '0.00',
         shared_part: '1240.00',
         shared_from: 'held',
-        fund: 'home',
+        fund: HOME_FUND,
       },
       ['Home fund 1240.00'],
     ],
@@ -112,7 +123,7 @@ module('Unit | Utils | entries', function () {
         pocket_part: '440.00',
         shared_part: '800.00',
         shared_from: 'given',
-        fund: 'home',
+        fund: HOME_FUND,
       },
       ['Home fund money given 800.00', "Hijam's pocket 440.00"],
     ],
@@ -147,7 +158,11 @@ module('Unit | Utils | entries', function () {
     //       with his pocket
     // WHEN  its Paid from is shown
     // THEN  it reads "Home fund money given", or "… + pocket"
-    const given = { kind: 'bill', shared_from: 'given', fund: 'home' } as const;
+    const given = {
+      kind: 'bill',
+      shared_from: 'given',
+      fund: HOME_FUND,
+    } as const;
     const alone = entry({ ...given, member: HIJAM, pocket_part: '0.00' });
     const withPocket = entry({ ...given, member: HIJAM, pocket_part: '40.00' });
 
@@ -221,13 +236,13 @@ module('Unit | Utils | entries', function () {
         member: HIJAM,
         pocket_part: pocketPart,
         shared_from: 'held',
-        fund: 'home',
+        fund: HOME_FUND,
       });
       const marufsFund = entry({
         id: 'marufs-fund',
         pocket_part: '0.00',
         shared_from: 'held',
-        fund: 'grocery',
+        fund: GROCERY_FUND,
       });
 
       assert.strictEqual(paidFromText(hijamsHome, ME_ID), words);
@@ -250,7 +265,7 @@ module('Unit | Utils | entries', function () {
         member: HIJAM,
         amount: '1000.00',
         shared_from: 'held',
-        fund: 'home',
+        fund: HOME_FUND,
       }),
       'Hijam Shusil hands over ৳1,000 of the home fund',
     ],
@@ -261,8 +276,8 @@ module('Unit | Utils | entries', function () {
         member: { id: ME_ID, name: 'Rabbi Hasan' },
         amount: '300.00',
         shared_from: 'held',
-        fund: 'grocery',
-        to_fund: 'home',
+        fund: GROCERY_FUND,
+        to_fund: HOME_FUND,
       }),
       'Rabbi Hasan moves ৳300 from the grocery fund to the home fund',
     ],
@@ -272,7 +287,7 @@ module('Unit | Utils | entries', function () {
         kind: 'handover',
         amount: '80.00',
         shared_from: 'given',
-        fund: 'grocery',
+        fund: GROCERY_FUND,
       }),
       'Maruf hands back ৳80 of grocery money',
     ],
@@ -282,7 +297,7 @@ module('Unit | Utils | entries', function () {
         kind: 'handover',
         amount: '1500.00',
         shared_from: 'given',
-        fund: 'home',
+        fund: HOME_FUND,
       }),
       'Maruf hands back ৳1,500 of home fund money',
     ],
@@ -505,7 +520,7 @@ module('Unit | Utils | entries', function () {
     });
 
     assert.strictEqual(
-      historyText(row, true, 'home'),
+      historyText(row, true, HOME_FUND),
       'Paid from Home fund money given → Home fund money given + pocket',
     );
   });
@@ -540,7 +555,7 @@ module('Unit | Utils | entries', function () {
         entry: rejected({
           kind: 'fund_in',
           amount: '1000.00',
-          fund: 'grocery',
+          fund: GROCERY_FUND,
           reject_reason: 'not_received',
         }),
         text: 'Hijam rejected your money put in ৳1,000 · Money not received',
@@ -549,7 +564,7 @@ module('Unit | Utils | entries', function () {
         entry: rejected({
           kind: 'give',
           amount: '500.00',
-          fund: 'grocery',
+          fund: GROCERY_FUND,
           shared_from: 'held',
           reject_reason: 'not_received',
         }),
@@ -559,7 +574,7 @@ module('Unit | Utils | entries', function () {
         entry: rejected({
           kind: 'handover',
           amount: '500.00',
-          fund: 'home',
+          fund: HOME_FUND,
           reject_reason: 'not_received',
         }),
         text: 'Hijam rejected your handover ৳500 · Money not received',
@@ -568,7 +583,7 @@ module('Unit | Utils | entries', function () {
         entry: rejected({
           kind: 'handover',
           amount: '80.00',
-          fund: 'grocery',
+          fund: GROCERY_FUND,
           shared_from: 'given',
           reject_reason: 'not_received',
         }),
@@ -619,7 +634,7 @@ module('Unit | Utils | entries', function () {
           status,
           kind: 'fund_in',
           amount: '1000.00',
-          fund: 'grocery',
+          fund: GROCERY_FUND,
           created_by: 'Shusil',
         }),
         text: 'Shusil recorded ৳1,000 you put in the grocery fund',
@@ -692,7 +707,7 @@ module('Unit | Utils | entries', function () {
     ],
     [
       'rent',
-      { kind: 'fund_in', note: null, fund: 'home', paid_for: 'rent' },
+      { kind: 'fund_in', note: null, fund: HOME_FUND, paid_for: 'rent' },
       'Maruf sent a correction "Rent" ৳340 → ৳430',
     ],
     [
@@ -745,7 +760,7 @@ module('Unit | Utils | entries', function () {
         text: 'Rabbi corrected your bill paid ৳860 → ৳680',
       },
       {
-        entry: byRabbi({ kind: 'fund_in', fund: 'home', paid_for: 'rent' }),
+        entry: byRabbi({ kind: 'fund_in', fund: HOME_FUND, paid_for: 'rent' }),
         text: 'Rabbi corrected your money put in ৳860 → ৳680',
       },
     ];
@@ -827,4 +842,39 @@ module('Unit | Utils | entries', function () {
     );
     assert.strictEqual(purposeText(entry(repair)), 'Door lock repair');
   });
+
+  const rabbi = { id: ME_ID, name: 'Rabbi Hasan' };
+  const toSofa = handoverEntry({
+    amount: '500.00',
+    member: rabbi,
+    to_fund: SOFA,
+  });
+  const putInSofa = fundInEntry({ amount: '3000.00', fund: SOFA });
+  const sofaWords: Array<[string, () => string, string]> = [
+    [
+      'Needs you, of cash moved into it',
+      () => waitingText(toSofa),
+      'Rabbi Hasan moves ৳500 from the home fund to New sofa',
+    ],
+    [
+      'Needs you, of money put in it',
+      () => waitingText(putInSofa),
+      'Maruf put ৳3,000 in New sofa',
+    ],
+    ['the moves', () => moveText(toSofa), 'Moved to New sofa'],
+    [
+      'the forms',
+      () =>
+        holdText(newSofa({ holders: [holder(HIJAM, '3000.00')] }), HIJAM.id),
+      'You hold ৳3,000 of New sofa.',
+    ],
+  ];
+  for (const [what, words, said] of sofaWords) {
+    test(`a fund the home made goes by its name: ${what}`, function (assert) {
+      // GIVEN money in New sofa, a fund the home made
+      // WHEN  it is said by ${what}
+      // THEN  it reads "${said}"
+      assert.strictEqual(words(), said);
+    });
+  }
 });

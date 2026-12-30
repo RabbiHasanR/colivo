@@ -3,6 +3,8 @@ import { tracked } from '@glimmer/tracking';
 import {
   getFunds,
   getInOut,
+  saveFundClosed,
+  saveFundName,
   saveKeepers,
   type Fund,
   type InOutRow,
@@ -13,7 +15,7 @@ import type Store from './store';
 // For components, which don't import the data layer.
 export type { Fund, InOutRow } from '../data/builders/funds';
 
-/** The home's grocery fund and home fund (Phase 4, group 3). */
+/** The home's funds (Phase 4, group 3), those it made too (Phase 5, B127). */
 export default class FundsService extends Service {
   @service declare store: Store;
 
@@ -46,17 +48,36 @@ export default class FundsService extends Service {
 
   /**
    * A save answered with the funds it changed, as they are now (B61): those
-   * on screen and the cached ones take the answer, so nothing is read again
-   * (Phase 5, B118).
+   * on screen and the cached ones take the answer, and a new fund joins them
+   * (B127), so nothing is read again (Phase 5, B118).
    */
   showSaved(funds: Fund[]): void {
-    for (const { id, ...fields } of funds) {
-      this.store.updateIfRead('fund', id, fields);
+    for (const fund of funds) {
+      this.store.updateOrAddToList(getFunds(), 'fund', fund);
     }
-    this.shown =
-      this.shown?.map(
+    if (!this.shown) return;
+    const before = new Set(this.shown.map(({ id }) => id));
+    this.shown = [
+      ...this.shown.map(
         (shown) => funds.find(({ id }) => id === shown.id) ?? shown,
-      ) ?? null;
+      ),
+      ...funds.filter(({ id }) => !before.has(id)),
+    ];
+  }
+
+  /**
+   * Rename a fund the home made (Phase 5, B133). Money moves name their fund,
+   * so they are read again when next shown.
+   */
+  async rename(id: string, name: string): Promise<void> {
+    await this.store.request(saveFundName(id, name));
+    this.store.markStale('entry');
+  }
+
+  /** Close a fund the home made (Phase 5, B134): it leaves the funds. */
+  async close(id: string): Promise<void> {
+    await this.store.request(saveFundClosed(id));
+    this.store.removeFromList(getFunds(), 'fund', id);
   }
 
   /** Read a fund's money in and out this month, latest first. */

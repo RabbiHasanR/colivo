@@ -35,6 +35,8 @@ import {
   groceryFund,
   holder,
   homeFund,
+  GROCERY_FUND,
+  HOME_FUND_ID,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
 
@@ -65,7 +67,7 @@ module('Acceptance | refund', function (hooks) {
           refundEntry({
             occurred_on: fields.occurred_on,
             amount: '1000.00',
-            fund: 'grocery',
+            fund: GROCERY_FUND,
             member: MARUF,
             holder: hijam,
             waiting_for: MARUF,
@@ -78,9 +80,9 @@ module('Acceptance | refund', function (hooks) {
     await click('[data-test-move-money]');
     await click('[data-test-move="refund"]');
     assert
-      .dom('[data-test-refund-fund="grocery"]')
+      .dom(`[data-test-refund-fund="${GROCERY_FUND_ID}"]`)
       .hasText('Grocery fund · you hold ৳3,000');
-    await click('[data-test-refund-fund="grocery"]');
+    await click(`[data-test-refund-fund="${GROCERY_FUND_ID}"]`);
     await select('[data-test-refund-to]', MARUF.id);
     await fillIn('[data-test-refund-date]', '2026-12-12');
     await fillIn('[data-test-refund-amount]', '1000');
@@ -159,7 +161,7 @@ module('Acceptance | refund', function (hooks) {
     await click('[data-test-move-money]');
     await click('[data-test-move="refund"]');
     assert
-      .dom('[data-test-refund-fund="home"]')
+      .dom(`[data-test-refund-fund="${HOME_FUND_ID}"]`)
       .hasText('Home fund · you hold ৳3,000');
 
     worker.use(

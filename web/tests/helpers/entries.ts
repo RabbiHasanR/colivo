@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
+import { GROCERY_FUND, HOME_FUND } from './funds';
 
 /** Typed API bodies for groceries (Phase 4, group 2), shared by web tests. */
 type Schemas = components['schemas'];
@@ -111,7 +112,7 @@ export function fundInEntry(fields: Partial<Entry> = {}): Entry {
     kind: 'fund_in',
     amount: '1000.00',
     pocket_part: '1000.00',
-    fund: 'grocery',
+    fund: GROCERY_FUND,
     holder: HIJAM,
     note: null,
     money_back: null,
@@ -128,7 +129,7 @@ export function giveEntry(fields: Partial<Entry> = {}): Entry {
     pocket_part: '0.00',
     shared_part: '500.00',
     shared_from: 'held',
-    fund: 'grocery',
+    fund: GROCERY_FUND,
     holder: HIJAM,
     note: null,
     receipt_id: null,
@@ -148,7 +149,7 @@ export function handoverEntry(fields: Partial<Entry> = {}): Entry {
     pocket_part: '0.00',
     shared_part: '1000.00',
     shared_from: 'held',
-    fund: 'home',
+    fund: HOME_FUND,
     holder: HIJAM,
     note: null,
     receipt_id: null,
@@ -572,7 +573,7 @@ export function refundEntry(fields: Partial<Entry> = {}): Entry {
     pocket_part: '0.00',
     shared_part: '2000.00',
     shared_from: 'held',
-    fund: 'home',
+    fund: HOME_FUND,
     member: HIJAM,
     holder: { id: ME_ID, name: 'Rabbi Hasan' },
     note: null,

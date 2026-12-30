@@ -22,10 +22,12 @@ import {
 } from '../../utils/entries';
 import type { UploadedFile } from '../../utils/files';
 import {
-  fundName,
-  fundOf,
+  fundNamed,
   holderChoice,
   moneyInConfirmsText,
+  NEW_FUND,
+  newFundHolders,
+  NO_FUND_NAME,
 } from '../../utils/funds';
 import { newId } from '../../utils/ids';
 import { amountToType } from '../../utils/money';
@@ -42,6 +44,7 @@ import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
+import NewFundField from './new-fund-field';
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
@@ -55,7 +58,7 @@ interface PutInFormSignature {
   Args: {
     /** The home's funds, to choose where it goes. */
     funds: Fund[];
-    /** The fund it starts on, by its kind; none is the first. */
+    /** The fund it starts on, "home" from Home's links; none is the first. */
     fund?: string | null;
     /** Whose money it can be; none when I put in only my own (B65). */
     members?: Array<{ id: string; name: string }>;
@@ -69,11 +72,12 @@ interface PutInFormSignature {
 }
 
 /**
- * Move money → Put money in (Phase 5, B65): which fund, what it is for,
- * whose money and who got it, how it was paid, and a receipt. It waits for
- * whoever has to confirm it, or is saved right away when I got it. Each new
- * payment gets its own id, kept until it is saved. Given an entry, it edits
- * that waiting payment instead (B8), or corrects a confirmed one (B39).
+ * Move money → Put money in (Phase 5, B65): which fund, or a new one (B127),
+ * what it is for, whose money and who got it, how it was paid, and a receipt.
+ * It waits for whoever has to confirm it, or is saved right away when I got
+ * it. Each new payment gets its own id, kept until it is saved. Given an
+ * entry, it edits that waiting payment instead (B8), or corrects a confirmed
+ * one (B39).
  */
 export default class PutInForm extends Component<PutInFormSignature> {
   @service declare entries: EntriesService;
@@ -85,6 +89,8 @@ export default class PutInForm extends Component<PutInFormSignature> {
   /** bKash first, as the design's Method shows it. */
   @tracked method: PaymentMethod | null = 'bkash';
   @tracked typedFund: string | null = null;
+  /** What + New fund is called (B127). */
+  @tracked newFundName = '';
   /** What money for the home fund is for. */
   @tracked purpose: PaidFor | typeof OTHER = 'rent';
   /** What it is for in my own words, for Something else (B66). */
@@ -144,11 +150,29 @@ export default class PutInForm extends Component<PutInFormSignature> {
     return [...notSaid, ...PAYMENT_METHODS];
   }
 
-  /** The fund it goes into: an entry keeps its own. */
+  /** The home's funds, then + New fund for the owner and managers (B129). */
+  get fundChoices(): SelectOption[] {
+    const funds = this.args.funds.map(({ id, name }) => ({
+      value: id,
+      label: name,
+    }));
+    return this.session.isOwnerOrManager ? [...funds, NEW_FUND] : funds;
+  }
+
+  get makesFund(): boolean {
+    return this.typedFund === NEW_FUND.value;
+  }
+
+  get fundChosen(): string {
+    return this.makesFund ? NEW_FUND.value : (this.fund?.id ?? '');
+  }
+
+  /** The fund it goes into: an entry keeps its own; none while it is new. */
   get fund(): Fund | undefined {
+    if (this.makesFund) return undefined;
     const { entry, fund, funds } = this.args;
-    const kind = entry?.fund ?? this.typedFund ?? fund ?? '';
-    return fundOf(funds, kind) ?? funds[0];
+    const asked = entry?.fund?.id ?? this.typedFund ?? fund ?? '';
+    return fundNamed(funds, asked) ?? funds[0];
   }
 
   /** Only money for the home fund says what it is for. */
@@ -179,10 +203,15 @@ export default class PutInForm extends Component<PutInFormSignature> {
     return this.typedGiver ?? this.myId;
   }
 
+  /** Who holds the fund, or can hold the new one. */
+  get fundHolders(): Fund['holders'] {
+    return this.fund?.holders ?? newFundHolders(this.args.funds);
+  }
+
   /** Who can have got it; a member's correction keeps who did (B41). */
   get holders(): SelectOption[] {
     const { entry } = this.args;
-    const holders = (this.fund?.holders ?? []).map((each) =>
+    const holders = this.fundHolders.map((each) =>
       holderChoice(each, this.myId),
     );
     return keepsSource(entry, this.session.isOwnerOrManager)
@@ -207,7 +236,7 @@ export default class PutInForm extends Component<PutInFormSignature> {
 
   get whoConfirms(): string {
     const giver = this.args.members?.find((each) => each.id === this.giver);
-    const holder = this.fund?.holders.find((each) => each.id === this.holderId);
+    const holder = this.fundHolders.find((each) => each.id === this.holderId);
     return moneyInConfirmsText(giver, holder, this.myId);
   }
 
@@ -218,6 +247,10 @@ export default class PutInForm extends Component<PutInFormSignature> {
 
   get fieldErrors(): Record<string, string[]> {
     return this.refusal?.fieldErrors ?? {};
+  }
+
+  get newFundErrors(): string[] | undefined {
+    return this.fieldErrors['new_fund.name'];
   }
 
   @action setDate(value: string): void {
@@ -234,9 +267,13 @@ export default class PutInForm extends Component<PutInFormSignature> {
   }
 
   /** Another fund has other holders. */
-  @action setFund(kind: string): void {
-    this.typedFund = kind;
+  @action setFund(id: string): void {
+    this.typedFund = id;
     this.holderId = '';
+  }
+
+  @action setNewFundName(name: string): void {
+    this.newFundName = name;
   }
 
   @action setPurpose(purpose: PaidFor | typeof OTHER): void {
@@ -271,15 +308,19 @@ export default class PutInForm extends Component<PutInFormSignature> {
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const { fund, holderId, receipt, method, transactionRef } = this;
-    // What it is for, who got it and the receipt are needed before
-    // anything is sent.
+    const newFundName = this.newFundName.trim();
+    // A new fund's name, what it is for, who got it and the receipt are
+    // needed before anything is sent.
     this.refusal = checksRefusal({
+      ...(this.makesFund && !newFundName
+        ? { 'new_fund.name': [NO_FUND_NAME] }
+        : {}),
       ...(this.asksWords && !this.words.trim() ? { note: [NO_WORDS] } : {}),
       ...(holderId ? {} : { holder_id: [NO_HOLDER] }),
       ...(receipt ? {} : { receipt_id: [NO_RECEIPT] }),
       ...reasonCheck(this.args.entry, this.reason),
     });
-    if (this.refusal || !fund || !receipt) return;
+    if (this.refusal || !receipt) return;
     const fields = {
       occurred_on: this.date,
       amount: this.amount,
@@ -311,7 +352,9 @@ export default class PutInForm extends Component<PutInFormSignature> {
       } else {
         saved = await this.entries.putMoneyIn({
           id: this.id,
-          fund_id: fund.id,
+          ...(fund
+            ? { fund_id: fund.id }
+            : { new_fund: { name: newFundName } }),
           // None means mine.
           ...(this.giver !== this.myId ? { member_id: this.giver } : {}),
           ...fields,
@@ -333,24 +376,31 @@ export default class PutInForm extends Component<PutInFormSignature> {
           <fieldset class="flex min-w-0 flex-col">
             <legend class="pb-1.5 text-xs text-muted">Which fund?</legend>
             <div class="flex flex-wrap gap-1.5">
-              {{#each @funds as |choice|}}
+              {{#each this.fundChoices key="value" as |choice|}}
                 <label
-                  class={{choiceClasses (eq choice.id this.fund.id)}}
-                  data-test-put-in-fund={{choice.kind}}
+                  class={{choiceClasses (eq choice.value this.fundChosen)}}
+                  data-test-put-in-fund={{choice.value}}
                 >
                   <input
                     type="radio"
                     class="sr-only"
                     name="put-in-fund"
-                    value={{choice.kind}}
-                    checked={{eq choice.id this.fund.id}}
-                    {{on "change" (fn this.setFund choice.kind)}}
+                    value={{choice.value}}
+                    checked={{eq choice.value this.fundChosen}}
+                    {{on "change" (fn this.setFund choice.value)}}
                   />
-                  {{fundName choice.kind}}
+                  {{choice.label}}
                 </label>
               {{/each}}
             </div>
           </fieldset>
+          {{#if this.makesFund}}
+            <NewFundField
+              @name={{this.newFundName}}
+              @errors={{this.newFundErrors}}
+              @onInput={{this.setNewFundName}}
+            />
+          {{/if}}
         {{/unless}}
         {{#if this.choosesPurpose}}
           <fieldset class="flex min-w-0 flex-col" data-test-field="paid_for">

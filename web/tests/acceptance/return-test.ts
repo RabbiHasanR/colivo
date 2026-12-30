@@ -26,6 +26,7 @@ import {
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
+import { HOME_FUND } from 'colivo-web/tests/helpers/funds';
 
 module('Acceptance | return or exchange', function (hooks) {
   setupApplicationTest(hooks);
@@ -49,7 +50,7 @@ module('Acceptance | return or exchange', function (hooks) {
       pocket_part: '500.00',
       shared_part: '300.00',
       shared_from: 'given',
-      fund: 'home',
+      fund: HOME_FUND,
       member: HIJAM,
       created_by: HIJAM.name,
       note: 'Wire, 10 m',

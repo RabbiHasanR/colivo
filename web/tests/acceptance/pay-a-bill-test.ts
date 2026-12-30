@@ -38,6 +38,7 @@ import {
   groceryFund,
   homeFund,
   shopper,
+  HOME_FUND,
 } from 'colivo-web/tests/helpers/funds';
 
 module('Acceptance | pay a bill', function (hooks) {
@@ -74,7 +75,7 @@ module('Acceptance | pay a bill', function (hooks) {
           pocket_part: '100.00',
           shared_part: '1500.00',
           shared_from: 'given',
-          fund: 'home',
+          fund: HOME_FUND,
           member: { id: MARUF.id, name: MARUF.name },
           bill_category: COOK,
           bill: COOK_BILL_REF,

@@ -20,7 +20,12 @@ import {
   saveGiveApi,
   saveGroceriesApi,
 } from 'colivo-web/tests/helpers/entries';
-import { HOME_FUND_ID, MARUF, fundsApi } from 'colivo-web/tests/helpers/funds';
+import {
+  HOME_FUND_ID,
+  MARUF,
+  fundsApi,
+  HOME_FUND,
+} from 'colivo-web/tests/helpers/funds';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import type EntriesService from 'colivo-web/services/entries';
 import type FundsService from 'colivo-web/services/funds';
@@ -127,8 +132,8 @@ module('Unit | Service | bills', function (hooks) {
       worker.use(
         log.handler,
         billsToPayApi(),
-        saveGiveApi((fields) => giveEntry({ id: fields.id, fund: 'home' })),
-        saveGroceriesApi(() => entry({ shared_from: 'held', fund: 'home' })),
+        saveGiveApi((fields) => giveEntry({ id: fields.id, fund: HOME_FUND })),
+        saveGroceriesApi(() => entry({ shared_from: 'held', fund: HOME_FUND })),
         ...homeSavesApi(homeDetails()),
         ...rentChangesApi(),
         ...fundsApi(),

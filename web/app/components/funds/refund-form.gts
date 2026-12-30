@@ -10,7 +10,7 @@ import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import type { UploadedFile } from '../../utils/files';
-import { fundName, fundWords, heldBy, isNone } from '../../utils/funds';
+import { heldBy, inWords, isNone } from '../../utils/funds';
 import { newId } from '../../utils/ids';
 import { formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
@@ -75,7 +75,7 @@ export default class RefundForm extends Component<RefundFormSignature> {
     return this.args.funds.flatMap((fund) => {
       const mine = heldBy(fund, this.myId)?.can_spend ?? '0';
       if (isNone(mine)) return [];
-      const label = `${fundName(fund.kind)} · you hold ${formatTaka(mine)}`;
+      const label = `${fund.name} · you hold ${formatTaka(mine)}`;
       return [{ fund, label }];
     });
   }
@@ -180,7 +180,7 @@ export default class RefundForm extends Component<RefundFormSignature> {
               {{#each this.choices as |choice|}}
                 <label
                   class={{choiceClasses (eq choice.fund.id this.fund.id)}}
-                  data-test-refund-fund={{choice.fund.kind}}
+                  data-test-refund-fund={{choice.fund.id}}
                 >
                   <input
                     type="radio"
@@ -286,8 +286,8 @@ export default class RefundForm extends Component<RefundFormSignature> {
           {{/if}}
           <Button type="submit" data-test-save-refund>Refund</Button>
           <p class="text-xs text-muted" data-test-refund-hint>Not an expense: it
-            gives a member back money they paid in. It lowers the
-            {{fundWords this.fund.kind}}
+            gives a member back money they paid in. It lowers
+            {{inWords this.fund}}
             once they confirm they got it.</p>
         </Stack>
       </form>

@@ -7,12 +7,21 @@ import { service } from '@ember/service';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type { Member } from '../../services/members';
-import { heldBy, isNone, keeperChoices, sameIds } from '../../utils/funds';
+import {
+  heldBy,
+  inWords,
+  isNone,
+  keeperChoices,
+  newLast,
+  sameIds,
+} from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import { refusalFrom } from '../../utils/refusal';
 import Button from '../ui/button';
 import Card from '../ui/card';
+import ConfirmDialog from '../ui/confirm-dialog';
 import FormError from '../ui/form-error';
+import RenameFundDialog from './rename-fund-dialog';
 
 const CHIP =
   'inline-flex min-h-touch items-center rounded-full px-3.5 text-[13px] ' +
@@ -21,14 +30,9 @@ const CHIP =
 const ON = `${CHIP} border-[1.5px] border-primary bg-primary-tint font-semibold text-primary`;
 const OFF = `${CHIP} border border-field bg-surface font-medium text-ink hover:bg-page`;
 
-/** Each fund's label, and the hint the owner sees after it. */
-const LABELS: Record<string, { label: string; hint: string }> = {
-  grocery: {
-    label: 'Fund keepers of the grocery fund',
-    hint: '(choose any number)',
-  },
-  home: { label: 'Fund keepers of the home fund', hint: '(optional)' },
-};
+/** The hint the owner sees after a fund's label. */
+const hintOf = ({ kind }: Fund): string =>
+  kind === 'grocery' ? '(choose any number)' : '(optional)';
 
 interface Chip {
   id: string;
@@ -44,6 +48,8 @@ interface Section {
   label: string;
   hint: string;
   chips: Chip[];
+  /** The owner and managers rename and close a fund the home made (B129). */
+  isOurs: boolean;
 }
 
 interface FundsPageSignature {
@@ -52,7 +58,8 @@ interface FundsPageSignature {
 
 /**
  * Home settings → Fund keepers (colivo-design/web/WebSetGroceryFund.html):
- * the owner and managers choose each fund's keepers (B52); members read them.
+ * the owner and managers choose each fund's keepers (B52), and rename and
+ * close the funds the home made (Phase 5, B133, B134); members read them.
  */
 export default class FundsPage extends Component<FundsPageSignature> {
   @service declare funds: FundsService;
@@ -63,10 +70,13 @@ export default class FundsPage extends Component<FundsPageSignature> {
   );
   /** Why the API refused the last save, if it did (B15). */
   @tracked refused: string | null = null;
+  /** The fund whose Rename popup is open, if any. */
+  @tracked renaming: Fund | null = null;
+  /** The fund whose Close popup is open, if any. */
+  @tracked closing: Fund | null = null;
 
   get sections(): Section[] {
-    return this.args.funds.map((fund) => {
-      const { label, hint } = LABELS[fund.kind] ?? { label: '', hint: '' };
+    return newLast(this.args.funds).map((fund) => {
       const chosen = this.chosen[fund.id] ?? [];
       const people = this.args.canChange
         ? keeperChoices(fund.keepers, this.args.members)
@@ -84,7 +94,13 @@ export default class FundsPage extends Component<FundsPageSignature> {
           classes: pressed ? ON : OFF,
         };
       });
-      return { fund, label, hint, chips };
+      return {
+        fund,
+        label: `Fund keepers of ${inWords(fund)}`,
+        hint: hintOf(fund),
+        chips,
+        isOurs: this.args.canChange && fund.kind === 'custom',
+      };
     });
   }
 
@@ -96,6 +112,20 @@ export default class FundsPage extends Component<FundsPageSignature> {
         ? chosen.filter((id) => id !== memberId)
         : [...chosen, memberId],
     };
+  }
+
+  @action askName(fund: Fund | null): void {
+    this.renaming = fund;
+  }
+
+  @action askToClose(fund: Fund | null): void {
+    this.closing = fund;
+  }
+
+  /** Close it: the cached list, which the page shows, loses it (B134). */
+  @action async close(): Promise<void> {
+    if (this.closing) await this.funds.close(this.closing.id);
+    this.closing = null;
   }
 
   /** Save each fund whose keepers changed; nothing when none did (B13). */
@@ -129,9 +159,29 @@ export default class FundsPage extends Component<FundsPageSignature> {
         data-test-funds-card-title
       >Fund keepers</h2>
       {{#each this.sections as |section|}}
-        <div class="flex flex-col gap-2" data-test-fund={{section.fund.kind}}>
-          <span class="text-xs text-muted">{{section.label}}{{#if @canChange}}
-              {{section.hint}}{{/if}}</span>
+        <div class="flex flex-col gap-2" data-test-fund={{section.fund.id}}>
+          <div class="flex flex-wrap items-center justify-between gap-x-3">
+            <span class="text-xs text-muted"><span
+                data-test-fund-label
+              >{{section.label}}</span>{{#if @canChange}}
+                {{section.hint}}{{/if}}</span>
+            {{#if section.isOurs}}
+              <span class="-mx-1 -my-3 flex gap-2">
+                <Button
+                  @variant="link"
+                  aria-label="Rename {{section.fund.name}}"
+                  data-test-rename-fund
+                  {{on "click" (fn this.askName section.fund)}}
+                >Rename</Button>
+                <Button
+                  @variant="link"
+                  aria-label="Close fund {{section.fund.name}}"
+                  data-test-close-fund
+                  {{on "click" (fn this.askToClose section.fund)}}
+                >Close fund</Button>
+              </span>
+            {{/if}}
+          </div>
           <div class="flex flex-wrap gap-2">
             {{#each section.chips as |chip|}}
               {{#if @canChange}}
@@ -159,7 +209,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
       <p
         class="rounded-[10px] bg-page px-3.5 py-3 text-sm/normal text-ink-soft"
         data-test-funds-note
-      >The owner and every manager can always hold both funds. Fund keepers
+      >The owner and every manager can always hold every fund. Fund keepers
         receive and confirm money paid to them, spend or give out only the cash
         they hold, and hand it to other holders. Someone who still holds cash
         can't be removed until they hand it over.</p>
@@ -172,5 +222,24 @@ export default class FundsPage extends Component<FundsPageSignature> {
         </div>
       {{/if}}
     </Card>
+    {{#if this.renaming}}
+      <RenameFundDialog
+        @fund={{this.renaming}}
+        @onClose={{fn this.askName null}}
+      />
+    {{/if}}
+    {{#if this.closing}}
+      <ConfirmDialog
+        @title="Close {{this.closing.name}}?"
+        @confirm="Close fund"
+        @onConfirm={{this.close}}
+        @onCancel={{fn this.askToClose null}}
+        data-test-close-fund-dialog
+      >
+        <p class="text-sm leading-normal text-muted">It leaves Funds and takes
+          no more money. Its entries stay, and its name is free again. You can't
+          open it again.</p>
+      </ConfirmDialog>
+    {{/if}}
   </template>
 }

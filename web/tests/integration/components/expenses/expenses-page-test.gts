@@ -50,6 +50,7 @@ import {
 } from 'colivo-web/tests/helpers/entries';
 import type { EntriesMonth } from 'colivo-web/tests/helpers/entries';
 import ExpensesPage from 'colivo-web/components/expenses/expenses-page';
+import { GROCERY_FUND, HOME_FUND } from 'colivo-web/tests/helpers/funds';
 
 const RABBI = { id: ME_ID, name: 'Rabbi Hasan' };
 
@@ -61,7 +62,7 @@ const vegetables = entry({
   pocket_part: '0.00',
   shared_part: '620.00',
   shared_from: 'held',
-  fund: 'grocery',
+  fund: GROCERY_FUND,
   member: RABBI,
   created_by: RABBI.name,
   note: 'Vegetables, eggs',
@@ -77,7 +78,7 @@ const cook = entry({
   pocket_part: '0.00',
   shared_part: '1000.00',
   shared_from: 'held',
-  fund: 'home',
+  fund: HOME_FUND,
   member: HIJAM,
   created_by: HIJAM.name,
   note: null,

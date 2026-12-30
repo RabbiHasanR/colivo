@@ -1516,10 +1516,10 @@ Web acceptance: `web/tests/acceptance/new-fund-test.ts` › the owner makes a fu
 - [x] T127.3 unit — a refused save leaves no fund (parameterised: a used receipt; more cash than held) ✅
 - [x] T127.4 unit — Maruf named as who got the first money is refused: "Maruf doesn't hold New sofa." ✅
 - [x] T127.5 integration — both or neither of `fund_id` and `new_fund`, or both of `to_fund_id` and `new_fund`, answers 422 (parameterised) ✅
-- [x] T127.6 web integration — Put money in: + New fund asks its name and how it was paid, not what it is for, offers the owner and managers, and sends `new_fund`
-- [x] T127.7 web integration — Where does it go? lists the same fund, every other open fund, then + New fund, and sends the one chosen
-- [x] T127.8 web integration — with no name, "Name the new fund." and nothing is sent (parameterised: both forms)
-- [x] T127.9 web unit — a new fund joins Funds and the cached list with no GET
+- [x] T127.6 web integration — Put money in: + New fund asks its name and how it was paid, not what it is for, offers the owner and managers, and sends `new_fund` ✅
+- [x] T127.7 web integration — Where does it go? lists the same fund, every other open fund, then + New fund, and sends the one chosen ✅
+- [x] T127.8 web integration — with no name, "Name the new fund." and nothing is sent (parameterised: both forms) ✅
+- [x] T127.9 web unit — a new fund joins Funds and the cached list with no GET ✅
 
 ### B128 — A retry
 
@@ -1529,8 +1529,8 @@ Web acceptance: `web/tests/acceptance/new-fund-test.ts` › the owner makes a fu
 ### B129 — Who may
 
 - [x] T129.1 integration — a member and a fund keeper making, renaming or closing a fund get 403, and nothing is saved (parameterised) ✅
-- [x] T129.2 web integration — a member can choose New sofa but isn't offered + New fund
-- [x] T129.3 web integration — a member sees its keepers in Settings, with no Rename or Close fund
+- [x] T129.2 web integration — a member can choose New sofa but isn't offered + New fund ✅
+- [x] T129.3 web integration — a member sees its keepers in Settings, with no Rename or Close fund ✅
 - [ ] T129.4 unit — a member puts money into an open one _(not selected: the backend acceptance test does it)_
 
 ### B130 — Names
@@ -1539,7 +1539,7 @@ Web acceptance: `web/tests/acceptance/new-fund-test.ts` › the owner makes a fu
 - [x] T130.2 unit — the database refuses a new fund with no name, a blank or 41-character one, and a name or closing date on a starting fund (parameterised) ✅
 - [x] T130.3 unit — a name in use, "home FUND" or "Grocery fund" is refused (409), making and renaming (parameterised) ✅
 - [x] T130.4 integration — `PUT /funds/{id}` with 0 or 41 characters answers 422 (parameterised) ✅
-- [x] T130.5 web integration — the form shows the 409 and keeps what was typed
+- [x] T130.5 web integration — the form shows the 409 and keeps what was typed ✅
 
 ### B131 — Works as the others
 
@@ -1548,9 +1548,9 @@ Web acceptance: `web/tests/acceptance/new-fund-test.ts` › the owner makes a fu
 - [x] T131.3 integration — `GET /funds` lists the grocery fund, the home fund, then new funds A to Z, with their names ✅
 - [x] T131.4 integration — moves by its id list the money into it and out of it; another home's fund id lists nothing ✅
 - [x] T131.5 unit — reading Funds takes the same queries with 2 funds or 5 ✅
-- [x] T131.6 web integration — its card and tab come after the home fund and the grocery fund, A to Z, and its tab asks for its id
-- [x] T131.7 web unit — moves, Needs you and "You hold" name it: "Rabbi moves ৳500 from the home fund to New sofa"
-- [x] T131.8 web integration — its keepers are chosen in Settings
+- [x] T131.6 web integration — its card and tab come after the home fund and the grocery fund, A to Z, and its tab asks for its id ✅
+- [x] T131.7 web unit — moves, Needs you and "You hold" name it: "Rabbi moves ৳500 from the home fund to New sofa" ✅
+- [x] T131.8 web integration — its keepers are chosen in Settings ✅
 
 ### B132 — Money put in
 
@@ -1561,8 +1561,8 @@ Web acceptance: `web/tests/acceptance/new-fund-test.ts` › the owner makes a fu
 
 - [x] T133.1 unit — an old entry shows the new name ✅
 - [x] T133.2 integration — renaming or closing a starting fund answers 400; another home's fund, 404 (parameterised) ✅
-- [x] T133.3 web integration — Rename fund saves and shows the new name, or the refusal
-- [x] T133.4 web unit — after a rename, kept moves are read again when next shown, and `/funds` isn't
+- [x] T133.3 web integration — Rename fund saves and shows the new name, or the refusal ✅
+- [x] T133.4 web unit — after a rename, kept moves are read again when next shown, and `/funds` isn't ✅
 
 ### B134 — Close
 
@@ -1573,8 +1573,8 @@ Web acceptance: `web/tests/acceptance/new-fund-test.ts` › the owner makes a fu
 - [x] T134.5 unit — closing ends its keepers' roles that day, kept in history ✅
 - [x] T134.6 integration — closing answers 200, and the fund leaves `GET /funds` ✅
 - [x] T134.7 integration — on two connections, a payment and a close at the same moment never leave money in a closed fund ✅
-- [x] T134.8 web integration — the Close popup's words; the fund goes, or the refusal shows
-- [x] T134.9 web unit — a closed fund leaves Funds and the cached list with no GET
+- [x] T134.8 web integration — the Close popup's words; the fund goes, or the refusal shows ✅
+- [x] T134.9 web unit — a closed fund leaves Funds and the cached list with no GET ✅
 - [ ] T134.10 unit — its name is free _(not selected: T130.1 covers it)_
 
 ### B135 — No giving yet
@@ -1589,7 +1589,7 @@ Web acceptance: `web/tests/acceptance/new-fund-test.ts` › the owner makes a fu
 ### B137 — The card
 
 - [x] T137.1 unit — a month's `moved` is the confirmed moves in less the moves out; waiting ones and handovers within a fund don't count ✅
-- [x] T137.2 web integration — "Moved in ৳3,000", "Moved out ৳500", or nothing; a new fund's card has no Spent
+- [x] T137.2 web integration — "Moved in ৳3,000", "Moved out ৳500", or nothing; a new fund's card has no Spent ✅
 
 T131.1, T131.2, T131.5 and T132.1 may pass as soon as new funds exist, as the code already goes by fund id. Each is seen failing by breaking its rule for a moment.
 

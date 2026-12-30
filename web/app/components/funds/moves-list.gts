@@ -11,7 +11,7 @@ import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { dayMonth } from '../../utils/dates';
 import { waitingForText } from '../../utils/entries';
-import { fundName } from '../../utils/funds';
+import type { NamedFund } from '../../utils/funds';
 import { formatTaka } from '../../utils/money';
 import {
   EVERY_MOVE,
@@ -31,7 +31,7 @@ import ScrollBox from '../ui/scroll-box';
 import { SEGMENT_TRACK, segmentClasses } from '../ui/segment-classes';
 import Select, { type SelectOption } from '../ui/select';
 import ShowMore from '../ui/show-more';
-import Tag from '../ui/tag';
+import Tag, { type TagTone } from '../ui/tag';
 
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
@@ -56,8 +56,10 @@ function toText(entry: EntryRow): string {
 const fromName = (entry: EntryRow): string =>
   firstName(moveBetween(entry).from.name);
 
-const fundTone = (kind: string | null): 'amber' | 'blue' =>
-  kind === 'home' ? 'blue' : 'amber';
+/** A fund's tag; purple for one the home made. */
+const TONES: Record<string, TagTone> = { home: 'blue', grocery: 'amber' };
+const fundTone = (fund: NamedFund | null): TagTone =>
+  TONES[fund?.kind ?? ''] ?? 'purple';
 
 interface MovesListSignature {
   Args: {
@@ -93,10 +95,7 @@ export default class MovesList extends Component<MovesListSignature> {
   get tabs(): Array<{ value: string; label: string }> {
     return [
       { value: EVERY_MOVE.fund, label: 'All' },
-      ...this.args.funds.map(({ kind }) => ({
-        value: kind,
-        label: fundName(kind),
-      })),
+      ...this.args.funds.map(({ id, name }) => ({ value: id, label: name })),
     ];
   }
 
@@ -196,9 +195,9 @@ export default class MovesList extends Component<MovesListSignature> {
                     class="hover:underline"
                     data-test-entry-link
                   >{{moveText entry}}</LinkTo></td>
-                <td class={{CELL}}><Tag @tone={{fundTone entry.fund}}>{{fundName
-                      entry.fund
-                    }}</Tag></td>
+                <td class={{CELL}}><Tag
+                    @tone={{fundTone entry.fund}}
+                  >{{entry.fund.name}}</Tag></td>
                 <td class={{CELL}} data-test-from>
                   {{fromName entry}}
                   {{#if (addedByOther entry)}}

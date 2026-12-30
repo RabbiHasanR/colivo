@@ -1595,6 +1595,8 @@ export interface paths {
         /**
          * Record Fund In
          * @description Record money put in a fund, anyone's: 201, or 200 for a retry (B16, B54).
+         *
+         *     Only the owner or a manager makes a new fund with it (Phase 5, B127).
          */
         post: operations["record_fund_in_api_v1_entries_fund_in_post"];
         delete?: never;
@@ -1726,7 +1728,8 @@ export interface paths {
          * Record Handover
          * @description Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30).
          *
-         *     Only the owner or a manager moves cash between the funds (B31).
+         *     Only the owner or a manager moves cash between the funds (B31), or into a
+         *     new one saved with it (Phase 5, B127).
          */
         post: operations["record_handover_api_v1_entries_handover_post"];
         delete?: never;
@@ -2002,7 +2005,7 @@ export interface paths {
         };
         /**
          * Funds
-         * @description The home's funds, grocery first: who has their cash now (B23).
+         * @description The home's open funds, grocery first: who has their cash now (B23).
          */
         get: operations["funds_api_v1_funds_get"];
         put?: never;
@@ -2027,6 +2030,46 @@ export interface paths {
         get: operations["fund_in_out_api_v1_funds__fund_id__in_out_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/funds/{fund_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename Fund
+         * @description Rename a fund the home made (Phase 5, B133).
+         */
+        put: operations["rename_fund_api_v1_funds__fund_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/funds/{fund_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close Fund
+         * @description Close a fund the home made, with ৳0 and nothing waiting (Phase 5, B134).
+         */
+        post: operations["close_fund_api_v1_funds__fund_id__close_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3200,8 +3243,8 @@ export interface components {
             /** Pocket Part */
             pocket_part: string;
             shared_from: components["schemas"]["SharedFrom"] | null;
-            fund: components["schemas"]["FundKind"] | null;
-            to_fund: components["schemas"]["FundKind"] | null;
+            fund: components["schemas"]["FundRef"] | null;
+            to_fund: components["schemas"]["FundRef"] | null;
             member: components["schemas"]["MemberRef"];
             holder: components["schemas"]["MemberRef"] | null;
             /** Note */
@@ -3319,8 +3362,8 @@ export interface components {
             /** Pocket Part */
             pocket_part: string;
             shared_from: components["schemas"]["SharedFrom"] | null;
-            fund: components["schemas"]["FundKind"] | null;
-            to_fund: components["schemas"]["FundKind"] | null;
+            fund: components["schemas"]["FundRef"] | null;
+            to_fund: components["schemas"]["FundRef"] | null;
             member: components["schemas"]["MemberRef"];
             holder: components["schemas"]["MemberRef"] | null;
             /** Note */
@@ -3453,6 +3496,8 @@ export interface components {
         /**
          * FundInIn
          * @description Money a member put into a fund, received by a holder (FR-68).
+         *
+         *     Into one of the home's funds, or a new one saved with it (Phase 5, B127).
          */
         FundInIn: {
             /**
@@ -3478,11 +3523,9 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /**
-             * Fund Id
-             * Format: uuid
-             */
-            fund_id: string;
+            /** Fund Id */
+            fund_id?: string | null;
+            new_fund?: components["schemas"]["FundNameIn"] | null;
             /** Member Id */
             member_id?: string | null;
             /** Holder Id */
@@ -3491,9 +3534,19 @@ export interface components {
         /**
          * FundKind
          * @description Which pot of shared cash: every home has one grocery and one home fund.
+         *
+         *     The owner and managers make the others, with a name (Phase 5, B127).
          * @enum {string}
          */
         FundKind: "grocery" | "home" | "custom";
+        /**
+         * FundNameIn
+         * @description A new fund's name: "New sofa" (Phase 5, B127, B133).
+         */
+        FundNameIn: {
+            /** Name */
+            name: string;
+        };
         /**
          * FundOut
          * @description A fund, its keepers and who has its cash now (B12, B13; Phase 5, B118).
@@ -3505,6 +3558,8 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["FundKind"];
+            /** Name */
+            name: string;
             /** Keepers */
             keepers: components["schemas"]["MemberRef"][];
             /** Total */
@@ -3519,6 +3574,20 @@ export interface components {
             with_shoppers: components["schemas"]["ShopperOut"][];
             /** Waiting */
             waiting: components["schemas"]["WaitingRowOut"][];
+        };
+        /**
+         * FundRef
+         * @description A fund as an answer names it (Phase 5, B131).
+         */
+        FundRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["FundKind"];
+            /** Name */
+            name: string;
         };
         /**
          * FundTotalsOut
@@ -3536,6 +3605,8 @@ export interface components {
             spent: string;
             /** Refunded */
             refunded: string;
+            /** Moved */
+            moved: string;
         };
         /**
          * GiveIn
@@ -3816,6 +3887,7 @@ export interface components {
             fund_id: string;
             /** To Fund Id */
             to_fund_id?: string | null;
+            new_fund?: components["schemas"]["FundNameIn"] | null;
             /**
              * Holder Id
              * Format: uuid
@@ -5440,8 +5512,8 @@ export interface components {
             /** Pocket Part */
             pocket_part: string;
             shared_from: components["schemas"]["SharedFrom"] | null;
-            fund: components["schemas"]["FundKind"] | null;
-            to_fund: components["schemas"]["FundKind"] | null;
+            fund: components["schemas"]["FundRef"] | null;
+            to_fund: components["schemas"]["FundRef"] | null;
             member: components["schemas"]["MemberRef"];
             holder: components["schemas"]["MemberRef"] | null;
             /** Note */
@@ -6631,8 +6703,8 @@ export interface components {
             /** Pocket Part */
             pocket_part: string;
             shared_from: components["schemas"]["SharedFrom"] | null;
-            fund: components["schemas"]["FundKind"] | null;
-            to_fund: components["schemas"]["FundKind"] | null;
+            fund: components["schemas"]["FundRef"] | null;
+            to_fund: components["schemas"]["FundRef"] | null;
             member: components["schemas"]["MemberRef"];
             holder: components["schemas"]["MemberRef"] | null;
             /** Note */
@@ -10101,7 +10173,7 @@ export interface operations {
             query?: {
                 month?: string | null;
                 cursor?: string | null;
-                fund?: components["schemas"]["FundKind"] | null;
+                fund?: string | null;
                 member_id?: string | null;
             };
             header?: {
@@ -10530,6 +10602,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StandardResponse_list_InOutRowOut__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_fund_api_v1_funds__fund_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                fund_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FundNameIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_FundOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    close_fund_api_v1_funds__fund_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Colivo-Home"?: string | null;
+            };
+            path: {
+                fund_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandardResponse_FundOut_"];
                 };
             };
             /** @description Validation Error */

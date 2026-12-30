@@ -18,7 +18,7 @@ import {
 import type { UploadedFile } from '../../utils/files';
 import { newId } from '../../utils/ids';
 import { amountToType, formatTaka, stepTaka } from '../../utils/money';
-import { fundWords } from '../../utils/funds';
+import { inWords } from '../../utils/funds';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import { firstName } from '../../utils/names';
 import { purposeText } from '../../utils/payments';
@@ -138,9 +138,9 @@ export default class ReturnPage extends Component<ReturnPageSignature> {
       return 'The money back comes out of your pocket part first, so you keep the cash and nothing has to be handed over.';
     }
     if (entry.shared_from === 'held') {
-      return `Your pocket part is used up, so the rest of the money back goes back to the ${fundWords(entry.fund)} cash you hold.`;
+      return `Your pocket part is used up, so the rest of the money back goes back to ${inWords(entry.fund)} cash you hold.`;
     }
-    return `Your pocket part is used up, so the rest of the money back belongs to the ${fundWords(entry.fund)}. It shows as money with you until you hand it back to a holder of that fund.`;
+    return `Your pocket part is used up, so the rest of the money back belongs to ${inWords(entry.fund)}. It shows as money with you until you hand it back to a holder of that fund.`;
   }
 
   /** The original's title: groceries' items, or its bill and its note. */

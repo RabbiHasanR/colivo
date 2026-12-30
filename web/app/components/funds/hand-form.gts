@@ -11,10 +11,12 @@ import type SessionService from '../../services/session';
 import { todayIn } from '../../utils/dates';
 import type { UploadedFile } from '../../utils/files';
 import {
-  fundOf,
-  fundWords,
   handSources,
   holderChoice,
+  inWords,
+  NEW_FUND,
+  newFundHolders,
+  NO_FUND_NAME,
   type HandSource,
 } from '../../utils/funds';
 import { newId } from '../../utils/ids';
@@ -31,9 +33,11 @@ import FormError from '../ui/form-error';
 import Select, { type SelectOption } from '../ui/select';
 import Stack from '../ui/stack';
 import TextInput from '../ui/text-input';
+import NewFundField from './new-fund-field';
 
 const PHOTO_LABEL = '+ Photo of the handover (optional)';
 const NO_ONE = 'Choose who gets the money.';
+const SAME_FUND = { value: 'same', label: 'Same fund' };
 
 interface HandFormSignature {
   Args: {
@@ -50,8 +54,8 @@ interface HandFormSignature {
 /**
  * Move money → Hand over cash (Phase 5, B70): cash I hold goes to another
  * holder of its fund, and money given to me back to one. The owner and
- * managers also move cash they hold into the other fund. It keeps its id
- * until it is saved, so a retry hands it over once.
+ * managers also move cash they hold into another fund, or into a new one
+ * (B127). It keeps its id until it is saved, so a retry hands it over once.
  */
 export default class HandForm extends Component<HandFormSignature> {
   @service declare entries: EntriesService;
@@ -59,8 +63,9 @@ export default class HandForm extends Component<HandFormSignature> {
 
   readonly id = newId();
   @tracked typedSource: string | null = null;
-  /** Into the other fund, not the same one. */
-  @tracked saidOther = false;
+  @tracked typedPlace = SAME_FUND.value;
+  /** What + New fund is called (B127). */
+  @tracked newFundName = '';
   @tracked holderId = '';
   @tracked amount = '';
   @tracked typedDate: string | null = null;
@@ -73,14 +78,18 @@ export default class HandForm extends Component<HandFormSignature> {
     return this.session.me?.membership.id ?? '';
   }
 
-  get sources(): HandSource[] {
+  get sources(): Array<HandSource<Fund>> {
     return handSources(this.args.funds, this.myId);
   }
 
   /** What is handed over: chosen, what it opened on, or the first. */
-  get source(): HandSource | undefined {
-    const asked = this.typedSource ?? this.args.from;
-    return this.sources.find(({ value }) => value === asked) ?? this.sources[0];
+  get source(): HandSource<Fund> | undefined {
+    const { sources, typedSource } = this;
+    return (
+      sources.find(({ value, link }) =>
+        typedSource ? value === typedSource : link === this.args.from,
+      ) ?? sources[0]
+    );
   }
 
   /** Which fund? is asked only when there is more than one. */
@@ -92,49 +101,61 @@ export default class HandForm extends Component<HandFormSignature> {
     const { source } = this;
     if (!source) return '';
     const amount = formatTaka(source.amount);
-    const fund = fundWords(source.kind);
+    const fund = inWords(source.fund);
     return source.given
-      ? `You have ${amount} of the ${fund} money given to you.`
-      : `You hold ${amount} of the ${fund}.`;
+      ? `You have ${amount} of ${fund} money given to you.`
+      : `You hold ${amount} of ${fund}.`;
   }
 
   get fund(): Fund | undefined {
-    return fundOf(this.args.funds, this.source?.kind ?? '');
+    return this.source?.fund;
   }
 
-  /** The owner and managers move cash they hold between the funds (B31). */
-  get otherFund(): Fund | undefined {
-    if (!this.session.isOwnerOrManager || this.source?.given) return undefined;
-    return this.args.funds.find(({ id }) => id !== this.fund?.id);
-  }
-
-  /** Where does it go?: the same fund, or the other one. */
-  get places(): Array<{ value: string; label: string; other: boolean }> {
-    if (!this.otherFund) return [];
-    const other = `To the ${fundWords(this.otherFund.kind)}`;
+  /**
+   * Where does it go?: the same fund, another one, or a new one. The owner
+   * and managers move cash they hold (B31); money given to me goes back to
+   * its fund.
+   */
+  get places(): SelectOption[] {
+    if (!this.session.isOwnerOrManager || this.source?.given) return [];
+    const others = this.args.funds.filter(({ id }) => id !== this.fund?.id);
     return [
-      { value: 'same', label: 'Same fund', other: false },
-      { value: 'other', label: other, other: true },
+      SAME_FUND,
+      ...others.map(({ id, name }) => ({ value: id, label: name })),
+      NEW_FUND,
     ];
   }
 
+  /** The place chosen; the same fund once that isn't offered. */
+  get place(): string {
+    const { places, typedPlace } = this;
+    return places.some(({ value }) => value === typedPlace)
+      ? typedPlace
+      : SAME_FUND.value;
+  }
+
   get moving(): boolean {
-    return this.saidOther && this.otherFund !== undefined;
+    return this.place !== SAME_FUND.value;
   }
 
-  /** The fund whose holders can get it. */
-  get receivingFund(): Fund | undefined {
-    return this.moving ? this.otherFund : this.fund;
+  get makesFund(): boolean {
+    return this.place === NEW_FUND.value;
   }
 
-  /** Its holders; moving into the other fund, I can keep it. */
+  /** Who can get it; moving into another fund, I can keep it. */
+  get receivers(): Fund['holders'] {
+    const { funds } = this.args;
+    if (this.makesFund) return newFundHolders(funds);
+    if (this.moving) {
+      return funds.find(({ id }) => id === this.place)?.holders ?? [];
+    }
+    return (this.fund?.holders ?? []).filter(({ id }) => id !== this.myId);
+  }
+
   get people(): SelectOption[] {
-    const holders = (this.receivingFund?.holders ?? []).filter(
-      ({ id }) => this.moving || id !== this.myId,
-    );
     return [
       { value: '', label: 'Choose who gets it' },
-      ...holders.map((each) => holderChoice(each, this.myId)),
+      ...this.receivers.map((each) => holderChoice(each, this.myId)),
     ];
   }
 
@@ -154,15 +175,23 @@ export default class HandForm extends Component<HandFormSignature> {
     return this.refusal?.fieldErrors ?? {};
   }
 
+  get newFundErrors(): string[] | undefined {
+    return this.fieldErrors['new_fund.name'];
+  }
+
   /** Other money goes to other people. */
   @action setSource(value: string): void {
     this.typedSource = value;
     this.holderId = '';
   }
 
-  @action setOther(other: boolean): void {
-    this.saidOther = other;
+  @action setPlace(place: string): void {
+    this.typedPlace = place;
     this.holderId = '';
+  }
+
+  @action setNewFundName(name: string): void {
+    this.newFundName = name;
   }
 
   @action setHolder(value: string): void {
@@ -184,14 +213,23 @@ export default class HandForm extends Component<HandFormSignature> {
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    this.refusal = checksRefusal(this.holderId ? {} : { holder_id: [NO_ONE] });
-    const { fund, source, photo, receivingFund } = this;
-    if (this.refusal || !fund || !source || !receivingFund) return;
+    const newFundName = this.newFundName.trim();
+    this.refusal = checksRefusal({
+      ...(this.makesFund && !newFundName
+        ? { 'new_fund.name': [NO_FUND_NAME] }
+        : {}),
+      ...(this.holderId ? {} : { holder_id: [NO_ONE] }),
+    });
+    const { source, photo } = this;
+    if (this.refusal || !source) return;
+    const goesTo = this.makesFund
+      ? { new_fund: { name: newFundName } }
+      : { to_fund_id: this.place };
     try {
       const saved = await this.entries.handOver({
         id: this.id,
-        fund_id: fund.id,
-        ...(this.moving ? { to_fund_id: receivingFund.id } : {}),
+        fund_id: source.fund.id,
+        ...(this.moving ? goesTo : {}),
         holder_id: this.holderId,
         from: source.given ? 'given' : 'held',
         occurred_on: this.date,
@@ -237,9 +275,9 @@ export default class HandForm extends Component<HandFormSignature> {
           <fieldset class="flex min-w-0 flex-col">
             <legend class="pb-1.5 text-xs text-muted">Where does it go?</legend>
             <div class="flex flex-wrap gap-1.5">
-              {{#each this.places as |place|}}
+              {{#each this.places key="value" as |place|}}
                 <label
-                  class={{choiceClasses (eq place.other this.moving)}}
+                  class={{choiceClasses (eq place.value this.place)}}
                   data-test-hand-where={{place.value}}
                 >
                   <input
@@ -247,14 +285,21 @@ export default class HandForm extends Component<HandFormSignature> {
                     class="sr-only"
                     name="hand-where"
                     value={{place.value}}
-                    checked={{eq place.other this.moving}}
-                    {{on "change" (fn this.setOther place.other)}}
+                    checked={{eq place.value this.place}}
+                    {{on "change" (fn this.setPlace place.value)}}
                   />
                   {{place.label}}
                 </label>
               {{/each}}
             </div>
           </fieldset>
+        {{/if}}
+        {{#if this.makesFund}}
+          <NewFundField
+            @name={{this.newFundName}}
+            @errors={{this.newFundErrors}}
+            @onInput={{this.setNewFundName}}
+          />
         {{/if}}
         <p class="text-[13px] text-muted" data-test-you-hold>{{this.holds}}</p>
         <Field

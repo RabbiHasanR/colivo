@@ -74,10 +74,9 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
 
   // Rabbi makes Shusil a grocery fund keeper.
   await rabbi.goto('/settings/funds');
-  const shusilsChip = rabbi.locator(
-    '[data-test-fund="grocery"] [data-test-keeper]',
-    { hasText: 'Shusil' },
-  );
+  const shusilsChip = rabbi
+    .locator('[data-test-fund]', { hasText: 'grocery fund' })
+    .locator('[data-test-keeper]', { hasText: 'Shusil' });
   await shusilsChip.click();
   const kept = answered(rabbi, 'PUT', 'funds/');
   await rabbi.locator('[data-test-save-keepers]').click();
@@ -88,7 +87,9 @@ test('money goes into the grocery fund, out to a shopper and back, a keeper is r
   await firstLogIn(maruf, marufPhone);
   await maruf.locator('[data-test-nav-funds]').click();
   await maruf.locator('[data-test-move-money]').click();
-  await maruf.locator('[data-test-put-in-fund="grocery"]').click();
+  await maruf
+    .locator('[data-test-put-in-fund]', { hasText: 'Grocery fund' })
+    .click();
   await maruf
     .locator('[data-test-who-got-it]')
     .selectOption({ label: 'Shusil · fund keeper' });

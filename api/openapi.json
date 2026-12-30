@@ -5501,7 +5501,7 @@
           "Ledger"
         ],
         "summary": "Record Fund In",
-        "description": "Record money put in a fund, anyone's: 201, or 200 for a retry (B16, B54).",
+        "description": "Record money put in a fund, anyone's: 201, or 200 for a retry (B16, B54).\n\nOnly the owner or a manager makes a new fund with it (Phase 5, B127).",
         "operationId": "record_fund_in_api_v1_entries_fund_in_post",
         "parameters": [
           {
@@ -5906,7 +5906,7 @@
           "Ledger"
         ],
         "summary": "Record Handover",
-        "description": "Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30).\n\nOnly the owner or a manager moves cash between the funds (B31).",
+        "description": "Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30).\n\nOnly the owner or a manager moves cash between the funds (B31), or into a\nnew one saved with it (Phase 5, B127).",
         "operationId": "record_handover_api_v1_entries_handover_post",
         "parameters": [
           {
@@ -6122,7 +6122,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/FundKind"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 {
                   "type": "null"
@@ -6953,7 +6954,7 @@
           "Ledger"
         ],
         "summary": "Funds",
-        "description": "The home's funds, grocery first: who has their cash now (B23).",
+        "description": "The home's open funds, grocery first: who has their cash now (B23).",
         "operationId": "funds_api_v1_funds_get",
         "parameters": [
           {
@@ -7052,6 +7053,138 @@
                   },
                   "title": "Response Fund In Out Api V1 Funds  Fund Id  In Out Get",
                   "$ref": "#/components/schemas/StandardResponse_list_InOutRowOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/funds/{fund_id}": {
+      "put": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Rename Fund",
+        "description": "Rename a fund the home made (Phase 5, B133).",
+        "operationId": "rename_fund_api_v1_funds__fund_id__put",
+        "parameters": [
+          {
+            "name": "fund_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Fund Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundNameIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_FundOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/funds/{fund_id}/close": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Close Fund",
+        "description": "Close a fund the home made, with ৳0 and nothing waiting (Phase 5, B134).",
+        "operationId": "close_fund_api_v1_funds__fund_id__close_post",
+        "parameters": [
+          {
+            "name": "fund_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Fund Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_FundOut_"
                 }
               }
             }
@@ -10259,7 +10392,7 @@
           "fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"
@@ -10269,7 +10402,7 @@
           "to_fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"
@@ -10795,7 +10928,7 @@
           "fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"
@@ -10805,7 +10938,7 @@
           "to_fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"
@@ -11319,9 +11452,26 @@
             "title": "Id"
           },
           "fund_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Fund Id"
+          },
+          "new_fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundNameIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "member_id": {
             "anyOf": [
@@ -11353,11 +11503,10 @@
           "occurred_on",
           "amount",
           "receipt_id",
-          "id",
-          "fund_id"
+          "id"
         ],
         "title": "FundInIn",
-        "description": "Money a member put into a fund, received by a holder (FR-68)."
+        "description": "Money a member put into a fund, received by a holder (FR-68).\n\nInto one of the home's funds, or a new one saved with it (Phase 5, B127)."
       },
       "FundKind": {
         "type": "string",
@@ -11367,7 +11516,23 @@
           "custom"
         ],
         "title": "FundKind",
-        "description": "Which pot of shared cash: every home has one grocery and one home fund."
+        "description": "Which pot of shared cash: every home has one grocery and one home fund.\n\nThe owner and managers make the others, with a name (Phase 5, B127)."
+      },
+      "FundNameIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "FundNameIn",
+        "description": "A new fund's name: \"New sofa\" (Phase 5, B127, B133)."
       },
       "FundOut": {
         "properties": {
@@ -11378,6 +11543,10 @@
           },
           "kind": {
             "$ref": "#/components/schemas/FundKind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "keepers": {
             "items": {
@@ -11424,6 +11593,7 @@
         "required": [
           "id",
           "kind",
+          "name",
           "keepers",
           "total",
           "with_shoppers_total",
@@ -11434,6 +11604,30 @@
         ],
         "title": "FundOut",
         "description": "A fund, its keepers and who has its cash now (B12, B13; Phase 5, B118)."
+      },
+      "FundRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FundKind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "title": "FundRef",
+        "description": "A fund as an answer names it (Phase 5, B131)."
       },
       "FundTotalsOut": {
         "properties": {
@@ -11453,6 +11647,10 @@
           "refunded": {
             "type": "string",
             "title": "Refunded"
+          },
+          "moved": {
+            "type": "string",
+            "title": "Moved"
           }
         },
         "type": "object",
@@ -11460,7 +11658,8 @@
           "fund_id",
           "put_in",
           "spent",
-          "refunded"
+          "refunded",
+          "moved"
         ],
         "title": "FundTotalsOut",
         "description": "What a fund took in, spent and refunded in a month (Phase 5, B120)."
@@ -12147,6 +12346,16 @@
               }
             ],
             "title": "To Fund Id"
+          },
+          "new_fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundNameIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "holder_id": {
             "type": "string",
@@ -15998,7 +16207,7 @@
           "fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"
@@ -16008,7 +16217,7 @@
           "to_fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"
@@ -20079,7 +20288,7 @@
           "fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"
@@ -20089,7 +20298,7 @@
           "to_fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"

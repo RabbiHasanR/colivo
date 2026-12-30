@@ -88,6 +88,11 @@ import {
   holder,
   homeFund,
   keeper,
+  GROCERY_FUND,
+  HOME_FUND,
+  SOFA,
+  SOFA_ID,
+  newSofa,
 } from 'colivo-web/tests/helpers/funds';
 
 interface Owner {
@@ -336,7 +341,7 @@ module('Unit | Service | entries', function (hooks) {
       log.handler,
       ...fundsApi(),
       saveFundInApi((fields) => ({
-        ...entry({ id: fields.id, kind: 'fund_in', fund: 'grocery' }),
+        ...entry({ id: fields.id, kind: 'fund_in', fund: GROCERY_FUND }),
         ...changedFunds({ total: '2000.00' }),
       })),
     );
@@ -364,7 +369,7 @@ module('Unit | Service | entries', function (hooks) {
     pocket_part: '0.00',
     shared_part: '450.00',
     shared_from: 'held',
-    fund: 'grocery',
+    fund: GROCERY_FUND,
   });
   const moves = [
     // [what is done, the entry answered, its request, the funds read again]
@@ -452,7 +457,7 @@ module('Unit | Service | entries', function (hooks) {
           occurred_on: todayIn(new Date(), DEFAULT_TIME_ZONE),
           amount: '2000.00',
           pocket_part: '2000.00',
-          fund: 'grocery',
+          fund: GROCERY_FUND,
           holder: keeper(SHUSIL),
           status: 'confirmed',
         }),
@@ -482,7 +487,7 @@ module('Unit | Service | entries', function (hooks) {
         ...entry({
           id: fields.id,
           kind: 'fund_in',
-          fund: 'grocery',
+          fund: GROCERY_FUND,
           occurred_on: todayIn(new Date(), DEFAULT_TIME_ZONE),
         }),
         ...changedFunds({ total: '2000.00' }),
@@ -523,7 +528,7 @@ module('Unit | Service | entries', function (hooks) {
       saveGiveApi((fields) => {
         worker.use(log.handler, spendableApi(now));
         return {
-          ...entry({ id: fields.id, kind: 'give', fund: 'grocery' }),
+          ...entry({ id: fields.id, kind: 'give', fund: GROCERY_FUND }),
           funds: [groceryFund()],
         };
       }),
@@ -592,9 +597,9 @@ module('Unit | Service | entries', function (hooks) {
         saveGroceriesApi(({ paid_from }) =>
           paid_from === 'pocket'
             ? entry()
-            : entry({ ...fromFund, fund: 'grocery' }),
+            : entry({ ...fromFund, fund: GROCERY_FUND }),
         ),
-        payBillApi(() => entry({ ...fromFund, kind: 'bill', fund: 'home' })),
+        payBillApi(() => entry({ ...fromFund, kind: 'bill', fund: HOME_FUND })),
         decideEntryApi({
           ...giveEntry({ status: 'confirmed' }),
           ...changedFunds(),
@@ -709,7 +714,7 @@ module('Unit | Service | entries', function (hooks) {
       amount: '80.00',
       pocket_part: '0.00',
       shared_from: 'given',
-      fund: 'grocery',
+      fund: GROCERY_FUND,
       holder: keeper(SHUSIL),
       note: null,
     }),
@@ -901,7 +906,7 @@ module('Unit | Service | entries', function (hooks) {
       pocket_part: '0.00',
       shared_part: '450.00',
       shared_from: 'held',
-      fund: 'grocery',
+      fund: GROCERY_FUND,
     };
     const cases = [
       {
@@ -958,7 +963,7 @@ module('Unit | Service | entries', function (hooks) {
       pocket_part: '0.00',
       shared_part: '450.00',
       shared_from: 'held',
-      fund: 'grocery',
+      fund: GROCERY_FUND,
       status: 'confirmed',
     };
     worker.use(
@@ -1716,7 +1721,7 @@ module('Unit | Service | entries', function (hooks) {
   }
 
   /** The home fund's rent, and the grocery fund's ৳500 given to Maruf. */
-  const rent = fundInEntry({ id: 'rent', fund: 'home', paid_for: 'rent' });
+  const rent = fundInEntry({ id: 'rent', fund: HOME_FUND, paid_for: 'rent' });
   const given = giveEntry({ id: 'given' });
 
   test("two of Funds' filters chosen quickly show the last one's rows, whatever comes last", async function (assert) {
@@ -1727,11 +1732,11 @@ module('Unit | Service | entries', function (hooks) {
     worker.use(
       http.get('*/api/v1/entries/moves', async ({ request }) => {
         const fund = new URL(request.url).searchParams.get('fund');
-        if (fund === 'home') await delay(80);
+        if (fund === HOME_FUND_ID) await delay(80);
         return HttpResponse.json({
           success: true,
           message: 'Entries',
-          data: movesMonth({ entries: [fund === 'home' ? rent : given] }),
+          data: movesMonth({ entries: [fund === HOME_FUND_ID ? rent : given] }),
         });
       }),
     );
@@ -1739,11 +1744,11 @@ module('Unit | Service | entries', function (hooks) {
     await entries.openMoves();
 
     await Promise.all([
-      entries.filterMoves('fund', 'home'),
-      entries.filterMoves('fund', 'grocery'),
+      entries.filterMoves('fund', HOME_FUND_ID),
+      entries.filterMoves('fund', GROCERY_FUND_ID),
     ]);
 
-    assert.strictEqual(entries.movesAsked.fund, 'grocery');
+    assert.strictEqual(entries.movesAsked.fund, GROCERY_FUND_ID);
     assert.deepEqual(
       entries.moves?.entries.map(({ id }) => id),
       ['given'],
@@ -1785,7 +1790,7 @@ module('Unit | Service | entries', function (hooks) {
       http.get('*/api/v1/entries/moves', async ({ request }) => {
         const asked = new URL(request.url).searchParams;
         if (asked.get('cursor')) await delay(80);
-        const grocery = asked.get('fund') === 'grocery';
+        const grocery = asked.get('fund') === GROCERY_FUND_ID;
         return HttpResponse.json({
           success: true,
           message: 'Entries',
@@ -1801,7 +1806,7 @@ module('Unit | Service | entries', function (hooks) {
 
     await Promise.all([
       entries.showMoreMoves(),
-      entries.filterMoves('fund', 'grocery'),
+      entries.filterMoves('fund', GROCERY_FUND_ID),
     ]);
 
     assert.deepEqual(
@@ -1821,7 +1826,7 @@ module('Unit | Service | entries', function (hooks) {
 
   for (const [what, saved, joined] of [
     ['one the filters keep joins at its place', {}, true],
-    ["another fund's doesn't join", { fund: 'home' }, false],
+    ["another fund's doesn't join", { fund: HOME_FUND }, false],
     ["another person's doesn't join", { member: SHUSIL }, false],
     [
       "one older than the last row, with more to come, doesn't join",
@@ -1848,7 +1853,7 @@ module('Unit | Service | entries', function (hooks) {
       );
       const entries = entriesService(this.owner);
       await entries.openMoves();
-      await entries.filterMoves('fund', 'grocery');
+      await entries.filterMoves('fund', GROCERY_FUND_ID);
       await entries.filterMoves('person', MARUF.id);
       log.clear();
 
@@ -1865,7 +1870,7 @@ module('Unit | Service | entries', function (hooks) {
   for (const [what, change] of [
     [
       'a fund chosen',
-      (entries: EntriesService) => entries.filterMoves('fund', 'grocery'),
+      (entries: EntriesService) => entries.filterMoves('fund', GROCERY_FUND_ID),
     ],
     [
       'a second page loaded',
@@ -2036,7 +2041,7 @@ module('Unit | Service | entries', function (hooks) {
     const correction = fundInEntry({
       id: CORRECTION_ID,
       original_id: rent.id,
-      fund: 'home',
+      fund: HOME_FUND,
     });
     worker.use(
       log.handler,
@@ -2055,7 +2060,7 @@ module('Unit | Service | entries', function (hooks) {
     );
     const entries = entriesService(this.owner);
     await entries.openMoves();
-    await entries.filterMoves('fund', 'home');
+    await entries.filterMoves('fund', HOME_FUND_ID);
     await entries.showMoreMoves();
     log.clear();
 
@@ -2063,11 +2068,54 @@ module('Unit | Service | entries', function (hooks) {
 
     assert.deepEqual(
       (await log.sent()).filter((each) => each.startsWith('GET entries/moves')),
-      ['GET entries/moves?fund=home'],
+      [`GET entries/moves?fund=${HOME_FUND_ID}`],
     );
     assert.deepEqual(
       entries.moves?.entries.map(({ id }) => id),
       ['rent'],
     );
+  });
+
+  test('a new fund made with money put in joins Funds and the cached list, with nothing read', async function (assert) {
+    // GIVEN Funds shows December, with the grocery fund and the home fund
+    // WHEN  Rabbi puts ৳3,000 in + New fund called New sofa
+    // THEN  only the save is sent; New sofa is on Funds, with what came in
+    //       this month, and in the funds read again
+    const log = requestLog();
+    const sofa = newSofa({ total: '3000.00' });
+    const cameIn = fundTotals(SOFA_ID, { put_in: '3000.00' });
+    worker.use(
+      log.handler,
+      ...fundsApi(),
+      movesApi(movesMonth({ totals: [fundTotals(HOME_FUND_ID)] })),
+      saveFundInApi((fields) => ({
+        ...fundInEntry({ id: fields.id, fund: SOFA, status: 'confirmed' }),
+        funds: [sofa],
+        totals: [cameIn],
+      })),
+    );
+    const entries = entriesService(this.owner);
+    const funds = this.owner.lookup('service:funds');
+    await entries.openMoves();
+    funds.show(await funds.list());
+    log.clear();
+
+    await entries.putMoneyIn({
+      id: ENTRY_ID,
+      new_fund: { name: 'New sofa' },
+      holder_id: ME_ID,
+      occurred_on: '2026-12-12',
+      amount: '3000',
+      method: 'cash',
+      receipt_id: RECEIPT_ID,
+    });
+    const listed = await funds.list();
+
+    assert.deepEqual(await log.sent(), ['POST entries/fund-in']);
+    assert.strictEqual(funds.shown?.[2]?.name, 'New sofa');
+    assert.deepEqual(entries.moves?.totals, [fundTotals(HOME_FUND_ID), cameIn]);
+    assert.strictEqual(listed.length, 3);
+    assert.strictEqual(listed[2]?.name, 'New sofa');
+    assert.strictEqual(listed[2]?.total, '3000.00');
   });
 });
