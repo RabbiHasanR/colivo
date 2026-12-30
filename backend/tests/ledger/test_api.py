@@ -6319,3 +6319,86 @@ def test_funds_say_the_cash_now_and_the_moves_say_what_the_month_came_to(
         came_to(funds.grocery, "2000.00", "0.00", "0.00"),
         came_to(funds.home, "0.00", "0.00", "0.00"),
     ]
+
+
+def test_a_member_reads_a_funds_in_and_out(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳2,000 in the grocery fund today and gave Maruf
+          ৳500 of it, all still with him
+    WHEN  Maruf sends GET /api/v1/funds/{id}/in-out for it
+    THEN  it answers 200 with the two rows, and only what they show
+    """
+    holding(session, funds, flat.rabbi, "2000", clock)
+    give_confirmed(session, flat.rabbi, give(funds, flat.maruf), clock())
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get(f"/api/v1/funds/{funds.grocery.id}/in-out")
+
+    assert response.status_code == 200, response.text
+    put_in, given = response.json()["data"]
+    assert put_in == {
+        "id": put_in["id"],
+        "occurred_on": "2026-11-21",
+        "kind": "put_in",
+        "what": None,
+        "who": "Rabbi Hasan",
+        "amount": "2000.00",
+        "left": None,
+    }
+    assert given == {
+        "id": str(flat.maruf.id),
+        "occurred_on": "2026-11-21",
+        "kind": "given",
+        "what": None,
+        "who": "Maruf",
+        "amount": "0.00",
+        "left": "500.00",
+    }
+
+
+def test_another_homes_fund_has_no_in_and_out(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN "Old Fort" has its own funds
+    WHEN  Maruf (member of "Our Flat") asks for its grocery fund's in and out
+    THEN  it answers 404
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    theirs = ledger.fund_by_kind(session, karim.home_id, FundKind.GROCERY)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get(f"/api/v1/funds/{theirs.id}/in-out")
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "Fund not found.",
+    )
+
+
+def test_the_in_and_out_of_an_id_that_isnt_one_answers_422(
+    client: TestClient, redis_client: Redis, clock: MovableClock, flat: Flat
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he asks for the in and out of the fund "grocery"
+    THEN  it answers 422
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/funds/grocery/in-out")
+
+    assert response.status_code == 422, response.text

@@ -1401,11 +1401,11 @@ Web acceptance: `web/tests/acceptance/funds-test.ts` › Funds opens with two re
 
 ### B121 — Home's in and out
 
-- [x] T121.1 unit — `test_a_funds_in_and_out_lists_this_month_latest_first` (on one day spends, then money put in, then money given; not last month's, nor a rejected one)
-- [x] T121.2 unit — a spend says its items, written out or priced (parameterised)
-- [x] T121.3 integration — a member reads it: 200 with exactly its fields
-- [x] T121.4 integration — another home's fund answers 404
-- [x] T121.5 integration — an id that isn't one answers 422
+- [x] T121.1 unit — `test_a_funds_in_and_out_lists_this_month_latest_first` (on one day spends, then money put in, then money given; not last month's, nor a rejected one) ✅
+- [x] T121.2 unit — a spend says its items, written out or priced, or its bill's name (parameterised) ✅
+- [x] T121.3 integration — a member reads it: 200 with exactly its fields ✅
+- [x] T121.4 integration — another home's fund answers 404 ✅
+- [x] T121.5 integration — an id that isn't one answers 422 ✅
 - [x] T121.6 web integration — the card says each row in words, with "৳50 left" or Settled
 - [x] T121.7 web acceptance — Home asks for it only for a member who keeps the grocery fund
 - [x] T121.8 web acceptance — the keeper rejects money put in on Needs you: the card is read again once, without that row
@@ -1440,7 +1440,7 @@ Removed, as the funds have no month:
 Backend:
 
 - `test_service.py` and one test of `test_api.py`: the calls of `home_funds` lose the month and the time, with the same checks.
-- Totals read from the moves (T120.1): `test_the_months_money_put_in_and_spends_are_listed_with_totals`, `test_spent_from_the_fund_lists_spends_of_held_cash_only`, `test_a_bill_paid_from_held_cash_shows_in_the_home_funds_spent`, `test_a_fund_says_what_it_refunded_in_the_month`, `test_spent_from_a_fund_counts_money_given_and_less_returns` and `test_a_refund_is_not_in_what_was_spent`. The rows the first three list move to the in and out.
+- Totals read from the moves (T120.1): `test_the_months_money_put_in_and_spends_are_listed_with_totals`, `test_spent_from_the_fund_lists_spends_of_held_cash_only`, `test_a_bill_paid_from_held_cash_shows_in_the_home_funds_spent`, `test_a_fund_says_what_it_refunded_in_the_month`, `test_spent_from_a_fund_counts_money_given_and_less_returns` and `test_a_refund_is_not_in_what_was_spent`. The rows the first three list move to the in and out (T121.1), and their names now say what is left: `test_a_months_totals_count_money_in_once_confirmed_and_spends_at_once`, `test_what_a_fund_spent_counts_cash_held_and_money_given` and `test_a_bill_paid_from_held_cash_counts_in_what_the_home_fund_spent`.
 - `test_funds_show_money_with_shoppers` (T118.1), `test_reading_the_funds_takes_the_same_queries_however_many_entries_and_holders` (T119.1), `test_an_entry_dated_last_month_answers_that_months_funds` and `test_a_saved_expense_answers_no_funds` (T120.4).
 - They lose a field that is gone: `test_money_with_members_names_the_bill_money_was_given_for`, `test_the_fund_total_counts_money_with_shoppers_and_running_low_reads_held` and `test_a_saved_correction_answers_with_the_total_and_funds_it_changed`.
 - `test_api.py`, Maruf at ৳0 left is no longer listed: `test_a_holder_gives_money_the_shopper_spends_it_and_hands_the_rest_back`, `test_money_given_for_a_bill_pays_it_with_the_pocket_for_the_rest`, `test_a_return_with_an_exchange_lowers_the_entry_and_the_pocket_part` and `test_money_given_for_a_one_off_bill_pays_its_real_price_with_pocket_for_the_rest`.

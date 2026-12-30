@@ -166,6 +166,8 @@ from app.modules.ledger.schemas import (
     HistoryOut,
     HolderOut,
     HolderRole,
+    InOutKind,
+    InOutRowOut,
     KeepersIn,
     LineOut,
     MemberRef,
@@ -444,6 +446,98 @@ def month_totals(
     return answer
 
 
+def in_out(
+    session: Session, viewer: Membership, fund_id: uuid.UUID, now: datetime
+) -> list[InOutRowOut]:
+    """This month's money in and out of a fund, for Home (B24; Phase 5, B121).
+
+    Args:
+        session: The database session.
+        viewer: Who is asking.
+        fund_id: The fund.
+        now: The current time.
+
+    Returns:
+        The money put in, what was spent from the cash held, and the money
+        given with what is left of it; latest first, and in the order spent,
+        put in, given on the same day.
+
+    Raises:
+        HTTPException: 404 for another home's fund.
+    """
+    fund = get_fund(session, viewer.home_id, fund_id)
+    month = month_start(home_today(session, viewer.home_id, now))
+    entries = session.exec(
+        select(Entry)
+        .where(
+            Entry.fund_id == fund.id,
+            COUNTED,
+            Entry.occurred_on >= month,
+            Entry.occurred_on < next_month_start(month),
+        )
+        .order_by(*LATEST_FIRST)
+    ).all()
+    members = members_of(session, viewer.home_id)
+    spends = [entry for entry in entries if entry.kind in EXPENSES]
+    from_held = [entry for entry in spends if entry.shared_from == SharedFrom.HELD]
+    rows = [
+        InOutRowOut(
+            id=row.id,
+            occurred_on=row.occurred_on,
+            kind=InOutKind.SPENT,
+            what=row.bill_name or row.note or ", ".join(x.name for x in row.lines),
+            who=row.member.name,
+            amount=row.shared_part,
+            left=None,
+        )
+        for row in entries_out(session, from_held, viewer)
+    ]
+    rows += [
+        InOutRowOut(
+            id=entry.id,
+            occurred_on=entry.occurred_on,
+            kind=InOutKind.PUT_IN,
+            what=None,
+            who=members[entry.member_id].name,
+            amount=entry.amount,
+            left=None,
+        )
+        for entry in entries
+        if entry.kind == EntryKind.FUND_IN
+    ]
+    # The day of each member's latest, which comes first. Until they confirm
+    # it, it is still with its giver (B65).
+    given_on: dict[uuid.UUID, date] = {}
+    for entry in entries:
+        if entry.kind == EntryKind.GIVE and entry.status == EntryStatus.CONFIRMED:
+            given_on.setdefault(entry.member_id, entry.occurred_on)
+    given = given_by_member(session, [fund.id])
+    moves = waiting_moves(session, [fund.id])
+    rows += [
+        InOutRowOut(
+            id=member_id,
+            occurred_on=day,
+            kind=InOutKind.GIVEN,
+            what=None,
+            who=members[member_id].name,
+            amount=sum(
+                (
+                    entry.amount - entry.pocket_part
+                    for entry in spends
+                    if entry.shared_from == SharedFrom.GIVEN
+                    and entry.member_id == member_id
+                ),
+                Decimal("0.00"),
+            ),
+            left=given[fund.id, member_id]
+            + locked_from(moves, fund.id, member_id, SharedFrom.GIVEN),
+        )
+        for member_id, day in given_on.items()
+    ]
+    # Sorting keeps the order of one day's rows.
+    return sorted(rows, key=lambda row: row.occurred_on, reverse=True)
+
+
 def returned_to_funds(
     session: Session, fund_ids: Sequence[uuid.UUID], month: date
 ) -> dict[uuid.UUID, Decimal]:
@@ -636,8 +730,8 @@ def holder_out(
         The holder with their cash; what waits stays in it, locked.
     """
     can_spend = held[fund_id, holder.id]
+    locked = locked_from(moves, fund_id, holder.id, SharedFrom.HELD)
     waiting = sent_from(moves, fund_id, holder.id, SharedFrom.HELD)
-    locked = sum((entry.amount for entry in waiting), Decimal("0.00"))
     receivers = {waits_for(entry) for entry in waiting}
     return HolderOut(
         id=holder.id,
@@ -729,8 +823,7 @@ def with_shoppers(
         ]
         bill, words = given_for.get((fund_id, shopper.id), (None, None))
         can_spend = given[fund_id, shopper.id]
-        handing_back = sent_from(moves, fund_id, shopper.id, SharedFrom.GIVEN)
-        locked = sum((entry.amount for entry in handing_back), Decimal("0.00"))
+        locked = locked_from(moves, fund_id, shopper.id, SharedFrom.GIVEN)
         if not (gives or spends or can_spend or locked):
             continue
         rows.append(
@@ -821,6 +914,27 @@ def sent_from(
         if (entry.fund_id, sender_of(entry), entry.shared_from)
         == (fund_id, member_id, source)
     ]
+
+
+def locked_from(
+    moves: Sequence[Entry],
+    fund_id: uuid.UUID,
+    member_id: uuid.UUID,
+    source: SharedFrom,
+) -> Decimal:
+    """What waiting gives and handovers lock of one member's money from a fund.
+
+    Args:
+        moves: The waiting gives and handovers.
+        fund_id: The fund.
+        member_id: Who sent them.
+        source: From the cash they hold, or the money given to them.
+
+    Returns:
+        The money, 0 with none.
+    """
+    sent = sent_from(moves, fund_id, member_id, source)
+    return sum((entry.amount for entry in sent), Decimal("0.00"))
 
 
 def fund_by_kind(session: Session, home_id: uuid.UUID, kind: FundKind) -> Fund:

@@ -61,6 +61,7 @@ from app.modules.ledger.schemas import (
     HandoverIn,
     HistoryAction,
     HolderRole,
+    InOutKind,
     KeepersIn,
     LineIn,
     ListedStatus,
@@ -1913,16 +1914,16 @@ def totals_in(
     return totals
 
 
-def test_the_months_money_put_in_and_spends_are_listed_with_totals(
+def test_a_months_totals_count_money_in_once_confirmed_and_spends_at_once(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
     """
     GIVEN Shusil keeps the grocery fund. On 21 Nov he put ৳1,000 of his own
           in (confirmed), Maruf put ৳2,000 in for him (still waiting), and
           he spent ৳300 from the fund (waiting); on 1 Dec he spent ৳100
-    WHEN  November's funds are read
-    THEN  the grocery fund lists both sums put in, ৳1,000 in its total, and
-          the ৳300 spend, ৳300 in its total; December's spend is left out
+    WHEN  November's moves are read
+    THEN  the grocery fund took in ৳1,000 and spent ৳300; December's spend is
+          left out
     """
     shusil = new_member(session, flat.home_id, "Shusil", "+8801711000111")
     keeps(session, funds.grocery.id, shusil)
@@ -1943,17 +1944,9 @@ def test_the_months_money_put_in_and_spends_are_listed_with_totals(
         )
         service.record_groceries(session, shusil, spend, clock())
 
-    [grocery, _] = service.home_funds(session, flat.maruf, date(2026, 11, 1), clock())
+    [grocery, _] = totals_in(session, flat.maruf, date(2026, 11, 1), clock())
 
-    assert sorted(
-        (each.member.name, each.amount, each.status) for each in grocery.put_in
-    ) == [
-        ("Maruf", Decimal("2000.00"), EntryStatus.WAITING),
-        ("Shusil", Decimal("1000.00"), EntryStatus.CONFIRMED),
-    ]
-    assert [each.shared_part for each in grocery.spent] == [Decimal("300.00")]
-    [came_to, _] = totals_in(session, flat.maruf, date(2026, 11, 1), clock())
-    assert (came_to.put_in, came_to.spent) == (1000, 300)
+    assert (grocery.put_in, grocery.spent) == (1000, 300)
 
 
 @pytest.mark.parametrize(
@@ -2945,15 +2938,14 @@ def test_the_fund_total_counts_money_with_shoppers_and_running_low_reads_held(
     ) == (640, 140, 500, True)
 
 
-def test_spent_from_the_fund_lists_spends_of_held_cash_only(
+def test_what_a_fund_spent_counts_cash_held_and_money_given(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
     """
     GIVEN Rabbi holds ৳2,000 of the grocery fund: he spent ৳300 of it on
           groceries, and gave Maruf ৳500, who spent ৳420 of that
-    WHEN  the funds are read
-    THEN  Spent from the fund lists Rabbi's ৳300 only, as Maruf's spend shows
-          under With shoppers; its total has both, ৳720
+    WHEN  November's moves are read
+    THEN  the grocery fund spent both, ৳720
     """
     holding(session, funds, flat.rabbi, "2000", clock)
     service.record_groceries(
@@ -2978,13 +2970,9 @@ def test_spent_from_the_fund_lists_spends_of_held_cash_only(
         clock(),
     )
 
-    [grocery, _] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+    [grocery, _] = totals_in(session, flat.rabbi, date(2026, 11, 1), clock())
 
-    assert [(each.member.name, each.shared_part) for each in grocery.spent] == [
-        ("Rabbi Hasan", 300)
-    ]
-    [came_to, _] = totals_in(session, flat.rabbi, date(2026, 11, 1), clock())
-    assert came_to.spent == 720
+    assert grocery.spent == 720
 
 
 def handover(fund_id: uuid.UUID, holder: Membership, **changes: Any) -> HandoverIn:
@@ -5975,27 +5963,25 @@ def test_paying_more_than_is_left_of_the_bill_or_than_is_held_is_refused(
     assert (refused.value.status_code, refused.value.detail) == (400, message)
 
 
-def test_a_bill_paid_from_held_cash_shows_in_the_home_funds_spent(
+def test_a_bill_paid_from_held_cash_counts_in_what_the_home_fund_spent(
     session: Session, flat: Flat, funds: Funds, clock: MovableClock
 ) -> None:
     """
     GIVEN Rabbi holds ৳3,000 of the home fund
     WHEN  he pays ৳1,000 of the cook's bill from it
-    THEN  the home fund's November spends list it, ৳1,000 in all
+    THEN  the home fund spent ৳1,000 in November
     """
     holds_home_fund(session, funds, flat.rabbi, "3000", clock)
-    paid, _ = service.record_bill_payment(
+    service.record_bill_payment(
         session,
         flat.rabbi,
         toward(session, flat.rabbi, cooks_bill(session, flat, clock), "1000"),
         clock(),
     )
 
-    [_, home_fund] = service.home_funds(session, flat.rabbi, date(2026, 11, 1), clock())
+    [_, home_fund] = totals_in(session, flat.rabbi, date(2026, 11, 1), clock())
 
-    assert [entry.id for entry in home_fund.spent] == [paid.id]
-    [_, came_to] = totals_in(session, flat.rabbi, date(2026, 11, 1), clock())
-    assert came_to.spent == 1000
+    assert home_fund.spent == 1000
 
 
 def test_the_owner_changes_a_bills_amount_due_date_and_note_and_the_history_keeps_both(
@@ -12787,3 +12773,110 @@ def test_only_the_first_page_of_a_months_moves_has_its_totals(
     assert first.totals is not None
     assert first.totals[0].put_in == 3100
     assert second.totals is None
+
+
+def test_a_funds_in_and_out_lists_this_month_latest_first(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN "Our Flat" starts in October 2026. On 31 October Rabbi (owner) put
+          ৳2,000 in the grocery fund and gave Hijam ৳300 of it, which she still
+          has. In November Maruf put ৳200 in on the 9th, waiting, and ৳100 on
+          the 12th, rejected; Rabbi spent ৳620 on the 10th; and on the 11th he
+          gave Maruf ৳500, who spent ৳450 of it the next day, put ৳1,000 in and
+          spent ৳300
+    WHEN  Maruf reads the grocery fund's in and out
+    THEN  it has the 11th's spend, money put in and money given with ৳50 left,
+          then the 10th and the 9th; not October's money, the rejected one, or
+          Maruf's own spend, which is said with the money given to him
+    """
+    home = session.get_one(Home, flat.home_id)
+    home.first_month = date(2026, 10, 1)
+    session.add(home)
+    rabbi, maruf = flat.rabbi, flat.maruf
+
+    def puts_in(giver: Membership, amount: int, day: date) -> uuid.UUID:
+        receipt = a_receipt(session, giver)
+        changes = {"amount": Decimal(amount), "occurred_on": day}
+        data = money_in(receipt, funds, rabbi, **changes)
+        service.record_fund_in(session, giver, data, clock())
+        return data.id
+
+    def gives(shopper: Membership, amount: int, day: date) -> None:
+        data = give(funds, shopper, amount=Decimal(amount), occurred_on=day)
+        give_confirmed(session, rabbi, data, clock())
+
+    def spends(buyer: Membership, amount: int, day: date, source: PaidFrom) -> None:
+        receipt = a_receipt(session, buyer)
+        changes = {"amount": Decimal(amount), "occurred_on": day}
+        data = groceries(receipt, paid_from=source, **changes)
+        service.record_groceries(session, buyer, data, clock())
+
+    puts_in(rabbi, 2000, date(2026, 10, 31))
+    gives(flat.hijam, 300, date(2026, 10, 31))
+    puts_in(maruf, 200, date(2026, 11, 9))
+    refused = puts_in(maruf, 100, date(2026, 11, 12))
+    reason = RejectIn(reason=RejectReason.NOT_RECEIVED)
+    service.reject_entry(session, rabbi, refused, reason, clock())
+    spends(rabbi, 620, date(2026, 11, 10), PaidFrom.GROCERY_FUND)
+    gives(maruf, 500, date(2026, 11, 11))
+    spends(maruf, 450, date(2026, 11, 12), PaidFrom.GIVEN)
+    puts_in(rabbi, 1000, date(2026, 11, 11))
+    spends(rabbi, 300, date(2026, 11, 11), PaidFrom.GROCERY_FUND)
+
+    rows = service.in_out(session, maruf, funds.grocery.id, clock())
+
+    assert [
+        (row.occurred_on.day, row.kind, row.who, row.amount, row.left) for row in rows
+    ] == [
+        (11, InOutKind.SPENT, "Rabbi Hasan", 300, None),
+        (11, InOutKind.PUT_IN, "Rabbi Hasan", 1000, None),
+        (11, InOutKind.GIVEN, "Maruf", 450, 50),
+        (10, InOutKind.SPENT, "Rabbi Hasan", 620, None),
+        (9, InOutKind.PUT_IN, "Maruf", 200, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("bought", "what"),
+    [
+        ("items written out", "Potatoes, onions, eggs"),
+        ("priced items", "Rice, Oil, Chicken"),
+        ("a bill", "Cook"),
+    ],
+)
+def test_a_funds_in_and_out_says_what_was_bought(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    bought: str,
+    what: str,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds cash of both funds
+    WHEN  he buys groceries from the grocery fund, their items written out or
+          priced, or pays the cook's bill from the home fund, and Maruf reads
+          that fund's in and out
+    THEN  its latest row says the items, or the bill's name
+    """
+    rabbi = flat.rabbi
+    if bought == "a bill":
+        fund = funds.home
+        holds_home_fund(session, funds, rabbi, "3000", clock)
+        paid = toward(session, rabbi, cooks_bill(session, flat, clock), "1000")
+        service.record_bill_payment(session, rabbi, paid, clock())
+    else:
+        fund = funds.grocery
+        holding(session, funds, rabbi, "2000", clock)
+        priced = {"amount": None, "items": None, "lines": three_items()}
+        data = groceries(
+            a_receipt(session, rabbi),
+            paid_from=PaidFrom.GROCERY_FUND,
+            **(priced if bought == "priced items" else {}),
+        )
+        service.record_groceries(session, rabbi, data, clock())
+
+    spent, _ = service.in_out(session, flat.maruf, fund.id, clock())
+
+    assert (spent.kind, spent.what) == (InOutKind.SPENT, what)

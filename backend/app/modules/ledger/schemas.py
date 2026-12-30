@@ -753,6 +753,33 @@ class MovesOut(BaseModel):
     totals: list[FundTotalsOut] | None
 
 
+class InOutKind(StrEnum):
+    """What a row of a fund's in and out is (Phase 5, B121)."""
+
+    PUT_IN = "put_in"
+    SPENT = "spent"
+    GIVEN = "given"
+
+
+class InOutRowOut(BaseModel):
+    """A row of Home's "Grocery fund in and out" (B24; Phase 5, B121)."""
+
+    # The entry's; for money given, the member's.
+    id: uuid.UUID
+    # For money given, the day of the month's latest.
+    occurred_on: date
+    kind: InOutKind
+    # What was bought: the items, or the bill's name; none for other kinds.
+    what: str | None
+    # Who put it in, spent it or was given it.
+    who: str
+    # Put in, or spent from the cash held; of money given, what the member
+    # spent in the month.
+    amount: Decimal
+    # What the member has left of money given; none for other kinds.
+    left: Decimal | None
+
+
 class HolderRole(StrEnum):
     """Why someone holds a fund's cash (FR-65)."""
 

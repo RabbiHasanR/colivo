@@ -45,6 +45,7 @@ from app.modules.ledger.schemas import (
     GroceryIn,
     HandoverFrom,
     HandoverIn,
+    InOutRowOut,
     KeepersIn,
     MemberSpendableOut,
     MoveFilters,
@@ -430,6 +431,17 @@ def funds(
     now = clock()
     chosen = month_or_this(session, membership.home_id, month, now)
     return service.home_funds(session, membership, chosen, now)
+
+
+@router.get("/funds/{fund_id}/in-out")
+def fund_in_out(
+    fund_id: uuid.UUID,
+    membership: CurrentMemberDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> list[InOutRowOut]:
+    """This month's money in and out of a fund, for Home (Phase 5, B121)."""
+    return service.in_out(session, membership, fund_id, clock())
 
 
 @router.put("/funds/{fund_id}/keepers")
