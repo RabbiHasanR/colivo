@@ -536,6 +536,9 @@ Added on 30 Dec 2026.
   (400), and neither form offers it. [backend] [web]
 - B136 — Making, renaming and closing a fund are kept in history: who, when, and
   the old and new name. [backend]
+- B137 — A fund's card says what was moved in or out between funds in the month,
+  when anything was: "Moved in ৳3,000". A new fund's card has no Spent, as
+  nothing is spent from it yet. [backend] [web]
 
 ### Across the phase
 
@@ -549,21 +552,21 @@ Added on 30 Dec 2026.
 
 ## Automated checks
 
-| Check                     | Command                                                                                               | Pass criteria                                                                                                                                     |
-| ------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fast tests                | `make test-fast`                                                                                      | All pass; backend under 60 s, web under 90 s                                                                                                      |
-| All tests with end-to-end | `docker compose up -d && make test`                                                                   | All pass, every earlier journey and `web/e2e/bills-and-payments.spec.ts`; none skipped                                                            |
-| Lint                      | `make lint`                                                                                           | Ruff, pyright, ESLint, ember-template-lint, Stylelint, Glint clean                                                                                |
-| Format                    | `make format-check`                                                                                   | Ruff format and Prettier report no changes                                                                                                        |
-| No missing migration      | `make backend-migrations-check` (back up the dev database first)                                      | "No new upgrade operations detected"                                                                                                              |
-| Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database     | Both succeed                                                                                                                                      |
-| Phase 4 data migrates     | `alembic downgrade 5b1e8d3f6a72` (Phase 4's head), seed the homes above, `alembic upgrade head`       | Succeeds; every Phase 4 entry, item, fund and keeper unchanged; money put in has no purpose                                                       |
+| Check                     | Command                                                                                               | Pass criteria                                                                                                                                                          |
+| ------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fast tests                | `make test-fast`                                                                                      | All pass; backend under 60 s, web under 90 s                                                                                                                           |
+| All tests with end-to-end | `docker compose up -d && make test`                                                                   | All pass, every earlier journey and `web/e2e/bills-and-payments.spec.ts`; none skipped                                                                                 |
+| Lint                      | `make lint`                                                                                           | Ruff, pyright, ESLint, ember-template-lint, Stylelint, Glint clean                                                                                                     |
+| Format                    | `make format-check`                                                                                   | Ruff format and Prettier report no changes                                                                                                                             |
+| No missing migration      | `make backend-migrations-check` (back up the dev database first)                                      | "No new upgrade operations detected"                                                                                                                                   |
+| Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database     | Both succeed                                                                                                                                                           |
+| Phase 4 data migrates     | `alembic downgrade 5b1e8d3f6a72` (Phase 4's head), seed the homes above, `alembic upgrade head`       | Succeeds; every Phase 4 entry, item, fund and keeper unchanged; money put in has no purpose                                                                            |
 | Value sets match enums    | `test_every_check_matches_its_enum`                                                                   | Passes, with `EntryKind` (`bill`, `return`, `refund`), `EntryStatus.REPLACED`, `PaidFor`, `PaymentMethod`, `ReturnReason`, `ChangeEntity.BILL` and `ChangeEntity.FUND` |
-| October 2026 replay       | `backend/tests/ledger/test_service.py` (B22) and `backend/tests/meals/test_service.py` (Phase 4's B5) | Rabbi's I paid is ৳11,410.00; the cost per meal and each member's meal cost still match                                                           |
-| Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                          | No diff                                                                                                                                           |
-| Web build                 | `cd web && pnpm build`                                                                                | Succeeds                                                                                                                                          |
-| Security review           | `/security-review` on the branch                                                                      | No open high or medium finding; each fixed or explained in the pull request                                                                       |
-| CI                        | `CI OK` on the pull request                                                                           | Green                                                                                                                                             |
+| October 2026 replay       | `backend/tests/ledger/test_service.py` (B22) and `backend/tests/meals/test_service.py` (Phase 4's B5) | Rabbi's I paid is ৳11,410.00; the cost per meal and each member's meal cost still match                                                                                |
+| Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                          | No diff                                                                                                                                                                |
+| Web build                 | `cd web && pnpm build`                                                                                | Succeeds                                                                                                                                                               |
+| Security review           | `/security-review` on the branch                                                                      | No open high or medium finding; each fixed or explained in the pull request                                                                                            |
+| CI                        | `CI OK` on the pull request                                                                           | Green                                                                                                                                                                  |
 
 ## TDD record
 
@@ -669,10 +672,10 @@ names a page that has gone:
      Karim Store is on Contacts. Add a bill "Water", not paid yet, owed to
      Karim Store: To pay says so, and Mark paid starts with them. On a bill with
      a usual contact choose No one named: its page names no one. As Maruf,
-     + Someone new isn't there. Open To pay twice within a minute: the Network
-     tab shows one `to-pay`. Give Maruf money for an Estimated line; as Maruf,
-     Pay › opens on that bill. Scroll down a month with more than 30 expenses:
-     the rest load by themselves.
+     - Someone new isn't there. Open To pay twice within a minute: the Network
+       tab shows one `to-pay`. Give Maruf money for an Estimated line; as Maruf,
+       Pay › opens on that bill. Scroll down a month with more than 30 expenses:
+       the rest load by themselves.
    - Group 17: the same scroll on Funds, then a filter whose rows are all old.
    - Group 18: with the Network tab open, press + Add expense: only `choices` and
      `spendable`, and no phone or photo link in `choices`. Household things asks

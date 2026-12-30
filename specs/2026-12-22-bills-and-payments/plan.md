@@ -904,7 +904,7 @@ Added on 30 Dec 2026, asked for by the user
 Added on 30 Dec 2026, asked for by the user
 ([requirements.md → New funds](requirements.md#new-funds-group-21)).
 
-- **Behaviours:** B127–B136.
+- **Behaviours:** B127–B137.
 - **Acceptance:** backend
   `backend/tests/ledger/test_api.py::test_a_new_fund_is_made_with_its_money_moved_and_closed`;
   web `web/tests/acceptance/new-fund-test.ts` › the owner makes a fund while
@@ -941,11 +941,16 @@ Added on 30 Dec 2026, asked for by the user
 - `scripts/screens.mjs`: a new fund on Funds, Move money and Settings.
 - **End-to-end:** no new journey; every earlier one still passes.
 
-### To settle at the design sketch
+### Settled at the design sketch (30 Dec 2026)
 
-- The words of Rename, Close fund and their refusals.
-- Where a closed fund's cash per holder shows, if a returned or withdrawn entry
-  could still change it.
+- The words of Rename, Close fund and their refusals: requirements.md →
+  Screens and New funds.
+- A closed fund's cash shows nowhere: a correction and a rejected payment sent
+  again are refused, so it stays at ৳0.
+- Closing looks at the moves waiting to come in too, which are kept under the
+  fund they leave, and ends the fund's keepers' roles that day.
+- The unique index says whether a name is free, so two saves at once make one
+  fund.
 
 ## 22. Verify again and document
 
