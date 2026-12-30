@@ -1606,3 +1606,36 @@ No check is loosened; only how a fund is named changes.
 - `settings/funds-page`: the note says "every fund".
 
 Any other test found to need a change while building is brought to the user first.
+
+## Group 22 — Clearer moves between funds
+
+_Approved at Gate 2 (30 Dec 2026), with the design sketch. Web only: no backend or contract change._
+
+Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner moves cash into a new fund, and Funds names both funds (Rabbi hands ৳1,000 of the home fund to + New fund "New sofa" and keeps it; the message, the row and the move's page name the home fund and New sofa)
+
+### B138 — The row
+
+- [x] T138.1 web integration — a move's row has both funds, "Grocery fund → Home fund"; any other row has one
+
+### B139 — The message
+
+- [x] T139.1 web unit — a move saved at once names both funds (parameterised: into a new fund; out of one)
+- [ ] T139.2 web — one that waits, and money put in _(not selected: `funds-test.ts` covers their messages)_
+
+### B140 — What a holder is free to use
+
+- [x] T140.1 web integration — a holder with cash that waits has what is free, and who the rest waits for
+- [ ] T140.2 web — with nothing waiting, only the role _(not selected: the funds' cards tests cover it)_
+
+### B141 — The move's page
+
+- [x] T141.1 web integration — it names both funds, and who keeps the cash or who had it and has it now (parameterised)
+
+### Tests that change (approved at Gate 2)
+
+No check is loosened; only the words change. Both are in `funds-page`:
+
+- "the list says what each money that moved was…": the move's fund is "Grocery fund → Home fund" (T138.1).
+- "a card says when a holder is handing cash over…": "৳40 free to use · ৳100 waiting for Rabbi" (T140.1).
+
+Any other test found to need a change while building is brought to the user first.
