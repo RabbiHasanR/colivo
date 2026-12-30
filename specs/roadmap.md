@@ -391,6 +391,9 @@ After this phase, every money movement is reported with proof and confirmed.
   in the same save.
 - Replaces I paid, Bills to pay, Record a payment, Give money and Hand over
   cash. Phase 10's mobile screens follow the same two places.
+- The owner and managers make **their own funds** ("New sofa"), and money is given
+  and spent **from any fund**, for groceries, a bill or anything else (added
+  30 Dec 2026).
 
 ## Phase 6 — Statement and month close ⏳ Not started
 

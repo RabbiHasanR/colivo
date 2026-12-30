@@ -953,7 +953,89 @@ Added on 30 Dec 2026, asked for by the user
 - The unique index says whether a name is free, so two saves at once make one
   fund.
 
-## 22. Verify again and document
+## 22. Clearer moves between funds (slice 20)
+
+Added on 30 Dec 2026, asked for by the user, from the manual check of new funds
+([requirements.md → Clearer moves between funds](requirements.md#clearer-moves-between-funds-group-22)).
+
+- **Behaviours:** B138–B141.
+- **Acceptance:** web only, `web/tests/acceptance/move-money-test.ts` › the owner
+  moves cash into a new fund, and Funds names both funds.
+- **Tables:** none. No backend change and no contract change.
+
+### Web
+
+- `utils/moves.ts`: `moveSavedText` and `moveFactsText` name both funds of a move
+  between funds, with `inWords`.
+- `utils/funds.ts`: `holderText` says what is free and what waits.
+- `components/funds/moves-list.gts`: both funds' tags in the Fund column.
+- `scripts/screens.mjs`: a move between funds, and a holder with cash that waits.
+- **Tests that change:** those that expect "handing ৳… to …, waiting" or "is now in
+  your cash" for a move between funds. Listed at Gate 2.
+
+## 23. Money from any fund (slice 21)
+
+Added on 30 Dec 2026, asked for by the user
+([requirements.md → Money from any fund](requirements.md#money-from-any-fund-group-23)).
+
+- **Behaviours:** B142–B153.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_money_given_from_a_new_fund_pays_a_bill`;
+  web `web/tests/acceptance/any-fund-test.ts` › a holder gives money from a new
+  fund, and the member pays with it.
+- **Tables:** none, and no migration.
+
+### Backend
+
+- `ledger/schemas.py`: `PaidFrom` is `pocket`, `held` and `given`;
+  `SpendFields.fund_id`, required with the last two. `SpendableOut` and
+  `MemberSpendableOut` have `cash`, a row per fund with some; `ExpenseFilters` has
+  `fund`; `SummaryOut.funds`.
+- `ledger/service.py`: `spend` takes the fund sent, so `given_from` and
+  `fund_by_kind` go from it, from `spendable_on` and `spendable_by`, and from the
+  bill and correction paths. `check_given_for` keeps only the bill's own checks;
+  `BILLS_FROM_HOME_FUND`, `GIVE_FROM_STARTING_FUNDS`, `GROCERIES_MONEY_ONLY` and
+  `GIVE_FOR_SOMETHING` go. One check that the payer holds the fund, for groceries,
+  bills and corrections.
+- `ledger/service.py`: `close_fund` counts money given too. Every way for money to
+  come back to a fund asks `check_open`: a return, a deleted expense, an edit and
+  a correction. `EntryOut` offers none of them once the fund is closed.
+- History keeps the fund's id with Paid from, and the answer names it. Changes kept
+  as `grocery_fund`, `home_fund` and `given` are still read.
+- The cost per meal, the month's totals and Home's in and out already go by the
+  entry's kind and fund: tests pin them.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `utils/entries.ts`: Paid from's choices, `sourceOf`, the filter's choices and the
+  words come from the funds; `GROCERY_SOURCES`, `BILL_SOURCES` and `SOURCE_WORDS`
+  go, as groceries and bills now share one list.
+- `components/funds/give-form.gts`: Which fund?, as in `refund-form.gts`; the bill
+  or the words are asked for before sending. The third form that asks for a fund I
+  hold cash of: one shared piece for it, if it is simpler than the copies.
+- `components/expenses/{add-groceries,bill-form,entry-page,expenses-page,to-pay-tab}.gts`;
+  `services/entries.ts` for the filter and the month's `funds`.
+- `components/funds/money-given-card.gts`: a row per fund, which replaces its two
+  fixed ones; `fund-card.gts`: Spent on every fund.
+- `components/settings/funds-page.gts`: the Close popup's new sentence.
+- Links that open a form on a source (`?from=`) name the fund as Hand over cash's
+  do: "grocery", "home-given", or a new fund's id.
+- `scripts/screens.mjs`: giving and paying from a new fund.
+- **End-to-end:** no new journey; every earlier one still passes.
+
+### For the design sketch
+
+- **Tests that change:** many existing tests send or read `grocery_fund`,
+  `home_fund` or `given`, in about 3 backend and 14 web files, and a few expect a
+  refusal that goes (B21, B67, B135). Each is listed for the user at Gate 2; only how
+  the fund is named changes, or the rule the user replaced.
+- How a closed fund's entry says why it can't change.
+
+## 24. Verify again and document
 
 - Run [validation.md](validation.md) in full, `/security-review` included,
   then the manual checks with the user on the new pages.
@@ -975,8 +1057,8 @@ thing, now fixed: a popup opened from a table row cut its text off. Also
 fixed: a rejected payment could be sent again after its bill was removed
 (T28.19)._
 
-**Left, once group 21 is built:** the automated checks again, a
-`/security-review` of `GET /entries/moves` and groups 14 to 21's endpoints, the layout check of Expenses and
-Funds, every manual check (groups 12's to 21's included), the `specs/tech-stack.md`
+**Left, once group 23 is built:** the automated checks again, a
+`/security-review` of `GET /entries/moves` and groups 14 to 23's endpoints, the layout check of Expenses and
+Funds, every manual check (groups 12's to 23's included), the `specs/tech-stack.md`
 line and `specs/roadmap.md`'s "as built" note for group 12, then
 `/changelog`.

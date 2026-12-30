@@ -92,7 +92,7 @@ another member bought (Phase 4 refused it with 403).
   it was is required only for household things (B55). [backend]
 - B20 — Two payments of one bill sent at once can't together pay more than
   is left of it. [backend]
-- B21 — Bills are paid only from the home fund and the payer's pocket: a
+- B21 — _(the fund rule: replaced by B145 in group 23)_ Bills are paid only from the home fund and the payer's pocket: a
   bill paid from the grocery fund is refused (400). Members read Expenses →
   Bills and Bills to pay without the buttons; a member adding, changing or
   removing a bill is refused (403). [backend] [web]
@@ -273,7 +273,7 @@ page that goes, it holds on the page that replaces it.
   own words (1–200 characters). It counts as a general payment and shows those
   words wherever its purpose shows. Words with any other purpose, or for the
   grocery fund, are refused (422). [backend] [web]
-- B67 — A home fund holder gives money for a bill to pay, a bill that isn't
+- B67 — _(which fund gives, and naming nothing: replaced by B143 in group 23)_ A home fund holder gives money for a bill to pay, a bill that isn't
   in our bills, or something else in their own words. Naming nothing is
   refused (400), as is naming anything for grocery money. No bill is added to
   To pay. [backend] [web]
@@ -532,13 +532,70 @@ Added on 30 Dec 2026.
 - B134 — A new fund closes only at ৳0 with nothing waiting (400). Closed, it is
   offered nowhere and takes no money, a correction or a rejected payment sent
   again included (400); its entries stay, and its name is free. [backend] [web]
-- B135 — Money can't be given or spent from a new fund yet: giving is refused
+- B135 — _(replaced by B143 and B145 in group 23)_ Money can't be given or spent from a new fund yet: giving is refused
   (400), and neither form offers it. [backend] [web]
 - B136 — Making, renaming and closing a fund are kept in history: who, when, and
   the old and new name. [backend]
-- B137 — A fund's card says what was moved in or out between funds in the month,
+- B137 — _(no Spent on a new fund: replaced by B150 in group 23)_ A fund's card says what was moved in or out between funds in the month,
   when anything was: "Moved in ৳3,000". A new fund's card has no Spent, as
   nothing is spent from it yet. [backend] [web]
+
+### Clearer moves between funds (group 22)
+
+Added on 30 Dec 2026, from the manual check of new funds. Words only: no money
+rule and no request changes.
+
+- B138 — A move between two funds shows both in its row, the one it left first:
+  "Home fund → new tv". Any other row shows its one fund. [web]
+- B139 — Saved at once, a move between funds says "৳1,000 moved from the home
+  fund to new tv.", for a new fund too. One that waits says who it waits for, and
+  other money says what it did. [web]
+- B140 — On a fund's card, a holder with cash that waits has "৳3,000 free to use
+  · ৳1,000 waiting for Maruf", whether it is given, refunded or handed over. With
+  none waiting, only their role shows. [web]
+- B141 — A move's page says the funds it went between, and "Rabbi keeps it" or
+  who had it and who has it now. [web]
+
+### Money from any fund (group 23)
+
+Added on 30 Dec 2026. It replaces B135, the fund rule of B21 and B67, and a new
+fund's missing Spent in B137. B24, B61 and B68 hold for every fund.
+
+- B142 — Give money asks what it is for, then which fund: every fund I hold cash
+  of, with how much. It starts on the grocery fund for groceries and on the home
+  fund otherwise, if I hold cash of it, else on the first I do. With none it says
+  so. [web]
+- B143 — Money is given from any open fund for groceries, a bill or something
+  else. More than the giver holds of that fund is refused (400), whatever they
+  hold of others; someone who doesn't hold it is refused (403); another home's
+  fund is not found (404). Naming nothing means groceries: the form asks for the
+  bill or the words first. [backend] [web]
+- B144 — Money given pays for any expense, whatever it was given for. What was
+  given from each fund is counted apart: the part it pays can't be more than is
+  left of that fund's (400). [backend] [web]
+- B145 — A holder pays groceries, a bill or household things from any fund they
+  hold, new, edited or corrected. More than they hold, or a payer who doesn't
+  hold it, is refused (400). A member's own correction can't change the fund.
+  [backend] [web]
+- B146 — The cost per meal counts groceries whichever fund paid, and never a bill,
+  the grocery fund's included. [backend]
+- B147 — Paid from lists the pocket, the grocery fund and the home fund, at ৳0
+  too but not to be chosen, each new fund the payer has cash of, and the money
+  given to them from each fund. One answer has it for every payer, with a row only
+  where there is money. [backend] [web]
+- B148 — Expenses is filtered by any fund that paid one of the month's expenses,
+  or by money given, in the whole month. [backend] [web]
+- B149 — Money given to you has a row per fund: what for, how much is left and
+  which fund, with Spend › or Pay ›, and Hand back › to that fund's holders. [web]
+- B150 — A new fund's card says what was spent in the month. Home's Grocery fund
+  in and out names a bill the grocery fund paid. [backend] [web]
+- B151 — A fund can't be closed while a member still has money given from it
+  (400). What a closed fund paid a part of can't be returned, deleted or corrected
+  (400), and its page doesn't offer it. [backend] [web]
+- B152 — An entry's history names the fund it was paid from, before and after a
+  change. Changes kept before this group read as they did. [backend] [web]
+- B153 — To pay offers Mark paid and Give to member to whoever holds any fund. The
+  home fund's cash and Short by stay as they are. [backend] [web]
 
 ### Across the phase
 
@@ -576,7 +633,7 @@ test is ✅, each unticked test has its reason, and no `xfail` or
 403 for a member naming another buyer, the exact fields of `EntryOut`,
 `FundOut` and `/home/summary`, and `GET /entries` listing every row) is
 named in `tests.md` with what changed and why, and was approved at Gate 2.
-Groups 1, 9 and 22 have no behaviours of their own. The web tests of the
+Groups 1, 9 and 24 have no behaviours of their own. The web tests of the
 pages groups 10 and 11 replace are each listed with where their behaviour is
 tested now; none is dropped without that.
 
@@ -697,6 +754,17 @@ names a page that has gone:
      cash. Rename "New sofa"; its old rows follow. Close it with money in it:
      refused. Move the rest out and close it: it is gone, its rows stay under
      All. As Maruf, + New fund isn't there. Make a second "home fund": refused.
+   - Group 22: as Rabbi, hand ৳1,000 of the home fund to **+ New fund** "new tv",
+     keeping it. The message and the row name both funds, the home fund's card is
+     ৳1,000 lower, and the move's page says "Rabbi keeps it". Give Maruf ৳600: your
+     line says what is free and what waits for him.
+   - Group 23: as Rabbi, give Maruf ৳500 of "new tv" for groceries and ৳300 of the
+     grocery fund for a bill. As Maruf, confirm both: Money given to you has two
+     rows. Pay a ৳700 bill from the "new tv" money: ৳500 of it, ৳200 from the
+     pocket. As Rabbi, buy something from "new tv" yourself, and pay a bill from the
+     grocery fund: the cost per meal doesn't move. Filter Expenses by "new tv". Try
+     to close it while Maruf has some of it: refused. Then empty and close it: what
+     it paid for has no Return or Edit.
    - Ask someone who hasn't used Colivo to add groceries, pay their rent and
      hand over cash without help. Note where they stop.
    - Enter Rabbi's October 2026 groceries, internet bill and rent: Home's I

@@ -60,7 +60,7 @@ In scope:
   **owner** to confirm; confirmed money is never overwritten. Non-food
   **household** items are a bill, not groceries.
 - A **refund** to a member counts only once they confirm they received it.
-- A **manager** gives **home fund** money to a member to pay a **bill**.
+- A **manager** gives a member money from any **fund** they hold to pay a **bill**.
 - The **owner** or a **manager** changes **rent** for the home, a room or a
   member, from a chosen month.
 - Every **member** sees their **bill** by purpose; the **owner** or a
