@@ -967,9 +967,11 @@ Added on 30 Dec 2026, asked for by the user, from the manual check of new funds
 
 - `utils/moves.ts`: `moveSavedText` and `moveFactsText` name both funds of a move
   between funds, with `inWords`.
-- `utils/funds.ts`: `holderText` says what is free and what waits.
+- `utils/funds.ts`: `holderNote` says what is free and what waits; it takes in
+  `holderText`, which nothing else used.
 - `components/funds/moves-list.gts`: both funds' tags in the Fund column.
-- `scripts/screens.mjs`: a move between funds, and a holder with cash that waits.
+- `scripts/screens.mjs`: no change; it has a move between funds and a holder with
+  cash that waits.
 - **Tests that change:** those that expect "handing ৳… to …, waiting" or "is now in
   your cash" for a move between funds. Listed at Gate 2.
 

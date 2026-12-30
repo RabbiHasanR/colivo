@@ -1615,21 +1615,21 @@ Web acceptance: `web/tests/acceptance/move-money-test.ts` › the owner moves ca
 
 ### B138 — The row
 
-- [x] T138.1 web integration — a move's row has both funds, "Grocery fund → Home fund"; any other row has one
+- [x] T138.1 web integration — a move's row has both funds, "Grocery fund → Home fund"; any other row has one ✅
 
 ### B139 — The message
 
-- [x] T139.1 web unit — a move saved at once names both funds (parameterised: into a new fund; out of one)
+- [x] T139.1 web unit — a move saved at once names both funds (parameterised: into a new fund; out of one) ✅
 - [ ] T139.2 web — one that waits, and money put in _(not selected: `funds-test.ts` covers their messages)_
 
 ### B140 — What a holder is free to use
 
-- [x] T140.1 web integration — a holder with cash that waits has what is free, and who the rest waits for
+- [x] T140.1 web integration — a holder with cash that waits has what is free, and who the rest waits for ✅
 - [ ] T140.2 web — with nothing waiting, only the role _(not selected: the funds' cards tests cover it)_
 
 ### B141 — The move's page
 
-- [x] T141.1 web integration — it names both funds, and who keeps the cash or who had it and has it now (parameterised)
+- [x] T141.1 web integration — it names both funds, and who keeps the cash or who had it and has it now (parameterised) ✅
 
 ### Tests that change (approved at Gate 2)
 

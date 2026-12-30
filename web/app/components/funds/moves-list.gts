@@ -195,9 +195,15 @@ export default class MovesList extends Component<MovesListSignature> {
                     class="hover:underline"
                     data-test-entry-link
                   >{{moveText entry}}</LinkTo></td>
-                <td class={{CELL}}><Tag
-                    @tone={{fundTone entry.fund}}
-                  >{{entry.fund.name}}</Tag></td>
+                <td class={{CELL}}>
+                  <Tag @tone={{fundTone entry.fund}}>{{entry.fund.name}}</Tag>
+                  {{#if entry.to_fund}}
+                    →
+                    <Tag
+                      @tone={{fundTone entry.to_fund}}
+                    >{{entry.to_fund.name}}</Tag>
+                  {{/if}}
+                </td>
                 <td class={{CELL}} data-test-from>
                   {{fromName entry}}
                   {{#if (addedByOther entry)}}

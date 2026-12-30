@@ -166,8 +166,8 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     //       handing to Rabbi, waiting; the fund runs low, the home fund
     //       doesn't
     // WHEN  Funds shows
-    // THEN  Hijam's row says it is handing to Rabbi; only the grocery fund
-    //       says Running low
+    // THEN  Hijam's row says ৳40 is free to use and ৳100 waits for Rabbi;
+    //       only the grocery fund says Running low
     this.owner.lookup('service:funds').shown = [
       groceryFund({
         total: '140.00',
@@ -187,7 +187,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     await render(<template><FundsPage /></template>);
 
     assert.deepEqual(texts(card(GROCERY_FUND_ID, 'li')), [
-      'Hijam Shusil fund keeper · handing ৳100 to Rabbi, waiting ৳140',
+      'Hijam Shusil fund keeper · ৳40 free to use · ৳100 waiting for Rabbi ৳140',
     ]);
     assert
       .dom(card(GROCERY_FUND_ID, '[data-test-running-low]'))
@@ -199,8 +199,8 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     // GIVEN this month has every kind of money that moves, and groceries, a
     //       bill paid and a return
     // WHEN  Funds shows
-    // THEN  each row says when, what, the fund, from whom, to whom, how much
-    //       and its status; the expenses and the return aren't listed
+    // THEN  each row says when, what, the fund (both, for a move between
+    //       funds), from whom, to whom, how much and its status; the expenses and the return aren't listed
     const confirmed = { status: 'confirmed', waiting_for: null } as const;
     const rabbi = keeper(owner);
     const shusil = keeper(SHUSIL);
@@ -315,7 +315,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       [
         '12 Dec',
         'Moved to the home fund',
-        'Grocery fund',
+        'Grocery fund → Home fund',
         'Rabbi',
         'Rabbi (keeps it)',
         '৳300',

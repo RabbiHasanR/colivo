@@ -43,6 +43,7 @@ import {
   homeFund,
   GROCERY_FUND,
   HOME_FUND,
+  SOFA,
 } from 'colivo-web/tests/helpers/funds';
 import { owner } from 'colivo-web/tests/helpers/members';
 import {
@@ -607,6 +608,16 @@ module('Integration | Component | expenses/entry-page', function (hooks) {
       refundEntry({ transaction_ref: '8F3K2Q' }),
       'Refund',
       '12 Dec 2026 · from Rabbi to Hijam · home fund · bKash · Transaction ID 8F3K2Q',
+    ],
+    [
+      handoverEntry({ member: HIJAM, holder: HIJAM, to_fund: SOFA }),
+      'Moved to New sofa',
+      '12 Dec 2026 · from the home fund to New sofa · Hijam keeps it',
+    ],
+    [
+      handoverEntry({ fund: SOFA, to_fund: HOME_FUND }),
+      'Moved to the home fund',
+      '12 Dec 2026 · from New sofa to the home fund · from Maruf to Hijam',
     ],
   ] as const;
   for (const [moved, title, facts] of moves) {

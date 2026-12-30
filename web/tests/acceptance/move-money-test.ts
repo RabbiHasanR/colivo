@@ -28,10 +28,13 @@ import {
   ME_ID,
   decideEntryApi,
   entriesApi,
+  entryApi,
+  handoverEntry,
   movesApi,
   entriesMonth,
   entry,
   saveGiveApi,
+  saveHandoverApi,
   spendableApi,
   spends,
   waitingEntriesApi,
@@ -40,11 +43,14 @@ import { pngFile, uploadsApi } from 'colivo-web/tests/helpers/files';
 import {
   HOME_FUND_ID,
   MARUF,
+  SOFA,
+  SOFA_ID,
   fundsApi,
   groceryFund,
   holder,
   homeFund,
   keeper,
+  newSofa,
   shopper,
   HOME_FUND,
 } from 'colivo-web/tests/helpers/funds';
@@ -239,5 +245,60 @@ module('Acceptance | move money', function (hooks) {
       .includesText('Plumber')
       .includesText('৳1,000')
       .includesText('Waiting');
+  });
+
+  test('the owner moves cash into a new fund, and Funds names both funds', async function (assert) {
+    // GIVEN Rabbi (owner) holds ৳5,000 of the home fund
+    // WHEN  on Funds he hands ৳1,000 of it over to + New fund "New sofa",
+    //       keeping it, then opens the move
+    // THEN  Funds says "৳1,000 moved from the home fund to New sofa."; the
+    //       row has both funds; the move's page names them too, and says he
+    //       keeps it
+    const rabbi = { id: ME_ID, name: owner.name };
+    const holds = (cash: string) => ({
+      total: cash,
+      holders: [holder(rabbi, cash, 'owner')],
+    });
+    const id = '01a1fd00-0000-7000-8000-0000000e2201';
+    const moved = handoverEntry({
+      id,
+      occurred_on: '2026-12-12',
+      member: rabbi,
+      holder: rabbi,
+      created_by: rabbi.name,
+      status: 'confirmed',
+      waiting_for: null,
+      to_fund: SOFA,
+    });
+    worker.use(
+      loggedInAs('owner'),
+      movesApi(),
+      ...fundsApi([groceryFund(), homeFund(holds('5000.00'))]),
+      saveHandoverApi(() => ({
+        ...moved,
+        funds: [homeFund(holds('4000.00')), newSofa(holds('1000.00'))],
+      })),
+      entryApi(moved),
+    );
+
+    await visit('/funds?move=hand');
+    await click('[data-test-hand-where="new"]');
+    await fillIn('[data-test-new-fund-name]', 'New sofa');
+    await select('[data-test-hand-to]', ME_ID);
+    await fillIn('[data-test-hand-amount]', '1000');
+    await click('[data-test-save-hand]');
+
+    assert
+      .dom('[data-test-saved]')
+      .hasText('৳1,000 moved from the home fund to New sofa.');
+    assert.dom(`[data-test-fund-card="${SOFA_ID}"]`).includesText('৳1,000');
+    assert
+      .dom(`[data-test-entry="${id}"]`)
+      .includesText('Home fund → New sofa');
+
+    await click(`[data-test-entry="${id}"] [data-test-entry-link]`);
+    assert
+      .dom('[data-test-entry-facts]')
+      .hasText('12 Dec 2026 · from the home fund to New sofa · Rabbi keeps it');
   });
 });

@@ -13,7 +13,7 @@ import {
   type EntryFilters,
 } from 'colivo-web/utils/entries';
 import { holdText } from 'colivo-web/utils/funds';
-import { moveText } from 'colivo-web/utils/moves';
+import { moveSavedText, moveText } from 'colivo-web/utils/moves';
 import { purposeText } from 'colivo-web/utils/payments';
 import { household } from 'colivo-web/tests/helpers/bill-categories';
 import {
@@ -849,6 +849,33 @@ module('Unit | Utils | entries', function () {
     member: rabbi,
     to_fund: SOFA,
   });
+  const movedAtOnce = [
+    // [the funds it moved between, what Funds says]
+    [
+      { fund: HOME_FUND, to_fund: SOFA },
+      '৳1,000 moved from the home fund to New sofa.',
+    ],
+    [
+      { fund: SOFA, to_fund: GROCERY_FUND },
+      '৳1,000 moved from New sofa to the grocery fund.',
+    ],
+  ] as const;
+  for (const [funds, said] of movedAtOnce) {
+    test(`cash moved between funds and saved at once names both: ${said}`, function (assert) {
+      // GIVEN Hijam moved ৳1,000 between two funds and keeps it, so nobody
+      //       has to confirm it
+      // WHEN  Funds says it is saved
+      // THEN  it reads "${said}"
+      const moved = handoverEntry({
+        member: HIJAM,
+        status: 'confirmed',
+        waiting_for: null,
+        ...funds,
+      });
+      assert.strictEqual(moveSavedText(moved), said);
+    });
+  }
+
   const putInSofa = fundInEntry({ amount: '3000.00', fund: SOFA });
   const sofaWords: Array<[string, () => string, string]> = [
     [

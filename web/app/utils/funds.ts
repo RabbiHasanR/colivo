@@ -142,29 +142,22 @@ export function holderChoice(
 }
 
 /**
- * Who holds the funds: why someone holds a fund, and their handover
- * waiting, "Fund keeper · handing ৳1,000 to Rabbi, waiting" (B30).
+ * Why a holder has a fund's cash, on its card (Phase 5, B62), and while some
+ * of it waits, what is free (B140): "manager", or "fund keeper · ৳3,000 free
+ * to use · ৳1,000 waiting for Rabbi".
  */
-export function holderText(holder: {
+export function holderNote(holder: {
   role: string;
+  can_spend: string;
   locked: string;
   handing_to: ReadonlyArray<{ name: string }>;
 }): string {
-  const role = holderRoleText(holder.role);
+  const role = holderRoleText(holder.role).toLowerCase();
   if (isNone(holder.locked)) return role;
   const names = namesText(
     holder.handing_to.map((each) => firstName(each.name)),
   );
-  return `${role} · handing ${formatTaka(holder.locked)} to ${names}, waiting`;
-}
-
-/**
- * Why a holder has a fund's cash, on its card (Phase 5, B62): "manager",
- * or "fund keeper · handing ৳1,000 to Rabbi, waiting".
- */
-export function holderNote(holder: Parameters<typeof holderText>[0]): string {
-  const [role = '', ...handing] = holderText(holder).split(' · ');
-  return [role.toLowerCase(), ...handing].join(' · ');
+  return `${role} · ${formatTaka(holder.can_spend)} free to use · ${formatTaka(holder.locked)} waiting for ${names}`;
 }
 
 /** Money into a fund: "+৳2,000". */

@@ -111,31 +111,50 @@ export function moveBetween(entry: Pick<Move, 'kind' | 'member' | 'holder'>): {
     : { from: member, to: holder };
 }
 
+/** A move between two funds: "from the home fund to New sofa" (B139, B141). */
+function betweenFunds({ fund, to_fund }: Pick<Move, 'fund' | 'to_fund'>) {
+  return `from ${inWords(fund)} to ${inWords(to_fund)}`;
+}
+
 /**
  * What Funds says once money is saved (B64): "৳800 is waiting for Maruf to
- * confirm.", or "৳2,000 is now in your cash." when nobody has to.
+ * confirm."; when nobody has to, "৳1,000 moved from the home fund to New
+ * sofa." (B139) or "৳2,000 is now in your cash.".
  */
-export function moveSavedText(saved: {
-  amount: string;
-  waiting_for: { name: string } | null;
-}): string {
+export function moveSavedText(
+  saved: Pick<Move, 'fund' | 'to_fund'> & {
+    amount: string;
+    waiting_for: { name: string } | null;
+  },
+): string {
   const amount = formatTaka(saved.amount);
-  return saved.waiting_for
-    ? `${amount} is waiting for ${firstName(saved.waiting_for.name)} to confirm.`
-    : `${amount} is now in your cash.`;
+  if (saved.waiting_for) {
+    return `${amount} is waiting for ${firstName(saved.waiting_for.name)} to confirm.`;
+  }
+  if (saved.to_fund) return `${amount} moved ${betweenFunds(saved)}.`;
+  return `${amount} is now in your cash.`;
 }
 
 /**
  * A move's facts on its page: "12 Dec 2026 · from Rabbi to Maruf · home
- * fund · bKash · Transaction ID 8F3K2Q" (B63).
+ * fund · bKash · Transaction ID 8F3K2Q" (B63), or, between funds, "12 Dec
+ * 2026 · from the home fund to New sofa · Rabbi keeps it" (B141).
  */
 export function moveFactsText(
   entry: Move & { method: string | null; transaction_ref: string | null },
 ): string {
   const { from, to } = moveBetween(entry);
+  const people = `from ${firstName(from.name)} to ${firstName(to.name)}`;
+  if (entry.to_fund) {
+    return [
+      formatDate(entry.occurred_on),
+      betweenFunds(entry),
+      from.id === to.id ? `${firstName(to.name)} keeps it` : people,
+    ].join(' · ');
+  }
   return [
     formatDate(entry.occurred_on),
-    `from ${firstName(from.name)} to ${firstName(to.name)}`,
+    people,
     entry.fund && fundWords(entry.fund),
     entry.method && methodText(entry.method),
     entry.transaction_ref && `Transaction ID ${entry.transaction_ref}`,
