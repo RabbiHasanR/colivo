@@ -553,8 +553,7 @@ split methods other than meal-based groceries (flatshare, bills-only, paying
 guest), payment gateway integration, transferring ownership, notification
 settings.
 
-Next version (after the MVP): **custom funds** (repair, festival). Chosen
-members pay in, either a set amount split equally or open contributions;
-spent like the home fund; kept off the monthly bill; carried over at close.
-The agreed shape is in `colivo-design/requirements.md → Phase 4`; the
-`fund.kind` column is already planned so nothing blocks it.
+Next version (after the MVP): **collecting for a custom fund** (repair,
+festival): chosen members pay in a set amount split equally. The funds
+themselves moved to Phase 5, group 21 (30 Dec 2026), where money put in counts
+as the home fund's does.

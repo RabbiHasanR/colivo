@@ -465,6 +465,77 @@ list and group 10's return to All.
   the contacts or our bills: for Expenses' cards, To pay, Contacts and Bill
   types. An earlier bill with something left is still listed. [backend]
 
+### Funds asks for less (group 19)
+
+Added on 30 Dec 2026, from the manual check of Funds. B118 and B120 replace
+B62's one answer for the cash and the month; B122 replaces group 11's return to
+All.
+
+- B118 — The funds' answer has only the cash now: who holds it, who was given
+  some and what for, and what waits. It has no month, and no list of the
+  month's money put in or spent. [backend] [web]
+- B119 — The number of queries doesn't grow with the entries, the members, the
+  funds or the money given: for the funds, the moves and a save's answer.
+  [backend]
+- B120 — What went in, was spent and was refunded in a month comes with that
+  month's moves, whatever the filters. Choosing another month makes one
+  request. [backend] [web]
+- B121 — Home's "Grocery fund in and out" asks for its own rows, and only for a
+  member who keeps the grocery fund. Another home's fund is not found (404).
+  [backend] [web]
+- B122 — Money saved leaves Funds on its tab and says so, without reading
+  anything. When the tab doesn't list the row and All does, the message links to
+  All. [web]
+- B123 — Move money opens with the members' names and nothing else about them.
+  The bills to pay are asked for only when money is given for a bill, or not at
+  all if they were read within a minute. [web]
+
+### A refund from any fund (group 20)
+
+Added on 30 Dec 2026. It changes B47, where a refund is the home fund's only;
+B48, B49 and B71 still hold.
+
+- B124 — Refund a member asks which fund, and lists the funds I hold cash of
+  with how much. [web]
+- B125 — A refund can't be more than the cash I hold of that fund (400), however
+  much I hold of the others. Another home's fund is not found (404). [backend]
+  [web]
+- B126 — A refund is locked in my cash of that fund until the member confirms
+  it, and lowers that fund only. Its card says what was refunded in the month.
+  The cost per meal doesn't change. [backend] [web]
+
+### New funds (group 21)
+
+Added on 30 Dec 2026.
+
+- B127 — The owner or a manager makes a new fund while putting money in or
+  handing over cash, in the same save: both are saved, or neither is.
+  [backend] [web]
+- B128 — Sending the same save again makes no second fund and no second entry.
+  [backend]
+- B129 — A member or fund keeper making, renaming or closing a fund is refused
+  (403) and isn't offered it; they can put money into an open one.
+  [backend] [web]
+- B130 — Two open funds of a home can't share a name, in any letter case, and
+  none is called "Home fund" or "Grocery fund" (409). A name has 1–40
+  characters (422). Another home can use the same name. [backend] [web]
+- B131 — A new fund works as the others on Funds: its card, tab, holders,
+  keepers, handovers, moves between funds and refunds. A keeper who still holds
+  its cash can't be removed. [backend] [web]
+- B132 — Money put in a new fund counts in what its member paid, as the home
+  fund's does. It says how it was paid; a purpose is refused (400).
+  [backend] [web]
+- B133 — The owner or a manager renames a new fund, and its old entries show the
+  new name. The grocery fund and the home fund can't be renamed or closed (400).
+  [backend] [web]
+- B134 — A new fund closes only at ৳0 with nothing waiting (400). Closed, it is
+  offered nowhere and takes no money, a correction or a rejected payment sent
+  again included (400); its entries stay, and its name is free. [backend] [web]
+- B135 — Money can't be given or spent from a new fund yet: giving is refused
+  (400), and neither form offers it. [backend] [web]
+- B136 — Making, renaming and closing a fund are kept in history: who, when, and
+  the old and new name. [backend]
+
 ### Across the phase
 
 - B50 — Every endpoint answers another home's bills, entries, funds,
@@ -486,7 +557,7 @@ list and group 10's return to All.
 | No missing migration      | `make backend-migrations-check` (back up the dev database first)                                      | "No new upgrade operations detected"                                                                                                              |
 | Migrations up and down    | `cd backend && uv run alembic downgrade base && uv run alembic upgrade head` on the test database     | Both succeed                                                                                                                                      |
 | Phase 4 data migrates     | `alembic downgrade 5b1e8d3f6a72` (Phase 4's head), seed the homes above, `alembic upgrade head`       | Succeeds; every Phase 4 entry, item, fund and keeper unchanged; money put in has no purpose                                                       |
-| Value sets match enums    | `test_every_check_matches_its_enum`                                                                   | Passes, with `EntryKind` (`bill`, `return`, `refund`), `EntryStatus.REPLACED`, `PaidFor`, `PaymentMethod`, `ReturnReason` and `ChangeEntity.BILL` |
+| Value sets match enums    | `test_every_check_matches_its_enum`                                                                   | Passes, with `EntryKind` (`bill`, `return`, `refund`), `EntryStatus.REPLACED`, `PaidFor`, `PaymentMethod`, `ReturnReason`, `ChangeEntity.BILL` and `ChangeEntity.FUND` |
 | October 2026 replay       | `backend/tests/ledger/test_service.py` (B22) and `backend/tests/meals/test_service.py` (Phase 4's B5) | Rabbi's I paid is ৳11,410.00; the cost per meal and each member's meal cost still match                                                           |
 | Contract and web types    | `make api-export api-types && git diff --exit-code api/ web/app/data/types/`                          | No diff                                                                                                                                           |
 | Web build                 | `cd web && pnpm build`                                                                                | Succeeds                                                                                                                                          |
@@ -501,7 +572,7 @@ test is ✅, each unticked test has its reason, and no `xfail` or
 403 for a member naming another buyer, the exact fields of `EntryOut`,
 `FundOut` and `/home/summary`, and `GET /entries` listing every row) is
 named in `tests.md` with what changed and why, and was approved at Gate 2.
-Groups 1, 9 and 19 have no behaviours of their own. The web tests of the
+Groups 1, 9 and 22 have no behaviours of their own. The web tests of the
 pages groups 10 and 11 replace are each listed with where their behaviour is
 tested now; none is dropped without that.
 
@@ -609,6 +680,19 @@ names a page that has gone:
      in All shows it. From To pay, pay two bills one after the other: each leaves
      the list, and `entries` is never asked for. Choose a member: one request,
      and the cards follow. As Maruf, Paid to doesn't list the landlord.
+   - Group 19: with the Network tab open, open Funds: `funds` and `moves`, and no
+     `put_in` or `spent` list in `funds`. Choose November: only `moves`. On the
+     Grocery fund tab put money in the home fund: one request, the tab stays,
+     and See it in All shows it. Open Move money: names only, and `to-pay` when
+     giving money for a bill.
+   - Group 20: as Rabbi, refund Hijam ৳200 from the grocery fund. Only its cash
+     is locked; once Hijam confirms, its card says Refunded ৳200 and the cost
+     per meal is as before. Try more than you hold of it.
+   - Group 21: as Rabbi, put ৳1,000 in **+ New fund** "New sofa": it has a card
+     and a tab. Hand ৳300 of it to the home fund, then make "Eid" from Hand over
+     cash. Rename "New sofa"; its old rows follow. Close it with money in it:
+     refused. Move the rest out and close it: it is gone, its rows stay under
+     All. As Maruf, + New fund isn't there. Make a second "home fund": refused.
    - Ask someone who hasn't used Colivo to add groceries, pay their rent and
      hand over cash without help. Note where they stop.
    - Enter Rabbi's October 2026 groceries, internet bill and rent: Home's I
@@ -631,7 +715,7 @@ names a page that has gone:
 ## Done means
 
 - Every automated check above passes and every manual check is done.
-- `specs/data-model.md` (`bill` and the `entry` changes marked _built_ and
+- `specs/data-model.md` (`bill` and the `entry` and `fund` changes marked _built_ and
   matching the migrations), `specs/tech-stack.md` (**Decided in Phase 5**,
   known limitations), `README.md` if setup changed, `specs/roadmap.md`
   (Phase 5 complete), `colivo-design/requirements.md` (change lines where

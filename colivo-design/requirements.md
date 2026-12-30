@@ -384,7 +384,7 @@ Confirmed money is never overwritten. A return or a correction is a new entry li
 
 ### Fund holders and handover
 
-A fund is money kept for a purpose (the grocery fund and the home fund in v1). Its cash can be with several people at once, and the app tracks how much each one has, so the cash shown always matches the cash in people's hands (G4). Custom funds come later (Release plan).
+A fund is money kept for a purpose (the grocery fund and the home fund in v1). Its cash can be with several people at once, and the app tracks how much each one has, so the cash shown always matches the cash in people's hands (G4). Custom funds come later (Release plan). _Changed on 30 Dec 2026 (build Phase 5): the owner and managers make their own funds in v1, with a name; collecting a set amount for one comes later._
 
 - **FR-104** Fund holders.
   - **Who can hold a fund:** the owner and every manager can hold either fund. The owner or a manager can also choose any number of members as **fund keepers** of the grocery fund, the home fund or both. A fund with no fund keeper is held by the owner and managers.
@@ -398,13 +398,13 @@ A fund is money kept for a purpose (the grocery fund and the home fund in v1). I
   - The **receiver confirms** it. Until then the amount stays in the giver's cash but they can't spend it; if the receiver answers "Not received", it is released back to the giver (like FR-91).
   - The fund's total never changes; only who holds it.
   - Leftover given money handed back by a shopper (FR-69, FR-72) and money from returns (FR-102) are handovers to a holder of that fund.
-  - Moving cash between the grocery fund and the home fund is a handover between funds that only the owner or a manager can start; both fund totals change by the same amount.
+  - Moving cash between the grocery fund and the home fund is a handover between funds that only the owner or a manager can start; both fund totals change by the same amount. _Changed on 30 Dec 2026 (build Phase 5): between any two of the home's open funds, or into a new one made with it._
 
 ### Payments
 
 - **FR-16** The system shall record member payments with date, amount (more than 0), category (Rent, Prepaid Utility, Postpaid Utility, General, Refund, Deposit, Deposit Refund), method (Cash, Bank, bKash, Nagad) and note. _Changed on 24 Dec 2026 (build Phase 5): a refund has no note; Deposit and Deposit Refund come in Phase 7._ _Changed on 27 Dec 2026 (build Phase 5): the note is on a general payment only, as what it is for in the member's own words, and shows in place of "General payment"._
-- **FR-17** A Refund shall reduce both the member's balance and home fund balance. The owner or a manager records it with proof (FR-74), paid from the home fund cash they hold (FR-104); it counts only after the member confirms they received it in their inbox. The member can instead answer "Not received" with a reason, which sends it back to whoever recorded it, like a rejection (FR-91). Until then it shows as "Waiting for member", and the month-close checklist (FR-78) lists it. _Changed on 24 Dec 2026 (build Phase 5): the member confirms on Home's Needs you until the inbox (Phase 8). A refund they didn't receive isn't sent again: the payer records a new one._
-- **FR-18** The system shall block a refund larger than the home fund balance and warn when it exceeds the member's positive balance. _Changed on 24 Dec 2026 (build Phase 5): a refund can't be more than the home fund cash its payer holds. The balance warning waits for Phase 6._
+- **FR-17** A Refund shall reduce both the member's balance and home fund balance. The owner or a manager records it with proof (FR-74), paid from the home fund cash they hold (FR-104); it counts only after the member confirms they received it in their inbox. The member can instead answer "Not received" with a reason, which sends it back to whoever recorded it, like a rejection (FR-91). Until then it shows as "Waiting for member", and the month-close checklist (FR-78) lists it. _Changed on 24 Dec 2026 (build Phase 5): the member confirms on Home's Needs you until the inbox (Phase 8). A refund they didn't receive isn't sent again: the payer records a new one._ _Changed on 30 Dec 2026 (build Phase 5): the payer chooses which fund it comes from, of those they hold cash of; it lowers that fund._
+- **FR-18** The system shall block a refund larger than the home fund balance and warn when it exceeds the member's positive balance. _Changed on 24 Dec 2026 (build Phase 5): a refund can't be more than the home fund cash its payer holds. The balance warning waits for Phase 6._ _Changed on 30 Dec 2026 (build Phase 5): the cap is the payer's cash in the fund chosen._
 
 ### Dashboard and statements
 
@@ -771,7 +771,7 @@ Decided on 17 Nov 2026:
 - **Fund holders:** any number of managers and fund keepers; a fund keeper is chosen per fund; the owner and managers can hold either fund; the app tracks cash per holder and the receiver confirms every payment or handover (FR-62–FR-67, FR-104, FR-105, BR-23).
 - **Managers' own entries:** still saved without confirmation; other managers and the owner are notified (FR-75).
 - **Deposit cash:** part of the cash its holder holds, marked as reserved; free to spend excludes it (FR-32, BR-17).
-- **Custom funds** (repair fund, cook fund): later, not v1.
+- **Custom funds** (repair fund, cook fund): later, not v1. _Changed on 30 Dec 2026: in v1 (build Phase 5)._
 
 Decided on 19 Nov 2026:
 
@@ -784,7 +784,7 @@ Decided on 19 Nov 2026:
 - **Home contacts:** one list for the landlord, cook, providers and others, with several phones and emails, documents and history; never deleted (FR-109, FR-110).
 - **Paid to:** one contact per bill category; two cooks means two Cook bills; each payment keeps whom it was paid to (FR-111).
 - **Contact visibility:** every member sees cook and provider names and phones; landlord details, account IDs and documents stay with the owner and managers (FR-112).
-- **Custom funds:** still after the MVP; their shape is recorded in Phase 4 below.
+- **Custom funds:** still after the MVP; their shape is recorded in Phase 4 below. _Changed on 30 Dec 2026: made in build Phase 5._
 
 ### Release plan
 
@@ -800,7 +800,7 @@ Decided on 19 Nov 2026:
 - **Deposit rule per home:** use it as the final months' rent (today) or refund it on leaving, minus damage.
 - **Word packs:** neutral English by default; a South Asia pack that shows Mess, Bazar, Bazar box, Meal rate and Advance.
 - **Language and locale:** full translation (Bangla first), currency per home, number format (lakh or million), date format and time zone.
-- **Custom funds:** a home creates its own funds (repair, festival) with their own holders, alongside the grocery fund and home fund. Shape agreed on 19 Nov 2026:
+- **Custom funds:** a home creates its own funds (repair, festival) with their own holders, alongside the grocery fund and home fund. Shape agreed on 19 Nov 2026: _Changed on 30 Dec 2026: the funds are made in build Phase 5, and what is put in is credited as the home fund's, so cash can move between funds; "Kept off the monthly bill" below no longer holds. Who takes part and Collecting stay for later._
   - **Who takes part:** the owner or a manager picks which members pay into each fund.
   - **Collecting:** either a set amount shared equally among the chosen members (each sees "৳500 to pay"; rounding remainder to one named member, BR-10; more can be collected later), or no set amount, where anyone pays any amount.
   - **Paying in and spending:** the same as the home fund and grocery fund: pay to a named holder who confirms, cash per holder, give money first, handovers, receipts, returns and corrections.

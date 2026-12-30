@@ -125,11 +125,16 @@ Screens.
   purpose in the member's own words
   ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
 
+- **Funds asks for less** (group 19), **a refund from any fund** (group 20) and
+  **new funds** (group 21), from the user's manual check of Funds
+  ([tech-stack.md → Responsive design](../tech-stack.md#responsive-design)).
+
 **Out of scope**
 
-- Making custom funds: after the MVP
-  ([roadmap.md → Later](../roadmap.md#later-out-of-v1-scope)). The forms list
-  the funds the home has, so one shows by itself once it can be made.
+- Spending or giving money from a new fund: Expenses isn't part of groups 19 to
+  21. Its cash is moved to the home fund or the grocery fund first. Choosing who
+  pays into a fund and collecting a set amount from each: after the MVP
+  ([roadmap.md → Later](../roadmap.md#later-out-of-v1-scope)).
 - Deposits (I paid's Deposit purpose, Record a payment's Deposit category)
   and the home fund's reserved deposit cash: Phase 7. Until then free to
   spend is the home fund cash every holder holds.
@@ -628,6 +633,65 @@ every bill of earlier months is read, paid ones too, each time Expenses opens.
   ones with nothing left, and the number of queries no longer grows with the
   bills, the contacts or the months.
 
+### Funds asks for less (group 19)
+
+Asked for by the user on 30 Dec 2026, from the manual check of Funds: the
+answers hold more than the page shows, and a save read the list again.
+Measured on the user's home for December: `GET /funds` is 20.2 KB and 26
+queries, about 14 KB of it entries that only a card on Home shows;
+`GET /entries/moves` is 11.4 KB and 12 queries; a save's answer is 6.4 KB and
+33 queries. The list was read after a save because a fund's tab was open:
+saving went back to All.
+
+- **The funds are the cash now:** who holds it, who was given some, and what
+  waits. They have no month, so Funds, Home, Settings and the entry page share
+  one kept answer.
+- **The month's In, Spent and Refunded come with its moves.** Another month is
+  one request.
+- **Home's "Grocery fund in and out" asks for its own rows,** only for a member
+  who keeps the grocery fund.
+- **After a save Funds stays on its tab,** as Expenses does, with **See it in
+  All** when the tab doesn't list the row. Nothing is read again.
+- **Move money opens with names only.** The bills to pay are read when money is
+  given for a bill.
+- **"Not spent" on a card** means nothing spent since the last money given; it
+  meant nothing spent in the month.
+
+### A refund from any fund (group 20)
+
+Asked for by the user on 30 Dec 2026. Who: the owner and managers pay; the
+member confirms, as in group 8.
+
+- **Which fund?** lists the funds I hold cash of, with how much. It changes
+  FR-17 and FR-18, where a refund is the home fund's only.
+- **The cap is my cash in that fund.** The refund lowers that fund only, and its
+  card says what was refunded.
+- Money refunded from the grocery fund changes neither the groceries spent nor
+  the cost per meal, which count what was bought.
+
+### New funds (group 21)
+
+Asked for by the user on 30 Dec 2026. It replaces two earlier choices: custom
+funds after the MVP (24 Dec 2026), and custom funds kept off the monthly bill
+(19 Nov 2026).
+
+- **+ New fund** is the last choice of "Which fund?" on Put money in and of
+  "Where does it go?" on Hand over cash, for the owner and managers. It asks for
+  a name (1–40 characters). The fund and the entry are saved together.
+- **A new fund works as the others on Funds:** a card, a tab, holders, keepers,
+  put in, handed over, moved between funds and refunded. The owner and managers
+  hold it, and can choose keepers.
+- **Anyone puts money into an open fund.** It asks how the money was paid, as
+  the home fund does, and not what it is for: its name says that.
+- **Money in it counts as money in the home fund does:** it is credited to who
+  paid it, and what is bought with it is shared as any expense. So cash can move
+  between the funds without anyone's balance going wrong.
+- **Rename and Close** are in Home settings → Fund keepers, for the owner and
+  managers. A rename shows on old entries too. A fund closes at ৳0 with nothing
+  waiting; it then takes no money, and its entries stay. It isn't opened again,
+  but its name is free.
+- **Not yet:** spending or giving money from it (see Out of scope).
+
 ### History
 
 - Every new kind, bill change, correction, return, refund, resend and
@@ -672,6 +736,11 @@ these replace them. Entry page, Return or exchange and Reject stay.
 | Expenses, Funds (groups 16 and 17) | `WebExpenses.html`, `WebGroceryFund.html` | The next 30 rows load near the end of the list, with "Loading…" on **Show more** meanwhile. |
 | Add expense, entry page, bill page (group 18) | `WebSetBills.html` | Paid to shows the kind after the name, "Rahima (Cook)", as the mockup's Paid to does ("Rahima Begum (cook)"), with a capital as Bill types has it. No photo: the user agreed (29 Dec 2026), as a drop-down can't show one. |
 | Expenses (group 18) | none: the message isn't in the mockups (group 10) | After a paid expense is saved the tab stays, where it went to All. The message gains the link **See it in All** when the tab open doesn't list the expense. The user agreed (29 Dec 2026). A bill not paid yet still opens To pay. |
+| Funds (group 19) | `WebGroceryFund.html` | After a save the tab stays, where it went to All; the message gains **See it in All** when the tab doesn't list the row. Nothing else on the page changes. |
+| Refund a member (group 20) | `WebPayments.html` | **Which fund?** at the top, a choice per fund I hold cash of: "Home fund · you hold ৳2,000". The user agreed (30 Dec 2026). |
+| Put money in, Hand over cash (group 21) | `WebIPaid.html`, `WebHandover.html` | **+ New fund** after the funds, for the owner and managers, with **Name of the new fund** (e.g. "New sofa") under it. "Where does it go?" lists every other open fund by name, instead of "To the home fund" alone. The user agreed (30 Dec 2026). |
+| Funds (group 21) | `WebGroceryFund.html` | A card and a tab per new fund, after the home fund and the grocery fund, A to Z. A closed fund has no card or tab; its rows stay under All. |
+| Home settings → Fund keepers (group 21) | `WebSetGroceryFund.html` | New funds are listed with **Rename** and **Close fund**. The user agreed (30 Dec 2026); the words are to approve at group 21's Gate 2. |
 | Add expense       | `WebExpenses.html`, `WebPayBill.html`, `WebIPaid.html`, `colivo-design/mobile/Bazar.html` | One popup (`?add=`) for groceries, bills and household things, instead of four forms. **+ Another bill** and **Save it to our bills for next time** are new. "Given money + my pocket" goes: "Anything above it comes from your pocket." stands under the fund's part. The mockup's worked-out "From my pocket: ৳190" is left out: the web never subtracts money. The fund's part starts empty, with "Up to ৳1,500. Leave empty to use all you can.". A bill has **Paid to**, which the mockup lacks (FR-111); household things don't. Ends with "Gave rent or money to someone at home? Use Funds ›". The bills, their type, who paid and paid from are drop-downs, not the mockup's pills; the total of priced items shows in the Amount box, and the first item row starts empty; Cancel is below the Funds line. Opened from money I hold or was given (Home's "I spent from the fund", **Spend ›** and **Pay ›**), Paid from starts at that money. |
 | Funds             | `WebGroceryFund.html`                                                                     | One page at `/funds`, in the nav for everyone. A card per fund with its holders replaces the stat cards, Who holds the funds and With shoppers; one list replaces Money put in and Waiting to be confirmed. Spent from the fund goes: Expenses filtered by Paid from shows it. My turn to confirm shows at the top with Home's words and buttons (Confirm, Not received), not the mockup's "Yes, I got it". Money given to me shows with Home's card (Spend ›, Pay ›, Hand back ›), for the owner and managers too, not the mockup's "Hand it back". The list can also be narrowed to one person, and says "added by" when someone else recorded it. After a save the list goes back to All.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Move money        | `WebIPaid.html`, `WebGiveMoney.html`, `WebHandover.html`, `WebPayments.html`              | One popup (`?move=`) instead of five forms. **Something else** and **+ Another bill** are new. People, bills, the bill's type and the method are drop-downs, not the mockup's pills; a bill reads "Cook · ৳1,500 to pay", as in Add expense. The mockup leaves out moving cash into the other fund; it stays, for the owner and managers (FR-105), as **Where does it go?** (Same fund, or the other one). The −/+ ৳50 buttons and the explanation boxes of the old pages go; the API refuses more than is held. `fund` and `bill` in the address open it on the right one. A refund says "Not an expense: it gives a member back money they paid in. It lowers the home fund and what they have paid, once they confirm they got it." Ends with "Paid a shop, the landlord or a company? Use Expenses ›".                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -809,6 +878,38 @@ that month, whatever the filters, for the Person list.
 `GET /contacts`, `GET /bill-categories` and `GET /bills/to-pay` answer as
 before, with fewer queries.
 
+**Group 19.** Everyone in the home may read all three:
+
+| Method | Path | Request | Response |
+| ------ | ---- | ------- | -------- |
+| GET | `/funds` _(changed)_ | Loses `month` | 200 a row per fund: `id`, `kind`, `keepers`, `total`, `running_low`, `holders`, `with_shoppers` (who, what for, what is left, handed back and free to spend) and `waiting`, as list rows (`EntryRowOut`). Loses `put_in`, `spent`, their totals, `refunded_total`, and the month's part of `with_shoppers` |
+| GET | `/entries/moves` _(changed)_ | as before | Gains `totals`, a row per fund: `put_in`, `spent` and `refunded` in the month, whatever the filters. Only on the first page; else null |
+| GET | `/funds/{fund_id}/in-out` _(new)_ | `month?` | 200 the month's rows of Home's card: day, what, who, amount, in or out. 404 another home's fund |
+
+`SavedEntryOut` has `funds` in the new shape, and `totals` for the entry's month
+and the funds it changed; both null for a new expense, as before.
+`PUT /funds/{fund_id}/keepers` answers the new shape.
+
+`keepers` stays though Funds doesn't show it: Settings then needs no request of
+its own, and it is a few names.
+
+**Group 20.** `POST /entries/refund` gains `fund_id` (required). 400 more than I
+hold of that fund; 404 another home's fund; the rest as before.
+
+**Group 21:**
+
+| Method | Path | Role | Request | Response |
+| ------ | ---- | ---- | ------- | -------- |
+| POST | `/entries/fund-in` _(changed)_ | Everyone; `new_fund` the owner, managers | `fund_id` or `new_fund` (`name`), one of them | 201 as before, `funds` with the new one. 403 `new_fund` from anyone else; 409 a name in use; 400 a closed fund, or a purpose for a new fund; 422 both or neither |
+| POST | `/entries/handover` _(changed)_ | as before; `new_fund` the owner, managers | `to_fund_id` or `new_fund`, or neither for the same fund | As above |
+| PUT | `/funds/{fund_id}` _(new)_ | Owner, manager | `name` | 200 the fund. 400 the grocery or home fund, or a closed one; 404; 409 a name in use |
+| POST | `/funds/{fund_id}/close` _(new)_ | Owner, manager | — | 200. 400 the grocery or home fund, money left in it, or something waiting; 404 |
+
+Every answer that names a fund gives its `id`, `kind` and `name` ("Home fund",
+"Grocery fund" or the new fund's), so the web and the Flutter app work out no
+names. The `fund` filter of `GET /entries/moves` takes the fund's id instead of
+its kind. `GET /funds` lists the open funds.
+
 ## Data model changes
 
 Agreed with the user at Gate 0 on 22 Dec 2026. The full schema and the ER
@@ -856,6 +957,14 @@ diagram are in [data-model.md](../data-model.md); the decision is under
   migration from each bill's category, so To pay reads as before;
   `entry.paid_to_contact_id` is allowed on groceries too. Rejected: the payee
   as plain text (no phone, and one person under two spellings).
+- **Groups 19 and 20 change no table and need no migration** (30 Dec 2026).
+- **Group 21** (agreed with the user on 30 Dec 2026): `fund` gains `name`
+  (1–40 characters, for custom funds only) and `closed_at` (custom funds only),
+  and a unique index on `(home_id, lower(name))` of the open ones;
+  `change_log.entity` gains `fund`. Migration `<rev>_new_funds.py`; existing
+  funds and entries don't change. Rejected: names stored for the two starting
+  funds (a second copy of fixed words); a table for custom funds (every money
+  rule already works on `fund`); deleting a fund (its entries name it).
 - **Group 17 changes no table and needs no migration:** group 14's index
   serves Funds' list.
 
@@ -979,6 +1088,22 @@ diagram are in [data-model.md](../data-model.md); the decision is under
 | Earlier bills with nothing left | Left out by the database | Reading them all to drop most gets slower every month. Rejected: a stored "paid" mark, as balances are never stored |
 | How long the choices are kept | A minute, as every read | KISS: our own changes have them read again at once |
 | Settings → Bill types | Still reads the contacts in full | Not on Expenses. It can take the choices later |
+
+**Groups 19 to 21** (30 Dec 2026):
+
+| Decision | Choice | Why |
+| -------- | ------ | --- |
+| Funds and moves | Two requests | They are read side by side, and a filter then reads the moves alone. Rejected: one answer, which works out the cash again at every filter |
+| The month's totals | With the moves | They change with the month, the cash now doesn't. Another month is one request, and one kept answer serves four pages |
+| Rows of the moves | Keep `EntryRowOut` | A shape of their own would save 1.7 of 11.4 KB and be a second field list to keep |
+| `payers` in Expenses' summary | Stays | The user asked why it is there: it fills Who paid, in 0.2 KB |
+| After a save | Stay on the tab | User agreed, as on Expenses (group 18) |
+| Money in a new fund | Counts as the home fund's | User's choice; replaces 19 Nov 2026's "kept off the monthly bill". Rejected: apart from the bills, where moving cash between funds would make balances wrong |
+| When new funds are built | In this phase | User's choice; replaces 24 Dec 2026's "after the MVP". Rejected: a phase of its own after this one is merged |
+| Who makes a fund | The owner and managers | User agreed: as new bills and contacts |
+| The new fund with its entry | One request, `new_fund` | As `new_bill`: never a fund without its money. A retry finds the saved entry first |
+| A closed fund | Not opened again | KISS: a new one takes the name |
+| Closing while money goes in | Both lock the fund's row | One waits for the other, so a closed fund never gets money |
 
 ## Constraints
 

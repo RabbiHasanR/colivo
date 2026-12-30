@@ -81,7 +81,8 @@ patterns, reminders, grocery shopping roster, Bangla and other languages,
 currencies other than ৳ (BDT), split methods other than meal-based groceries
 (flatshare, bills-only, paying guest), payment gateway integration (bKash and
 Nagad are recorded manually), transferring ownership, notification settings,
-custom funds (repair, festival; shape agreed 19 Nov 2026).
+collecting a set amount from chosen members for a custom fund (the funds
+themselves are in v1 since 30 Dec 2026).
 
 ## Who it's for
 

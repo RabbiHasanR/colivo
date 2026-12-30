@@ -820,7 +820,129 @@ Added on 29 Dec 2026, asked for by the user, from the manual checks
   loading card's "Couldn't load this" with Try again, so a paid bill never looks
   unpaid.
 
-## 19. Verify again and document
+## 19. Funds asks for less (slice 17)
+
+Added on 30 Dec 2026, asked for by the user, from the manual check
+([requirements.md → Funds asks for less](requirements.md#funds-asks-for-less-group-19)).
+
+- **Behaviours:** B118–B123.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_funds_say_the_cash_now_and_the_moves_say_what_the_month_came_to`;
+  web `web/tests/acceptance/funds-test.ts` › Funds opens with two requests,
+  another month makes one, and a save on a fund's tab reads nothing.
+- **Tables:** none, and no index.
+- **Target:** `GET /funds` about 4 KB and 10 queries on the user's home (20.2 KB
+  and 26 now). The test pins the number of queries reached.
+
+### Backend
+
+- `ledger/service.py`: `funds_out` loses the month. What the holders have and
+  what was given are summed by the database in as few queries as stay plain; the
+  last money given to each member is chosen by the database, where every one
+  ever given is read now. `month_totals` sums the month by fund. `entries_out`
+  looks up items, bills, contacts and returns only when an entry has one.
+- `ledger/schemas.py`: `FundOut`, `ShopperOut`, `MovesOut` and `SavedEntryOut`
+  as in the API section; new `FundTotalsOut` and `InOutRowOut`.
+- `ledger/router.py`: `GET /funds` without the month;
+  `GET /funds/{fund_id}/in-out`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `services/funds.ts`, `data/builders/funds.ts`: one kept answer, with no month
+  to keep track of. `services/entries.ts`: a save or a decision puts `totals` on
+  screen, and with a filter on joins the row to the list only if it belongs.
+- `components/funds/funds-page.gts`: the tab stays; See it in All.
+  `fund-card.gts` takes its fund's totals.
+- `components/funds/fund-in-out.gts`: reads its own rows.
+- `components/funds/{move-money-dialog,give-form}.gts`: names from the kept
+  spendable answer, which has every current member; the bills to pay when A bill
+  is chosen.
+- `scripts/screens.mjs`: the new answers.
+
+### To settle at the design sketch
+
+- Whether the names come from `GET /entries/spendable` or an answer of names
+  alone.
+
+## 20. A refund from any fund (slice 18)
+
+Added on 30 Dec 2026, asked for by the user
+([requirements.md → A refund from any fund](requirements.md#a-refund-from-any-fund-group-20)).
+
+- **Behaviours:** B124–B126.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_a_manager_refunds_a_member_from_the_grocery_fund`;
+  web `web/tests/acceptance/refund-test.ts` › a manager refunds a member from
+  the grocery fund.
+- **Tables:** none: `entry.fund_id` holds it.
+
+### Backend
+
+- `ledger/schemas.py`, `ledger/service.py`: `RefundIn.fund_id`; `record_refund`
+  uses that fund, and a retry with another one is refused (409).
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `components/funds/refund-form.gts`: Which fund?; `fund-card.gts`: Refunded on
+  any fund; the hint says "It lowers this fund".
+
+## 21. New funds (slice 19)
+
+Added on 30 Dec 2026, asked for by the user
+([requirements.md → New funds](requirements.md#new-funds-group-21)).
+
+- **Behaviours:** B127–B136.
+- **Acceptance:** backend
+  `backend/tests/ledger/test_api.py::test_a_new_fund_is_made_with_its_money_moved_and_closed`;
+  web `web/tests/acceptance/new-fund-test.ts` › the owner makes a fund while
+  putting money in, moves its cash and closes it.
+- **Tables:** `fund` gains `name` and `closed_at`; `change_log.entity` gains
+  `fund`. One migration, `backend/alembic/versions/<rev>_new_funds.py`. Its
+  downgrade deletes new funds with their entries, as the refunds' does.
+
+### Backend
+
+- `ledger/models.py`, `history/models.py`: the columns, CHECKs, index and
+  `ChangeEntity.FUND`.
+- `ledger/schemas.py`: `NewFundIn`; `new_fund` on `FundInIn` and `HandoverIn`;
+  `FundRef` (`id`, `kind`, `name`) wherever an answer names a fund.
+- `ledger/service.py`: `save_new_fund`, in the entry's transaction and after the
+  retry check; `rename_fund`, `close_fund`; money going into a fund locks its
+  row and refuses a closed one. The filter by fund id. Every place that takes a
+  fund for grocery or home is checked: `check_payment`, `check_given_for`,
+  `paid_from_of`, `spendable_by`, `FUND_WORDS`.
+- `ledger/router.py`: the two endpoints, and 403 for `new_fund`.
+
+### Contract
+
+- Export `api/openapi.json`, `make api-types`; commit `chore(api): …`.
+
+### Web
+
+- `utils/funds.ts`: names come from the API; `fundName` and `fundWords` go.
+- `components/funds/{put-in-form,hand-form,move-money-dialog,moves-list,refund-form}.gts`:
+  funds by id; + New fund and its name, one shared piece for both forms.
+- `components/settings/funds-page.gts`: Rename and Close fund.
+- `routes/`, `controllers/authenticated/funds.ts`: Home's links by kind
+  (`?fund=home`) still open the right fund.
+- `scripts/screens.mjs`: a new fund on Funds, Move money and Settings.
+- **End-to-end:** no new journey; every earlier one still passes.
+
+### To settle at the design sketch
+
+- The words of Rename, Close fund and their refusals.
+- Where a closed fund's cash per holder shows, if a returned or withdrawn entry
+  could still change it.
+
+## 22. Verify again and document
 
 - Run [validation.md](validation.md) in full, `/security-review` included,
   then the manual checks with the user on the new pages.
@@ -842,8 +964,8 @@ thing, now fixed: a popup opened from a table row cut its text off. Also
 fixed: a rejected payment could be sent again after its bill was removed
 (T28.19)._
 
-**Left, once group 18 is built:** the automated checks again, a
-`/security-review` of `GET /entries/moves` and groups 14 to 18's endpoints, the layout check of Expenses and
-Funds, every manual check (groups 12's to 18's included), the `specs/tech-stack.md`
+**Left, once group 21 is built:** the automated checks again, a
+`/security-review` of `GET /entries/moves` and groups 14 to 21's endpoints, the layout check of Expenses and
+Funds, every manual check (groups 12's to 21's included), the `specs/tech-stack.md`
 line and `specs/roadmap.md`'s "as built" note for group 12, then
 `/changelog`.

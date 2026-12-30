@@ -210,11 +210,12 @@ From `colivo-design/requirements.md` FR-62–FR-67, FR-104, FR-105, BR-23.
 - **A fund has a kind** _(added 19 Nov 2026)_: `grocery`, `home` or
   `custom`. Rules hang on the kind, not the name: grocery-fund spending feeds
   the cost per meal (BR-2), the home fund has reserved deposit cash (FR-32),
-  and a custom fund has neither. `custom` is reserved; custom-fund screens
-  come after the MVP. Their agreed shape (chosen members, a set amount split
-  equally or open contributions, kept off the monthly bill) is in
-  `colivo-design/requirements.md → Phase 4` and will need a fund-member link
-  and a collection record then.
+  and a custom fund has neither. _Changed on 30 Dec 2026 (Phase 5, group 21):_
+  the owner and managers make custom funds, with a `name`; they are closed with
+  `closed_at`, never deleted. Money put in is credited as the home fund's is,
+  so cash can move between the funds; this replaces "kept off the monthly
+  bill". Choosing who pays in and collecting a set amount come after the MVP
+  and will need a fund-member link and a collection record then.
 - **Every money entry that moves fund cash names its fund and its holder**
   (the person who received or paid the cash). A handover names two holders.
   Cash per holder (BR-23) and each fund's balance are sums over these
@@ -1273,6 +1274,8 @@ erDiagram
     uuid id PK
     uuid home_id FK
     text kind
+    text name
+    timestamptz closed_at
   }
   fund_keeper {
     uuid id PK
@@ -1474,7 +1477,7 @@ migration.
 | id         | uuid  | no   | UUIDv7  | PK                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Convention                                                                                                                                                                             |
 | home_id    | uuid  | no   | —       | FK `home`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Tenant                                                                                                                                                                                 |
 | changed_by | uuid  | yes  | —       | FK `membership`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Who; null for system changes (month close, Phase 6)                                                                                                                                    |
-| entity     | text  | no   | —       | CHECK from `ChangeEntity` (`membership`, `membership_period`; Phase 2, built: `room`, `room_assignment`, `home_rules_version` in group 2, `home`, `contact` in group 3, `bill_category` in group 4; Phase 3, built: `meal_session`, `meal_entry` in group 2, `meal_session_day` in group 4, `meal_change_request` in group 9, `meal_default` in group 10; Phase 3c, built: `absence` in group 2; Phase 4, built: `entry` in group 2, `fund_keeper` in group 3; Phase 5, built: `bill` in group 3) | What was changed; later phases add values. Rent edits are under `room` and `home`; a contact's phones, photo and documents under `contact`; ID documents and photos under `membership` |
+| entity     | text  | no   | —       | CHECK from `ChangeEntity` (`membership`, `membership_period`; Phase 2, built: `room`, `room_assignment`, `home_rules_version` in group 2, `home`, `contact` in group 3, `bill_category` in group 4; Phase 3, built: `meal_session`, `meal_entry` in group 2, `meal_session_day` in group 4, `meal_change_request` in group 9, `meal_default` in group 10; Phase 3c, built: `absence` in group 2; Phase 4, built: `entry` in group 2, `fund_keeper` in group 3; Phase 5, built: `bill` in group 3; planned: `fund` in group 21) | What was changed; later phases add values. Rent edits are under `room` and `home`; a contact's phones, photo and documents under `contact`; ID documents and photos under `membership` |
 | entity_id  | uuid  | no   | —       | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Which row                                                                                                                                                                              |
 | action     | text  | no   | —       | CHECK in (`create`, `update`, `delete`)                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `delete` is the soft delete of Phase 8                                                                                                                                                 |
 | old_values | jsonb | yes  | —       | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Null on create                                                                                                                                                                         |
@@ -1922,11 +1925,17 @@ summed from `entry`.
 | ------- | ---- | ---- | ------- | --------------------------------------------------- | -------------------------------------------------------- |
 | id      | uuid | no   | UUIDv7  | PK                                                  | Convention                                               |
 | home_id | uuid | no   | —       | FK `home`                                           | Tenant                                                   |
-| kind    | text | no   | —       | CHECK from `FundKind` (`grocery`, `home`, `custom`) | Rules hang on the kind; `custom` is reserved, never made |
+| kind    | text | no   | —       | CHECK from `FundKind` (`grocery`, `home`, `custom`) | Rules hang on the kind; `custom` is made from Phase 5 group 21 |
+| name | text | yes | — | CHECK 1–40 characters after trim; CHECK `(kind = 'custom') = (name IS NOT NULL)` | _(Phase 5 group 21, planned)_ "New sofa"; the grocery and home funds' names are fixed words |
+| closed_at | timestamptz | yes | — | CHECK `closed_at IS NULL OR kind = 'custom'` | _(Phase 5 group 21, planned)_ Closed, never deleted: its entries name it |
 
 | Index                                               | Serves                                      |
 | --------------------------------------------------- | ------------------------------------------- |
 | `fund(home_id, kind) WHERE kind <> 'custom'` UNIQUE | One grocery fund and one home fund per home |
+| `fund(home_id, lower(name)) WHERE closed_at IS NULL AND name IS NOT NULL` UNIQUE | _(Phase 5 group 21, planned)_ No two open funds of a home share a name |
+
+Closing a fund checks its cash and what waits in the service, with its row
+locked; money going into it locks the same row.
 
 ### fund_keeper _(Phase 4, built)_
 
@@ -2123,3 +2132,4 @@ Edited in place and removed with `removed_at`; every change is in
 | Phase 5 (27 Dec 2026)     | Built (groups 10 and 11) as planned, with no migration. A new bill saved with a bill paid, a bill owed or money given is an ordinary `bill_category` row, written in the same transaction as the entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Phase 5 (28 Dec 2026)     | Planned (group 14, a long month in pages): index `entry(home_id, occurred_on, created_at, id)`; no table or column changes. Rejected: page numbers (no index helps far pages), an index per filter (a month's rows are few once found) |
 | Phase 5 (28 Dec 2026)     | Planned (group 16, Paid to on every expense): `bill` gains `paid_to_contact_id`, filled from its category; `entry.paid_to_contact_id` allowed on groceries. Rejected: the payee as plain text, null on a bill meaning the category's contact |
+| Phase 5 (30 Dec 2026)     | Planned (group 21, new funds): `fund` gains `name` and `closed_at`, both for `custom` only, and a unique index on the open funds' names; `change_log` gains `fund`. Groups 19 and 20 change nothing. Rejected: names stored for the two starting funds, a table for custom funds, deleting a fund |
