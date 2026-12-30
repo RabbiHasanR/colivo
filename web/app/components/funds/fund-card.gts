@@ -8,14 +8,12 @@ import Card from '../ui/card';
 const ROW = 'flex justify-between gap-3 border-t border-divider py-2.5 text-sm';
 
 /** The month's money: "In ৳5,000 · Spent ৳580 · Refunded ৳500". */
-function movedText(
-  { kind }: Fund,
-  { put_in, spent, refunded }: FundTotals,
-): string {
-  const moved = [`In ${formatTaka(put_in)}`, `Spent ${formatTaka(spent)}`];
-  // Only the home fund pays members back.
-  if (kind === 'home') moved.push(`Refunded ${formatTaka(refunded)}`);
-  return moved.join(' · ');
+function movedText({ put_in, spent, refunded }: FundTotals): string {
+  return [
+    `In ${formatTaka(put_in)}`,
+    `Spent ${formatTaka(spent)}`,
+    `Refunded ${formatTaka(refunded)}`,
+  ].join(' · ');
 }
 
 interface FundCardSignature {
@@ -53,7 +51,7 @@ const FundCard: TOC<FundCardSignature> = <template>
       {{/if}}
       {{#if @totals}}
         <span class="text-[13px] text-muted tabular-nums" data-test-fund-moved>
-          {{movedText @fund @totals}}
+          {{movedText @totals}}
         </span>
       {{/if}}
     </div>

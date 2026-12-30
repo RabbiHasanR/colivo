@@ -87,7 +87,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     //       ৳4,280 spent
     // WHEN  Funds shows
     // THEN  the home fund's card is first: ৳3,920, its three figures, then
-    //       Rabbi and Maruf; the grocery fund's has no Refunded
+    //       Rabbi and Maruf; the grocery fund's says Refunded ৳0
     this.owner.lookup('service:entries').moves = movesMonth({
       totals: [
         fundTotals(GROCERY_FUND_ID, { put_in: '6000.00', spent: '4280.00' }),
@@ -129,7 +129,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     ]);
     assert
       .dom(card('grocery', '[data-test-fund-moved]'))
-      .hasText('In ৳6,000 · Spent ৳4,280');
+      .hasText('In ৳6,000 · Spent ৳4,280 · Refunded ৳0');
     assert.deepEqual(texts(card('grocery', 'li')), [
       'Shusil fund keeper ৳1,220',
       'Maruf for groceries, not spent ৳500',
