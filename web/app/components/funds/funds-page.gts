@@ -33,6 +33,7 @@ import MoneyGivenCard from './money-given-card';
 import MoveMoneyDialog from './move-money-dialog';
 import MovesList from './moves-list';
 import MyTurn from './my-turn';
+import OtherFundsCard from './other-funds-card';
 
 /** The address without Move money. */
 const CLOSED = { move: null, fund: null, bill: null };
@@ -51,9 +52,10 @@ interface FundsPageSignature {
 }
 
 /**
- * Funds (Phase 5, group 11): the money still in someone's hands, with a
- * card per fund (B62), what waits for me and the money that moved (B63),
- * the money given to me, as on Home, and + Move money (B64).
+ * Funds (Phase 5, group 11): the money still in someone's hands, with a card
+ * for the home fund and the grocery fund, and one for the rest (B62, B154),
+ * what waits for me and the money that moved (B63), the money given to me, as
+ * on Home, and + Move money (B64).
  */
 export default class FundsPage extends Component<FundsPageSignature> {
   @service declare entries: EntriesService;
@@ -69,6 +71,16 @@ export default class FundsPage extends Component<FundsPageSignature> {
 
   get shown(): Fund[] {
     return homeFirst(this.funds.shown);
+  }
+
+  /** The two every home starts with, in full. */
+  get starting(): Fund[] {
+    return this.shown.filter(({ kind }) => kind !== 'custom');
+  }
+
+  /** Those the home made, a line each in one card (B154). */
+  get made(): Fund[] {
+    return this.shown.filter(({ kind }) => kind === 'custom');
   }
 
   /** What waits to be confirmed, whatever its month. */
@@ -114,9 +126,9 @@ export default class FundsPage extends Component<FundsPageSignature> {
   }
 
   /**
-   * Whether All lists the money saved and the tab on screen doesn't: not when
-   * the person chosen leaves it out, or it is of another month, unless it
-   * still waits (B122).
+   * Whether All funds lists the money saved and the one chosen doesn't: not
+   * when the person chosen leaves it out, or it is of another month, unless
+   * it still waits (B122).
    */
   get isInAllOnly(): boolean {
     const { savedMove: saved } = this;
@@ -130,7 +142,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
   }
 
   /**
-   * Money saved: say whose turn it is, or that I have it. The tab and the
+   * Money saved: say whose turn it is, or that I have it. The fund and the
    * person chosen stay, so nothing is read (B122).
    */
   @action moneySaved(saved: Entry, newBill?: string): void {
@@ -165,7 +177,7 @@ export default class FundsPage extends Component<FundsPageSignature> {
           class="font-semibold whitespace-nowrap underline hover:text-primary-hover"
           data-test-see-in-all
           {{on "click" (fn this.filterBy "fund" EVERY_MOVE.fund)}}
-        >See it in All</button>
+        >See it in All funds</button>
       {{/if}}</p>
     {{#if this.myTurn.length}}
       <MyTurn @entries={{this.myTurn}} />
@@ -175,9 +187,12 @@ export default class FundsPage extends Component<FundsPageSignature> {
       aria-label="Who holds the cash"
       class="grid grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))] items-start gap-3.5"
     >
-      {{#each this.shown key="id" as |fund|}}
+      {{#each this.starting key="id" as |fund|}}
         <FundCard @fund={{fund}} @totals={{this.totalsOf fund}} />
       {{/each}}
+      {{#if this.made.length}}
+        <OtherFundsCard @funds={{this.made}} @totalsOf={{this.totalsOf}} />
+      {{/if}}
     </section>
     <MovesList
       @moves={{this.moves}}

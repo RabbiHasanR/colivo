@@ -203,68 +203,65 @@ module('Acceptance | any fund', function (hooks) {
       .includesText('৳700');
   });
 
-  test.todo(
-    'acceptance: with five new funds, Funds lists them in one card and filters its list by one of them',
-    async function (assert) {
-      // GIVEN the home's two funds and five it made; Maruf holds Trip's ৳1,200,
-      //       put in this month
-      // WHEN  Rabbi (owner) opens Funds, opens Trip's line, then chooses Trip
-      //       in the list's drop-down
-      // THEN  only the home and grocery funds have a card of their own; the
-      //       five are lines of Other funds, ৳1,200 in all; Trip's line shows
-      //       its month and Maruf; the list asks once, for Trip, and shows its
-      //       money only
-      const trip = { id: 'trip', kind: 'custom', name: 'Trip' } as const;
-      const made = ['Curtains', 'Eid', 'Fridge', 'New sofa'].map((name) =>
-        newSofa({ id: name, name }),
-      );
-      const put = fundInEntry({ id: 'put', fund: trip });
-      const log = requestLog();
-      worker.use(
-        log.handler,
-        loggedInAs('owner'),
-        ...fundsApi([
-          groceryFund(),
-          homeFund(),
-          ...made,
-          newSofa({
-            ...trip,
-            total: '1200.00',
-            holders: [holder(MARUF, '1200.00')],
-          }),
-        ]),
-        movesApi(
-          movesMonth({
-            entries: [put, giveEntry({ id: 'give' })],
-            totals: [fundTotals('trip', { put_in: '1200.00' })],
-          }),
-        ),
-      );
+  test('with five new funds, Funds lists them in one card and filters its list by one of them', async function (assert) {
+    // GIVEN the home's two funds and five it made; Maruf holds Trip's ৳1,200,
+    //       put in this month
+    // WHEN  Rabbi (owner) opens Funds, opens Trip's line, then chooses Trip
+    //       in the list's drop-down
+    // THEN  only the home and grocery funds have a card of their own; the
+    //       five are lines of Other funds, ৳1,200 in all; Trip's line shows
+    //       its month and Maruf; the list asks once, for Trip, and shows its
+    //       money only
+    const trip = { id: 'trip', kind: 'custom', name: 'Trip' } as const;
+    const made = ['Curtains', 'Eid', 'Fridge', 'New sofa'].map((name) =>
+      newSofa({ id: name, name }),
+    );
+    const put = fundInEntry({ id: 'put', fund: trip });
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      loggedInAs('owner'),
+      ...fundsApi([
+        groceryFund(),
+        homeFund(),
+        ...made,
+        newSofa({
+          ...trip,
+          total: '1200.00',
+          holders: [holder(MARUF, '1200.00')],
+        }),
+      ]),
+      movesApi(
+        movesMonth({
+          entries: [put, giveEntry({ id: 'give' })],
+          totals: [fundTotals('trip', { put_in: '1200.00' })],
+        }),
+      ),
+    );
 
-      await visit('/funds');
-      assert.dom('[data-test-other-funds]').exists({ count: 1 });
-      assert
-        .dom('[data-test-other-funds] [data-test-fund-card]')
-        .exists({ count: 5 });
-      assert.dom('[data-test-fund-card]').exists({ count: 7 });
-      assert.dom('[data-test-other-funds-total]').hasText('৳1,200');
+    await visit('/funds');
+    assert.dom('[data-test-other-funds]').exists({ count: 1 });
+    assert
+      .dom('[data-test-other-funds] [data-test-fund-card]')
+      .exists({ count: 5 });
+    assert.dom('[data-test-fund-card]').exists({ count: 7 });
+    assert.dom('[data-test-other-funds-total]').hasText('৳1,200');
 
-      await click('[data-test-fund-card="trip"] summary');
-      assert.dom('[data-test-fund-card="trip"]').hasAttribute('open');
-      assert
-        .dom('[data-test-fund-card="trip"] [data-test-fund-moved]')
-        .includesText('In ৳1,200');
-      assert
-        .dom('[data-test-fund-card="trip"] li')
-        .hasText('Maruf fund keeper ৳1,200');
+    await click('[data-test-fund-card="trip"] summary');
+    assert.dom('[data-test-fund-card="trip"]').hasAttribute('open');
+    assert
+      .dom('[data-test-fund-card="trip"] [data-test-fund-moved]')
+      .includesText('In ৳1,200');
+    assert
+      .dom('[data-test-fund-card="trip"] li')
+      .hasText('Maruf fund keeper ৳1,200');
 
-      worker.use(log.handler, movesApi(movesMonth({ entries: [put] })));
-      log.clear();
-      await select('[data-test-filter-fund]', 'trip');
+    worker.use(log.handler, movesApi(movesMonth({ entries: [put] })));
+    log.clear();
+    await select('[data-test-filter-fund]', 'trip');
 
-      assert.deepEqual(await log.sent(), ['GET entries/moves?fund=trip']);
-      assert.dom('[data-test-entry="put"]').exists();
-      assert.dom('[data-test-entry]').exists({ count: 1 });
-    },
-  );
+    assert.deepEqual(await log.sent(), ['GET entries/moves?fund=trip']);
+    assert.dom('[data-test-entry="put"]').exists();
+    assert.dom('[data-test-entry]').exists({ count: 1 });
+  });
 });

@@ -161,7 +161,9 @@ module('Acceptance | new fund', function (hooks) {
     await visit('/funds');
 
     assert.dom('[data-test-fund-card]').exists({ count: 2 });
-    assert.dom(`[data-test-fund-tab="${SOFA_ID}"]`).doesNotExist();
+    assert
+      .dom(`[data-test-filter-fund] option[value="${SOFA_ID}"]`)
+      .doesNotExist();
     const reads = (await log.sent()).filter((each) => each === 'GET funds');
     assert.strictEqual(reads.length, 1);
   });

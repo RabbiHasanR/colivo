@@ -7,7 +7,6 @@ import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
 import type { EntryRow } from '../../services/entries';
-import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import { dayMonth } from '../../utils/dates';
 import { waitingForText } from '../../utils/entries';
@@ -22,13 +21,11 @@ import {
 } from '../../utils/moves';
 import { firstName, personOptions } from '../../utils/names';
 import { onOwnControl } from '../../utils/rows';
-import { eq } from '../../utils/template';
 import EntryActions from '../expenses/entry-actions';
 import EntryStatus from '../expenses/entry-status';
 import Card from '../ui/card';
 import FormError from '../ui/form-error';
 import ScrollBox from '../ui/scroll-box';
-import { SEGMENT_TRACK, segmentClasses } from '../ui/segment-classes';
 import Select, { type SelectOption } from '../ui/select';
 import ShowMore from '../ui/show-more';
 import Tag, { type TagTone } from '../ui/tag';
@@ -36,6 +33,8 @@ import Tag, { type TagTone } from '../ui/tag';
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
 const CELL = 'px-3.5 py-2.5 text-left whitespace-nowrap';
+/** A drop-down over the list. */
+const FILTER = 'h-10! w-auto! max-w-full text-sm!';
 
 /** Said by the filters, or by the end of the list. */
 const COULDNT_READ = "Couldn't load the money moves. Try again.";
@@ -65,8 +64,8 @@ interface MovesListSignature {
   Args: {
     /** The money that moved, latest first, as far as it is loaded. */
     moves: EntryRow[];
-    /** The home's funds: a tab each. */
-    funds: Fund[];
+    /** The home's funds, to choose one of. */
+    funds: NamedFund[];
     onFilter: (filter: keyof MoveFilters, value: string) => void;
     /** What was last chosen couldn't be read. */
     couldntFilter: boolean;
@@ -92,9 +91,9 @@ export default class MovesList extends Component<MovesListSignature> {
     return this.session.me?.membership.id ?? '';
   }
 
-  get tabs(): Array<{ value: string; label: string }> {
+  get funds(): SelectOption[] {
     return [
-      { value: EVERY_MOVE.fund, label: 'All' },
+      { value: EVERY_MOVE.fund, label: 'All funds' },
       ...this.args.funds.map(({ id, name }) => ({ value: id, label: name })),
     ];
   }
@@ -134,25 +133,17 @@ export default class MovesList extends Component<MovesListSignature> {
 
   <template>
     <div class="flex flex-wrap items-center gap-2">
-      <div
-        role="group"
+      <Select
         aria-label="Fund"
-        class="inline-flex flex-wrap {{SEGMENT_TRACK}}"
-      >
-        {{#each this.tabs as |tab|}}
-          <button
-            type="button"
-            class="cursor-pointer
-              {{segmentClasses (eq tab.value this.filters.fund)}}"
-            aria-pressed={{if (eq tab.value this.filters.fund) "true" "false"}}
-            data-test-fund-tab={{tab.value}}
-            {{on "click" (fn @onFilter "fund" tab.value)}}
-          >{{tab.label}}</button>
-        {{/each}}
-      </div>
+        class={{FILTER}}
+        @options={{this.funds}}
+        @value={{this.filters.fund}}
+        @onChange={{fn @onFilter "fund"}}
+        data-test-filter-fund
+      />
       <Select
         aria-label="Person"
-        class="h-10! w-auto! text-sm!"
+        class={{FILTER}}
         @options={{this.people}}
         @value={{this.filters.person}}
         @onChange={{this.choosePerson}}

@@ -1759,20 +1759,20 @@ Web acceptance: `web/tests/acceptance/any-fund-test.ts` › with five new funds,
 
 ### B154 — Other funds
 
-- [x] T154.1 web integration — new funds share one card after the two full ones, A to Z, with what they come to
-- [x] T154.2 web integration — with no new fund there is no Other funds card
+- [x] T154.1 web integration — new funds share one card after the two full ones, A to Z, with what they come to ✅
+- [x] T154.2 web integration — with no new fund there is no Other funds card ✅
 
 ### B155 — A line
 
-- [x] T155.1 web unit — who holds it: me first, one person, two, someone given money, nobody at ৳0 (parameterised)
-- [x] T155.2 web integration — a line starts closed; pressing it shows the month's money and everyone who has some
-- [x] T155.3 web integration — an open line stays open when its cash changes after a save
+- [x] T155.1 web unit — who holds it: me first, one person, two, someone given money, nobody at ৳0 (parameterised) ✅
+- [x] T155.2 web integration — a line starts closed; pressing it shows the month's money and everyone who has some ✅
+- [x] T155.3 web integration — an open line stays open when its cash changes after a save ✅
 - [ ] T155.4 web — opening it by keyboard _(not selected: the browser's own `<details>`; in the manual checks)_
 
 ### B156 — The drop-down
 
-- [x] T156.1 web integration — All funds, the home fund, the grocery fund, then the new ones A to Z; it works together with the person
-- [x] T156.2 web acceptance — after a save the choice stays, and See it in All funds lists the row
+- [x] T156.1 web integration — All funds, the home fund, the grocery fund, then the new ones A to Z; it works together with the person ✅
+- [x] T156.2 web acceptance — after a save the choice stays, and See it in All funds lists the row ✅
 - [ ] T156.3 web — one request per choice _(not selected: the acceptance test covers it)_
 
 T154.2 and T155.3 may pass at once. Each is seen failing by breaking its rule for a moment.

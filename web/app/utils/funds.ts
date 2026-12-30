@@ -171,6 +171,30 @@ export function holderNote(holder: {
   return `${role} · ${formatTaka(holder.can_spend)} free to use · ${formatTaka(holder.locked)} waiting for ${names}`;
 }
 
+/**
+ * Who has a new fund's cash, on its line (Phase 5, B155): "you hold ৳3,000",
+ * else everyone who holds some or was given some, "Hijam and Maruf hold it";
+ * nothing when nobody has any.
+ */
+export function whoHoldsText(
+  fund: {
+    holders: ReadonlyArray<{ id: string; name: string; cash: string }>;
+    with_shoppers: ReadonlyArray<{ id: string; name: string; left: string }>;
+  },
+  myId: string,
+): string {
+  const having = [
+    ...fund.holders.filter(({ cash }) => !isNone(cash)),
+    ...fund.with_shoppers.map((each) => ({ ...each, cash: each.left })),
+  ];
+  const mine = having.find(({ id }) => id === myId);
+  if (mine) return `you hold ${formatTaka(mine.cash)}`;
+  // Someone who holds some may have been given some too.
+  const names = new Map(having.map(({ id, name }) => [id, firstName(name)]));
+  if (names.size === 0) return '';
+  return `${namesText([...names.values()])} ${names.size > 1 ? 'hold' : 'holds'} it`;
+}
+
 /** Money into a fund: "+৳2,000". */
 export const takaIn = (amount: string): string => `+${formatTaka(amount)}`;
 

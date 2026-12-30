@@ -454,16 +454,22 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       .hasText('Confirmed');
   });
 
-  test('the fund tabs and the person filter work together', async function (assert) {
+  test('the fund and the person filters work together', async function (assert) {
     // GIVEN this month Maruf paid rent into the home fund, Hijam gave him
     //       grocery money, cash moved from the grocery fund to the home
     //       fund, and I (Rabbi) refunded Hijam; he paid rent on the 1st too,
     //       too old for the latest rows
-    // WHEN  I choose the Home fund tab, then Maruf
-    // THEN  the server is asked for each, and the tab lists what touched the
+    // WHEN  I choose the home fund, then Maruf
+    // THEN  the server is asked for each, and the list has what touched the
     //       home fund; with Maruf, only what he paid or got of it; Person
-    //       offers everyone, me, then the month's others A to Z
-    this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
+    //       offers everyone, me, then the month's others A to Z, and Fund
+    //       every fund, the home's own last, A to Z
+    this.owner.lookup('service:funds').shown = [
+      groceryFund(),
+      homeFund(),
+      newSofa({ id: 'trip', name: 'Trip' }),
+      newSofa(),
+    ];
     const rent = fundInEntry({ id: 'rent', fund: HOME_FUND, paid_for: 'rent' });
     const moved = handoverEntry({
       id: 'moved',
@@ -492,10 +498,12 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     );
     await this.owner.lookup('service:entries').openMoves();
     await render(<template><FundsPage /></template>);
-    assert.deepEqual(texts('[data-test-fund-tab]'), [
-      'All',
+    assert.deepEqual(texts('[data-test-filter-fund] option'), [
+      'All funds',
       'Home fund',
       'Grocery fund',
+      'New sofa',
+      'Trip',
     ]);
     assert.deepEqual(texts('[data-test-filter-person] option'), [
       'Everyone',
@@ -505,7 +513,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       'Shusil',
     ]);
 
-    await click(`[data-test-fund-tab="${HOME_FUND_ID}"]`);
+    await select('[data-test-filter-fund]', HOME_FUND_ID);
     assert.deepEqual(listed(), ['rent', 'moved', 'refund', 'older']);
 
     await select('[data-test-filter-person]', MARUF.id);
@@ -535,8 +543,8 @@ module('Integration | Component | funds/funds-page', function (hooks) {
   test("a filter that can't be read says so and goes back to what is on screen", async function (assert) {
     // GIVEN Funds lists December's rent and money given, and the server then
     //       fails
-    // WHEN  Rabbi (owner) chooses the Home fund tab
-    // THEN  it says so; All is chosen again, over the same rows
+    // WHEN  Rabbi (owner) chooses the home fund
+    // THEN  it says so; All funds is chosen again, over the same rows
     this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
     const both = [
       fundInEntry({ id: 'rent', fund: HOME_FUND, paid_for: 'rent' }),
@@ -554,21 +562,19 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       ),
     );
 
-    await click(`[data-test-fund-tab="${HOME_FUND_ID}"]`);
+    await select('[data-test-filter-fund]', HOME_FUND_ID);
 
     assert
       .dom('[data-test-couldnt-read]')
       .hasText("Couldn't load the money moves. Try again.");
-    assert
-      .dom('[data-test-fund-tab="all"]')
-      .hasAttribute('aria-pressed', 'true');
+    assert.dom('[data-test-filter-fund]').hasValue('all');
     assert.deepEqual(listed(), ['rent', 'give']);
   });
 
   const saves = [
-    // [the case, the tab open, the person chosen, what differs, linked]
-    ['the tab lists it', HOME_FUND_ID, '', {}, false],
-    ["another fund's tab is open", GROCERY_FUND_ID, '', {}, true],
+    // [the case, the fund chosen, the person chosen, what differs, linked]
+    ['the fund chosen lists it', HOME_FUND_ID, '', {}, false],
+    ['another fund is chosen', GROCERY_FUND_ID, '', {}, true],
     ['the person chosen leaves it out', GROCERY_FUND_ID, HIJAM.id, {}, false],
     [
       'confirmed in another month',
@@ -589,12 +595,12 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       true,
     ],
   ] as const;
-  for (const [what, tab, person, fields, linked] of saves) {
-    test(`money saved links to All only when All lists it and the tab doesn't: ${what}`, async function (assert) {
-      // GIVEN Rabbi (owner) has December's Funds open on a fund's tab, for
+  for (const [what, fund, person, fields, linked] of saves) {
+    test(`money saved links to All funds only when All funds lists it and the fund chosen doesn't: ${what}`, async function (assert) {
+      // GIVEN Rabbi (owner) has December's Funds open on a fund, for
       //       everyone or for Hijam
       // WHEN  Maruf's ৳1,000 put in the home fund is saved: ${what}
-      // THEN  Funds says so, ${linked ? 'with' : 'without'} See it in All
+      // THEN  Funds says so, ${linked ? 'with' : 'without'} See it in All funds
       const home = homeFund({ holders: [holder(owner, '0.00', 'owner')] });
       this.owner.lookup('service:session').me = me('owner', { id: owner.id });
       this.owner.lookup('service:funds').shown = [groceryFund(), home];
@@ -618,7 +624,7 @@ module('Integration | Component | funds/funds-page', function (hooks) {
       await this.owner.lookup('service:entries').openMoves();
       await render(<template><FundsPage @move="put" /></template>);
       await select('[data-test-filter-person]', person);
-      await click(`[data-test-fund-tab="${tab}"]`);
+      await select('[data-test-filter-fund]', fund);
       await select('[data-test-who-got-it]', owner.id);
       await fillIn('[data-test-payment-amount]', '1000');
       await triggerEvent('[data-test-payment-receipt] input', 'change', {
@@ -652,17 +658,23 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     assert.dom(from('own')).hasText('Maruf');
   });
 
-  test('the funds the home made come last, A to Z, each with its card and its tab', async function (assert) {
-    // GIVEN the home made Trip, then New sofa, which ৳1,000 was put in
-    // WHEN  Rabbi (owner) opens Funds and chooses the tab New sofa
-    // THEN  the cards and the tabs are the home fund, the grocery fund, New
-    //       sofa and Trip; its moves are asked for by its id
-    const trip = newSofa({ id: 'trip', name: 'Trip' });
+  test('the funds the home made share one card after the two others, A to Z, with their total', async function (assert) {
+    // GIVEN the home made Trip, which Maruf holds ৳1,200.50 of, then New
+    //       sofa, which Rabbi (owner) holds ৳3,000 of
+    // WHEN  Rabbi opens Funds and chooses New sofa in the list
+    // THEN  the home fund and the grocery fund have a card each; Other funds
+    //       says ৳4,200.50 and has a line for New sofa, then for Trip; New
+    //       sofa's moves are asked for by its id
     this.owner.lookup('service:funds').shown = [
       groceryFund(),
       homeFund(),
-      trip,
-      newSofa(),
+      newSofa({
+        id: 'trip',
+        name: 'Trip',
+        total: '1200.50',
+        holders: [holder(MARUF, '1200.50')],
+      }),
+      newSofa({ total: '3000.00', holders: [holder(owner, '3000.00')] }),
     ];
     const put = fundInEntry({ id: 'put', fund: SOFA });
     const kept: Record<string, Entry[]> = {
@@ -680,14 +692,81 @@ module('Integration | Component | funds/funds-page', function (hooks) {
     );
     await this.owner.lookup('service:entries').openMoves();
     await render(<template><FundsPage /></template>);
-    const names = ['Home fund', 'Grocery fund', 'New sofa', 'Trip'];
-    assert.deepEqual(texts('[data-test-fund-card] h2'), names);
-    assert.deepEqual(texts('[data-test-fund-tab]'), ['All', ...names]);
+    assert.deepEqual(texts('[data-test-fund-card] h2'), [
+      'Home fund',
+      'Grocery fund',
+    ]);
+    assert.dom('[data-test-other-funds-total]').hasText('৳4,200.50');
+    assert.deepEqual(texts('[data-test-other-funds] summary'), [
+      'New sofa · you hold ৳3,000 ৳3,000',
+      'Trip · Maruf holds it ৳1,200.50',
+    ]);
 
-    await click(`[data-test-fund-tab="${SOFA_ID}"]`);
+    await select('[data-test-filter-fund]', SOFA_ID);
 
     assert.deepEqual(listed(), ['put']);
     assert.dom('[data-test-entry="put"]').includesText('New sofa');
+  });
+
+  test('with no fund the home made, there is no Other funds card', async function (assert) {
+    // GIVEN the home has only its grocery fund and its home fund
+    // WHEN  Funds shows
+    // THEN  there is a card for each, and no Other funds
+    this.owner.lookup('service:funds').shown = [groceryFund(), homeFund()];
+
+    await render(<template><FundsPage /></template>);
+
+    assert.dom('[data-test-fund-card]').exists({ count: 2 });
+    assert.dom('[data-test-other-funds]').doesNotExist();
+  });
+
+  test("a new fund's line opens to its month and everyone who has some of it", async function (assert) {
+    // GIVEN Maruf keeps New sofa and holds ৳1,000 of it; Hijam was given ৳600
+    //       for curtains; ৳1,600 was put in this month
+    // WHEN  Funds shows, then I press its line
+    // THEN  it is closed at first; open, it has the month's figures, Maruf
+    //       and Hijam with what his is for
+    this.owner.lookup('service:entries').moves = movesMonth({
+      totals: [fundTotals(SOFA_ID, { put_in: '1600.00' })],
+    });
+    this.owner.lookup('service:funds').shown = [
+      groceryFund(),
+      homeFund(),
+      newSofa({
+        total: '1600.00',
+        holders: [holder(MARUF, '1000.00')],
+        with_shoppers: [shopper(HIJAM, '600.00', { given_for: 'Curtains' })],
+      }),
+    ];
+    await render(<template><FundsPage /></template>);
+    assert.dom(card(SOFA_ID)).doesNotHaveAttribute('open');
+
+    await click(card(SOFA_ID, 'summary'));
+
+    assert.dom(card(SOFA_ID)).hasAttribute('open');
+    assert
+      .dom(card(SOFA_ID, '[data-test-fund-moved]'))
+      .hasText('In ৳1,600 · Spent ৳0 · Refunded ৳0');
+    assert.deepEqual(texts(card(SOFA_ID, 'li')), [
+      'Maruf fund keeper ৳1,000',
+      'Hijam Shusil for Curtains, not spent ৳600',
+    ]);
+  });
+
+  test("an open line stays open when its fund's cash changes", async function (assert) {
+    // GIVEN New sofa's line is open, at ৳0
+    // WHEN  a save answers the funds with ৳500 in it
+    // THEN  the line says ৳500 and is still open
+    const funds = this.owner.lookup('service:funds');
+    funds.shown = [groceryFund(), homeFund(), newSofa()];
+    await render(<template><FundsPage /></template>);
+    await click(card(SOFA_ID, 'summary'));
+
+    funds.shown = [groceryFund(), homeFund(), newSofa({ total: '500.00' })];
+    await settled();
+
+    assert.dom(card(SOFA_ID, '[data-test-fund-total]')).hasText('৳500');
+    assert.dom(card(SOFA_ID)).hasAttribute('open');
   });
 
   test('a card says what was spent and moved between funds, one the home made too', async function (assert) {

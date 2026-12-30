@@ -821,16 +821,16 @@ module('Acceptance | funds', function (hooks) {
     assert.dom(`[data-test-fund-card="${HOME_FUND_ID}"]`).exists();
   });
 
-  test("acceptance: Funds opens with two requests, another month makes one, and a save on a fund's tab reads nothing", async function (assert) {
+  test('acceptance: Funds opens with two requests, another month makes one, and a save on a fund chosen reads nothing', async function (assert) {
     // GIVEN Rabbi (owner) holds both funds; ৳5,000 was put in the home fund
     //       this month
-    // WHEN  he opens Funds, then November, then this month again; on the
-    //       Grocery fund tab he puts ৳2,000 in the home fund, then presses See
-    //       it in All
+    // WHEN  he opens Funds, then November, then this month again; with
+    //       the grocery fund chosen he puts ৳2,000 in the home fund, then
+    //       presses See it in All funds
     // THEN  Funds asks for the funds and the moves, November for its moves,
     //       this month again for nothing, and the save for nothing more; the
-    //       tab stays, and the home fund's card says "In ৳7,000"; All lists
-    //       the ৳2,000
+    //       fund stays, and the home fund's card says "In ৳7,000"; All funds
+    //       lists the ৳2,000
     const log = requestLog();
     const me = { id: ME_ID, name: owner.name };
     const homeHolding = (cash: string) =>
@@ -891,7 +891,7 @@ module('Acceptance | funds', function (hooks) {
     await visit('/funds');
     const again = await log.sent();
     log.clear();
-    await click(`[data-test-fund-tab="${GROCERY_FUND_ID}"]`);
+    await select('[data-test-filter-fund]', GROCERY_FUND_ID);
     await click('[data-test-move-money]');
     await select('[data-test-who-got-it]', ME_ID);
     await fillIn('[data-test-payment-amount]', '2000');
@@ -906,9 +906,7 @@ module('Acceptance | funds', function (hooks) {
     assert.deepEqual(november, ['GET entries/moves?month=2026-11-01']);
     assert.deepEqual(again, []);
     assert.deepEqual(await log.sent(), ['POST entries/fund-in']);
-    assert
-      .dom(`[data-test-fund-tab="${GROCERY_FUND_ID}"]`)
-      .hasAttribute('aria-pressed', 'true');
+    assert.dom('[data-test-filter-fund]').hasValue(GROCERY_FUND_ID);
     assert
       .dom(`[data-test-fund-card="${HOME_FUND_ID}"] [data-test-fund-moved]`)
       .hasText('In ৳7,000 · Spent ৳0 · Refunded ৳0');
@@ -950,9 +948,9 @@ module('Acceptance | funds', function (hooks) {
     //       grocery fund is on the first, Maruf's in the home fund on the
     //       second
     // WHEN  Rabbi (owner) opens Funds, whose end is on screen, chooses the
-    //       Home fund tab, then Maruf
+    //       home fund, then Maruf
     // THEN  opening asks for the moves once, then for those after the
-    //       cursor; the tab asks for the home fund's; Maruf for his of it
+    //       cursor; the choice asks for the home fund's; Maruf for his of it
     const log = requestLog();
     const hijams = fundInEntry({ id: 'hijams', member: HIJAM });
     const marufs = fundInEntry({ id: 'marufs', fund: HOME_FUND });
@@ -987,7 +985,7 @@ module('Acceptance | funds', function (hooks) {
     assert.dom('[data-test-show-more]').doesNotExist();
     log.clear();
 
-    await click(`[data-test-fund-tab="${HOME_FUND_ID}"]`);
+    await select('[data-test-filter-fund]', HOME_FUND_ID);
     assert.deepEqual(await log.sent(), [
       `GET entries/moves?fund=${HOME_FUND_ID}`,
     ]);
@@ -1129,7 +1127,7 @@ module('Acceptance | funds', function (hooks) {
         ),
       );
       await visit('/funds');
-      await click(`[data-test-fund-tab="${GROCERY_FUND_ID}"]`);
+      await select('[data-test-filter-fund]', GROCERY_FUND_ID);
       await click('[data-test-move-money]');
       await select('[data-test-who-got-it]', id);
       await fillIn('[data-test-payment-amount]', '1000');
@@ -1164,7 +1162,7 @@ module('Acceptance | funds', function (hooks) {
   });
 
   test("Funds' filters stay when the month changes and go when it closes", async function (assert) {
-    // GIVEN the owner chose the Home fund tab and Maruf on Funds
+    // GIVEN the owner chose the home fund and Maruf on Funds
     // WHEN  they open November's Funds, then Expenses, then Funds again
     // THEN  November is asked for with both filters; Funds opened again
     //       lists every fund's money, of everyone
@@ -1176,7 +1174,7 @@ module('Acceptance | funds', function (hooks) {
       ...fundsApi(),
     );
     await visit('/funds');
-    await click(`[data-test-fund-tab="${HOME_FUND_ID}"]`);
+    await select('[data-test-filter-fund]', HOME_FUND_ID);
     await select('[data-test-filter-person]', MARUF.id);
     log.clear();
 
@@ -1190,17 +1188,15 @@ module('Acceptance | funds', function (hooks) {
     assert.deepEqual(november, [
       `GET entries/moves?month=2026-11-01&fund=${HOME_FUND_ID}&member_id=${MARUF.id}`,
     ]);
-    assert
-      .dom('[data-test-fund-tab="all"]')
-      .hasAttribute('aria-pressed', 'true');
+    assert.dom('[data-test-filter-fund]').hasValue('all');
     assert.dom('[data-test-filter-person]').hasValue('');
   });
 
-  test('once money is saved, Funds stays on its tab and person, with nothing read, and links to All', async function (assert) {
-    // GIVEN the owner chose the Grocery fund tab and Maruf on Funds
+  test('once money is saved, Funds stays on its fund and person, with nothing read, and links to All funds', async function (assert) {
+    // GIVEN the owner chose the grocery fund and Maruf on Funds
     // WHEN  they put ৳1,000 of rent in the home fund
-    // THEN  only the save is sent, and the tab and Maruf stay; See it in All
-    //       lists it under All, still of Maruf's money
+    // THEN  only the save is sent, and the fund and Maruf stay; See it in All
+    //       funds lists it, still of Maruf's money
     const log = requestLog();
     worker.use(
       log.handler,
@@ -1231,7 +1227,7 @@ module('Acceptance | funds', function (hooks) {
       }),
     );
     await visit('/funds');
-    await click(`[data-test-fund-tab="${GROCERY_FUND_ID}"]`);
+    await select('[data-test-filter-fund]', GROCERY_FUND_ID);
     await select('[data-test-filter-person]', MARUF.id);
     await click('[data-test-move-money]');
     await select('[data-test-who-got-it]', ME_ID);
@@ -1244,18 +1240,15 @@ module('Acceptance | funds', function (hooks) {
     await click('[data-test-save-payment]');
 
     assert.deepEqual(await log.sent(), ['POST entries/fund-in']);
-    assert
-      .dom(`[data-test-fund-tab="${GROCERY_FUND_ID}"]`)
-      .hasAttribute('aria-pressed', 'true');
+    assert.dom('[data-test-filter-fund]').hasValue(GROCERY_FUND_ID);
     assert.dom('[data-test-filter-person]').hasValue(MARUF.id);
     log.clear();
+    assert.dom('[data-test-see-in-all]').hasText('See it in All funds');
     await click('[data-test-see-in-all]');
     assert.deepEqual(await log.sent(), [
       `GET entries/moves?member_id=${MARUF.id}`,
     ]);
-    assert
-      .dom('[data-test-fund-tab="all"]')
-      .hasAttribute('aria-pressed', 'true');
+    assert.dom('[data-test-filter-fund]').hasValue('all');
     assert.dom('[data-test-entry="rent"]').exists();
     assert.dom('[data-test-see-in-all]').doesNotExist();
   });

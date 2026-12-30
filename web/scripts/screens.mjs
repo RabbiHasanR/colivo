@@ -1699,6 +1699,40 @@ const ANY_FUND = {
   ],
 };
 
+/**
+ * Phase 5, group 24: five funds the home made: one I (Rabbi) hold some of, one
+ * with Maruf, one two people hold, one with a long name given out, one empty.
+ */
+const MANY_FUNDS = {
+  ...SOFA_PAGE,
+  funds: [
+    ...SOFA_PAGE.funds,
+    fund(
+      { id: 'f4', kind: 'custom', name: 'Eid' },
+      { total: '1200.00', holders: [holder(MARUF, 'keeper', '1200.00')] },
+    ),
+    fund(
+      { id: 'f5', kind: 'custom', name: 'Fridge' },
+      {
+        total: '2500.50',
+        holders: [
+          holder(HIJAM, 'manager', '1500.50'),
+          holder(MARUF, 'keeper', '1000.00'),
+        ],
+      },
+    ),
+    fund(
+      { id: 'f6', kind: 'custom', name: 'Curtains for the big front room' },
+      {
+        total: '600.00',
+        with_shoppers: [shopper(MARUF, '600.00', { given_for: 'Curtains' })],
+        with_shoppers_total: '600.00',
+      },
+    ),
+    fund({ id: 'f7', kind: 'custom', name: 'Trip' }, {}),
+  ],
+};
+
 /** Money given to Maruf, and his own that Hijam recorded (group 15). */
 const ASKS_MARUF = [
   moving('w5', 'give', MARUF, HIJAM, '500.00', {
@@ -2258,6 +2292,15 @@ const PAGES = [
     loggedIn: true,
     api: SOFA_PAGE,
     click: '[data-test-close-fund]',
+  },
+  // Phase 5, group 24: many funds, a line each, and one open.
+  { name: 'many-funds', path: '/funds', loggedIn: true, api: MANY_FUNDS },
+  {
+    name: 'many-funds-open',
+    path: '/funds',
+    loggedIn: true,
+    api: MANY_FUNDS,
+    click: '[data-test-fund-card="f3"] summary',
   },
   // Phase 5, group 23: money from any fund, on Give money, Home, Add expense
   // and the page of an entry a closed fund paid.
