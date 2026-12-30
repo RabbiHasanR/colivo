@@ -5136,11 +5136,16 @@ def test_a_correction_with_no_reason_answers_422(
 def refund_body(
     session: Session, payer: Membership, member: Membership, **changes: Any
 ) -> dict[str, Any]:
-    """৳2,000 refunded to ``member`` today by bKash, with a ready receipt
-    ``payer`` uploaded, and any field changed."""
+    """৳2,000 of the home fund refunded to ``member`` today by bKash, with a
+    ready receipt ``payer`` uploaded, and any field changed."""
     receipt = a_file(session, payer, purpose=AttachmentPurpose.RECEIPT)
+    home_fund = session.exec(
+        select(Fund).where(Fund.home_id == payer.home_id, Fund.kind == FundKind.HOME)
+    ).first()
     return {
         "id": str(uuid.uuid7()),
+        # A home without its funds yet has no home fund to name.
+        "fund_id": str(home_fund.id if home_fund else uuid.uuid7()),
         "member_id": str(member.id),
         "occurred_on": TODAY.isoformat(),
         "amount": "2000.00",
@@ -5185,6 +5190,47 @@ def test_a_refund_counts_once_the_member_confirms_it(
 
     assert confirmed.status_code == 200, confirmed.text
     assert home_fund()["total"] == "3000.00"
+
+
+def test_a_manager_refunds_a_member_from_the_grocery_fund(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Hijam (manager) holds ৳3,000 of the grocery fund and ৳5,000 of the
+          home fund
+    WHEN  he refunds Maruf ৳1,000 of the grocery fund, and Maruf confirms it
+    THEN  the grocery fund goes to ৳2,000 and the home fund stays at ৳5,000;
+          the month's moves say the grocery fund refunded ৳1,000
+    """
+    holding(session, funds, flat.hijam, "3000", clock)
+    holds_home_fund(session, funds, flat.hijam, "5000", clock)
+    body = refund_body(
+        session,
+        flat.hijam,
+        flat.maruf,
+        fund_id=str(funds.grocery.id),
+        amount="1000.00",
+    )
+
+    log_in_member(client, redis_client, clock, flat.hijam)
+    sent = client.post("/api/v1/entries/refund", json=body)
+    assert sent.status_code == 201, sent.text
+    log_in_member(client, redis_client, clock, flat.maruf)
+    confirmed = confirm(client, body["id"])
+
+    assert confirmed.status_code == 200, confirmed.text
+    cash = client.get("/api/v1/funds").json()["data"]
+    assert [(fund["kind"], fund["total"]) for fund in cash] == [
+        ("grocery", "2000.00"),
+        ("home", "5000.00"),
+    ]
+    moves = client.get("/api/v1/entries/moves").json()["data"]
+    assert [fund["refunded"] for fund in moves["totals"]] == ["1000.00", "0.00"]
 
 
 def test_a_refund_with_no_method_answers_422(
@@ -5240,6 +5286,37 @@ def test_a_refund_naming_another_homes_member_or_receipt_answers_404(
 
     assert response.status_code == 404, response.text
     assert "Karim" not in response.text
+    assert session.get(Entry, uuid.UUID(body["id"])) is None
+
+
+def test_a_refund_from_another_homes_fund_answers_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner of "Our Flat") holds ৳5,000 of its home fund; "Old
+          Fort" has its own funds
+    WHEN  he refunds Hijam from Old Fort's home fund
+    THEN  it answers 404 "Fund not found.", and no refund is saved
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    [_, old_forts] = ledger.home_funds(session, karim)
+    body = refund_body(session, flat.rabbi, flat.hijam, fund_id=str(old_forts.id))
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    response = client.post("/api/v1/entries/refund", json=body)
+
+    assert (response.status_code, response.json()["message"]) == (
+        404,
+        "Fund not found.",
+    )
     assert session.get(Entry, uuid.UUID(body["id"])) is None
 
 

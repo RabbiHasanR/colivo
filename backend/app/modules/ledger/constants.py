@@ -23,7 +23,7 @@ NOT_A_GIVER = "Only a grocery fund holder gives grocery money."
 # Paying a member back from the home fund cash you hold (FR-17).
 REFUND_FOR_STAFF = "Only the owner or a manager refunds a member."
 REFUND_TO_YOURSELF = "You can't refund yourself."
-REFUND_MORE_THAN_HELD = "You can't refund more than the cash you hold."
+REFUND_MORE_THAN_HELD = "You can't refund more than the cash you hold of the {fund}."
 # Moving cash between the grocery fund and the home fund (B31).
 MOVE_FOR_STAFF = "Only the owner or a manager moves cash between the funds."
 

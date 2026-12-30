@@ -10095,10 +10095,12 @@ def test_an_entrys_page_says_what_its_buyer_can_spend_on_a_correction(
 def a_refund(
     session: Session, payer: Membership, member: Membership, **changes: Any
 ) -> RefundIn:
-    """৳2,000 paid back to ``member`` today by bKash, TrxID 8K2Q91, with a
-    receipt ``payer`` uploaded, with changes."""
+    """৳2,000 of the home fund paid back to ``member`` today by bKash, TrxID
+    8K2Q91, with a receipt ``payer`` uploaded, with changes."""
+    home_fund = service.fund_by_kind(session, payer.home_id, FundKind.HOME)
     fields: dict[str, Any] = {
         "id": uuid.uuid7(),
+        "fund_id": home_fund.id,
         "member_id": member.id,
         "occurred_on": TODAY,
         "amount": Decimal("2000.00"),
@@ -10172,7 +10174,7 @@ def test_a_refund_is_never_more_than_the_payer_can_spend(
           and waiting for him; Hijam holds ৳3,000 himself
     WHEN  Rabbi refunds Maruf ৳4,000, or a paisa more
     THEN  ৳4,000 is saved; more is refused with 400 "You can't refund more
-          than the cash you hold."
+          than the cash you hold of the home fund."
     """
     holds_home_fund(session, funds, flat.rabbi, "5000", clock)
     holds_home_fund(session, funds, flat.hijam, "3000", clock)
@@ -10189,9 +10191,98 @@ def test_a_refund_is_never_more_than_the_payer_can_spend(
         service.record_refund(session, flat.rabbi, data, clock())
     assert (answer.value.status_code, answer.value.detail) == (
         400,
-        "You can't refund more than the cash you hold.",
+        "You can't refund more than the cash you hold of the home fund.",
     )
     assert session.get(Entry, data.id) is None
+
+
+@pytest.mark.parametrize(("amount", "refused"), [("1000.00", False), ("1000.01", True)])
+def test_a_refund_is_capped_by_the_payers_cash_of_its_fund(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    amount: str,
+    refused: bool,
+) -> None:
+    """
+    GIVEN Rabbi holds ৳1,000 of the grocery fund and ৳5,000 of the home fund
+    WHEN  he refunds Maruf ৳1,000 of the grocery fund, or a paisa more
+    THEN  ৳1,000 is saved; more is refused with 400 "You can't refund more
+          than the cash you hold of the grocery fund."
+    """
+    holding(session, funds, flat.rabbi, "1000", clock)
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    data = a_refund(
+        session,
+        flat.rabbi,
+        flat.maruf,
+        fund_id=funds.grocery.id,
+        amount=Decimal(amount),
+    )
+
+    if not refused:
+        entry, _ = service.record_refund(session, flat.rabbi, data, clock())
+        assert (entry.fund, entry.amount) == (FundKind.GROCERY, Decimal(amount))
+        return
+    with pytest.raises(HTTPException) as answer:
+        service.record_refund(session, flat.rabbi, data, clock())
+    assert (answer.value.status_code, answer.value.detail) == (
+        400,
+        "You can't refund more than the cash you hold of the grocery fund.",
+    )
+    assert session.get(Entry, data.id) is None
+
+
+def test_a_refund_waiting_is_locked_in_the_cash_of_its_fund_only(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳3,000 of the grocery fund and ৳5,000 of the home fund
+    WHEN  he refunds Maruf ৳2,000 of the grocery fund, waiting for him
+    THEN  he can spend ৳1,000 of the grocery fund, ৳2,000 of it locked, and
+          still all ৳5,000 of the home fund
+    """
+    holding(session, funds, flat.rabbi, "3000", clock)
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    data = a_refund(session, flat.rabbi, flat.maruf, fund_id=funds.grocery.id)
+
+    service.record_refund(session, flat.rabbi, data, clock())
+
+    rabbis = [
+        (fund.kind, holder.cash, holder.locked, holder.can_spend)
+        for fund in service.home_funds(session, flat.rabbi)
+        for holder in fund.holders
+        if holder.id == flat.rabbi.id
+    ]
+    assert rabbis == [
+        (FundKind.GROCERY, 3000, 2000, 1000),
+        (FundKind.HOME, 5000, 0, 5000),
+    ]
+
+
+def test_a_refund_of_the_grocery_fund_isnt_groceries_spent(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN in November Maruf's ৳800 of groceries, and Rabbi holds ৳3,000 of
+          the grocery fund
+    WHEN  Rabbi refunds Hijam ৳2,000 of the grocery fund, who confirms it
+    THEN  the grocery fund refunded ৳2,000 and the home fund nothing;
+          November still spent ৳800 on groceries, which the cost per meal
+          uses, and nothing from either fund
+    """
+    marufs_confirmed(session, flat, clock)
+    holding(session, funds, flat.rabbi, "3000", clock)
+    data = a_refund(session, flat.rabbi, flat.hijam, fund_id=funds.grocery.id)
+    service.record_refund(session, flat.rabbi, data, clock())
+
+    confirm(session, flat.hijam, data.id, clock())
+
+    totals = totals_in(session, flat.maruf, NOVEMBER, clock())
+    assert [(fund.refunded, fund.spent) for fund in totals] == [(2000, 0), (0, 0)]
+    spent = service.month_summary(session, flat.maruf, NOVEMBER, clock()).spent
+    assert (spent.groceries, spent.total) == (800, 800)
 
 
 @pytest.mark.parametrize(
@@ -10253,6 +10344,31 @@ def test_a_refund_sent_twice_is_saved_once(
         "That entry was already saved with other details.",
     )
     assert session.get_one(Entry, first.id).amount == 2000
+
+
+def test_a_refund_sent_again_from_the_other_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi holds ৳3,000 of each fund and refunded Maruf ৳2,000 of the
+          grocery fund
+    WHEN  its id is sent again, from the home fund
+    THEN  it is refused with 409, and the refund is still the grocery fund's
+    """
+    holding(session, funds, flat.rabbi, "3000", clock)
+    holds_home_fund(session, funds, flat.rabbi, "3000", clock)
+    data = a_refund(session, flat.rabbi, flat.maruf, fund_id=funds.grocery.id)
+    service.record_refund(session, flat.rabbi, data, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        other = data.model_copy(update={"fund_id": funds.home.id})
+        service.record_refund(session, flat.rabbi, other, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        "That entry was already saved with other details.",
+    )
+    assert session.get_one(Entry, data.id).fund_id == funds.grocery.id
 
 
 @pytest.mark.parametrize(

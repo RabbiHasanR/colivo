@@ -1933,30 +1933,30 @@ def check_given_for(
 def record_refund(
     session: Session, payer: Membership, data: RefundIn, now: datetime
 ) -> tuple[SavedEntryOut, bool]:
-    """Pay a member back from the home fund cash the payer holds (B47, FR-17).
+    """Pay a member back from a fund's cash the payer holds (B47, B125, FR-17).
 
-    Until the member confirms they got it, it stays in the payer's cash,
-    locked. Free to spend in the home fund is every holder's cash until
-    Phase 7, so the payer's own cash is the lower cap.
+    Until the member confirms they got it, it stays in the payer's cash of
+    that fund, locked. Free to spend in the home fund is every holder's cash
+    until Phase 7, so the payer's own cash is the lower cap.
 
     Args:
         session: The database session.
         payer: The owner or the manager paying it.
-        data: The money, the member, how it was paid and its receipt.
+        data: The money, its fund, the member, how it was paid and its receipt.
         now: The current time.
 
     Returns:
         The saved entry, and True when it was saved now, False for a retry.
 
     Raises:
-        HTTPException: 403 for anyone else; 404 for another home's member or
-            receipt; 409 for an id saved with other details; 400 for
-            yourself, a member who left, the date, more than the payer holds
-            or a used receipt.
+        HTTPException: 403 for anyone else; 404 for another home's fund,
+            member or receipt; 409 for an id saved with other details; 400
+            for yourself, a member who left, the date, more than the payer
+            holds of the fund or a used receipt.
     """
     if payer.role not in STAFF:
         raise HTTPException(403, REFUND_FOR_STAFF)
-    fund = fund_by_kind(session, payer.home_id, FundKind.HOME)
+    fund = get_fund(session, payer.home_id, data.fund_id)
     # Two refunds at once, or two sends of one, wait for each other on the
     # payer's row (NFR-08).
     get_member(session, payer.home_id, payer.id, lock=True)
@@ -1967,6 +1967,7 @@ def record_refund(
             saved,
             home_id=payer.home_id,
             kind=EntryKind.REFUND,
+            fund_id=fund.id,
             member_id=member.id,
             holder_id=payer.id,
             occurred_on=data.occurred_on,
@@ -1984,7 +1985,9 @@ def record_refund(
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=member.name))
     check_entry_date(session, payer.home_id, data.occurred_on, now, "A refund")
     if data.amount > held_cash(session, fund.id, payer.id):
-        raise HTTPException(400, REFUND_MORE_THAN_HELD)
+        raise HTTPException(
+            400, REFUND_MORE_THAN_HELD.format(fund=FUND_WORDS[fund.kind])
+        )
     ready_attachment(session, payer.home_id, data.receipt_id, AttachmentPurpose.RECEIPT)
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)

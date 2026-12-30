@@ -1477,16 +1477,16 @@ Web acceptance: `web/tests/acceptance/refund-test.ts` › a manager refunds a me
 
 ### B125 — Never more than I hold of that fund
 
-- [x] T125.1 unit — Rabbi holds ৳1,000 of the grocery fund and ৳5,000 of the home fund: ৳1,000 of the grocery fund is saved; a paisa more is refused, naming the fund (parameterised)
-- [x] T125.2 unit — the same id sent again with the other fund is refused (409)
-- [x] T125.3 integration — another home's fund answers 404, and nothing is saved
+- [x] T125.1 unit — Rabbi holds ৳1,000 of the grocery fund and ৳5,000 of the home fund: ৳1,000 of the grocery fund is saved; a paisa more is refused, naming the fund (parameterised) ✅
+- [x] T125.2 unit — the same id sent again with the other fund is refused (409) ✅
+- [x] T125.3 integration — another home's fund answers 404, and nothing is saved ✅
 - [ ] T125.4 integration — no `fund_id` answers 422 _(not selected: T47.6 is the endpoint's one 422)_
 - [ ] T125.5 web — the form shows the refusal _(not selected: Move money's own test checks it)_
 
 ### B126 — It lowers that fund only
 
-- [x] T126.1 unit — while it waits, it is locked in the payer's grocery fund cash, and their home fund cash stays the same
-- [x] T126.2 unit — once confirmed, only the grocery fund's refunded goes up; the groceries spent, which set the cost per meal, stay the same
+- [x] T126.1 unit — while it waits, it is locked in the payer's grocery fund cash, and their home fund cash stays the same ✅
+- [x] T126.2 unit — once confirmed, only the grocery fund's refunded goes up; the groceries spent, which set the cost per meal, stay the same ✅
 - [x] T126.3 web integration — Refunded shows on the grocery fund's card too
 
 No 403 test: T49.2 covers it.

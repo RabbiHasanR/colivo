@@ -191,7 +191,7 @@ def record_refund(
     session: SessionDep,
     clock: ClockDep,
 ) -> SavedEntryOut:
-    """Pay a member back from the home fund: 201, or 200 for a retry (B47)."""
+    """Pay a member back from a fund: 201, or 200 for a retry (B47, B125)."""
     entry, saved_now = service.record_refund(session, membership, data, clock())
     set_response_message(request, "Refund recorded")
     response.status_code = 201 if saved_now else 200

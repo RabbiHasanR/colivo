@@ -319,10 +319,12 @@ class GiveIn(BaseModel):
 
 
 class RefundIn(BaseModel):
-    """Money the home pays a member back, from the payer's home fund cash (FR-17)."""
+    """Money the home pays a member back, from the payer's cash of a fund (FR-17)."""
 
     # Made by the client, so a retried save never counts twice (NFR-08).
     id: uuid.UUID
+    # Any fund the payer holds cash of (Phase 5, B124).
+    fund_id: uuid.UUID
     member_id: uuid.UUID
     occurred_on: date
     amount: Amount
