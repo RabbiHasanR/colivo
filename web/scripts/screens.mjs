@@ -342,12 +342,17 @@ const RABBI = ['m1', 'Rabbi Hasan'];
 const HIJAM = ['m2', 'Hijam Shusil'];
 const MARUF = ['m3', 'Maruf'];
 
+/** The funds as an entry names them; the home made New sofa (Phase 5). */
+const GROCERY_FUND = { id: 'f1', kind: 'grocery', name: 'Grocery fund' };
+const HOME_FUND = { id: 'f2', kind: 'home', name: 'Home fund' };
+const SOFA = { id: 'f3', kind: 'custom', name: 'New sofa' };
+
 /** Groceries all paid from the grocery fund cash the buyer holds (group 4). */
 const FROM_THE_FUND = (amount) => ({
   pocket_part: '0.00',
   shared_part: amount,
   shared_from: 'held',
-  fund: 'grocery',
+  fund: GROCERY_FUND,
 });
 
 /** Money put in the grocery fund (group 4): `who` gave it to `holder`. */
@@ -355,7 +360,7 @@ function moneyIn(id, on, who, holder, amount, status, changes = {}) {
   return {
     ...grocery(id, on, null, who, amount, status),
     kind: 'fund_in',
-    fund: 'grocery',
+    fund: GROCERY_FUND,
     holder: { id: holder[0], name: holder[1] },
     waiting_for:
       status === 'waiting' ? { id: holder[0], name: holder[1] } : null,
@@ -369,7 +374,7 @@ function moving(id, kind, who, holder, amount, changes = {}) {
     ...grocery(id, '2026-12-12', null, who, amount, 'waiting'),
     kind,
     shared_from: 'held',
-    fund: 'grocery',
+    fund: GROCERY_FUND,
     holder: { id: holder[0], name: holder[1] },
     ...changes,
   };
@@ -393,10 +398,9 @@ function holder([id, name], role, cash, changes = {}) {
 }
 
 /** A fund (group 4) as the API sends it, empty unless `changes` say. */
-function fund(id, kind, changes = {}) {
+function fund(ref, changes = {}) {
   return {
-    id,
-    kind,
+    ...ref,
     keepers: [],
     total: '0.00',
     holders: [],
@@ -432,6 +436,7 @@ function fundTotals(fund_id, changes = {}) {
     put_in: '0.00',
     spent: '0.00',
     refunded: '0.00',
+    moved: '0.00',
     ...changes,
   };
 }
@@ -583,7 +588,7 @@ const RETURNED_ENTRY = {
   shared_part: '300.00',
   pocket_part: '940.00',
   shared_from: 'given',
-  fund: 'grocery',
+  fund: GROCERY_FUND,
   status: 'confirmed',
   decided_by: 'Rabbi Hasan',
   decided_at: '2026-12-12T18:00:00+06:00',
@@ -606,7 +611,7 @@ const CORRECTABLE = {
   shared_part: '200.00',
   pocket_part: '140.00',
   shared_from: 'held',
-  fund: 'grocery',
+  fund: GROCERY_FUND,
   status: 'confirmed',
   can_withdraw: false,
   can_edit: false,
@@ -663,7 +668,7 @@ const CORRECTABLE_PAYMENT = {
   shared_part: '0.00',
   pocket_part: '3887.50',
   shared_from: null,
-  fund: 'home',
+  fund: HOME_FUND,
   holder: { id: RABBI[0], name: RABBI[1] },
   paid_for: 'rent',
   method: 'bkash',
@@ -678,7 +683,7 @@ const CORRECTABLE_BILL = {
   kind: 'bill',
   note: 'Bulbs',
   shared_from: 'given',
-  fund: 'home',
+  fund: HOME_FUND,
   bill: null,
   bill_name: 'Bulbs',
   bill_category: {
@@ -750,7 +755,7 @@ const API = {
   // Phase 4, groups 3 and 4: Maruf keeps the grocery fund, running low;
   // nobody keeps the home fund, which holds nothing yet.
   funds: [
-    fund('f1', 'grocery', {
+    fund(GROCERY_FUND, {
       keepers: [{ id: 'm3', name: 'Maruf' }],
       total: '140.00',
       running_low: true,
@@ -762,7 +767,7 @@ const API = {
         holder(RABBI, 'owner', '0.00'),
       ],
     }),
-    fund('f2', 'home', {
+    fund(HOME_FUND, {
       holders: [
         holder(HIJAM, 'manager', '0.00'),
         holder(RABBI, 'owner', '0.00'),
@@ -1481,7 +1486,7 @@ const HANDOVER_FUNDS = [
     ...API.funds[0],
     running_low: false,
   },
-  fund('f2', 'home', {
+  fund(HOME_FUND, {
     keepers: [{ id: 'm3', name: 'Maruf' }],
     total: '4120.00',
     holders: [
@@ -1546,7 +1551,7 @@ const WAITING_FUNDS = [
     ...API.funds[1],
     waiting: [
       moving('w4', 'handover', RABBI, MARUF, '3120.00', {
-        fund: 'home',
+        fund: HOME_FUND,
         waiting_for: { id: 'm3', name: 'Maruf' },
         can_confirm: true,
       }),
@@ -1556,7 +1561,7 @@ const WAITING_FUNDS = [
 
 /** Hijam hands Rabbi ৳1,500 of the home fund, waiting for him. */
 const HANDED_TO_ME = moving('v2', 'handover', HIJAM, RABBI, '1500.00', {
-  fund: 'home',
+  fund: HOME_FUND,
   waiting_for: { id: 'm1', name: 'Rabbi Hasan' },
   can_confirm: true,
 });
@@ -1567,7 +1572,7 @@ const HANDED_TO_ME = moving('v2', 'handover', HIJAM, RABBI, '1500.00', {
  */
 const FUNDS_PAGE = {
   funds: [
-    fund('f1', 'grocery', {
+    fund(GROCERY_FUND, {
       total: '1720.00',
       holders: [
         holder(HIJAM, 'manager', '720.00'),
@@ -1575,7 +1580,7 @@ const FUNDS_PAGE = {
       ],
       with_shoppers: [shopper(MARUF, '500.00')],
     }),
-    fund('f2', 'home', {
+    fund(HOME_FUND, {
       total: '6950.00',
       holders: [
         holder(HIJAM, 'manager', '1500.00', {
@@ -1597,20 +1602,20 @@ const FUNDS_PAGE = {
         created_by: 'Hijam Shusil',
       }),
       moving('v3', 'refund', HIJAM, RABBI, '500.00', {
-        fund: 'home',
+        fund: HOME_FUND,
         status: 'confirmed',
         method: 'bkash',
         created_by: 'Rabbi Hasan',
       }),
       moneyIn('v4', '2026-12-06', MARUF, HIJAM, '2000.00', 'confirmed'),
       moneyIn('v5', '2026-12-02', MARUF, RABBI, '7500.00', 'confirmed', {
-        fund: 'home',
+        fund: HOME_FUND,
         paid_for: 'rent',
         method: 'bkash',
         created_by: 'Rabbi Hasan',
       }),
       moneyIn('v6', '2026-12-01', RABBI, RABBI, '7500.00', 'confirmed', {
-        fund: 'home',
+        fund: HOME_FUND,
         paid_for: 'rent',
         method: 'cash',
       }),
@@ -1624,6 +1629,50 @@ const FUNDS_PAGE = {
         spent: '15550.00',
         refunded: '500.00',
       }),
+    ],
+  },
+};
+
+/**
+ * Group 21: Rabbi made New sofa, which Maruf keeps, with ৳3,000 of the home
+ * fund moved into it and ৳1,000 put in.
+ */
+const SOFA_PAGE = {
+  funds: [
+    ...FUNDS_PAGE.funds,
+    fund(SOFA, {
+      keepers: [{ id: 'm3', name: 'Maruf' }],
+      total: '4000.00',
+      holders: [
+        holder(MARUF, 'keeper', '1000.00'),
+        holder(HIJAM, 'manager', '0.00'),
+        holder(RABBI, 'owner', '3000.00'),
+      ],
+    }),
+  ],
+  'entries/moves': {
+    ...FUNDS_PAGE['entries/moves'],
+    entries: [
+      moving('v8', 'handover', RABBI, RABBI, '3000.00', {
+        fund: HOME_FUND,
+        to_fund: SOFA,
+        status: 'confirmed',
+      }),
+      moneyIn('v9', '2026-12-12', HIJAM, MARUF, '1000.00', 'confirmed', {
+        fund: SOFA,
+        method: 'bkash',
+      }),
+      ...FUNDS_PAGE['entries/moves'].entries,
+    ],
+    totals: [
+      fundTotals('f1', { put_in: '6000.00', spent: '4280.00' }),
+      fundTotals('f2', {
+        put_in: '23000.00',
+        spent: '15550.00',
+        refunded: '500.00',
+        moved: '-3000.00',
+      }),
+      fundTotals('f3', { put_in: '1000.00', moved: '3000.00' }),
     ],
   },
 };
@@ -1718,7 +1767,7 @@ const SERVICE_CHARGE = {
 };
 const BILL_FUNDS = [
   SHOPPER_FUNDS[0],
-  fund('f2', 'home', {
+  fund(HOME_FUND, {
     total: '5581.00',
     holders: [holder(RABBI, 'owner', '5000.00')],
     with_shoppers: [
@@ -1802,7 +1851,7 @@ const EXPENSES = {
       pocket_part: '0.00',
       shared_part: '1840.00',
       shared_from: 'held',
-      fund: 'home',
+      fund: HOME_FUND,
     }),
     ...GROCERIES,
     paidBill(
@@ -2128,7 +2177,54 @@ const PAGES = [
     path: '/funds?move=hand',
     loggedIn: true,
     api: { funds: HANDOVER_FUNDS },
-    click: '[data-test-hand-where="other"]',
+    click: '[data-test-hand-where="f1"]',
+  },
+  // Phase 5, group 21: a fund the home made, on Funds, Put money in, Hand
+  // over cash and Fund keepers, with its Rename and Close popups.
+  { name: 'new-fund', path: '/funds', loggedIn: true, api: SOFA_PAGE },
+  {
+    ...asMember('new-fund', '/funds?move=put'),
+    api: { ...MEMBER, ...SOFA_PAGE },
+  },
+  {
+    name: 'new-fund-put',
+    path: '/funds?move=put',
+    loggedIn: true,
+    api: SOFA_PAGE,
+    click: '[data-test-put-in-fund="new"]',
+    fill: ['[data-test-new-fund-name]', 'Trip to Sylhet'],
+  },
+  {
+    name: 'new-fund-hand',
+    path: '/funds?move=hand&fund=home',
+    loggedIn: true,
+    api: SOFA_PAGE,
+    click: '[data-test-hand-where="new"]',
+    fill: ['[data-test-new-fund-name]', 'Trip to Sylhet'],
+  },
+  {
+    name: 'new-fund-keepers',
+    path: '/settings/funds',
+    loggedIn: true,
+    api: SOFA_PAGE,
+  },
+  {
+    ...asMember('new-fund-keepers', '/settings/funds'),
+    api: { ...MEMBER, ...SOFA_PAGE },
+  },
+  {
+    name: 'new-fund-rename',
+    path: '/settings/funds',
+    loggedIn: true,
+    api: SOFA_PAGE,
+    click: '[data-test-rename-fund]',
+  },
+  {
+    name: 'new-fund-close',
+    path: '/settings/funds',
+    loggedIn: true,
+    api: SOFA_PAGE,
+    click: '[data-test-close-fund]',
   },
   {
     ...asMember('home-handing', '/'),
