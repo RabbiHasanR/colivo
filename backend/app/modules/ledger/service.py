@@ -14,6 +14,7 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, Text, case, func, literal, tuple_, union_all
 from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, and_, col, or_, select
 from starlette.exceptions import HTTPException
@@ -59,8 +60,13 @@ from app.modules.ledger.constants import (
     ENTRY_EDITED,
     ENTRY_NOT_FOUND,
     ENTRY_UPDATES_DAYS,
+    FUND_CLOSED,
+    FUND_HAS_MONEY,
+    FUND_HAS_WAITING,
+    FUND_NAME_TAKEN,
     FUND_NOT_FOUND,
     GIVE_FOR_SOMETHING,
+    GIVE_FROM_STARTING_FUNDS,
     GIVE_MORE_THAN_HELD,
     GIVE_TO_YOURSELF,
     GROCERIES_MONEY_ONLY,
@@ -73,6 +79,7 @@ from app.modules.ledger.constants import (
     METHOD_NEEDED,
     MORE_THAN_BILL_LEFT,
     MORE_THAN_LEFT_TO_RETURN,
+    NAME_SAYS_PURPOSE,
     NEW_PAID_TO_FOR_STAFF,
     NEW_RECEIPT,
     NEW_RECEIPT_NEEDED,
@@ -113,6 +120,7 @@ from app.modules.ledger.constants import (
     RETURNED_NOT_CORRECTED,
     SAY_WHAT_WAS_PAID,
     SEND_MORE_THAN_HELD,
+    STARTING_FUNDS_STAY,
     STILL_HOLDS,
     TAKEN_ABOVE_RETURNED,
 )
@@ -156,7 +164,9 @@ from app.modules.ledger.schemas import (
     FundInCorrectionIn,
     FundInEditIn,
     FundInIn,
+    FundNameIn,
     FundOut,
+    FundRef,
     FundTotalsOut,
     GiveIn,
     GroceryCorrectionIn,
@@ -239,12 +249,14 @@ type LastGiven = dict[
     tuple[uuid.UUID | None, uuid.UUID], tuple[BillRef | None, str | None, bool]
 ]
 
-# A fund in a sentence.
-FUND_WORDS = {
-    FundKind.GROCERY: "grocery fund",
-    FundKind.HOME: "home fund",
-    FundKind.CUSTOM: "fund",
-}
+# The starting funds' names; a new fund has its own (Phase 5, B130).
+FUND_NAMES = {FundKind.GROCERY: "Grocery fund", FundKind.HOME: "Home fund"}
+# The grocery fund, the home fund, then the new ones A to Z (Phase 5, B131).
+FUND_ORDER = (
+    col(Fund.kind) == FundKind.CUSTOM,
+    col(Fund.kind),
+    func.lower(col(Fund.name)),
+)
 
 # A holder's role word on the funds page; anyone else holds as a keeper.
 HOLDER_ROLES = {Role.OWNER: HolderRole.OWNER, Role.MANAGER: HolderRole.MANAGER}
@@ -261,19 +273,56 @@ def add_starting_funds(session: Session, home: Home) -> None:
         session.add(Fund(home_id=home.id, kind=kind))
 
 
+def fund_name(fund: Fund) -> str:
+    """A fund's name: "Grocery fund", "Home fund" or a new fund's (Phase 5, B131).
+
+    Args:
+        fund: The fund.
+
+    Returns:
+        Its name.
+    """
+    return fund.name or FUND_NAMES[fund.kind]
+
+
+def in_words(fund: Fund) -> str:
+    """A fund in a sentence: "the home fund", or "New sofa" (Phase 5, B131).
+
+    Args:
+        fund: The fund.
+
+    Returns:
+        The words.
+    """
+    return fund.name or f"the {FUND_NAMES[fund.kind].lower()}"
+
+
+def fund_ref(fund: Fund) -> FundRef:
+    """A fund as an entry names it (Phase 5, B131).
+
+    Args:
+        fund: The fund.
+
+    Returns:
+        Its id, kind and name.
+    """
+    return FundRef(id=fund.id, kind=fund.kind, name=fund_name(fund))
+
+
 def home_funds(session: Session, viewer: Membership) -> list[FundOut]:
-    """A home's funds, the grocery fund first: the cash now (B12, B23).
+    """A home's open funds, the grocery fund first: the cash now (B12, B23).
 
     Args:
         session: The database session.
         viewer: Who is asking.
 
     Returns:
-        The grocery fund, then the home fund.
+        The grocery fund, the home fund, then the new ones A to Z.
     """
-    # "grocery" sorts before "home"; no home has a custom fund yet.
     funds = session.exec(
-        select(Fund).where(Fund.home_id == viewer.home_id).order_by(Fund.kind)
+        select(Fund)
+        .where(Fund.home_id == viewer.home_id, col(Fund.closed_at).is_(None))
+        .order_by(*FUND_ORDER)
     ).all()
     return funds_out(session, funds, viewer)
 
@@ -316,6 +365,7 @@ def funds_out(
             FundOut(
                 id=fund.id,
                 kind=fund.kind,
+                name=fund_name(fund),
                 keepers=[
                     MemberRef(id=keeper.id, name=keeper.name)
                     for keeper in keepers[fund.id]
@@ -334,7 +384,7 @@ def funds_out(
 def month_totals(
     session: Session, fund_ids: Sequence[uuid.UUID], month: date
 ) -> list[FundTotalsOut]:
-    """What funds took in, spent and refunded in a month (Phase 5, B120).
+    """What funds took in, spent, refunded and moved in a month (B120, B137).
 
     In two queries, whatever the number of funds and entries.
 
@@ -347,39 +397,43 @@ def month_totals(
         Each fund's totals, in the same order, 0 with nothing.
     """
     confirmed = col(Entry.status) == EntryStatus.CONFIRMED
+    sums: list[Any] = [
+        func.sum(Entry.amount).filter(col(Entry.kind) == EntryKind.FUND_IN, confirmed),
+        func.sum(Entry.amount - Entry.pocket_part).filter(
+            col(Entry.kind).in_(EXPENSES)
+        ),
+        func.sum(Entry.amount).filter(col(Entry.kind) == EntryKind.REFUND, confirmed),
+        # Only a move between two funds has another fund.
+        func.sum(
+            case((col(Entry.to_fund_id) == Fund.id, Entry.amount), else_=-Entry.amount)
+        ).filter(col(Entry.to_fund_id).is_not(None), confirmed),
+    ]
     rows = session.exec(
-        select(
-            Entry.fund_id,
-            func.sum(Entry.amount).filter(
-                col(Entry.kind) == EntryKind.FUND_IN, confirmed
-            ),
-            func.sum(Entry.amount - Entry.pocket_part).filter(
-                col(Entry.kind).in_(EXPENSES)
-            ),
-            func.sum(Entry.amount).filter(
-                col(Entry.kind) == EntryKind.REFUND, confirmed
-            ),
-        )
+        select(Fund.id, *sums)
+        # A move is both its funds': the one it left and the one it went to.
+        .join(Entry, or_(col(Entry.fund_id) == Fund.id, Entry.to_fund_id == Fund.id))
         .where(
-            col(Entry.fund_id).in_(fund_ids),
+            col(Fund.id).in_(fund_ids),
+            Entry.home_id == Fund.home_id,
             COUNTED,
             Entry.occurred_on >= month,
             Entry.occurred_on < next_month_start(month),
         )
-        .group_by(col(Entry.fund_id))
+        .group_by(col(Fund.id))
     )
-    sums = {fund_id: totals for fund_id, *totals in rows}
+    by_fund = {fund_id: totals for fund_id, *totals in rows}
     returned = returned_to_funds(session, fund_ids, month)
     nothing = Decimal("0.00")
     answer = []
     for fund_id in fund_ids:
-        put_in, spent, refunded = sums.get(fund_id, (None, None, None))
+        put_in, spent, refunded, moved = by_fund.get(fund_id, [None] * 4)
         answer.append(
             FundTotalsOut(
                 fund_id=fund_id,
                 put_in=put_in or nothing,
                 spent=(spent or nothing) - returned.get(fund_id, nothing),
                 refunded=refunded or nothing,
+                moved=moved or nothing,
             )
         )
     return answer
@@ -907,6 +961,292 @@ def get_fund(session: Session, home_id: uuid.UUID, fund_id: uuid.UUID) -> Fund:
     return fund
 
 
+def check_open(session: Session, fund: Fund) -> None:
+    """Refuse a closed fund, and keep an open one so until the commit (B134).
+
+    Every way for money to go into a fund asks this. Payments share the
+    fund's row; a close waits for them, and they for it.
+
+    Args:
+        session: The database session.
+        fund: The fund.
+
+    Raises:
+        HTTPException: 400 for a closed fund.
+    """
+    # The starting two never close.
+    if fund.kind != FundKind.CUSTOM:
+        return
+    session.refresh(fund, with_for_update={"read": True})
+    if fund.closed_at is not None:
+        raise HTTPException(400, FUND_CLOSED.format(name=fund.name))
+
+
+def fund_to_fill(
+    session: Session,
+    home_id: uuid.UUID,
+    fund_id: uuid.UUID | None,
+    new_fund: FundNameIn | None,
+) -> Fund:
+    """The fund money goes into: one of the home's, or a new one (B127).
+
+    Args:
+        session: The database session.
+        home_id: The home.
+        fund_id: The fund, when it isn't a new one.
+        new_fund: The new fund.
+
+    Returns:
+        The fund; a new one isn't saved yet (``save_new_fund``).
+
+    Raises:
+        HTTPException: 404 for another home's fund or an unknown id.
+    """
+    if new_fund is not None:
+        return Fund(home_id=home_id, kind=FundKind.CUSTOM, name=new_fund.name)
+    assert fund_id is not None
+    return get_fund(session, home_id, fund_id)
+
+
+def same_fund(
+    session: Session,
+    saved_id: uuid.UUID | None,
+    fund_id: uuid.UUID | None,
+    new_fund: FundNameIn | None,
+) -> bool:
+    """Whether a retried save names the fund it was saved with (Phase 5, B128).
+
+    Args:
+        session: The database session.
+        saved_id: The saved entry's fund.
+        fund_id: The fund sent again, if any.
+        new_fund: The new fund sent again, if any.
+
+    Returns:
+        True when it does.
+    """
+    if new_fund is None:
+        return saved_id == fund_id
+    if saved_id is None:
+        return False
+    return session.get_one(Fund, saved_id).name == new_fund.name
+
+
+def save_new_fund(session: Session, maker: Membership, fund: Fund) -> None:
+    """Save a new fund with the money that goes into it (Phase 5, B127).
+
+    Not committed: it is saved with that, or not at all.
+
+    Args:
+        session: The database session.
+        maker: The owner or a manager.
+        fund: The fund, from ``fund_to_fill``.
+
+    Raises:
+        HTTPException: 409 for a name in use.
+    """
+    assert fund.name is not None
+    save_fund_name(session, fund, fund.name)
+    history.record_change(
+        session,
+        home_id=fund.home_id,
+        changed_by=maker.id,
+        entity=ChangeEntity.FUND,
+        entity_id=fund.id,
+        action=ChangeAction.CREATE,
+        new_values={"name": fund.name},
+    )
+
+
+def save_fund_name(session: Session, fund: Fund, name: str) -> None:
+    """Save a fund under a name no other open fund of the home has (B130).
+
+    The database's unique index says whether it is free, so of two funds
+    saved under one name at the same moment, one is.
+
+    Args:
+        session: The database session.
+        fund: The fund, new or renamed.
+        name: Its name from now on.
+
+    Raises:
+        HTTPException: 409 for a name in use, or a starting fund's.
+    """
+    taken = HTTPException(409, FUND_NAME_TAKEN.format(name=name))
+    if name.lower() in {each.lower() for each in FUND_NAMES.values()}:
+        raise taken
+    try:
+        with session.begin_nested():
+            fund.name = name
+            session.add(fund)
+    except IntegrityError as error:
+        raise taken from error
+
+
+def fund_to_change(session: Session, editor: Membership, fund_id: uuid.UUID) -> Fund:
+    """A new fund to rename or close, locked until the commit (B133, B134).
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        fund_id: The fund.
+
+    Returns:
+        The fund.
+
+    Raises:
+        HTTPException: 404 for another home's fund; 400 for the grocery fund,
+            the home fund or a closed one.
+    """
+    fund = get_fund(session, editor.home_id, fund_id)
+    if fund.kind != FundKind.CUSTOM:
+        raise HTTPException(400, STARTING_FUNDS_STAY)
+    # Its history names the editor: their row is held before the fund's, as
+    # money put in holds its people's, so the two never wait for each other.
+    session.refresh(editor, with_for_update={"read": True, "key_share": True})
+    session.refresh(fund, with_for_update=True)
+    if fund.closed_at is not None:
+        raise HTTPException(400, FUND_CLOSED.format(name=fund.name))
+    return fund
+
+
+def rename_fund(
+    session: Session, editor: Membership, fund_id: uuid.UUID, data: FundNameIn
+) -> FundOut:
+    """Give a new fund another name; its entries show it too (Phase 5, B133).
+
+    Args:
+        session: The database session.
+        editor: The owner or a manager.
+        fund_id: The fund.
+        data: Its new name.
+
+    Returns:
+        The fund.
+
+    Raises:
+        HTTPException: 409 for a name in use; 404 and 400 as
+            ``fund_to_change``.
+    """
+    fund = fund_to_change(session, editor, fund_id)
+    old_name = fund.name
+    save_fund_name(session, fund, data.name)
+    if data.name != old_name:
+        history.record_change(
+            session,
+            home_id=fund.home_id,
+            changed_by=editor.id,
+            entity=ChangeEntity.FUND,
+            entity_id=fund.id,
+            action=ChangeAction.UPDATE,
+            old_values={"name": old_name},
+            new_values={"name": data.name},
+        )
+    session.commit()
+    [answer] = funds_out(session, [fund], editor)
+    return answer
+
+
+def close_fund(
+    session: Session, closer: Membership, fund_id: uuid.UUID, now: datetime
+) -> FundOut:
+    """Close a new fund with ৳0 and nothing waiting (Phase 5, B134).
+
+    Its entries stay, its name is free, and its keepers stop keeping it today.
+
+    Args:
+        session: The database session.
+        closer: The owner or a manager.
+        fund_id: The fund.
+        now: The current time.
+
+    Returns:
+        The closed fund.
+
+    Raises:
+        HTTPException: 400 with money left or waiting; 404 and 400 as
+            ``fund_to_change``.
+    """
+    fund = fund_to_change(session, closer, fund_id)
+    # What waits first, then the cash: what is confirmed in between is cash.
+    waiting = session.exec(
+        select(Entry.id).where(
+            Entry.home_id == fund.home_id,
+            Entry.status == EntryStatus.WAITING,
+            # Cash moving in is its other fund's until it is confirmed.
+            or_(Entry.fund_id == fund.id, Entry.to_fund_id == fund.id),
+        )
+    ).first()
+    held, _ = cash_of(session, [fund.id])
+    left = sum(held.values(), Decimal(0))
+    if left > 0:
+        raise HTTPException(
+            400, FUND_HAS_MONEY.format(name=fund.name, amount=taka_text(left))
+        )
+    if waiting is not None:
+        raise HTTPException(400, FUND_HAS_WAITING.format(name=fund.name))
+    today = home_today(session, fund.home_id, now)
+    for link in current_links(session, fund):
+        end_keeping(session, link, closer, today)
+    fund.closed_at = now
+    session.add(fund)
+    history.record_change(
+        session,
+        home_id=fund.home_id,
+        changed_by=closer.id,
+        entity=ChangeEntity.FUND,
+        entity_id=fund.id,
+        action=ChangeAction.UPDATE,
+        old_values={"closed_at": None},
+        new_values={"closed_at": now.isoformat()},
+    )
+    session.commit()
+    [answer] = funds_out(session, [fund], closer)
+    return answer
+
+
+def current_links(session: Session, fund: Fund) -> Sequence[FundKeeper]:
+    """A fund's current keepers' links (B13).
+
+    Args:
+        session: The database session.
+        fund: The fund.
+
+    Returns:
+        The links that haven't ended.
+    """
+    return session.exec(
+        select(FundKeeper).where(
+            FundKeeper.fund_id == fund.id, col(FundKeeper.ended_on).is_(None)
+        )
+    ).all()
+
+
+def end_keeping(
+    session: Session, link: FundKeeper, changer: Membership, today: date
+) -> None:
+    """End a keeper's link today, kept in history (B13; not committed).
+
+    Args:
+        session: The database session.
+        link: The link.
+        changer: Who ends it.
+        today: The home's today.
+    """
+    link.ended_on = today
+    session.add(link)
+    history.record_change(
+        session,
+        home_id=link.home_id,
+        changed_by=changer.id,
+        entity=ChangeEntity.FUND_KEEPER,
+        entity_id=link.id,
+        action=ChangeAction.UPDATE,
+        old_values={"ended_on": None},
+        new_values={"ended_on": today.isoformat()},
+    )
+
+
 def set_keepers(
     session: Session,
     chooser: Membership,
@@ -931,37 +1271,23 @@ def set_keepers(
         The fund with its keepers.
 
     Raises:
-        HTTPException: 400 for a member who isn't current; 404 for another
-            home's fund or member.
+        HTTPException: 400 for a member who isn't current or a closed fund;
+            404 for another home's fund or member.
     """
     fund = get_fund(session, chooser.home_id, fund_id)
+    check_open(session, fund)
     chosen = list(dict.fromkeys(data.membership_ids))
     for membership_id in chosen:
         keeper = get_member(session, chooser.home_id, membership_id)
         if keeper.status != MembershipStatus.ACTIVE:
             raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=keeper.name))
     today = home_today(session, chooser.home_id, now)
-    current = session.exec(
-        select(FundKeeper).where(
-            FundKeeper.fund_id == fund.id, col(FundKeeper.ended_on).is_(None)
-        )
-    ).all()
+    current = current_links(session, fund)
     ending = [link for link in current if link.membership_id not in chosen]
     for link in ending:
         check_holds_nothing(session, session.get_one(Membership, link.membership_id))
     for link in ending:
-        link.ended_on = today
-        session.add(link)
-        history.record_change(
-            session,
-            home_id=link.home_id,
-            changed_by=chooser.id,
-            entity=ChangeEntity.FUND_KEEPER,
-            entity_id=link.id,
-            action=ChangeAction.UPDATE,
-            old_values={"ended_on": None},
-            new_values={"ended_on": today.isoformat()},
-        )
+        end_keeping(session, link, chooser, today)
     kept = {link.membership_id for link in current}
     for membership_id in chosen:
         if membership_id not in kept:
@@ -1265,11 +1591,12 @@ def edit_fund_in(
     again = check_editable(entry, editor, data.receipt_id)
     # As when it was saved: its fund's rules, a holder, the date, the receipt.
     fund = session.get_one(Fund, entry.fund_id)
-    check_payment(fund.kind, data.paid_for, data.method)
+    check_open(session, fund)
+    check_payment(fund, data.paid_for, data.method)
     holder = get_member(session, editor.home_id, data.holder_id)
     if not holds_fund(session, holder, fund):
         raise HTTPException(
-            400, NOT_A_HOLDER.format(name=holder.name, fund=FUND_WORDS[fund.kind])
+            400, NOT_A_HOLDER.format(name=holder.name, fund=in_words(fund))
         )
     check_entry_date(session, editor.home_id, data.occurred_on, now, "Money put in")
     if data.receipt_id != entry.receipt_id:
@@ -1566,27 +1893,30 @@ def check_entry_date(
 
 
 def check_payment(
-    fund_kind: FundKind, paid_for: PaidFor | None, method: PaymentMethod | None
+    fund: Fund, paid_for: PaidFor | None, method: PaymentMethod | None
 ) -> None:
-    """Refuse a payment in that says the wrong things for its fund (B3).
+    """Refuse a payment in that says the wrong things for its fund (B3, B132).
 
     Money paid into the home fund says what it is for and how it was paid;
-    money put into the grocery fund has no purpose.
+    into a new fund only how, as its name says what for. Money put into the
+    grocery fund has no purpose.
 
     Args:
-        fund_kind: The fund the money goes into.
+        fund: The fund the money goes into.
         paid_for: What it is for, if said.
         method: How it was paid, if said.
 
     Raises:
         HTTPException: 400 when a purpose or method is missing or out of place.
     """
-    if fund_kind == FundKind.HOME and paid_for is None:
+    if fund.kind == FundKind.HOME and paid_for is None:
         raise HTTPException(400, PURPOSE_NEEDED)
-    if fund_kind == FundKind.HOME and method is None:
-        raise HTTPException(400, METHOD_NEEDED)
-    if fund_kind == FundKind.GROCERY and paid_for is not None:
+    if fund.kind != FundKind.GROCERY and method is None:
+        raise HTTPException(400, METHOD_NEEDED.format(fund=in_words(fund)))
+    if fund.kind == FundKind.GROCERY and paid_for is not None:
         raise HTTPException(400, NO_PURPOSE)
+    if fund.kind == FundKind.CUSTOM and paid_for is not None:
+        raise HTTPException(400, NAME_SAYS_PURPOSE.format(name=fund.name))
 
 
 def record_fund_in(
@@ -1595,7 +1925,7 @@ def record_fund_in(
     """Record money a member put into a fund, received by a holder (B16, B17).
 
     It waits for the holder named, and counts in their cash only once they
-    confirm it.
+    confirm it. A new fund is saved with it (Phase 5, B127).
 
     Args:
         session: The database session.
@@ -1607,8 +1937,8 @@ def record_fund_in(
     Returns:
         The saved entry, and True when it was saved now, False for a retry.
     """
-    fund = get_fund(session, recorder.home_id, data.fund_id)
-    check_payment(fund.kind, data.paid_for, data.method)
+    fund = fund_to_fill(session, recorder.home_id, data.fund_id, data.new_fund)
+    check_payment(fund, data.paid_for, data.method)
     # Two sends of one save wait for each other on the giver's row (NFR-08).
     giver = get_member(
         session, recorder.home_id, data.member_id or recorder.id, lock=True
@@ -1618,11 +1948,10 @@ def record_fund_in(
     holder = get_member(session, recorder.home_id, data.holder_id or recorder.id)
     saved = session.get(Entry, data.id)
     if saved is not None:
-        if not same_entry(
+        same = same_entry(
             saved,
             home_id=recorder.home_id,
             kind=EntryKind.FUND_IN,
-            fund_id=data.fund_id,
             member_id=giver.id,
             holder_id=holder.id,
             occurred_on=data.occurred_on,
@@ -1632,13 +1961,18 @@ def record_fund_in(
             note=data.note,
             method=data.method,
             transaction_ref=data.transaction_ref,
+        )
+        if not (
+            same and same_fund(session, saved.fund_id, data.fund_id, data.new_fund)
         ):
             raise HTTPException(409, ID_USED)
         out = entry_out(session, saved, recorder)
         return saved_out(session, saved, out, recorder), False
+    if data.new_fund is None:
+        check_open(session, fund)
     if not holds_fund(session, holder, fund):
         raise HTTPException(
-            400, NOT_A_HOLDER.format(name=holder.name, fund=FUND_WORDS[fund.kind])
+            400, NOT_A_HOLDER.format(name=holder.name, fund=in_words(fund))
         )
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "Money put in")
     ready_attachment(
@@ -1646,6 +1980,9 @@ def record_fund_in(
     )
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
+    if data.new_fund is not None:
+        # Last of all, so a refused payment saves no new fund (B127).
+        save_new_fund(session, recorder, fund)
     entry = Entry(
         id=data.id,
         home_id=recorder.home_id,
@@ -1912,9 +2249,11 @@ def check_given_for(
 
     Raises:
         HTTPException: 404 for another home's bill; 400 for nothing said from
-            the home fund, anything from the grocery fund, a removed bill
-            or one with nothing left.
+            the home fund, anything from the grocery fund, a new fund (B135),
+            a removed bill or one with nothing left.
     """
+    if fund.kind == FundKind.CUSTOM:
+        raise HTTPException(400, GIVE_FROM_STARTING_FUNDS)
     says_what = data.bill_id is not None or data.words is not None
     if fund.kind == FundKind.HOME and not says_what:
         raise HTTPException(400, GIVE_FOR_SOMETHING)
@@ -1985,9 +2324,7 @@ def record_refund(
         raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=member.name))
     check_entry_date(session, payer.home_id, data.occurred_on, now, "A refund")
     if data.amount > held_cash(session, fund.id, payer.id):
-        raise HTTPException(
-            400, REFUND_MORE_THAN_HELD.format(fund=FUND_WORDS[fund.kind])
-        )
+        raise HTTPException(400, REFUND_MORE_THAN_HELD.format(fund=in_words(fund)))
     ready_attachment(session, payer.home_id, data.receipt_id, AttachmentPurpose.RECEIPT)
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
@@ -2035,9 +2372,13 @@ def record_handover(
         The saved entry, and True when it was saved now, False for a retry.
     """
     fund = get_fund(session, sender.home_id, data.fund_id)
-    to_fund = data.to_fund_id and get_fund(session, sender.home_id, data.to_fund_id)
+    moves = data.to_fund_id is not None or data.new_fund is not None
     # The cash ends up in the other fund for a move between the funds.
-    receiving = to_fund or fund
+    receiving = (
+        fund_to_fill(session, sender.home_id, data.to_fund_id, data.new_fund)
+        if moves
+        else fund
+    )
     source = SharedFrom(data.source.value)
     # Two handovers at once, or two sends of one, wait for each other on the
     # sender's row (NFR-08).
@@ -2045,28 +2386,30 @@ def record_handover(
     receiver = get_member(session, sender.home_id, data.holder_id)
     saved = session.get(Entry, data.id)
     if saved is not None:
-        if not same_entry(
+        same = same_entry(
             saved,
             home_id=sender.home_id,
             kind=EntryKind.HANDOVER,
             fund_id=fund.id,
-            to_fund_id=data.to_fund_id,
             member_id=sender.id,
             holder_id=receiver.id,
             shared_from=source,
             occurred_on=data.occurred_on,
             amount=data.amount,
-        ):
+        )
+        to_same = same_fund(session, saved.to_fund_id, data.to_fund_id, data.new_fund)
+        if not (same and to_same):
             raise HTTPException(409, ID_USED)
         out = entry_out(session, saved, sender)
         return saved_out(session, saved, out, sender), False
     to_yourself = receiver.id == sender.id
-    if to_yourself and to_fund is None:
+    if to_yourself and not moves:
         raise HTTPException(400, HAND_TO_YOURSELF)
+    if data.new_fund is None:
+        check_open(session, receiving)
     if not holds_fund(session, receiver, receiving):
-        fund_words = FUND_WORDS[receiving.kind]
         raise HTTPException(
-            400, NOT_A_HOLDER.format(name=receiver.name, fund=fund_words)
+            400, NOT_A_HOLDER.format(name=receiver.name, fund=in_words(receiving))
         )
     what = "A handover" if source == SharedFrom.HELD else "A hand-back"
     check_entry_date(session, sender.home_id, data.occurred_on, now, what)
@@ -2083,6 +2426,9 @@ def record_handover(
         )
         if is_receipt(session, data.receipt_id):
             raise HTTPException(400, RECEIPT_USED)
+    if data.new_fund is not None:
+        # Last of all, so a refused handover saves no new fund (B127).
+        save_new_fund(session, sender, receiving)
     entry = Entry(
         id=data.id,
         home_id=sender.home_id,
@@ -2092,7 +2438,7 @@ def record_handover(
         pocket_part=Decimal(0),
         shared_from=source,
         fund_id=fund.id,
-        to_fund_id=data.to_fund_id,
+        to_fund_id=receiving.id if moves else None,
         member_id=sender.id,
         holder_id=receiver.id,
         receipt_id=data.receipt_id,
@@ -2294,8 +2640,10 @@ def entries_out(
     if not entries:
         return []
     members = members or members_of(session, viewer.home_id)
-    funds = session.exec(select(Fund).where(Fund.home_id == viewer.home_id))
-    kinds = {fund.id: fund.kind for fund in funds}
+    funds = session.exec(select(Fund).where(Fund.home_id == viewer.home_id)).all()
+    refs = {fund.id: fund_ref(fund) for fund in funds}
+    # A closed fund's entries stay as they are (Phase 5, B134).
+    closed = {fund.id for fund in funds if fund.closed_at is not None}
     # Money moved has no items, and only expenses are returned.
     lines = lines_by_entry(session, [e.id for e in entries if e.kind not in MOVES])
     categories, bills, payees = bill_refs(session, entries)
@@ -2338,8 +2686,8 @@ def entries_out(
             pocket_part=entry.pocket_part,
             shared_part=entry.amount - entry.pocket_part,
             shared_from=entry.shared_from,
-            fund=entry.fund_id and kinds[entry.fund_id],
-            to_fund=entry.to_fund_id and kinds[entry.to_fund_id],
+            fund=entry.fund_id and refs[entry.fund_id],
+            to_fund=entry.to_fund_id and refs[entry.to_fund_id],
             member=ref(entry.member_id),
             holder=entry.holder_id and ref(entry.holder_id),
             note=entry.note,
@@ -2375,13 +2723,14 @@ def entries_out(
             can_confirm=entry.status == EntryStatus.WAITING
             and is_confirmer(entry, viewer),
             can_withdraw=withdrawable(entry) and entry.created_by == viewer.id,
-            can_edit=may_edit(entry, viewer),
+            can_edit=may_edit(entry, viewer) and entry.fund_id not in closed,
             # A return keeps its groceries (B36).
             can_delete=may_delete(entry, viewer)
             and entry.id not in returned
             and first_version(entry) not in pending,
             can_correct=correctable(entry)
             and may_correct(entry, viewer)
+            and entry.fund_id not in closed
             and entry.id not in returned
             and first_version(entry) not in pending,
             replaced_by=(
@@ -3111,7 +3460,7 @@ def check_holder(session: Session, entry: Entry, holder_id: uuid.UUID) -> None:
     holder = get_member(session, entry.home_id, holder_id)
     if not holds_fund(session, holder, fund):
         raise HTTPException(
-            400, NOT_A_HOLDER.format(name=holder.name, fund=FUND_WORDS[fund.kind])
+            400, NOT_A_HOLDER.format(name=holder.name, fund=in_words(fund))
         )
 
 
@@ -3353,7 +3702,7 @@ def saved_out(
     saved = expense_out(session, entry, out, viewer)
     changed = [entry.fund_id, entry.to_fund_id, old_fund_id]
     funds = session.exec(
-        select(Fund).where(col(Fund.id).in_(changed)).order_by(Fund.kind)
+        select(Fund).where(col(Fund.id).in_(changed)).order_by(*FUND_ORDER)
     ).all()
     if funds:
         month = month_start(entry.occurred_on)
@@ -3955,13 +4304,10 @@ def paid_from(home_id: uuid.UUID, source: PaidFrom) -> ColumnElement[bool]:
     return and_(col(Entry.shared_from) == SharedFrom.HELD, col(Entry.fund_id).in_(fund))
 
 
-def moves_kept_by(
-    home_id: uuid.UUID, filters: MoveFilters
-) -> list[ColumnElement[bool]]:
-    """What makes the filters keep a money move (Phase 5, B105).
+def moves_kept_by(filters: MoveFilters) -> list[ColumnElement[bool]]:
+    """What makes the filters keep one of a home's money moves (Phase 5, B105).
 
     Args:
-        home_id: The home.
         filters: The fund it left or went to, and who paid or got it, each
             one if chosen.
 
@@ -3970,9 +4316,8 @@ def moves_kept_by(
     """
     conditions: list[ColumnElement[bool]] = []
     if filters.fund is not None:
-        fund = select(Fund.id).where(Fund.home_id == home_id, Fund.kind == filters.fund)
         conditions.append(
-            or_(col(Entry.fund_id).in_(fund), col(Entry.to_fund_id).in_(fund))
+            or_(Entry.fund_id == filters.fund, Entry.to_fund_id == filters.fund)
         )
     if filters.member_id is not None:
         conditions.append(
@@ -4204,16 +4549,17 @@ def month_moves(
     """
     check_offered(session, viewer, month, now)
     listed = listed_in(viewer.home_id, month, MOVES)
-    kept = moves_kept_by(viewer.home_id, filters)
+    kept = moves_kept_by(filters)
     page, next_cursor = page_of(session, [*listed, *kept], cursor)
     between = select(Entry.member_id, Entry.holder_id).where(*listed).distinct()
     named = {person for pair in session.exec(between) for person in pair}
     members = members_of(session, viewer.home_id)
     totals = None
     if cursor is None:
-        # "grocery" sorts before "home"; no home has a custom fund yet.
-        of_home = select(Fund.id).where(Fund.home_id == viewer.home_id)
-        fund_ids = session.exec(of_home.order_by(col(Fund.kind))).all()
+        of_home = select(Fund.id).where(
+            Fund.home_id == viewer.home_id, col(Fund.closed_at).is_(None)
+        )
+        fund_ids = session.exec(of_home.order_by(*FUND_ORDER)).all()
         totals = month_totals(session, fund_ids, month)
     return MovesOut(
         month=month,
@@ -4587,8 +4933,10 @@ def record_bill_payment(
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
     if data.paid_from == PaidFrom.HOME_FUND and not holds_home_fund(session, payer):
-        home = FUND_WORDS[FundKind.HOME]
-        raise HTTPException(400, NOT_A_HOLDER.format(name=payer.name, fund=home))
+        home = fund_by_kind(session, recorder.home_id, FundKind.HOME)
+        raise HTTPException(
+            400, NOT_A_HOLDER.format(name=payer.name, fund=in_words(home))
+        )
     shared, fund_id, source = spend(
         session, recorder.home_id, payer.id, data, None, FundKind.HOME
     )
@@ -5409,7 +5757,11 @@ def record_correction(
     check_entry_date(session, sender.home_id, data.occurred_on, now, "A correction")
     if isinstance(data, FundInCorrectionIn):
         fund = session.get_one(Fund, entry.fund_id)
-        check_payment(fund.kind, data.paid_for, data.method)
+        # Its holder's row before the fund's, as money put in (B134).
+        assert entry.holder_id is not None
+        get_member(session, sender.home_id, entry.holder_id, lock=True)
+        check_open(session, fund)
+        check_payment(fund, data.paid_for, data.method)
     elif isinstance(data, BillCorrectionIn):
         check_bill_correction(session, entry, data)
     if data.receipt_id != entry.receipt_id:

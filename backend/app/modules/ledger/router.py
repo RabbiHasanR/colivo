@@ -18,6 +18,7 @@ from app.modules.ledger import service
 from app.modules.ledger.constants import (
     MOVE_FOR_STAFF,
     NEW_BILL_FOR_STAFF,
+    NEW_FUND_FOR_STAFF,
     NOT_YOUR_BILL,
 )
 from app.modules.ledger.schemas import (
@@ -40,6 +41,7 @@ from app.modules.ledger.schemas import (
     ExpenseKind,
     FundInEditIn,
     FundInIn,
+    FundNameIn,
     FundOut,
     GiveIn,
     GroceryIn,
@@ -85,7 +87,12 @@ def record_fund_in(
     session: SessionDep,
     clock: ClockDep,
 ) -> SavedEntryOut:
-    """Record money put in a fund, anyone's: 201, or 200 for a retry (B16, B54)."""
+    """Record money put in a fund, anyone's: 201, or 200 for a retry (B16, B54).
+
+    Only the owner or a manager makes a new fund with it (Phase 5, B127).
+    """
+    if data.new_fund is not None and membership.role not in STAFF:
+        raise HTTPException(403, NEW_FUND_FOR_STAFF)
     entry, saved_now = service.record_fund_in(session, membership, data, clock())
     set_response_message(request, "Money put in saved")
     response.status_code = 201 if saved_now else 200
@@ -209,10 +216,13 @@ def record_handover(
 ) -> SavedEntryOut:
     """Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30).
 
-    Only the owner or a manager moves cash between the funds (B31).
+    Only the owner or a manager moves cash between the funds (B31), or into a
+    new one saved with it (Phase 5, B127).
     """
     if data.to_fund_id is not None and membership.role not in STAFF:
         raise HTTPException(403, MOVE_FOR_STAFF)
+    if data.new_fund is not None and membership.role not in STAFF:
+        raise HTTPException(403, NEW_FUND_FOR_STAFF)
     entry, saved_now = service.record_handover(session, membership, data, clock())
     handed_back = data.source == HandoverFrom.GIVEN
     set_response_message(
@@ -419,7 +429,7 @@ def withdraw_entry(
 
 @router.get("/funds")
 def funds(membership: CurrentMemberDep, session: SessionDep) -> list[FundOut]:
-    """The home's funds, grocery first: who has their cash now (B23)."""
+    """The home's open funds, grocery first: who has their cash now (B23)."""
     return service.home_funds(session, membership)
 
 
@@ -432,6 +442,36 @@ def fund_in_out(
 ) -> list[InOutRowOut]:
     """This month's money in and out of a fund, for Home (Phase 5, B121)."""
     return service.in_out(session, membership, fund_id, clock())
+
+
+@router.put("/funds/{fund_id}")
+def rename_fund(
+    request: Request,
+    fund_id: uuid.UUID,
+    data: FundNameIn,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+) -> FundOut:
+    """Rename a fund the home made (Phase 5, B133)."""
+    fund = service.rename_fund(session, membership, fund_id, data)
+    set_response_message(request, "Fund renamed")
+    return fund
+
+
+@router.post("/funds/{fund_id}/close")
+def close_fund(
+    request: Request,
+    response: Response,
+    fund_id: uuid.UUID,
+    membership: OwnerOrManagerDep,
+    session: SessionDep,
+    clock: ClockDep,
+) -> FundOut:
+    """Close a fund the home made, with ৳0 and nothing waiting (Phase 5, B134)."""
+    fund = service.close_fund(session, membership, fund_id, clock())
+    set_response_message(request, "Fund closed")
+    response.status_code = 200
+    return fund
 
 
 @router.put("/funds/{fund_id}/keepers")

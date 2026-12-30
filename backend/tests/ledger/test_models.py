@@ -1,5 +1,5 @@
 import uuid
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -10,6 +10,7 @@ from sqlmodel import Session
 from app.modules.accounts.models import Membership
 from app.modules.bills.models import Bill
 from app.modules.files.models import AttachmentPurpose
+from app.modules.homes.models import Home
 from app.modules.ledger.models import (
     DeleteReason,
     Entry,
@@ -146,6 +147,59 @@ def test_a_home_has_only_one_fund_of_each_kind(session: Session, flat: Flat) -> 
     session.add(Fund(home_id=flat.home_id, kind=FundKind.GROCERY))
 
     with pytest.raises(IntegrityError, match="uq_fund_home_id_kind"):
+        session.flush()
+
+
+def test_two_open_funds_of_a_home_never_share_a_name(
+    session: Session, owner: Membership, flat: Flat
+) -> None:
+    """
+    GIVEN Our Flat closed a fund called "New sofa", and another home has one
+    WHEN  Our Flat makes a "New sofa", then a "NEW SOFA"
+    THEN  the first is saved, and the database refuses the second
+    """
+    other = Home(code="OF-0001", name="Old Fort", first_month=date(2026, 11, 1))
+    session.add(other)
+    session.flush()
+    closed_at = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
+    sofa: dict[str, Any] = {"kind": FundKind.CUSTOM, "name": "New sofa"}
+    session.add(Fund(home_id=flat.home_id, closed_at=closed_at, **sofa))
+    session.add(Fund(home_id=other.id, **sofa))
+    session.add(Fund(home_id=flat.home_id, **sofa))
+    session.flush()
+
+    session.add(Fund(home_id=flat.home_id, kind=FundKind.CUSTOM, name="NEW SOFA"))
+
+    with pytest.raises(IntegrityError, match="uq_fund_open_name"):
+        session.flush()
+
+
+@pytest.mark.parametrize(
+    ("fields", "check"),
+    [
+        ({"kind": FundKind.CUSTOM}, "ck_fund_named"),
+        ({"kind": FundKind.CUSTOM, "name": "  "}, "ck_fund_name"),
+        ({"kind": FundKind.CUSTOM, "name": "x" * 41}, "ck_fund_name"),
+        ({"kind": FundKind.HOME, "name": "Home fund"}, "ck_fund_named"),
+        (
+            {"kind": FundKind.HOME, "closed_at": datetime(2026, 11, 20, tzinfo=UTC)},
+            "ck_fund_closed_at",
+        ),
+    ],
+    ids=["no name", "a blank name", "41 characters", "a named home fund", "closed"],
+)
+def test_only_a_new_fund_has_a_name_and_closes(
+    session: Session, flat: Flat, fields: dict[str, Any], check: str
+) -> None:
+    """
+    GIVEN Our Flat
+    WHEN  a new fund with no name, a blank or a 41-character one is saved, or
+          a home fund with a name or a closing time
+    THEN  the database refuses it
+    """
+    session.add(Fund(home_id=flat.home_id, **fields))
+
+    with pytest.raises(IntegrityError, match=f'"{check}"'):
         session.flush()
 
 

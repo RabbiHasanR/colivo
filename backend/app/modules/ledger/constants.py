@@ -23,8 +23,9 @@ NOT_A_GIVER = "Only a grocery fund holder gives grocery money."
 # Paying a member back from the home fund cash you hold (FR-17).
 REFUND_FOR_STAFF = "Only the owner or a manager refunds a member."
 REFUND_TO_YOURSELF = "You can't refund yourself."
-REFUND_MORE_THAN_HELD = "You can't refund more than the cash you hold of the {fund}."
-# Moving cash between the grocery fund and the home fund (B31).
+# {fund}: as in NOT_A_HOLDER.
+REFUND_MORE_THAN_HELD = "You can't refund more than the cash you hold of {fund}."
+# Moving cash between the funds (B31).
 MOVE_FOR_STAFF = "Only the owner or a manager moves cash between the funds."
 
 # Removing a holder who still holds cash (B32).
@@ -69,8 +70,22 @@ NOT_A_CURSOR = "Can't read more from here. Open the page again."
 # Home's Your entries: my entries rejected or deleted this many days back (B44).
 ENTRY_UPDATES_DAYS = 30
 FUND_NOT_FOUND = "Fund not found."
-# {fund}: "grocery fund" or "home fund".
-NOT_A_HOLDER = "{name} doesn't hold the {fund}."
+# {fund}: "the grocery fund", "the home fund" or a new fund's name.
+NOT_A_HOLDER = "{name} doesn't hold {fund}."
+
+# New funds (Phase 5, B127 to B137).
+
+# A new fund's name: 1 to 40 characters.
+FUND_NAME_MAX = 40
+FUND_NAME_TAKEN = "There's already a fund called {name}."
+NEW_FUND_FOR_STAFF = "Only the owner or a manager makes a new fund."
+STARTING_FUNDS_STAY = "The grocery fund and the home fund can't be renamed or closed."
+FUND_CLOSED = "{name} is closed. It takes no money."
+FUND_HAS_MONEY = (
+    "{name} still has ৳{amount}. Move it to another fund or refund it first."
+)
+FUND_HAS_WAITING = "Money in {name} is still waiting to be confirmed."
+GIVE_FROM_STARTING_FUNDS = "Money is given from the grocery fund or the home fund only."
 
 # Bills, payments, returns and corrections (Phase 5).
 
@@ -78,8 +93,10 @@ NOT_A_HOLDER = "{name} doesn't hold the {fund}."
 TRANSACTION_REF_MAX = 40
 # What money paid into a fund says about itself (B3).
 PURPOSE_NEEDED = "A payment into the home fund needs a purpose."
-METHOD_NEEDED = "A payment into the home fund needs a method."
+METHOD_NEEDED = "A payment into {fund} needs a method."
 NO_PURPOSE = "Money put into the grocery fund has no purpose."
+# A new fund's name says it (B132).
+NAME_SAYS_PURPOSE = "Money put into {name} doesn't say what it is for."
 WORDS_NOT_GENERAL = "Only a general payment has its own words."
 TRANSACTION_WITHOUT_METHOD = "Say how it was paid to give a transaction ID."
 # Paying a bill past what is left of it (B16, B20).

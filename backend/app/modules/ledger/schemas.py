@@ -24,6 +24,7 @@ from app.modules.bills.models import BillClass, StartingBill
 from app.modules.bills.schemas import BillPaidToOut, NewBillIn
 from app.modules.contacts.models import HomeContactKind
 from app.modules.ledger.constants import (
+    FUND_NAME_MAX,
     ITEM_NAME_MAX,
     ITEMS_MAX,
     NOTE_MAX,
@@ -63,6 +64,11 @@ TransactionRef = Annotated[
 ItemName = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=ITEM_NAME_MAX),
+]
+# A new fund's name: 1 to 40 characters, trimmed (Phase 5, B130).
+FundName = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=FUND_NAME_MAX),
 ]
 
 
@@ -108,7 +114,7 @@ class ExpenseFilters:
 class MoveFilters:
     """Funds' filters, any of them none: the fund, who paid or got it (B105)."""
 
-    fund: FundKind | None = None
+    fund: uuid.UUID | None = None
     member_id: uuid.UUID | None = None
 
 
@@ -262,16 +268,33 @@ class FundInFields(BaseModel):
         return self
 
 
+class FundNameIn(BaseModel):
+    """A new fund's name: "New sofa" (Phase 5, B127, B133)."""
+
+    name: FundName
+
+
 class FundInIn(FundInFields):
-    """Money a member put into a fund, received by a holder (FR-68)."""
+    """Money a member put into a fund, received by a holder (FR-68).
+
+    Into one of the home's funds, or a new one saved with it (Phase 5, B127).
+    """
 
     # Made by the client, so a retried save never counts twice (NFR-08).
     id: uuid.UUID
-    fund_id: uuid.UUID
+    fund_id: uuid.UUID | None = None
+    new_fund: FundNameIn | None = None
     # Who gave it, credited with it; none means me.
     member_id: uuid.UUID | None = None
     # Who got it and holds it from now on; none means me.
     holder_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def into_one_fund(self) -> Self:
+        """Refuse money put in no fund, or in two (Phase 5, B127)."""
+        if (self.fund_id is None) == (self.new_fund is None):
+            raise ValueError("Send the fund, or a new fund.")
+        return self
 
 
 class FundInEditIn(FundInFields):
@@ -348,8 +371,10 @@ class HandoverIn(BaseModel):
     # Made by the client, so a retried save never counts twice (NFR-08).
     id: uuid.UUID
     fund_id: uuid.UUID
-    # The other fund, when the owner or a manager moves cash into it.
+    # The other fund, when the owner or a manager moves cash into it, or a new
+    # one saved with it (Phase 5, B127); neither for the same fund.
     to_fund_id: uuid.UUID | None = None
+    new_fund: FundNameIn | None = None
     # Who gets it.
     holder_id: uuid.UUID
     # `from` is a Python keyword.
@@ -367,10 +392,13 @@ class HandoverIn(BaseModel):
             The same handover.
 
         Raises:
-            ValueError: For money given moved, or a move into the same fund.
+            ValueError: For money given moved, a move into the same fund, or
+                one into two funds.
         """
-        if self.to_fund_id is None:
+        if self.to_fund_id is None and self.new_fund is None:
             return self
+        if self.to_fund_id is not None and self.new_fund is not None:
+            raise ValueError("Cash moves into one fund.")
         if self.source != HandoverFrom.HELD:
             raise ValueError("Only cash held moves between the funds.")
         if self.to_fund_id == self.fund_id:
@@ -402,6 +430,15 @@ class MemberRef(BaseModel):
     """A member an entry names."""
 
     id: uuid.UUID
+    name: str
+
+
+class FundRef(BaseModel):
+    """A fund as an answer names it (Phase 5, B131)."""
+
+    id: uuid.UUID
+    kind: FundKind
+    # "Grocery fund", "Home fund" or the new fund's: clients make no names.
     name: str
 
 
@@ -579,9 +616,9 @@ class EntryRowOut(BaseModel):
     # Which cash paid the rest; none when all pocket.
     shared_from: SharedFrom | None
     # Which fund's cash moved; none for groceries all from the pocket.
-    fund: FundKind | None
+    fund: FundRef | None
     # A handover's other fund, which the cash moves into.
-    to_fund: FundKind | None
+    to_fund: FundRef | None
     member: MemberRef
     # Who received money put in.
     holder: MemberRef | None
@@ -741,6 +778,9 @@ class FundTotalsOut(BaseModel):
     spent: Decimal
     # Paid back to members, confirmed: never in what was spent (B71).
     refunded: Decimal
+    # Moved in from other funds less what was moved out to them, confirmed;
+    # below ৳0 when more went out (B137).
+    moved: Decimal
 
 
 class MovesOut(BaseModel):
@@ -849,6 +889,7 @@ class FundOut(BaseModel):
 
     id: uuid.UUID
     kind: FundKind
+    name: str
     keepers: list[MemberRef]
     # All of it now: what its holders hold, and the money with shoppers.
     total: Decimal

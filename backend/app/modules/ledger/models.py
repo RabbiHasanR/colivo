@@ -16,20 +16,28 @@ from sqlalchemy import (
     SmallInteger,
     Text,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlmodel import Field
 
 from app.core.models import AppendOnlyBase, TableBase, check_in, short_text_check
-from app.modules.ledger.constants import ITEM_NAME_MAX, NOTE_MAX, TRANSACTION_REF_MAX
+from app.modules.ledger.constants import (
+    FUND_NAME_MAX,
+    ITEM_NAME_MAX,
+    NOTE_MAX,
+    TRANSACTION_REF_MAX,
+)
 
 
 class FundKind(StrEnum):
-    """Which pot of shared cash: every home has one grocery and one home fund."""
+    """Which pot of shared cash: every home has one grocery and one home fund.
+
+    The owner and managers make the others, with a name (Phase 5, B127).
+    """
 
     GROCERY = "grocery"
     HOME = "home"
-    # Reserved for later phases; never made.
     CUSTOM = "custom"
 
 
@@ -46,10 +54,28 @@ class Fund(TableBase, table=True):
             unique=True,
             postgresql_where=text("kind <> 'custom'"),
         ),
+        # A new fund has a name and closes; the starting two do neither.
+        short_text_check("name", optional=True, max_length=FUND_NAME_MAX),
+        CheckConstraint("(kind = 'custom') = (name IS NOT NULL)", name="named"),
+        CheckConstraint("closed_at IS NULL OR kind = 'custom'", name="closed_at"),
+        # No two open funds of a home share a name, in any letter case.
+        Index(
+            "uq_fund_open_name",
+            "home_id",
+            func.lower(text("name")),
+            unique=True,
+            postgresql_where=text("closed_at IS NULL AND name IS NOT NULL"),
+        ),
     )
 
     home_id: uuid.UUID = Field(foreign_key="home.id")
     kind: FundKind = Field(sa_type=Text)  # pyright: ignore[reportArgumentType]
+    name: str | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # Closed, never deleted: its entries name it.
+    closed_at: datetime | None = Field(
+        default=None,
+        sa_type=DateTime(timezone=True),  # pyright: ignore[reportArgumentType]
+    )
 
 
 class FundKeeper(TableBase, table=True):

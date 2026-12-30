@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, event, text
 from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
@@ -24,6 +24,7 @@ from app.modules.ledger.models import (
     Entry,
     EntryKind,
     EntryStatus,
+    Fund,
     FundKeeper,
     FundKind,
     PaidFor,
@@ -52,6 +53,8 @@ from app.modules.ledger.schemas import (
     FundInCorrectionIn,
     FundInEditIn,
     FundInIn,
+    FundNameIn,
+    FundRef,
     FundTotalsOut,
     GiveIn,
     GroceryCorrectionIn,
@@ -971,6 +974,11 @@ def test_a_keeper_who_is_not_a_current_member_is_refused(
     assert links_of(session, funds.grocery.id) == []
 
 
+def kind_of(fund: FundRef | None) -> FundKind | None:
+    """The kind of the fund an answer names, if it names one."""
+    return fund and fund.kind
+
+
 def money_in(
     receipt: Attachment, funds: Funds, holder: Membership, **changes: Any
 ) -> FundInIn:
@@ -1003,7 +1011,7 @@ def test_money_put_in_waits_for_the_holder_named(
     )
 
     assert (entry.kind, entry.status) == (EntryKind.FUND_IN, EntryStatus.WAITING)
-    assert (entry.fund, entry.holder) == (
+    assert (kind_of(entry.fund), entry.holder) == (
         FundKind.GROCERY,
         MemberRef(id=flat.hijam.id, name="Hijam Shusil"),
     )
@@ -1046,7 +1054,7 @@ def test_a_members_rent_payment_waits_for_the_home_fund_holder_named(
         clock(),
     )
 
-    assert (entry.kind, entry.status, entry.fund) == (
+    assert (entry.kind, entry.status, kind_of(entry.fund)) == (
         EntryKind.FUND_IN,
         EntryStatus.WAITING,
         FundKind.HOME,
@@ -1497,7 +1505,10 @@ def test_groceries_from_the_fund_take_the_buyers_cash_at_once(
         clock(),
     )
 
-    assert (entry.status, entry.fund) == (EntryStatus.WAITING, FundKind.GROCERY)
+    assert (entry.status, kind_of(entry.fund)) == (
+        EntryStatus.WAITING,
+        FundKind.GROCERY,
+    )
     assert (entry.shared_from, entry.shared_part, entry.pocket_part) == (
         SharedFrom.HELD,
         Decimal("450.00"),
@@ -1737,7 +1748,7 @@ def test_a_split_at_the_edges_saves_as_fund_only_or_pocket_only(
         entry.shared_part,
         entry.pocket_part,
         entry.shared_from,
-        entry.fund,
+        kind_of(entry.fund),
     ) == parts
 
 
@@ -2483,7 +2494,10 @@ def test_groceries_from_money_given_take_the_shoppers_given_cash(
         clock(),
     )
 
-    assert (entry.status, entry.fund) == (EntryStatus.WAITING, FundKind.GROCERY)
+    assert (entry.status, kind_of(entry.fund)) == (
+        EntryStatus.WAITING,
+        FundKind.GROCERY,
+    )
     assert (entry.shared_from, entry.shared_part, entry.pocket_part) == (
         SharedFrom.GIVEN,
         Decimal(420),
@@ -3194,7 +3208,7 @@ def test_moving_cash_to_another_holder_of_the_other_fund_waits_for_them(
         clock(),
     )
 
-    assert (entry.status, entry.fund, entry.to_fund) == (
+    assert (entry.status, kind_of(entry.fund), kind_of(entry.to_fund)) == (
         EntryStatus.WAITING,
         FundKind.GROCERY,
         FundKind.HOME,
@@ -3459,7 +3473,12 @@ def test_groceries_from_the_home_fund_take_the_buyers_home_fund_cash(
         clock(),
     )
 
-    assert (entry.status, entry.shared_from, entry.fund, entry.pocket_part) == (
+    assert (
+        entry.status,
+        entry.shared_from,
+        kind_of(entry.fund),
+        entry.pocket_part,
+    ) == (
         EntryStatus.CONFIRMED,
         SharedFrom.HELD,
         FundKind.HOME,
@@ -3492,7 +3511,7 @@ def test_home_fund_and_pocket_use_all_the_home_fund_cash_first(
         clock(),
     )
 
-    assert (entry.shared_part, entry.pocket_part, entry.fund) == (
+    assert (entry.shared_part, entry.pocket_part, kind_of(entry.fund)) == (
         300,
         200,
         FundKind.HOME,
@@ -5207,6 +5226,7 @@ def test_a_save_answers_its_months_totals_for_the_funds_it_changed(
             put_in=Decimal(300),
             spent=Decimal(0),
             refunded=Decimal(0),
+            moved=Decimal(0),
         )
     ]
 
@@ -5750,7 +5770,7 @@ def test_a_bill_paid_from_home_fund_cash_and_pocket_takes_the_shared_part(
         Decimal("450.00"),
         Decimal("600.00"),
     )
-    assert (entry.fund, entry.shared_from) == (FundKind.HOME, SharedFrom.HELD)
+    assert (kind_of(entry.fund), entry.shared_from) == (FundKind.HOME, SharedFrom.HELD)
     assert service.held_cash(session, funds.home.id, flat.hijam.id) == Decimal("400.00")
 
 
@@ -6970,7 +6990,12 @@ def test_a_member_pays_a_bill_from_money_given_and_their_pocket_in_one_entry(
     )
 
     assert (entry.status, entry.waiting_for) == (EntryStatus.WAITING, None)
-    assert (entry.fund, entry.shared_from, entry.shared_part, entry.pocket_part) == (
+    assert (
+        kind_of(entry.fund),
+        entry.shared_from,
+        entry.shared_part,
+        entry.pocket_part,
+    ) == (
         FundKind.HOME,
         SharedFrom.GIVEN,
         Decimal("1500.00"),
@@ -8470,7 +8495,10 @@ def test_money_back_lowers_the_pocket_part_first(
 
     assert (saved.pocket_part, saved.shared_part) == (Decimal(pocket), Decimal(shared))
     if saved.shared_part:
-        assert (saved.shared_from, saved.fund) == (SharedFrom.GIVEN, FundKind.GROCERY)
+        assert (saved.shared_from, kind_of(saved.fund)) == (
+            SharedFrom.GIVEN,
+            FundKind.GROCERY,
+        )
 
 
 @pytest.mark.parametrize(
@@ -10150,7 +10178,7 @@ def test_a_refund_waits_for_the_member_locked_in_the_payers_cash(
     maruf = MemberRef(id=flat.maruf.id, name="Maruf")
     assert (entry.member, entry.waiting_for) == (maruf, maruf)
     assert entry.holder == MemberRef(id=payer.id, name=payer.name)
-    assert (entry.fund, entry.shared_from) == (FundKind.HOME, SharedFrom.HELD)
+    assert (kind_of(entry.fund), entry.shared_from) == (FundKind.HOME, SharedFrom.HELD)
     assert (entry.shared_part, entry.pocket_part) == (2000, 0)
     assert (entry.method, entry.transaction_ref) == (PaymentMethod.BKASH, "8K2Q91")
     [_, home] = service.home_funds(session, flat.rabbi)
@@ -10223,7 +10251,10 @@ def test_a_refund_is_capped_by_the_payers_cash_of_its_fund(
 
     if not refused:
         entry, _ = service.record_refund(session, flat.rabbi, data, clock())
-        assert (entry.fund, entry.amount) == (FundKind.GROCERY, Decimal(amount))
+        assert (kind_of(entry.fund), entry.amount) == (
+            FundKind.GROCERY,
+            Decimal(amount),
+        )
         return
     with pytest.raises(HTTPException) as answer:
         service.record_refund(session, flat.rabbi, data, clock())
@@ -12743,11 +12774,11 @@ def test_a_months_moves_name_everyone_who_paid_or_got_money(
 @pytest.mark.parametrize(
     ("asked", "kept"),
     [
-        ({"fund": FundKind.HOME}, {"rent", "to the home fund", "refund"}),
-        ({"fund": FundKind.GROCERY}, {"put in", "to the home fund", "given"}),
+        ({"fund": "home"}, {"rent", "to the home fund", "refund"}),
+        ({"fund": "grocery"}, {"put in", "to the home fund", "given"}),
         ({"member_id": "Hijam"}, {"refund"}),
         ({"member_id": MARUF}, {"rent", "given"}),
-        ({"fund": FundKind.GROCERY, "member_id": MARUF}, {"given"}),
+        ({"fund": "grocery", "member_id": MARUF}, {"given"}),
     ],
 )
 def test_each_filter_keeps_only_its_moves(
@@ -12791,6 +12822,8 @@ def test_each_filter_keeps_only_its_moves(
     ids = {MARUF: flat.maruf.id, "Hijam": flat.hijam.id}
     if "member_id" in asked:
         asked = asked | {"member_id": ids[asked["member_id"]]}
+    if "fund" in asked:
+        asked = asked | {"fund": getattr(funds, asked["fund"]).id}
 
     moves = service.month_moves(
         session, flat.hijam, NOVEMBER, clock(), MoveFilters(**asked)
@@ -12938,7 +12971,7 @@ def test_a_months_totals_are_the_same_whatever_the_filters(
     holding(session, funds, flat.rabbi, "1000", clock)
     holds_home_fund(session, funds, flat.rabbi, "5000", clock)
     filters = {
-        "the grocery fund": MoveFilters(fund=FundKind.GROCERY),
+        "the grocery fund": MoveFilters(fund=funds.grocery.id),
         "Hijam": MoveFilters(member_id=flat.hijam.id),
     }
 
@@ -13122,3 +13155,789 @@ def test_money_given_says_whether_any_was_spent_since_the_last_give(
     [grocery, _] = service.home_funds(session, flat.maruf)
 
     assert [each.not_spent for each in grocery.with_shoppers] == [not_spent]
+
+
+# New funds (Phase 5, group 21).
+
+
+def for_the_sofa(
+    session: Session, giver: Membership, holder: Membership, **changes: Any
+) -> FundInIn:
+    """৳2,000 ``giver`` put in a new fund, "New sofa", in cash today, received
+    by ``holder``, with changes."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "new_fund": {"name": "New sofa"},
+        "holder_id": holder.id,
+        "occurred_on": TODAY,
+        "amount": Decimal(2000),
+        "receipt_id": a_receipt(session, giver).id,
+        "method": PaymentMethod.CASH,
+    }
+    return FundInIn(**(fields | changes))
+
+
+def new_sofa(session: Session, flat: Flat, clock: MovableClock) -> Fund:
+    """The new fund "New sofa", ৳2,000 of it held by Rabbi (owner)."""
+    data = for_the_sofa(session, flat.rabbi, flat.rabbi)
+    service.record_fund_in(session, flat.rabbi, data, clock())
+    return fund_named(session, "New sofa")
+
+
+def closed_sofa(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> Fund:
+    """New sofa, closed after Rabbi moved its ৳2,000 to the home fund."""
+    sofa = new_sofa(session, flat, clock)
+    moved = handover(
+        sofa.id, flat.rabbi, to_fund_id=funds.home.id, amount=Decimal(2000)
+    )
+    service.record_handover(session, flat.rabbi, moved, clock())
+    service.close_fund(session, flat.rabbi, sofa.id, clock())
+    return sofa
+
+
+def fund_named(session: Session, name: str) -> Fund:
+    """The home's fund called ``name``."""
+    return session.exec(select(Fund).where(Fund.name == name)).one()
+
+
+def funds_and_entries(session: Session) -> tuple[list[str | None], int]:
+    """The names of the new funds, and how many entries there are."""
+    names = session.exec(select(Fund.name).where(Fund.kind == FundKind.CUSTOM)).all()
+    return list(names), len(session.exec(select(Entry.id)).all())
+
+
+def test_money_put_in_makes_a_new_fund_with_it(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Our Flat has a grocery fund and a home fund
+    WHEN  Rabbi (owner) puts ৳2,000 of his in a new fund, "New sofa", in cash
+    THEN  both are saved: he holds ৳2,000 of New sofa, and the answer has the
+          fund as it is now
+    """
+    data = for_the_sofa(session, flat.rabbi, flat.rabbi)
+
+    entry, saved_now = service.record_fund_in(session, flat.rabbi, data, clock())
+
+    sofa = fund_named(session, "New sofa")
+    assert (saved_now, entry.status) == (True, EntryStatus.CONFIRMED)
+    assert entry.fund is not None
+    assert (entry.fund.id, entry.fund.kind, entry.fund.name) == (
+        sofa.id,
+        FundKind.CUSTOM,
+        "New sofa",
+    )
+    assert entry.funds is not None
+    assert [(each.id, each.name, each.total) for each in entry.funds] == [
+        (sofa.id, "New sofa", 2000)
+    ]
+    assert service.held_cash(session, sofa.id, flat.rabbi.id) == 2000
+
+
+def test_cash_handed_into_a_new_fund_makes_it(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳5,000 of the home fund
+    WHEN  he moves ৳3,000 of it to a new fund, "New sofa", which he keeps
+    THEN  he holds ৳2,000 of the home fund and ৳3,000 of New sofa
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    data = handover(
+        funds.home.id, flat.rabbi, new_fund={"name": "New sofa"}, amount=Decimal(3000)
+    )
+
+    entry, _ = service.record_handover(session, flat.rabbi, data, clock())
+
+    sofa = fund_named(session, "New sofa")
+    assert entry.to_fund is not None
+    assert (entry.status, entry.to_fund.id) == (EntryStatus.CONFIRMED, sofa.id)
+    held = [
+        service.held_cash(session, fund.id, flat.rabbi.id)
+        for fund in (funds.home, sofa)
+    ]
+    assert held == [2000, 3000]
+
+
+@pytest.mark.parametrize("refused_for", ["a used receipt", "more cash than he holds"])
+def test_a_refused_save_makes_no_new_fund(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, refused_for: str
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳500 of the home fund, put in with a receipt
+    WHEN  he puts money in a new fund with the same receipt, or hands ৳800
+          of that cash into one
+    THEN  it is refused, 400, and neither the fund nor the entry is saved
+    """
+    receipt = a_receipt(session, flat.rabbi)
+    paid = rent(receipt, funds, flat.rabbi, amount=Decimal(500))
+    service.record_fund_in(session, flat.rabbi, paid, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        if refused_for == "a used receipt":
+            data = for_the_sofa(session, flat.rabbi, flat.rabbi, receipt_id=receipt.id)
+            service.record_fund_in(session, flat.rabbi, data, clock())
+        else:
+            into_new: dict[str, Any] = {"new_fund": {"name": "New sofa"}}
+            moved = handover(funds.home.id, flat.rabbi, amount=Decimal(800), **into_new)
+            service.record_handover(session, flat.rabbi, moved, clock())
+
+    assert refused.value.status_code == 400
+    assert funds_and_entries(session) == ([], 1)
+
+
+def test_a_new_funds_first_money_goes_to_the_owner_or_a_manager(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf is a member; a new fund has no keepers yet
+    WHEN  Rabbi (owner) puts money in a new fund, "New sofa", which Maruf got
+    THEN  it is refused with 400 "Maruf doesn't hold New sofa."
+    """
+    data = for_the_sofa(session, flat.rabbi, flat.maruf)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(session, flat.rabbi, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Maruf doesn't hold New sofa.",
+    )
+
+
+@pytest.mark.parametrize("money", ["put in", "handed over"])
+def test_the_same_save_again_makes_no_second_fund(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, money: str
+) -> None:
+    """
+    GIVEN Rabbi (owner) put money in a new fund, or moved home fund cash into
+          one
+    WHEN  the same save is sent again
+    THEN  it answers with the saved entry; there is one new fund, and no
+          other entry
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    paid = for_the_sofa(session, flat.rabbi, flat.rabbi)
+    moved = handover(funds.home.id, flat.rabbi, new_fund={"name": "New sofa"})
+
+    def save() -> tuple[SavedEntryOut, bool]:
+        if money == "put in":
+            return service.record_fund_in(session, flat.rabbi, paid, clock())
+        return service.record_handover(session, flat.rabbi, moved, clock())
+
+    first, _ = save()
+    again, saved_now = save()
+
+    assert (again.id, saved_now) == (first.id, False)
+    assert funds_and_entries(session) == (["New sofa"], 2)
+
+
+def test_the_same_id_with_another_new_fund_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) put money in a new fund, "New sofa"
+    WHEN  the same id is sent again for a new fund "New fridge"
+    THEN  it is refused, 409, and there is still only New sofa
+    """
+    data = for_the_sofa(session, flat.rabbi, flat.rabbi)
+    service.record_fund_in(session, flat.rabbi, data, clock())
+    other = data.model_copy(update={"new_fund": FundNameIn(name="New fridge")})
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(session, flat.rabbi, other, clock())
+
+    assert refused.value.status_code == 409
+    assert funds_and_entries(session) == (["New sofa"], 1)
+
+
+@pytest.mark.parametrize("saving", ["making", "renaming"])
+@pytest.mark.parametrize("name", ["new SOFA", "home FUND", "Grocery fund"])
+def test_a_funds_name_is_used_once(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    name: str,
+    saving: str,
+) -> None:
+    """
+    GIVEN Our Flat has "New sofa" and "New fridge"
+    WHEN  Rabbi (owner) makes another fund with a name in use, in other
+          letter case or the home fund's or the grocery fund's, or renames
+          New fridge so
+    THEN  it is refused with 409, naming it, and the funds stay as they are
+    """
+    new_sofa(session, flat, clock)
+    fridge = for_the_sofa(
+        session, flat.rabbi, flat.rabbi, new_fund={"name": "New fridge"}
+    )
+    service.record_fund_in(session, flat.rabbi, fridge, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        if saving == "making":
+            data = for_the_sofa(
+                session, flat.rabbi, flat.rabbi, new_fund={"name": name}
+            )
+            service.record_fund_in(session, flat.rabbi, data, clock())
+        else:
+            fund_id = fund_named(session, "New fridge").id
+            service.rename_fund(session, flat.rabbi, fund_id, FundNameIn(name=name))
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        409,
+        f"There's already a fund called {name}.",
+    )
+    assert funds_and_entries(session) == (["New sofa", "New fridge"], 2)
+
+
+@pytest.mark.parametrize(
+    ("move", "rabbis", "hijams"),
+    [("handed over", 1000, 1000), ("moved", 1000, 0), ("refunded", 1000, 0)],
+)
+def test_a_new_funds_cash_is_handed_over_moved_and_refunded(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    move: str,
+    rabbis: int,
+    hijams: int,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of New sofa
+    WHEN  he hands ৳1,000 of it to Hijam (manager), moves it to the grocery
+          fund, or refunds Maruf with it, each confirmed
+    THEN  he holds ৳1,000 of New sofa, and Hijam only what he was handed
+    """
+    sofa = new_sofa(session, flat, clock)
+
+    if move == "refunded":
+        refund = a_refund(
+            session, flat.rabbi, flat.maruf, fund_id=sofa.id, amount=Decimal(1000)
+        )
+        service.record_refund(session, flat.rabbi, refund, clock())
+        confirm(session, flat.maruf, refund.id, clock())
+    else:
+        into: dict[str, Any] = (
+            {"to_fund_id": funds.grocery.id} if move == "moved" else {}
+        )
+        handed = handover(sofa.id, flat.hijam, **into)
+        service.record_handover(session, flat.rabbi, handed, clock())
+        confirm(session, flat.hijam, handed.id, clock())
+
+    held = [
+        service.held_cash(session, sofa.id, who.id) for who in (flat.rabbi, flat.hijam)
+    ]
+    assert held == [rabbis, hijams]
+
+
+def test_a_keeper_who_holds_a_new_funds_cash_cant_be_removed(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps New sofa and holds ৳300 of it
+    WHEN  Rabbi (owner) takes him off its keepers
+    THEN  it is refused with 400 "Maruf still holds ৳300. They hand it over
+          first."
+    """
+    sofa = new_sofa(session, flat, clock)
+    service.set_keepers(session, flat.rabbi, sofa.id, keepers(flat.maruf), clock())
+    handed = handover(sofa.id, flat.maruf, amount=Decimal(300))
+    service.record_handover(session, flat.rabbi, handed, clock())
+    confirm(session, flat.maruf, handed.id, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.set_keepers(session, flat.rabbi, sofa.id, keepers(), clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Maruf still holds ৳300. They hand it over first.",
+    )
+
+
+def test_reading_the_funds_takes_the_same_queries_however_many_there_are(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳5,000 of the home fund
+    WHEN  the home makes 3 more funds, and Maruf reads the funds again
+    THEN  reading all 5 takes as many queries as reading 2
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+
+    def read() -> object:
+        return service.home_funds(session, flat.maruf)
+
+    before = queries_of(session, read)
+    for name in ("New sofa", "New fridge", "Eid"):
+        data = for_the_sofa(session, flat.rabbi, flat.rabbi, new_fund={"name": name})
+        service.record_fund_in(session, flat.rabbi, data, clock())
+
+    assert queries_of(session, read) == before
+    assert len(service.home_funds(session, flat.maruf)) == 5
+
+
+def test_money_put_in_a_new_fund_is_what_its_member_paid(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳2,000 of his in a new fund
+    WHEN  what he paid in November is read
+    THEN  it is ৳2,000, all put in a fund
+    """
+    new_sofa(session, flat, clock)
+
+    paid = service.paid_by(session, flat.rabbi, NOVEMBER)
+
+    assert (paid.total, paid.fund, paid.pocket) == (2000, 2000, 0)
+
+
+@pytest.mark.parametrize(
+    ("said", "refusal"),
+    [
+        (
+            {"paid_for": PaidFor.RENT},
+            "Money put into New sofa doesn't say what it is for.",
+        ),
+        ({"method": None}, "A payment into New sofa needs a method."),
+    ],
+    ids=["a purpose", "no method"],
+)
+def test_money_put_in_a_new_fund_says_only_how_it_was_paid(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    said: dict[str, Any],
+    refusal: str,
+) -> None:
+    """
+    GIVEN Our Flat's new fund, "New sofa"
+    WHEN  Maruf puts money in it for rent, or without saying how he paid
+    THEN  it is refused, 400
+    """
+    sofa = new_sofa(session, flat, clock)
+    into = {"fund_id": sofa.id, "new_fund": None}
+    data = for_the_sofa(session, flat.maruf, flat.rabbi, **(into | said))
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_fund_in(session, flat.maruf, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, refusal)
+
+
+def test_a_renamed_funds_old_entries_show_its_new_name(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳2,000 in "New sofa"
+    WHEN  he renames it "Sofa and table"
+    THEN  the fund and the ৳2,000 say "Sofa and table"
+    """
+    sofa = new_sofa(session, flat, clock)
+
+    renamed = service.rename_fund(
+        session, flat.rabbi, sofa.id, FundNameIn(name="Sofa and table")
+    )
+
+    [entry] = service.month_moves(session, flat.maruf, NOVEMBER, clock()).entries
+    assert entry.fund is not None
+    assert (renamed.name, entry.fund.name) == ("Sofa and table", "Sofa and table")
+
+
+def test_a_fund_with_money_left_cant_close(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of New sofa
+    WHEN  Hijam (manager) closes it
+    THEN  it is refused with 400, saying what is left, and it stays open
+    """
+    sofa = new_sofa(session, flat, clock)
+
+    with pytest.raises(HTTPException) as refused:
+        service.close_fund(session, flat.hijam, sofa.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "New sofa still has ৳2,000. Move it to another fund or refund it first.",
+    )
+    assert session.get_one(Fund, sofa.id).closed_at is None
+
+
+@pytest.mark.parametrize("waiting", ["a payment", "cash of the home fund"])
+def test_a_fund_with_money_on_its_way_in_cant_close(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, waiting: str
+) -> None:
+    """
+    GIVEN New sofa has ৳0; Maruf's ৳500 for it waits for Hijam (manager), or
+          ৳500 Rabbi (owner) moves into it from the home fund does
+    WHEN  Rabbi closes it
+    THEN  it is refused with 400 "Money in New sofa is still waiting to be
+          confirmed."
+    """
+    holds_home_fund(session, funds, flat.rabbi, "500", clock)
+    if waiting == "a payment":
+        paid = for_the_sofa(session, flat.maruf, flat.hijam, amount=Decimal(500))
+        service.record_fund_in(session, flat.maruf, paid, clock())
+    else:
+        moved = handover(
+            funds.home.id,
+            flat.hijam,
+            new_fund={"name": "New sofa"},
+            amount=Decimal(500),
+        )
+        service.record_handover(session, flat.rabbi, moved, clock())
+    sofa = fund_named(session, "New sofa")
+
+    with pytest.raises(HTTPException) as refused:
+        service.close_fund(session, flat.rabbi, sofa.id, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Money in New sofa is still waiting to be confirmed.",
+    )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "put in",
+        "moved in",
+        "corrected",
+        "sent again",
+        "new keepers",
+        "renamed",
+        "closed again",
+    ],
+)
+def test_a_closed_fund_takes_nothing(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, change: str
+) -> None:
+    """
+    GIVEN Rabbi (owner) closed New sofa: its ৳2,000 went to the home fund, and
+          Maruf's ৳500 for it was rejected
+    WHEN  money is put or moved into it, its ৳2,000 is corrected to ৳2,500,
+          Maruf sends his ৳500 again, or it gets keepers, another name or is
+          closed again
+    THEN  each is refused with 400 "New sofa is closed. It takes no money."
+    """
+    sofa = new_sofa(session, flat, clock)
+    put_in = session.exec(select(Entry).where(Entry.fund_id == sofa.id)).one().id
+    into: dict[str, Any] = {"fund_id": sofa.id, "new_fund": None}
+    marufs = for_the_sofa(session, flat.maruf, flat.rabbi, amount=Decimal(500), **into)
+    rejected, _ = service.record_fund_in(session, flat.maruf, marufs, clock())
+    reject(session, flat.rabbi, rejected.id, clock())
+    out = handover(sofa.id, flat.rabbi, to_fund_id=funds.home.id, amount=Decimal(2000))
+    service.record_handover(session, flat.rabbi, out, clock())
+    service.close_fund(session, flat.rabbi, sofa.id, clock())
+    corrected = FundInCorrectionIn(
+        id=uuid.uuid7(),
+        kind="fund_in",
+        occurred_on=TODAY,
+        amount=Decimal(2500),
+        receipt_id=a_receipt(session, flat.rabbi).id,
+        holder_id=flat.rabbi.id,
+        method=PaymentMethod.CASH,
+        reason="Gave 2,500",
+    )
+    again = FundInEditIn(
+        kind="fund_in",
+        occurred_on=TODAY,
+        amount=Decimal(500),
+        receipt_id=a_receipt(session, flat.maruf).id,
+        holder_id=flat.rabbi.id,
+        method=PaymentMethod.CASH,
+    )
+    changes: dict[str, Callable[[], object]] = {
+        "put in": lambda: service.record_fund_in(
+            session,
+            flat.maruf,
+            for_the_sofa(session, flat.maruf, flat.rabbi, **into),
+            clock(),
+        ),
+        "moved in": lambda: service.record_handover(
+            session,
+            flat.rabbi,
+            handover(funds.home.id, flat.rabbi, to_fund_id=sofa.id),
+            clock(),
+        ),
+        "corrected": lambda: service.record_correction(
+            session, flat.rabbi, put_in, corrected, clock()
+        ),
+        "sent again": lambda: service.edit_fund_in(
+            session, flat.maruf, rejected.id, again, clock()
+        ),
+        "new keepers": lambda: service.set_keepers(
+            session, flat.rabbi, sofa.id, keepers(flat.maruf), clock()
+        ),
+        "renamed": lambda: service.rename_fund(
+            session, flat.rabbi, sofa.id, FundNameIn(name="Sofa")
+        ),
+        "closed again": lambda: service.close_fund(
+            session, flat.rabbi, sofa.id, clock()
+        ),
+    }
+
+    with pytest.raises(HTTPException) as refused:
+        changes[change]()
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "New sofa is closed. It takes no money.",
+    )
+
+
+def test_a_closed_funds_entries_still_name_it_and_offer_no_change(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳2,000 in New sofa, moved it to the home fund and
+          closed New sofa; before, Maruf's ৳500 for it was rejected
+    WHEN  each reads his own entry
+    THEN  both say New sofa; Rabbi isn't offered a correction, nor Maruf to
+          send his again
+    """
+    sofa = new_sofa(session, flat, clock)
+    marufs = for_the_sofa(
+        session, flat.maruf, flat.rabbi, fund_id=sofa.id, new_fund=None
+    )
+    service.record_fund_in(session, flat.maruf, marufs, clock())
+    reject(session, flat.rabbi, marufs.id, clock())
+    out = handover(sofa.id, flat.rabbi, to_fund_id=funds.home.id, amount=Decimal(2000))
+    service.record_handover(session, flat.rabbi, out, clock())
+    service.close_fund(session, flat.rabbi, sofa.id, clock())
+    put_in = session.exec(
+        select(Entry.id).where(
+            Entry.member_id == flat.rabbi.id, Entry.kind == EntryKind.FUND_IN
+        )
+    ).one()
+
+    rabbis = service.read_entry(session, flat.rabbi, put_in)
+    his = service.read_entry(session, flat.maruf, marufs.id)
+
+    assert [each.fund and each.fund.name for each in (rabbis, his)] == ["New sofa"] * 2
+    assert (rabbis.can_correct, his.can_edit) == (False, False)
+
+
+def test_closing_a_fund_ends_its_keepers_roles(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf keeps New sofa, which has ৳0
+    WHEN  Rabbi (owner) closes it on 21 November
+    THEN  Maruf stops keeping it that day, kept in history as Rabbi's change
+    """
+    sofa = new_sofa(session, flat, clock)
+    service.set_keepers(session, flat.rabbi, sofa.id, keepers(flat.maruf), clock())
+    out = handover(sofa.id, flat.rabbi, to_fund_id=funds.home.id, amount=Decimal(2000))
+    service.record_handover(session, flat.rabbi, out, clock())
+
+    service.close_fund(session, flat.rabbi, sofa.id, clock())
+
+    [link] = links_of(session, sofa.id)
+    assert (link.membership_id, link.ended_on) == (flat.maruf.id, TODAY)
+    [_, ended] = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity_id == link.id)
+        .order_by(col(ChangeLog.id))
+    ).all()
+    assert (ended.changed_by, ended.new_values) == (
+        flat.rabbi.id,
+        {"ended_on": "2026-11-21"},
+    )
+
+
+def test_a_fund_never_closes_with_a_payment_on_its_way_in(engine: Engine) -> None:
+    """
+    GIVEN a home's fund "New sofa" with ৳0, committed
+    WHEN  the owner closes it on one connection while ৳500 a manager puts in
+          it is being saved on another
+    THEN  the close waits for the payment, then is refused: the fund stays
+          open with its ৳500
+    """
+    now = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
+    with Session(engine) as setup:
+        home = Home(code="RC-0021", name="Race", first_month=date(2026, 11, 1))
+        setup.add(home)
+        setup.flush()
+        owner = new_member(setup, home.id, "Owner", "+8801500000021", Role.OWNER)
+        payer = new_member(setup, home.id, "Payer", "+8801500000022", Role.MANAGER)
+        sofa = Fund(home_id=home.id, kind=FundKind.CUSTOM, name="New sofa")
+        setup.add(sofa)
+        receipt = a_receipt(setup, payer)
+        setup.commit()
+        home_id, owner_id, payer_id = home.id, owner.id, payer.id
+        sofa_id = sofa.id
+        paid = FundInIn(
+            id=uuid.uuid7(),
+            fund_id=sofa_id,
+            occurred_on=now.date(),
+            amount=Decimal(500),
+            receipt_id=receipt.id,
+            method=PaymentMethod.CASH,
+        )
+    outcomes: list[str] = []
+
+    def close() -> None:
+        with Session(engine) as own:
+            closer = own.get_one(Membership, owner_id)
+            try:
+                service.close_fund(own, closer, sofa_id, now)
+                outcomes.append("closed")
+            except HTTPException as refused:
+                outcomes.append(str(refused.detail))
+
+    closing = threading.Thread(target=close)
+
+    def close_meanwhile(_: object) -> None:
+        # The payment is checked, not written: the close runs now if it can.
+        closing.start()
+        closing.join(timeout=0.5)
+
+    try:
+        with Session(engine) as own:
+            payer = own.get_one(Membership, payer_id)
+            event.listen(own, "before_commit", close_meanwhile)
+            service.record_fund_in(own, payer, paid, now)
+        closing.join()
+
+        assert outcomes == [
+            "New sofa still has ৳500. Move it to another fund or refund it first."
+        ]
+        with Session(engine) as check:
+            assert check.get_one(Fund, sofa_id).closed_at is None
+            assert service.held_cash(check, sofa_id, payer_id) == 500
+    finally:
+        with engine.begin() as cleanup:
+            for table in (
+                "change_log",
+                "entry",
+                "attachment",
+                "fund",
+                "membership_period",
+                "membership",
+            ):
+                cleanup.execute(
+                    text(f"DELETE FROM {table} WHERE home_id = :home"),
+                    {"home": home_id},
+                )
+            cleanup.execute(
+                text("DELETE FROM person WHERE phone LIKE '+880150000002%'")
+            )
+            cleanup.execute(
+                text("DELETE FROM home WHERE id = :home"), {"home": home_id}
+            )
+
+
+def test_money_isnt_given_from_a_new_fund(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of New sofa
+    WHEN  he gives Maruf ৳500 of it
+    THEN  it is refused with 400, and he still holds ৳2,000
+    """
+    sofa = new_sofa(session, flat, clock)
+    data = give(funds, flat.maruf, fund_id=sofa.id)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_give(session, flat.rabbi, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Money is given from the grocery fund or the home fund only.",
+    )
+    assert service.held_cash(session, sofa.id, flat.rabbi.id) == 2000
+
+
+@pytest.mark.parametrize(
+    ("change", "action", "old", "new"),
+    [
+        ("made", ChangeAction.CREATE, None, {"name": "New sofa"}),
+        ("renamed", ChangeAction.UPDATE, {"name": "New sofa"}, {"name": "Sofa"}),
+        (
+            "closed",
+            ChangeAction.UPDATE,
+            {"closed_at": None},
+            {"closed_at": "2026-11-21T04:00:00+00:00"},
+        ),
+    ],
+)
+def test_a_funds_changes_are_kept_in_history(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    change: str,
+    action: ChangeAction,
+    old: dict[str, Any] | None,
+    new: dict[str, Any],
+) -> None:
+    """
+    GIVEN Our Flat's owner, Rabbi, and Hijam, a manager
+    WHEN  Rabbi makes New sofa, then Hijam renames or closes it
+    THEN  history keeps who did it, and the old and new values
+    """
+    sofa = (
+        closed_sofa(session, flat, funds, clock)
+        if change == "closed"
+        else new_sofa(session, flat, clock)
+    )
+    if change == "renamed":
+        service.rename_fund(session, flat.hijam, sofa.id, FundNameIn(name="Sofa"))
+
+    kept = session.exec(
+        select(ChangeLog)
+        .where(ChangeLog.entity == ChangeEntity.FUND, ChangeLog.entity_id == sofa.id)
+        .order_by(col(ChangeLog.id))
+    ).all()
+
+    who = flat.hijam if change == "renamed" else flat.rabbi
+    last = kept[-1]
+    assert (last.changed_by, last.action, last.old_values, last.new_values) == (
+        who.id,
+        action,
+        old,
+        new,
+    )
+    assert last.created_at is not None
+
+
+def test_a_month_says_what_was_moved_between_funds(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳5,000 of the home fund. In November he moved
+          ৳3,000 of it to a new fund, and ৳500 of that back. ৳200 more he
+          moves there waits for Hijam (manager), as does ৳100 of the home
+          fund he hands him
+    WHEN  November's moves are read
+    THEN  the home fund moved out ৳2,500, New sofa's ৳2,500 and the grocery
+          fund's ৳0; nothing was put in New sofa
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    into = handover(
+        funds.home.id, flat.rabbi, new_fund={"name": "New sofa"}, amount=Decimal(3000)
+    )
+    service.record_handover(session, flat.rabbi, into, clock())
+    sofa = fund_named(session, "New sofa")
+    for fund, holder, amount, changes in (
+        (sofa, flat.rabbi, 500, {"to_fund_id": funds.home.id}),
+        (funds.home, flat.hijam, 200, {"to_fund_id": sofa.id}),
+        (funds.home, flat.hijam, 100, {}),
+    ):
+        handed = handover(fund.id, holder, amount=Decimal(amount), **changes)
+        service.record_handover(session, flat.rabbi, handed, clock())
+
+    totals = service.month_moves(session, flat.maruf, NOVEMBER, clock()).totals
+
+    assert totals is not None
+    assert [(each.fund_id, each.put_in, each.moved) for each in totals] == [
+        (funds.grocery.id, 0, 0),
+        (funds.home.id, 5000, -2500),
+        (sofa.id, 0, 2500),
+    ]

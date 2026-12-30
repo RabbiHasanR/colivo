@@ -1645,7 +1645,7 @@ def test_rent_paid_into_the_home_fund_answers_201_with_its_purpose_and_method(
 
     assert response.status_code == 201, response.text
     entry = response.json()["data"]
-    assert (entry["status"], entry["fund"]) == ("waiting", "home")
+    assert (entry["status"], entry["fund"]["kind"]) == ("waiting", "home")
     assert (entry["paid_for"], entry["method"], entry["transaction_ref"]) == (
         "rent",
         "bkash",
@@ -1999,7 +1999,7 @@ def test_a_members_money_put_in_answers_201_waiting_and_his_to_withdraw(
     body = response.json()
     assert (response.status_code, body["message"]) == (201, "Money put in saved")
     entry = body["data"]
-    assert (entry["kind"], entry["status"], entry["fund"]) == (
+    assert (entry["kind"], entry["status"], entry["fund"]["kind"]) == (
         "fund_in",
         "waiting",
         "grocery",
@@ -2235,7 +2235,7 @@ def test_groceries_from_the_fund_answer_201_with_the_funds_share(
     assert response.status_code == 201, response.text
     entry = response.json()["data"]
     assert (
-        entry["fund"],
+        entry["fund"]["kind"],
         entry["shared_from"],
         entry["shared_part"],
         entry["pocket_part"],
@@ -2386,7 +2386,7 @@ def test_a_keepers_give_answers_201_waiting(
     body = response.json()
     assert (response.status_code, body["message"]) == (201, "Money given")
     entry = body["data"]
-    assert (entry["kind"], entry["status"], entry["fund"]) == (
+    assert (entry["kind"], entry["status"], entry["fund"]["kind"]) == (
         "give",
         "waiting",
         "grocery",
@@ -2527,7 +2527,7 @@ def test_groceries_from_money_given_answer_201_with_its_share(
     assert response.status_code == 201, response.text
     entry = response.json()["data"]
     assert (
-        entry["fund"],
+        entry["fund"]["kind"],
         entry["shared_from"],
         entry["shared_part"],
         entry["pocket_part"],
@@ -2729,7 +2729,7 @@ def test_a_handover_answers_201_waiting_for_its_receiver(
         entry["kind"],
         entry["status"],
         entry["shared_from"],
-        entry["fund"],
+        entry["fund"]["kind"],
         entry["to_fund"],
         entry["receipt_id"],
     ) == ("handover", "waiting", "held", "grocery", None, str(photo.id))
@@ -2870,7 +2870,7 @@ def test_the_owner_moving_cash_to_himself_answers_201_confirmed(
 
     assert response.status_code == 201, response.text
     entry = response.json()["data"]
-    assert (entry["status"], entry["fund"], entry["to_fund"]) == (
+    assert (entry["status"], entry["fund"]["kind"], entry["to_fund"]["kind"]) == (
         "confirmed",
         "grocery",
         "home",
@@ -3112,7 +3112,7 @@ def test_groceries_from_the_home_fund_answer_201_from_the_home_fund(
 
     assert response.status_code == 201, response.text
     entry = response.json()["data"]
-    assert (entry["status"], entry["fund"], entry["shared_from"]) == (
+    assert (entry["status"], entry["fund"]["kind"], entry["shared_from"]) == (
         "confirmed",
         "home",
         "held",
@@ -4627,7 +4627,7 @@ def test_a_members_bill_paid_from_money_given_answers_201_waiting(
     assert response.status_code == 201, response.text
     paid = response.json()["data"]
     assert (paid["status"], paid["waiting_for"]) == ("waiting", None)
-    assert (paid["fund"], paid["shared_from"], paid["shared_part"]) == (
+    assert (paid["fund"]["kind"], paid["shared_from"], paid["shared_part"]) == (
         "home",
         "given",
         "1000.00",
@@ -6109,7 +6109,7 @@ def test_moves_are_asked_for_by_fund(
     """
     GIVEN Rabbi (owner) put ৳3,000 in the home fund
     WHEN  Maruf asks for the home fund's moves, the grocery fund's, then
-          those of a fund the home doesn't have
+          those of "savings", which is no fund's id
     THEN  he gets the ৳3,000, nothing, then 422
     """
     holds_home_fund(session, funds, flat.rabbi, "3000", clock)
@@ -6117,7 +6117,7 @@ def test_moves_are_asked_for_by_fund(
 
     home, grocery, savings = (
         client.get("/api/v1/entries/moves", params={"fund": fund})
-        for fund in ("home", "grocery", "savings")
+        for fund in (str(funds.home.id), str(funds.grocery.id), "savings")
     )
 
     assert [each["amount"] for each in home.json()["data"]["entries"]] == ["3000.00"]
@@ -6302,6 +6302,7 @@ def test_funds_say_the_cash_now_and_the_moves_say_what_the_month_came_to(
         {
             "id": str(funds.grocery.id),
             "kind": "grocery",
+            "name": "Grocery fund",
             "keepers": [],
             "total": "2700.00",
             "with_shoppers_total": "200.00",
@@ -6327,6 +6328,7 @@ def test_funds_say_the_cash_now_and_the_moves_say_what_the_month_came_to(
         {
             "id": str(funds.home.id),
             "kind": "home",
+            "name": "Home fund",
             "keepers": [],
             "total": "3000.00",
             "with_shoppers_total": "0.00",
@@ -6346,6 +6348,7 @@ def test_funds_say_the_cash_now_and_the_moves_say_what_the_month_came_to(
             "put_in": put_in,
             "spent": spent,
             "refunded": refunded,
+            "moved": "0.00",
         }
 
     in_november = [
@@ -6480,3 +6483,351 @@ def test_a_waiting_correction_in_the_funds_says_the_amount_it_replaces(
     [waiting] = grocery["waiting"]
     assert set(waiting) == ROW_FIELDS | {"previous_amount"}
     assert (waiting["amount"], waiting["previous_amount"]) == ("1200.00", "1000.00")
+
+
+# New funds (Phase 5, group 21).
+
+
+def new_fund_body(
+    session: Session, giver: Membership, holder: Membership, **changes: Any
+) -> dict[str, Any]:
+    """৳2,000 ``giver`` put in a new fund, "New sofa", in cash today, received by
+    ``holder``, with a ready receipt and any field changed."""
+    receipt = a_file(session, giver, purpose=AttachmentPurpose.RECEIPT)
+    return {
+        "id": str(uuid.uuid7()),
+        "new_fund": {"name": "New sofa"},
+        "holder_id": str(holder.id),
+        "occurred_on": TODAY.isoformat(),
+        "amount": "2000.00",
+        "method": "cash",
+        "receipt_id": str(receipt.id),
+    } | changes
+
+
+def a_new_fund(session: Session, flat: Flat, name: str = "New sofa") -> Fund:
+    """Our Flat's fund called ``name``, with ৳0, saved straight in the database."""
+    fund = Fund(home_id=flat.home_id, kind=FundKind.CUSTOM, name=name)
+    session.add(fund)
+    session.flush()
+    return fund
+
+
+def test_a_new_fund_is_made_with_its_money_moved_and_closed(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) puts ৳2,000 in and makes "New sofa" with it; Maruf
+          (member) puts ৳500 in it, and Rabbi confirms it
+    WHEN  Rabbi moves the ৳2,500 to the home fund and closes New sofa
+    THEN  the funds are the grocery fund and the home fund, with ৳2,500, and
+          the moves still name New sofa
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    made = client.post(
+        "/api/v1/entries/fund-in",
+        json=new_fund_body(session, flat.rabbi, flat.rabbi),
+    )
+    assert made.status_code == 201, made.text
+    sofa = made.json()["data"]["fund"]
+    assert (sofa["kind"], sofa["name"]) == ("custom", "New sofa")
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = new_fund_body(session, flat.maruf, flat.rabbi, amount="500.00")
+    del body["new_fund"]
+    marufs = client.post("/api/v1/entries/fund-in", json=body | {"fund_id": sofa["id"]})
+    assert marufs.json()["data"]["status"] == "waiting", marufs.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    confirm(client, body["id"])
+
+    moved = client.post(
+        "/api/v1/entries/handover",
+        json=handover_body(
+            funds.grocery,
+            flat.rabbi,
+            fund_id=sofa["id"],
+            to_fund_id=str(funds.home.id),
+            amount="2500.00",
+        ),
+    )
+    closed = client.post(f"/api/v1/funds/{sofa['id']}/close")
+
+    assert moved.status_code == 201, moved.text
+    assert closed.status_code == 200, closed.text
+    now = client.get("/api/v1/funds").json()["data"]
+    assert [(each["name"], each["total"]) for each in now] == [
+        ("Grocery fund", "0.00"),
+        ("Home fund", "2500.00"),
+    ]
+    moves = client.get("/api/v1/entries/moves").json()["data"]["entries"]
+    assert [each["fund"]["name"] for each in moves] == ["New sofa"] * 3
+
+
+@pytest.mark.parametrize(
+    ("path", "names"),
+    [
+        ("fund-in", ["fund_id", "new_fund"]),
+        ("fund-in", []),
+        ("handover", ["to_fund_id", "new_fund"]),
+    ],
+    ids=["put in two", "put in none", "moved into two"],
+)
+def test_money_goes_into_one_fund_or_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    path: str,
+    names: list[str],
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳2,000 of the home fund
+    WHEN  he puts money in both a fund and a new one, or in neither, or moves
+          cash into both
+    THEN  it answers 422, and nothing more is saved
+    """
+    holds_home_fund(session, funds, flat.rabbi, "2000", clock)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    body = (
+        new_fund_body(session, flat.rabbi, flat.rabbi)
+        if path == "fund-in"
+        else handover_body(funds.home, flat.rabbi, amount="500.00")
+    )
+    body.pop("new_fund", None)
+    into = {
+        "fund_id": str(funds.grocery.id),
+        "to_fund_id": str(funds.grocery.id),
+        "new_fund": {"name": "New sofa"},
+    }
+
+    response = client.post(
+        f"/api/v1/entries/{path}", json=body | {name: into[name] for name in names}
+    )
+
+    assert response.status_code == 422, response.text
+    assert len(session.exec(select(Entry)).all()) == 1
+    assert len(session.exec(select(Fund)).all()) == 2
+
+
+@pytest.mark.parametrize("keeper", [False, True], ids=["a member", "a keeper"])
+@pytest.mark.parametrize("change", ["put in", "handed over", "renamed", "closed"])
+def test_only_the_owner_or_a_manager_makes_and_changes_a_fund(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    change: str,
+    keeper: bool,
+) -> None:
+    """
+    GIVEN Maruf is a member, or keeps the home fund and "Eid" too
+    WHEN  he makes a new fund with money put in or handed over, or renames or
+          closes Eid
+    THEN  it answers 403, and nothing is saved
+    """
+    eid = a_new_fund(session, flat, "Eid")
+    if keeper:
+        for fund in (funds.home, eid):
+            session.add(
+                FundKeeper(
+                    home_id=flat.home_id,
+                    fund_id=fund.id,
+                    membership_id=flat.maruf.id,
+                    started_on=TODAY,
+                )
+            )
+        session.flush()
+    log_in_member(client, redis_client, clock, flat.maruf)
+    new_fund = {"name": "New sofa"}
+
+    if change == "put in":
+        body = new_fund_body(session, flat.maruf, flat.rabbi)
+        response = client.post("/api/v1/entries/fund-in", json=body)
+    elif change == "handed over":
+        body = handover_body(funds.home, flat.rabbi, new_fund=new_fund)
+        response = client.post("/api/v1/entries/handover", json=body)
+    elif change == "renamed":
+        response = client.put(f"/api/v1/funds/{eid.id}", json=new_fund)
+    else:
+        response = client.post(f"/api/v1/funds/{eid.id}/close")
+
+    assert response.status_code == 403, response.text
+    if change in ("put in", "handed over"):
+        assert response.json()["message"] == (
+            "Only the owner or a manager makes a new fund."
+        )
+    assert session.exec(select(Entry)).all() == []
+    [new] = session.exec(select(Fund).where(Fund.kind == FundKind.CUSTOM)).all()
+    assert (new.name, new.closed_at) == ("Eid", None)
+
+
+@pytest.mark.parametrize("name", ["  ", "x" * 41], ids=["blank", "41 characters"])
+def test_a_funds_name_of_no_or_41_characters_answers_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    name: str,
+) -> None:
+    """
+    GIVEN Our Flat's fund "New sofa"
+    WHEN  Hijam (manager) renames it to spaces, or to 41 characters
+    THEN  it answers 422, and it keeps its name
+    """
+    sofa = a_new_fund(session, flat)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.put(f"/api/v1/funds/{sofa.id}", json={"name": name})
+
+    assert response.status_code == 422, response.text
+    session.refresh(sofa)
+    assert sofa.name == "New sofa"
+
+
+def test_funds_list_the_new_ones_last_a_to_z(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Our Flat made "New sofa", then "eid", then "Fridge"
+    WHEN  Maruf (member) reads the funds
+    THEN  the grocery fund and the home fund come first, then the new ones A
+          to Z in any letter case, each with its name
+    """
+    for name in ("New sofa", "eid", "Fridge"):
+        a_new_fund(session, flat, name)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    response = client.get("/api/v1/funds")
+
+    assert [each["name"] for each in response.json()["data"]] == [
+        "Grocery fund",
+        "Home fund",
+        "eid",
+        "Fridge",
+        "New sofa",
+    ]
+
+
+def test_a_new_funds_moves_are_asked_for_by_its_id(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Rabbi (owner) put ৳5,000 in the home fund, moved ৳3,000 of it to a
+          new fund and ৳500 of that back; Karim lives in "Old Fort", which has
+          its own home fund
+    WHEN  Maruf asks for the moves of New sofa, then of Old Fort's home fund
+    THEN  he gets the ৳500 out and the ৳3,000 in; then none
+    """
+    holds_home_fund(session, funds, flat.rabbi, "5000", clock)
+    sofa = a_new_fund(session, flat)
+    for amount, fund, to_fund in (
+        ("3000", funds.home, sofa),
+        ("500", sofa, funds.home),
+    ):
+        body = handover_body(
+            fund, flat.rabbi, to_fund_id=str(to_fund.id), amount=amount
+        )
+        handed = HandoverIn.model_validate(body)
+        ledger.record_handover(session, flat.rabbi, handed, clock())
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    old_forts = ledger.fund_by_kind(session, karim.home_id, FundKind.HOME)
+    log_in_member(client, redis_client, clock, flat.maruf)
+
+    sofas, others = (
+        client.get("/api/v1/entries/moves", params={"fund": str(fund.id)})
+        for fund in (sofa, old_forts)
+    )
+
+    amounts = [each["amount"] for each in sofas.json()["data"]["entries"]]
+    assert sorted(amounts) == ["3000.00", "500.00"]
+    assert others.json()["data"]["entries"] == []
+
+
+@pytest.mark.parametrize("change", ["renamed", "closed"])
+@pytest.mark.parametrize(
+    ("which", "status"), [("grocery", 400), ("home", 400), ("another home's", 404)]
+)
+def test_the_starting_funds_and_another_homes_stay_as_they_are(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    which: str,
+    status: int,
+    change: str,
+) -> None:
+    """
+    GIVEN "Old Fort" has a fund called "Roof"
+    WHEN  Rabbi (owner of Our Flat) renames or closes his grocery fund, his
+          home fund or Old Fort's Roof
+    THEN  his own answer 400, saying why, and Old Fort's 404
+    """
+    karim = member_of_old_fort(session)
+    roof = Fund(home_id=karim.home_id, kind=FundKind.CUSTOM, name="Roof")
+    session.add(roof)
+    session.flush()
+    chosen = {"grocery": funds.grocery, "home": funds.home}.get(which, roof)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    path = f"/api/v1/funds/{chosen.id}"
+    response = (
+        client.put(path, json={"name": "Ours"})
+        if change == "renamed"
+        else client.post(f"{path}/close")
+    )
+
+    message = {
+        400: "The grocery fund and the home fund can't be renamed or closed.",
+        404: "Fund not found.",
+    }[status]
+    assert (response.status_code, response.json()["message"]) == (status, message)
+
+
+def test_a_closed_fund_leaves_the_funds(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN "New sofa", which has ৳0
+    WHEN  Hijam (manager) sends POST /api/v1/funds/{id}/close
+    THEN  it answers 200 "Fund closed" with the fund, and GET /funds has only
+          the grocery fund and the home fund
+    """
+    sofa = a_new_fund(session, flat)
+    log_in_member(client, redis_client, clock, flat.hijam)
+
+    response = client.post(f"/api/v1/funds/{sofa.id}/close")
+
+    body = response.json()
+    assert (response.status_code, body["message"]) == (200, "Fund closed")
+    assert body["data"]["id"] == str(sofa.id)
+    left = client.get("/api/v1/funds").json()["data"]
+    assert [each["kind"] for each in left] == ["grocery", "home"]
