@@ -244,6 +244,8 @@ export const schemas = [
     waiting_for: true,
     can_confirm: true,
     can_withdraw: true,
+    // Every part of an expense paid by several people (Phase 5, group 25).
+    split: true,
     // What its month spent, in the answer of a save that changed it (Phase 5,
     // group 10), and what it still has to pay, after a bill paid (group 15).
     spent: true,

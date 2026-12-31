@@ -2481,6 +2481,8 @@ export interface components {
             due_on?: string | null;
             /** Note */
             note?: string | null;
+            /** Parts */
+            parts?: null;
         };
         /**
          * BillOut
@@ -2585,7 +2587,9 @@ export interface components {
         };
         /**
          * BillPaymentEditIn
-         * @description A bill paid as edited: its payer and its bill never change (B28).
+         * @description A bill paid as edited: its bill never changes (B28).
+         *
+         *     Nor does its payer with no parts; with them, whoever they name (B165).
          */
         BillPaymentEditIn: {
             /** Paid To Contact Id */
@@ -2595,6 +2599,7 @@ export interface components {
             amount?: number | string | null;
             /** Lines */
             lines?: components["schemas"]["LineIn"][] | null;
+            /** @default pocket */
             paid_from: components["schemas"]["PaidFrom"];
             /** Fund Id */
             fund_id?: string | null;
@@ -2617,6 +2622,8 @@ export interface components {
              * Format: uuid
              */
             receipt_id: string;
+            /** Parts */
+            parts?: components["schemas"]["PartIn"][] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -2637,6 +2644,7 @@ export interface components {
             amount?: number | string | null;
             /** Lines */
             lines?: components["schemas"]["LineIn"][] | null;
+            /** @default pocket */
             paid_from: components["schemas"]["PaidFrom"];
             /** Fund Id */
             fund_id?: string | null;
@@ -2659,6 +2667,8 @@ export interface components {
              * Format: uuid
              */
             receipt_id: string;
+            /** Parts */
+            parts?: components["schemas"]["PartIn"][] | null;
             /**
              * Id
              * Format: uuid
@@ -2753,9 +2763,9 @@ export interface components {
         ChangeOut: {
             field: components["schemas"]["EntryField"];
             /** Old */
-            old: string | components["schemas"]["LineOut"][] | components["schemas"]["PaidFromOut"] | null;
+            old: string | components["schemas"]["LineOut"][] | components["schemas"]["PartPaidOut"][] | components["schemas"]["PaidFromOut"] | null;
             /** New */
-            new: string | components["schemas"]["LineOut"][] | components["schemas"]["PaidFromOut"] | null;
+            new: string | components["schemas"]["LineOut"][] | components["schemas"]["PartPaidOut"][] | components["schemas"]["PaidFromOut"] | null;
         };
         /**
          * ChangeRequestIn
@@ -3221,7 +3231,7 @@ export interface components {
          * @description A field an edit changes: of groceries, money put in or a bill (B41, B8, B18).
          * @enum {string}
          */
-        EntryField: "occurred_on" | "amount" | "items" | "lines" | "receipt" | "paid_from" | "shared_part" | "paid_for" | "method" | "transaction_ref" | "holder" | "paid_to" | "bill_category" | "due_on" | "note";
+        EntryField: "occurred_on" | "amount" | "items" | "lines" | "receipt" | "paid_from" | "shared_part" | "parts" | "paid_for" | "method" | "transaction_ref" | "holder" | "paid_to" | "bill_category" | "due_on" | "note";
         /**
          * EntryKind
          * @description What an entry records.
@@ -3286,6 +3296,7 @@ export interface components {
             /** Can Withdraw */
             can_withdraw: boolean;
             pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            split?: components["schemas"]["SplitOut"] | null;
             /** Previous Amount */
             previous_amount?: string | null;
             /** Shared Part */
@@ -3407,6 +3418,7 @@ export interface components {
             /** Can Withdraw */
             can_withdraw: boolean;
             pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            split?: components["schemas"]["SplitOut"] | null;
         };
         /**
          * EntryStatus
@@ -3806,7 +3818,9 @@ export interface components {
         };
         /**
          * GroceryEditIn
-         * @description Waiting groceries as edited: the buyer never changes (B41, FR-103).
+         * @description Waiting groceries as edited (B41, FR-103).
+         *
+         *     With no parts the buyer stays; with them, whoever they name (Phase 5, B165).
          */
         GroceryEditIn: {
             /** Paid To Contact Id */
@@ -3816,6 +3830,7 @@ export interface components {
             amount?: number | string | null;
             /** Lines */
             lines?: components["schemas"]["LineIn"][] | null;
+            /** @default pocket */
             paid_from: components["schemas"]["PaidFrom"];
             /** Fund Id */
             fund_id?: string | null;
@@ -3838,6 +3853,8 @@ export interface components {
              * Format: uuid
              */
             receipt_id: string;
+            /** Parts */
+            parts?: components["schemas"]["PartIn"][] | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -3858,6 +3875,7 @@ export interface components {
             amount?: number | string | null;
             /** Lines */
             lines?: components["schemas"]["LineIn"][] | null;
+            /** @default pocket */
             paid_from: components["schemas"]["PaidFrom"];
             /** Fund Id */
             fund_id?: string | null;
@@ -3880,6 +3898,8 @@ export interface components {
              * Format: uuid
              */
             receipt_id: string;
+            /** Parts */
+            parts?: components["schemas"]["PartIn"][] | null;
             /**
              * Id
              * Format: uuid
@@ -5032,6 +5052,94 @@ export interface components {
             name: string;
         };
         /**
+         * PartCorrectionIn
+         * @description A correction of one part of an expense in parts (Phase 5, B169).
+         *
+         *     The date, the name, the items, Paid to and the bill are the whole expense's.
+         */
+        PartCorrectionIn: {
+            /** Paid To Contact Id */
+            paid_to_contact_id?: string | null;
+            new_paid_to?: components["schemas"]["NewPaidToIn"] | null;
+            /** Amount */
+            amount?: number | string | null;
+            /** Lines */
+            lines?: components["schemas"]["LineIn"][] | null;
+            paid_from: components["schemas"]["PaidFrom"];
+            /** Fund Id */
+            fund_id?: string | null;
+            /**
+             * With Pocket
+             * @default false
+             */
+            with_pocket: boolean;
+            /** Shared Part */
+            shared_part?: number | string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "part";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * PartIn
+         * @description What one person paid of an expense, from one place (Phase 5, B157).
+         */
+        PartIn: {
+            /** Member Id */
+            member_id?: string | null;
+            paid_from: components["schemas"]["PaidFrom"];
+            /** Fund Id */
+            fund_id?: string | null;
+            /** Amount */
+            amount: number | string;
+        };
+        /**
+         * PartOut
+         * @description One part of an expense paid by several people (Phase 5, B167).
+         */
+        PartOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            member: components["schemas"]["MemberRef"];
+            /** Amount */
+            amount: string;
+            /** Pocket Part */
+            pocket_part: string;
+            shared_from: components["schemas"]["SharedFrom"] | null;
+            fund: components["schemas"]["FundRef"] | null;
+            /** Money Back */
+            money_back: string;
+            pending_correction: components["schemas"]["PendingCorrectionOut"] | null;
+        };
+        /**
+         * PartPaidOut
+         * @description One part of an expense, before or after a change (Phase 5, B165).
+         */
+        PartPaidOut: {
+            /** Member */
+            member: string;
+            paid_from: components["schemas"]["PaidFrom"];
+            fund: components["schemas"]["FundRef"] | null;
+            /** Amount */
+            amount: string;
+        };
+        /**
          * PayeeOut
          * @description Whom an expense can be paid to: only what a drop-down shows (B107).
          */
@@ -5580,6 +5688,7 @@ export interface components {
             /** Can Withdraw */
             can_withdraw: boolean;
             pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            split?: components["schemas"]["SplitOut"] | null;
             /** Previous Amount */
             previous_amount?: string | null;
             /** Shared Part */
@@ -5820,6 +5929,18 @@ export interface components {
             groceries: string;
             /** Bills */
             bills: string;
+        };
+        /**
+         * SplitOut
+         * @description An expense paid by several people, all of it (Phase 5, B167, B168).
+         */
+        SplitOut: {
+            /** Amount */
+            amount: string;
+            /** Kept */
+            kept: string;
+            /** Parts */
+            parts: components["schemas"]["PartOut"][];
         };
         /** StandardResponse[AwayChangedOut] */
         StandardResponse_AwayChangedOut_: {
@@ -6772,6 +6893,7 @@ export interface components {
             /** Can Withdraw */
             can_withdraw: boolean;
             pending_correction?: components["schemas"]["PendingCorrectionOut"] | null;
+            split?: components["schemas"]["SplitOut"] | null;
             /** Previous Amount */
             previous_amount?: string | null;
         };
@@ -10019,7 +10141,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GroceryCorrectionIn"] | components["schemas"]["FundInCorrectionIn"] | components["schemas"]["BillCorrectionIn"];
+                "application/json": components["schemas"]["GroceryCorrectionIn"] | components["schemas"]["FundInCorrectionIn"] | components["schemas"]["BillCorrectionIn"] | components["schemas"]["PartCorrectionIn"];
             };
         };
         responses: {

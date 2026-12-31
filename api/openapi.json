@@ -5739,6 +5739,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/BillCorrectionIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PartCorrectionIn"
                   }
                 ],
                 "discriminator": {
@@ -5746,7 +5749,8 @@
                   "mapping": {
                     "grocery": "#/components/schemas/GroceryCorrectionIn",
                     "fund_in": "#/components/schemas/FundInCorrectionIn",
-                    "bill": "#/components/schemas/BillCorrectionIn"
+                    "bill": "#/components/schemas/BillCorrectionIn",
+                    "part": "#/components/schemas/PartCorrectionIn"
                   }
                 },
                 "title": "Data"
@@ -8509,6 +8513,10 @@
               }
             ],
             "title": "Note"
+          },
+          "parts": {
+            "type": "null",
+            "title": "Parts"
           }
         },
         "type": "object",
@@ -8860,7 +8868,8 @@
             "title": "Lines"
           },
           "paid_from": {
-            "$ref": "#/components/schemas/PaidFrom"
+            "$ref": "#/components/schemas/PaidFrom",
+            "default": "pocket"
           },
           "fund_id": {
             "anyOf": [
@@ -8917,6 +8926,22 @@
             "format": "uuid",
             "title": "Receipt Id"
           },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartIn"
+                },
+                "type": "array",
+                "maxItems": 10,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          },
           "kind": {
             "type": "string",
             "const": "bill",
@@ -8938,13 +8963,12 @@
         },
         "type": "object",
         "required": [
-          "paid_from",
           "occurred_on",
           "receipt_id",
           "kind"
         ],
         "title": "BillPaymentEditIn",
-        "description": "A bill paid as edited: its payer and its bill never change (B28)."
+        "description": "A bill paid as edited: its bill never changes (B28).\n\nNor does its payer with no parts; with them, whoever they name (B165)."
       },
       "BillPaymentIn": {
         "properties": {
@@ -9002,7 +9026,8 @@
             "title": "Lines"
           },
           "paid_from": {
-            "$ref": "#/components/schemas/PaidFrom"
+            "$ref": "#/components/schemas/PaidFrom",
+            "default": "pocket"
           },
           "fund_id": {
             "anyOf": [
@@ -9059,6 +9084,22 @@
             "format": "uuid",
             "title": "Receipt Id"
           },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartIn"
+                },
+                "type": "array",
+                "maxItems": 10,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -9113,7 +9154,6 @@
         },
         "type": "object",
         "required": [
-          "paid_from",
           "occurred_on",
           "receipt_id",
           "id"
@@ -9306,6 +9346,12 @@
                 "type": "array"
               },
               {
+                "items": {
+                  "$ref": "#/components/schemas/PartPaidOut"
+                },
+                "type": "array"
+              },
+              {
                 "$ref": "#/components/schemas/PaidFromOut"
               },
               {
@@ -9322,6 +9368,12 @@
               {
                 "items": {
                   "$ref": "#/components/schemas/LineOut"
+                },
+                "type": "array"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartPaidOut"
                 },
                 "type": "array"
               },
@@ -10388,6 +10440,7 @@
           "receipt",
           "paid_from",
           "shared_part",
+          "parts",
           "paid_for",
           "method",
           "transaction_ref",
@@ -10618,6 +10671,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitOut"
               },
               {
                 "type": "null"
@@ -11165,6 +11228,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitOut"
               },
               {
                 "type": "null"
@@ -12204,7 +12277,8 @@
             "title": "Lines"
           },
           "paid_from": {
-            "$ref": "#/components/schemas/PaidFrom"
+            "$ref": "#/components/schemas/PaidFrom",
+            "default": "pocket"
           },
           "fund_id": {
             "anyOf": [
@@ -12261,6 +12335,22 @@
             "format": "uuid",
             "title": "Receipt Id"
           },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartIn"
+                },
+                "type": "array",
+                "maxItems": 10,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          },
           "kind": {
             "type": "string",
             "const": "grocery",
@@ -12282,13 +12372,12 @@
         },
         "type": "object",
         "required": [
-          "paid_from",
           "occurred_on",
           "receipt_id",
           "kind"
         ],
         "title": "GroceryEditIn",
-        "description": "Waiting groceries as edited: the buyer never changes (B41, FR-103)."
+        "description": "Waiting groceries as edited (B41, FR-103).\n\nWith no parts the buyer stays; with them, whoever they name (Phase 5, B165)."
       },
       "GroceryIn": {
         "properties": {
@@ -12346,7 +12435,8 @@
             "title": "Lines"
           },
           "paid_from": {
-            "$ref": "#/components/schemas/PaidFrom"
+            "$ref": "#/components/schemas/PaidFrom",
+            "default": "pocket"
           },
           "fund_id": {
             "anyOf": [
@@ -12403,6 +12493,22 @@
             "format": "uuid",
             "title": "Receipt Id"
           },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartIn"
+                },
+                "type": "array",
+                "maxItems": 10,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -12423,7 +12529,6 @@
         },
         "type": "object",
         "required": [
-          "paid_from",
           "occurred_on",
           "receipt_id",
           "id"
@@ -15261,6 +15366,280 @@
         "title": "PaidToRef",
         "description": "Whom a bill was paid to (FR-111)."
       },
+      "PartCorrectionIn": {
+        "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket",
+            "default": false
+          },
+          "shared_part": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Part"
+          },
+          "kind": {
+            "type": "string",
+            "const": "part",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paid_from",
+          "kind",
+          "id",
+          "receipt_id",
+          "reason"
+        ],
+        "title": "PartCorrectionIn",
+        "description": "A correction of one part of an expense in parts (Phase 5, B169).\n\nThe date, the name, the items, Paid to and the bill are the whole expense's."
+      },
+      "PartIn": {
+        "properties": {
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paid_from",
+          "amount"
+        ],
+        "title": "PartIn",
+        "description": "What one person paid of an expense, from one place (Phase 5, B157)."
+      },
+      "PartOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "pocket_part": {
+            "type": "string",
+            "title": "Pocket Part"
+          },
+          "shared_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharedFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "money_back": {
+            "type": "string",
+            "title": "Money Back"
+          },
+          "pending_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "member",
+          "amount",
+          "pocket_part",
+          "shared_from",
+          "fund",
+          "money_back",
+          "pending_correction"
+        ],
+        "title": "PartOut",
+        "description": "One part of an expense paid by several people (Phase 5, B167)."
+      },
+      "PartPaidOut": {
+        "properties": {
+          "member": {
+            "type": "string",
+            "title": "Member"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "member",
+          "paid_from",
+          "fund",
+          "amount"
+        ],
+        "title": "PartPaidOut",
+        "description": "One part of an expense, before or after a change (Phase 5, B165)."
+      },
       "PayeeOut": {
         "properties": {
           "id": {
@@ -16527,6 +16906,16 @@
               }
             ]
           },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "previous_amount": {
             "anyOf": [
               {
@@ -17279,6 +17668,33 @@
         ],
         "title": "SpentOut",
         "description": "What the home spent in a month: confirmed, less returns (Phase 5, B53)."
+      },
+      "SplitOut": {
+        "properties": {
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "kept": {
+            "type": "string",
+            "title": "Kept"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartOut"
+            },
+            "type": "array",
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount",
+          "kept",
+          "parts"
+        ],
+        "title": "SplitOut",
+        "description": "An expense paid by several people, all of it (Phase 5, B167, B168)."
       },
       "StandardResponse_AwayChangedOut_": {
         "properties": {
@@ -20618,6 +21034,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitOut"
               },
               {
                 "type": "null"

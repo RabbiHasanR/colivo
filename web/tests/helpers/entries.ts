@@ -86,6 +86,7 @@ export function entry(fields: Partial<Entry> = {}): Entry {
     can_return: false,
     can_correct: false,
     pending_correction: null,
+    split: null,
     previous_amount: null,
     replaced_by: null,
     cant_change: null,
@@ -281,6 +282,7 @@ const ROW_FIELDS = Object.keys({
   can_confirm: true,
   can_withdraw: true,
   pending_correction: true,
+  split: true,
 } satisfies Record<keyof EntryRow, true>);
 
 /** A month's list as the API sends it: rows, not whole entries. */
