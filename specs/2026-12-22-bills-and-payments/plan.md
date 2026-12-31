@@ -1105,13 +1105,20 @@ Added on 31 Dec 2026, asked for by the user
 - `scripts/screens.mjs`: the form with three parts, the open row and the entry page.
 - **End-to-end:** no new journey; every earlier one still passes.
 
-### For the design sketch
+### Agreed with the design sketch (31 Dec 2026)
 
-- **An edit's parts:** rows are changed in place in their order, new ones added, and
-  one taken away becomes `deleted` with the reason `other`, which needs no new status.
-  The first row always stays, as it has the receipt and the items.
-- What a correction of a part sends for the fields it can't change.
-- Whether the group is built in one run or in two, saving first and then the lists.
+- **An edit's parts** are matched by person and source, which is unique in an
+  expense, never by position. The first row always stays, as it has the receipt and
+  the items. A part taken away leaves the table; the history keeps it, naming the
+  parts before and after.
+- **An edit sends 1 to 10 parts,** so it can say who the one payer left is.
+- **A correction of a part** has its own body, `kind: "part"`: the amount, source,
+  receipt and reason only.
+- **The history** of the whole expense (edits and decisions) is kept once, on the
+  first part, and shown on every part's page. A part's correction shows on its own.
+- **The order of the parts** is as typed: the others' ids are made in time order
+  (`uuid7`), so there is no column for it.
+- **One run:** saving, the lists and the web are built together.
 
 ## 26. Verify again and document
 

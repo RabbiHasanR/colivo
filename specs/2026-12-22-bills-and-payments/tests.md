@@ -1786,3 +1786,125 @@ No check is loosened: each chooses from the drop-down instead of pressing a tab.
 - `new-fund-test`: "the owner makes a fund while putting money in…": the closed fund is gone from the drop-down.
 
 Any other test found to need a change while building is brought to the user first.
+
+## Group 25 — An expense paid by several people
+
+_Approved at Gate 2 (31 Dec 2026), with the design sketch and its ten choices._
+
+Backend acceptance: `backend/tests/ledger/test_api.py::test_groceries_paid_by_two_people_are_one_expense` (Maruf adds fish for ৳150: ৳100 from his pocket and ৳50 from Hijam's; Rabbi confirms it once; the month lists one row of ৳150, and each is credited with their own part)
+
+Web acceptance: `web/tests/acceptance/split-expense-test.ts` › a member adds fish paid by two people, and it is one row in Expenses
+
+### B157 — Adding parts
+
+- [x] T157.1 web integration — + Add another part turns the payer into rows, on both forms, starting from what was typed; the new amount is what is still to add (parameterised)
+- [x] T157.2 web integration — ✕ takes a row away; with one left the form is as before and sends one payer
+- [x] T157.3 web integration — an expense not paid yet offers no parts
+- [x] T157.4 web integration — with 10 parts no more can be added
+
+### B158 — Adding up
+
+- [x] T158.1 integration — 422 and nothing saved: parts under or over the total, the same person and source twice, one part, 11 parts, both ways at once, `parts` on a bill not paid yet (parameterised)
+- [x] T158.2 web unit — what is still to add, exact to the paisa: under, over, equal, unreadable (parameterised)
+- [x] T158.3 web integration — the line's words, and Save waits until the parts add up (parameterised)
+
+### B159 — Saved together
+
+- [x] T159.1 unit — every part has the same date, name, Paid to and receipt, in the order typed; groceries and a bill (parameterised)
+- [x] T159.2 unit — when one part is refused, nothing is saved
+- [x] T159.3 unit — sent twice it is saved once (200); other parts with the same id are 409
+- [x] T159.4 unit — one person's pocket and one fund is saved as one entry
+- [x] T159.5 model — only groceries and bills can be in parts
+- [ ] T159.6 migration — the downgrade _(not selected: no user data is in parts yet; run by hand while building)_
+
+### B160 — Whose money
+
+- [x] T160.1 unit — a member naming another's fund cash or money given is refused (400, parameterised); the owner isn't
+- [x] T160.2 integration — a member's bill with no part of their own is 403
+- [x] T160.3 integration — another home's member or fund is 404 (parameterised)
+- [x] T160.4 unit — a member who left is refused (400)
+- [x] T160.5 web integration — a row's Paid from: everything I have for me, only the pocket for others; everything for the owner (parameterised)
+- [ ] T160.6 web — the 403 for a bill with no part of mine _(not selected: the form shows any refusal the same way, tested already)_
+
+### B161 — Not more than they hold
+
+- [x] T161.1 unit — a part over what its payer holds or was given is refused by name, "Hijam holds only ৳30 of the grocery fund." (parameterised)
+- [x] T161.2 unit — on two connections, two saves naming the same people in opposite order both finish, and the cash is spent once
+
+### B162 — One bill
+
+- [x] T162.1 unit — parts pay a bill in full and it leaves To pay
+- [x] T162.2 unit — parts that together exceed what is left are refused (400)
+
+### B163 — Items and receipt
+
+- [x] T163.1 unit — any part's page has the priced items and the receipt
+- [x] T163.2 unit — the receipt is refused on another expense
+- [x] T163.3 model — the database refuses it too, and lets the parts share it
+
+### B164 — One decision
+
+- [x] T164.1 unit — confirm, reject, withdraw and delete from the second part's page act on every part (parameterised)
+- [x] T164.2 unit — an edit of any part since it was seen refuses the confirmation (409)
+- [x] T164.3 unit — delete is refused while any part has a return or a correction waiting (409, parameterised)
+- [x] T164.4 integration — Needs you's list has it once
+- [x] T164.5 unit — on two connections, a confirm and a reject from different parts: one wins, the other is 409
+- [x] T164.6 web integration — Needs you's line, and Confirm takes it away with one request
+- [x] T164.7 web integration — the page says which buttons act on the whole expense
+
+### B165 — Editing the whole
+
+- [x] T165.1 unit — an amount changed, a part added, a part taken away, one payer to several and back; each fund's cash is right (parameterised)
+- [x] T165.2 unit — the first part taken away: the receipt and items stay
+- [x] T165.3 unit — a part's own cash counts as free in its edit
+- [x] T165.4 unit — a rejected one is sent again with every part waiting
+- [x] T165.5 unit — every part's page shows the edit once, naming the parts before and after
+- [x] T165.6 web integration — Edit opens with the parts and sends them; back to one sends one part
+- [x] T165.7 web unit — the history's words
+
+### B166 — Told on Home
+
+- [x] T166.1 unit — each person named has their own part in their updates, when added and when decided (parameterised)
+- [x] T166.2 unit — whoever added it has one line
+- [x] T166.3 web unit — the words (parameterised)
+
+### B167 — One row
+
+- [x] T167.1 unit — the month lists it once, with its total and parts
+- [x] T167.2 unit — 30 rows count it once, and the next page repeats and misses nothing
+- [x] T167.3 web integration — "paid by 2 people"; it opens to the parts with no request
+
+### B168 — Filters
+
+- [x] T168.1 unit — person, fund and pocket filters keep it when any part fits; `kept` and the month's spent have only the parts that fit (parameterised)
+- [x] T168.2 web integration — "৳50 of ৳150"
+
+### B169 — One part's return and correction
+
+- [x] T169.1 unit — a return is capped by its part (400)
+- [x] T169.2 unit — a part's correction, a member's once confirmed and the owner's at once, changes that part and the total; the items stay (parameterised)
+- [x] T169.3 unit — a grocery or bill correction sent for a part, and `part` sent for an expense not in parts, are refused (400, parameterised)
+- [x] T169.4 unit — a correction that makes a person and source twice is refused (400)
+- [x] T169.5 unit — a part paid by a closed fund can't change, and an edit of its expense is refused (parameterised)
+- [x] T169.6 integration — a part's correction with no reason or amount is 422 (parameterised)
+- [x] T169.7 web integration — Paid by links to each part; a part's correction form has only amount, source, receipt and reason
+
+### B170 — Totals
+
+- [x] T170.1 unit — credits, each fund's cash, the month's spent and the cost per meal count it once
+
+### B171 — Requests and queries
+
+- [x] T171.1 unit — a page takes the same number of queries however many parts
+- [x] T171.2 web acceptance — a save makes one request with no filter, and reads the list once more with one
+
+T163.2, T165.3, T169.1 and T170.1 may pass at once. Each is seen failing by breaking its rule for a moment.
+
+### Tests that change (approved at Gate 2)
+
+No check is loosened:
+
+- Backend: `ROW_FIELDS` in `test_api.py` gains `split`, used by `test_a_months_lists_send_only_what_their_rows_need` and the test of a fund's waiting rows.
+- Web: the `entry()` helper in `web/tests/helpers/entries.ts` gains `split: null`.
+
+Any other test found to need a change while building is brought to the user first.
