@@ -328,8 +328,9 @@ Who: the owner and managers.
 ## Screens
 
 Every screen follows its design. The user answered the four questions about
-who reads the Statement, Utilities, Rent, and Export and Import on 31 Dec 2026. The other differences follow from earlier decisions and are _(to approve
-at Gate 1)_. The product is called "Colivo", not "Mess Manager". Everywhere:
+who reads the Statement, Utilities, Rent, and Export and Import on
+31 Dec 2026. The other differences follow from earlier decisions and were
+approved at Gate 1 on 31 Dec 2026. The product is called "Colivo", not "Mess Manager". Everywhere:
 no deposits (Phase 7), no Inbox or Messages (Phase 8), and the earlier phases'
 differences still apply.
 

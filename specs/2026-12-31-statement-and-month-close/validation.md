@@ -11,7 +11,8 @@ open.
 
 ## Behaviours
 
-**Gate 1** of [testing-workflow.md](../testing-workflow.md#spec-time-feature-spec).
+**Gate 1** of [testing-workflow.md](../testing-workflow.md#spec-time-feature-spec),
+approved on 31 Dec 2026.
 Phase 1 to 5 behaviours still hold, except where a behaviour below names the
 one it changes.
 
