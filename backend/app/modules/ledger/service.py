@@ -110,6 +110,7 @@ from app.modules.ledger.constants import (
     NOT_SENDER_AGAIN,
     NOT_THEIRS,
     NOT_WAITING,
+    NOT_YOUR_BILL,
     NOT_YOUR_CORRECTION,
     NOT_YOUR_DELETE,
     NOT_YOUR_EDIT,
@@ -5758,7 +5759,8 @@ def edit_bill_payment(
 
     Raises:
         HTTPException: 404 for another home's entry; 403 for a member
-            editing another's; 409 for anything but a waiting bill paid; 400
+            editing another's, or into one they paid nothing of; 409 for
+            anything but a waiting bill paid; 400
             as when it was saved: the date, the fund, priced items of
             a bill the home owes, a removed bill, more than is left of the
             bill or than the payer has, the receipt, whom it was paid to.
@@ -5772,6 +5774,9 @@ def edit_bill_payment(
     # The cap is checked again under the payers' locks, as when saved (B22).
     sent = payments_of(editor, data, entry.member_id)
     payers = lock_payers(session, editor.home_id, [payer_id for payer_id, _ in sent])
+    # With no parts it is all the first one's, who may be someone else (B160).
+    if editor.role not in STAFF and editor.id not in payers:
+        raise HTTPException(403, NOT_YOUR_BILL)
     if data.parts is not None:
         check_current(payers.values())
         check_may_name(editor, sent)

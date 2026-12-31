@@ -1825,6 +1825,7 @@ Web acceptance: `web/tests/acceptance/split-expense-test.ts` › a member adds f
 - [x] T160.4 unit — a member who left is refused (400) ✅
 - [x] T160.5 web integration — a row's Paid from: everything I have for me, only the pocket for others; everything for the owner (parameterised) ✅
 - [ ] T160.6 web — the 403 for a bill with no part of mine _(not selected: the form shows any refusal the same way, tested already)_
+- [x] T160.7 integration — a member's edit naming no parts can't leave the bill to its first payer, from their pocket or a fund's cash (parameterised): 403 _(found by group 26's security review)_ ✅
 
 ### B161 — Not more than they hold
 

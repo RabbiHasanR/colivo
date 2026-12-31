@@ -7235,6 +7235,68 @@ def test_a_member_cant_add_a_bill_with_no_part_of_their_own(
     assert payers == ([] if sent_as == "new" else [flat.maruf.id])
 
 
+@pytest.mark.parametrize("paid_from", ["pocket", "held"])
+def test_a_member_cant_leave_a_bill_in_parts_to_its_first_payer(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    paid_from: str,
+) -> None:
+    """
+    GIVEN Hijam holds ৳2,500 of the home fund, and Maruf (member) added a bill of
+          that paid half by Hijam, named first, and half by him
+    WHEN  he edits it naming no parts, so all of it is Hijam's: from Hijam's pocket
+          or the fund cash Hijam holds
+    THEN  it answers 403, and both parts are as they were
+    """
+    log_in_member(client, redis_client, clock, flat.hijam)
+    held = client.post(
+        "/api/v1/entries/fund-in",
+        json=fund_in_body(
+            flat.hijam,
+            session,
+            funds,
+            flat.hijam,
+            fund_id=str(funds.home.id),
+            amount="2500.00",
+            paid_for="rent",
+            method="cash",
+        ),
+    )
+    assert held.status_code == 201, held.text
+    category = a_category(session, flat.home_id)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = bill_paid_body(flat.maruf, session, bill_category_id=str(category.id))
+    del body["paid_from"]
+    halves = [
+        {"member_id": str(payer.id), "paid_from": "pocket", "amount": "1250.00"}
+        for payer in (flat.hijam, flat.maruf)
+    ]
+    saved = client.post("/api/v1/entries/bills", json=body | {"parts": halves})
+    assert saved.status_code == 201, saved.text
+
+    response = client.put(
+        f"/api/v1/entries/{body['id']}",
+        json={
+            "kind": "bill",
+            "occurred_on": body["occurred_on"],
+            "amount": body["amount"],
+            "receipt_id": body["receipt_id"],
+            "paid_from": paid_from,
+            "fund_id": str(funds.home.id) if paid_from == "held" else None,
+        },
+    )
+
+    assert response.status_code == 403, response.text
+    parts = session.exec(select(Entry).where(Entry.kind == "bill")).all()
+    assert sorted((part.member_id, part.pocket_part) for part in parts) == sorted(
+        (payer.id, Decimal("1250.00")) for payer in (flat.hijam, flat.maruf)
+    )
+
+
 @pytest.mark.parametrize("theirs", ["member", "fund"])
 def test_a_part_of_another_homes_member_or_fund_is_404(
     client: TestClient,

@@ -362,8 +362,6 @@ def edit_entry(
         edited = service.edit_fund_in(session, membership, entry_id, data, clock())
         set_response_message(request, "Payment saved")
     elif isinstance(data, BillPaymentEditIn):
-        if data.parts is not None:
-            check_own_bill(membership, data.parts)
         edited = service.edit_bill_payment(session, membership, entry_id, data, clock())
         set_response_message(request, "Bill paid saved")
     else:
