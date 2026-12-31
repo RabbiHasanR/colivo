@@ -407,17 +407,31 @@ After this phase, every money movement is reported with proof and confirmed.
 
 After this phase, a month can be closed and balances carry forward.
 
+Spec: `specs/2026-12-31-statement-and-month-close/`.
+
+### Unpaid bills stay until paid (added 31 Dec 2026)
+
+- From the 1st of a month, **everything still owed from earlier months** is on
+  its To pay under "From \<month>" and can be paid from there, whether or not
+  the earlier month is closed. A line leaves only once it is paid in full.
+- Phase 5 already does this for bills entered. This phase adds the **Landlord
+  rent and estimates nobody entered**, which now leave To pay on the 1st.
+- A bill is charged to members only in its own month, whenever it is paid.
+
 ### Statement
 
 - Utilities split (prepaid, postpaid), rent shares, rent gap handling.
-- **Monthly statement** for everyone; **my bill** for each member.
+- **Monthly statement** for everyone, read by everyone; **my bill** for each
+  member. No separate Utilities page: its parts are on To pay, the statement
+  and My bill.
 
 ### Month close and corrections
 
 - Pre-close checklist; close the month; credits and dues carry over.
-- Close writes carry-forward records: home fund and grocery fund opening cash,
-  money with shoppers, unpaid bills. Paying a carried bill lowers cash only
-  and is never split among members again.
+- Close records what is carried: each fund's cash, money with shoppers and
+  member balances. An unpaid bill stays the same bill until it is paid, and an
+  estimate nobody replaced becomes one. Paying it lowers cash only and is never
+  split among members again.
 - A closed month is never reopened; owner or manager corrects an entry (a
   return on a closed month's entry included) and the difference goes into the
   open month.
@@ -458,7 +472,8 @@ the month close.
 - Change rent for the home, a room or a member from a chosen month. Phase 2
   already changes the landlord's rent from a month, with a reason and its
   history; this phase shares that change between members, with a preview,
-  and adds room and member changes.
+  and adds room and member changes, on a **Rent** page of its own. The
+  **Ask members** rent gap policy waits for the Inbox (Phase 8).
 - A closed month keeps its way of sharing rent: "From this month" (Phase 2)
   only ever means the open month.
 
@@ -496,6 +511,9 @@ After this phase, everyone sees what needs them and nothing is lost.
     only as the changed count in the grid. The notification carries it.
   - Fold the Needs you rows into the Inbox's "things to confirm" (the
     design's Needs you rows link to the Inbox).
+
+- **Ask members** (moved from Phase 6 on 31 Dec 2026): a rent change under
+  this rent gap policy waits until every member agrees in the app (FR-56).
 
 ## Phase 9 — Web MVP ⏳ Not started
 
@@ -556,7 +574,7 @@ every test green before and after.
 
 Short-notice waiver voting, whole-home
 move-out with landlord deposit settlement, PDF/Excel export and WhatsApp
-sharing, meal cut-off times and default meal patterns, reminders, grocery
+sharing, importing starting balances from a file, meal cut-off times and default meal patterns, reminders, grocery
 shopping roster, Bangla and other languages, currencies other than ৳ (BDT),
 split methods other than meal-based groceries (flatshare, bills-only, paying
 guest), payment gateway integration, transferring ownership, notification

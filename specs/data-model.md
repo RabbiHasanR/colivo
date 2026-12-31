@@ -110,6 +110,10 @@ The choices behind the sketch are under [Decisions](#decisions): the
 [roles](#roles-agreed-19-nov-2026) and [the inbox](#inbox-worked-out-from-entries-agreed-19-nov-2026),
 next to the earlier ledger, funds, meals and contacts decisions.
 
+_Changed on 31 Dec 2026 (Phase 6):_ `month` is `closed_month`, `rent_override` is
+part of `charge_override`, and `statement_line`, `carried_cash` and `adjustment`
+are new.
+
 ## Conventions
 
 Project-wide rules that already apply are in
@@ -713,6 +717,53 @@ _Agreed with the user on 31 Dec 2026 (Phase 5 group 25, built):_
 - Rejected: a table `expense_split` (a join in every read, the receipt in two places);
   a table of payers inside an entry (rewrites every money rule and moves every entry).
 
+### Statement, month close and charges _(agreed 31 Dec 2026)_
+
+From the Phase 6 spec, Gate 0 (FR-06, FR-20 to FR-26, FR-48 to FR-55, FR-78,
+FR-89, FR-90, FR-99 to FR-101, BR-1 to BR-10, BR-19 to BR-23). An open month is
+always worked out from entries; closing one writes the result down once.
+
+- **A closed month is a `closed_month` row; no row means open.** It replaces the
+  sketch's `month`, and nothing else gets a month column: `occurred_on`,
+  `served_on` and `bill.month` still decide the month.
+- **Closing stores each member's full line** in `statement_line` (1A), so a
+  later change to a room, a bill type's group or the code can't rewrite it. Its
+  figures are corrected in place, with the old ones in `change_log`; `carried`,
+  what moved into the next month, never changes. Rejected: storing only the
+  carried balance and working old statements out again (one could stop matching
+  what was carried).
+- **Cash isn't carried by a record.** It is summed from every entry, so it
+  carries by itself. `carried_cash` is proof of who held what at the close, and
+  no calculation reads it.
+- **An unpaid bill stays the same `bill` row until it is paid** (2A). It belongs
+  to its own month, so it can't be charged twice. Landlord rent and estimates
+  nobody entered are worked out for every earlier open month, and become `bill`
+  rows with `estimated = true` at the close. Rejected: copying unpaid bills into
+  each next month (one bill as several rows that can disagree).
+- **Differences after the close are `adjustment` rows** (3A), in the oldest open
+  month: they move no cash, can be negative and need no receipt. For each member
+  the closed line's `balance` = `carried` + its adjustments. Rejected: a kind of
+  `entry` (loosens its CHECKs, and every cash sum must skip it).
+- **An entry waiting at the close stays in its own month** (4A). Confirmed later,
+  it is a correction of it, so those who ate in October pay for October's food.
+  Rejected: moving it into the next month.
+- **`charge_override` is what one member pays for one bill type** instead of the
+  usual share (5A): a custom deal, their own rent, or rent by the days stayed.
+  Rejected: a table for deals and one for rents (the same date rules twice).
+- **A rent change is one `rent_revision`** that writes the `home_rent`,
+  `room_rent` or `charge_override` rows, so all its parts are shown and removed
+  together. It keeps its own gap policy; its gap is its `change`.
+- **Ask members waits for Phase 8** (6A): it isn't a value of
+  `rent_revision.gap_policy`. Rejected for now: a table of answers and a pending
+  state.
+- **Starting balances are the closed month before the home's first,** with
+  starting cash as entries of kind `opening`, so the first month works as any
+  other. Rejected: a table of opening cash (every cash sum would read two).
+- **Corrections of a stay or away days can't reach into a closed month,** nor can
+  meals, deals or rent (settles two open questions).
+- **The close locks the `home` row,** and every write into a month takes a shared
+  lock on it before checking the month is open.
+
 ### Current home per request _(agreed 22 Nov 2026)_
 
 A person can be active in several homes (Phase 1b, replacing FR-85). The
@@ -994,12 +1045,9 @@ and would need quoting everywhere.
 None open across the whole schema. Left to the phase that first needs them,
 at its Gate 0:
 
-| Question                                                                | Phase that decides |
-| ----------------------------------------------------------------------- | ------------------ |
-| Carried bills: their own rows, or unpaid `bill` rows from closed months | Month close        |
-| Landlord deposit settlement at move-out                                 | Release Phase 2    |
-| A stay correction that reaches into a closed month (Phase 3b)           | Month close        |
-| Away days that reach into a closed month (Phase 3c)                     | Month close        |
+| Question                                | Phase that decides |
+| --------------------------------------- | ------------------ |
+| Landlord deposit settlement at move-out | Release Phase 2    |
 
 ## ER diagram
 
@@ -1075,6 +1123,24 @@ erDiagram
   entry |o--o{ entry : "return, correction (original_id)"
   entry |o--o{ entry : "part of one expense (split_id)"
   attachment |o--o| entry : "taken-instead receipt"
+  home ||--o{ closed_month : closes
+  membership ||--o{ closed_month : "closed by"
+  closed_month ||--o{ statement_line : "one per member"
+  membership ||--o{ statement_line : ""
+  closed_month ||--o{ carried_cash : "cash at the close"
+  fund ||--o{ carried_cash : ""
+  membership ||--o{ carried_cash : holds
+  closed_month ||--o{ adjustment : "corrected later"
+  membership ||--o{ adjustment : ""
+  bill |o--o{ adjustment : "real bill came"
+  entry |o--o{ adjustment : "entry corrected"
+  bill_category ||--o{ bill_estimate : "one month"
+  bill_category ||--o{ charge_override : ""
+  membership ||--o{ charge_override : "pays instead"
+  home ||--o{ rent_revision : ""
+  rent_revision |o--o{ home_rent : writes
+  rent_revision |o--o{ room_rent : writes
+  rent_revision |o--o{ charge_override : writes
 
   person {
     uuid id PK
@@ -1352,6 +1418,82 @@ erDiagram
     uuid paid_to_contact_id FK
     uuid created_by FK
     timestamptz removed_at
+    bool estimated
+  }
+  closed_month {
+    uuid id PK
+    uuid home_id FK
+    date month
+    uuid closed_by FK
+    timestamptz closed_at
+  }
+  statement_line {
+    uuid id PK
+    uuid home_id FK
+    uuid closed_month_id FK
+    uuid membership_id FK
+    numeric meals
+    numeric meal_cost
+    numeric prepaid
+    numeric postpaid
+    numeric rent
+    numeric opening
+    numeric adjusted
+    numeric paid
+    numeric refunded
+    numeric balance
+    numeric carried
+  }
+  carried_cash {
+    uuid id PK
+    uuid home_id FK
+    uuid closed_month_id FK
+    uuid fund_id FK
+    uuid membership_id FK
+    text source
+    numeric amount
+  }
+  adjustment {
+    uuid id PK
+    uuid home_id FK
+    uuid closed_month_id FK
+    uuid membership_id FK
+    date month
+    numeric amount
+    uuid bill_id FK
+    uuid entry_id FK
+    uuid created_by FK
+  }
+  bill_estimate {
+    uuid id PK
+    uuid home_id FK
+    uuid bill_category_id FK
+    date month
+    numeric amount
+  }
+  charge_override {
+    uuid id PK
+    uuid home_id FK
+    uuid membership_id FK
+    uuid bill_category_id FK
+    date starts_on
+    date ends_on
+    numeric amount
+    bool by_days
+    uuid rent_revision_id FK
+    text reason
+    uuid created_by FK
+  }
+  rent_revision {
+    uuid id PK
+    uuid home_id FK
+    text scope
+    date starts_on
+    numeric change
+    text split
+    text gap_policy
+    text reason
+    uuid created_by FK
   }
   entry_item {
     uuid id PK
@@ -1534,7 +1676,8 @@ migration. Its photos are in `room_photo` (group 15, which dropped group 5's
 
 ### room_rent _(Phase 2, built)_
 
-A room's total rent from a month (FR-51). Phase 6 adds `rent_revision_id`.
+A room's total rent from a month (FR-51). _(Phase 6 group 11, planned:)_ gains
+`rent_revision_id` (uuid, null, FK `rent_revision`), the change that wrote it.
 Group 2 migration.
 
 | Column    | Type          | Null | Default | Constraint             | Why                                        |
@@ -1574,7 +1717,8 @@ after locking the room row (`SELECT … FOR UPDATE`).
 ### expense_share _(Phase 2, built)_
 
 A bill that a member with no room shares, from a month (agreed 3 Dec 2026).
-No row: they don't. Group 16 migration.
+No row: they don't. Group 16 migration. _(Phase 6 group 10, planned:)_ rows for
+any bill type, not only Landlord rent; the table doesn't change.
 
 | Column           | Type | Null | Default | Constraint                   | Why                                       |
 | ---------------- | ---- | ---- | ------- | ---------------------------- | ----------------------------------------- |
@@ -1611,6 +1755,8 @@ first saves them. Group 2 migration.
 ### home_rent _(Phase 2, built)_
 
 The landlord's monthly rent from a month (FR-28, US-C5). Group 3 migration.
+_(Phase 6 group 11, planned:)_ gains `rent_revision_id` (uuid, null, FK
+`rent_revision`), the change that wrote it.
 
 | Column    | Type          | Null | Default | Constraint                        | Why                                                       |
 | --------- | ------------- | ---- | ------- | --------------------------------- | --------------------------------------------------------- |
@@ -1942,17 +2088,17 @@ has one `grocery` and one `home` fund, made at sign-up; the group 3
 migration adds both to existing homes. Its cash is never stored: it is
 summed from `entry`.
 
-| Column    | Type        | Null | Default | Constraint                                                                       | Why                                                                                         |
-| --------- | ----------- | ---- | ------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| id        | uuid        | no   | UUIDv7  | PK                                                                               | Convention                                                                                  |
-| home_id   | uuid        | no   | —       | FK `home`                                                                        | Tenant                                                                                      |
-| kind      | text        | no   | —       | CHECK from `FundKind` (`grocery`, `home`, `custom`)                              | Rules hang on the kind; `custom` is made from Phase 5 group 21                              |
+| Column    | Type        | Null | Default | Constraint                                                                       | Why                                                                                       |
+| --------- | ----------- | ---- | ------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| id        | uuid        | no   | UUIDv7  | PK                                                                               | Convention                                                                                |
+| home_id   | uuid        | no   | —       | FK `home`                                                                        | Tenant                                                                                    |
+| kind      | text        | no   | —       | CHECK from `FundKind` (`grocery`, `home`, `custom`)                              | Rules hang on the kind; `custom` is made from Phase 5 group 21                            |
 | name      | text        | yes  | —       | CHECK 1–40 characters after trim; CHECK `(kind = 'custom') = (name IS NOT NULL)` | _(Phase 5 group 21, built)_ "New sofa"; the grocery and home funds' names are fixed words |
 | closed_at | timestamptz | yes  | —       | CHECK `closed_at IS NULL OR kind = 'custom'`                                     | _(Phase 5 group 21, built)_ Closed, never deleted: its entries name it                    |
 
-| Index                                                                            | Serves                                                                 |
-| -------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `fund(home_id, kind) WHERE kind <> 'custom'` UNIQUE                              | One grocery fund and one home fund per home                            |
+| Index                                                                            | Serves                                                               |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `fund(home_id, kind) WHERE kind <> 'custom'` UNIQUE                              | One grocery fund and one home fund per home                          |
 | `fund(home_id, lower(name)) WHERE closed_at IS NULL AND name IS NOT NULL` UNIQUE | _(Phase 5 group 21, built)_ No two open funds of a home share a name |
 
 Closing a fund checks its cash and what waits in the service, with its row
@@ -2050,19 +2196,19 @@ From [Bills, payments, returns and corrections](#bills-payments-returns-and-corr
 `status` gains `replaced` (group 7). Existing rows are unchanged; the new
 columns are null on them.
 
-| Column             | Type          | Null | Default | Constraint                                                                                                                          | Group | Why                                                                                                                 |
-| ------------------ | ------------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------- |
-| paid_for           | text          | yes  | —       | CHECK from `PaidFor` (`rent`, `prepaid`, `postpaid`, `general`); CHECK `paid_for IS NULL OR kind = 'fund_in'`                       | 2     | A payment into the home fund's purpose; the service requires it there                                               |
-| method             | text          | yes  | —       | CHECK from `PaymentMethod` (`cash`, `bkash`, `nagad`, `bank`); CHECK `method IS NULL OR kind IN ('fund_in', 'refund')` (8)          | 2     | FR-16; required by the API for new payments in and refunds                                                          |
-| transaction_ref    | text          | yes  | —       | CHECK 1–40 characters after trim; CHECK `transaction_ref IS NULL OR method IS NOT NULL`                                             | 2     | "TrxID 8K2Q…"                                                                                                       |
-| bill_category_id   | uuid          | yes  | —       | FK `bill_category`; CHECK `(kind = 'bill') = (bill_category_id IS NOT NULL)`                                                        | 3     | Which bill was paid                                                                                                 |
-| bill_id            | uuid          | yes  | —       | FK `bill`; CHECK `bill_id IS NULL OR kind = 'bill'` (group 4: `OR kind = 'give'`)                                                   | 3     | The owed bill this pays, or the bill money was given for                                                            |
-| paid_to_contact_id | uuid          | yes  | —       | FK `contact`; CHECK `paid_to_contact_id IS NULL OR kind IN ('bill', 'grocery')` _(groceries since group 16)_              | 3     | FR-111: whom it was paid to; past payments never change                                                             |
-| original_id        | uuid          | yes  | —       | FK `entry`; CHECK `kind <> 'return' OR original_id IS NOT NULL`                                                                     | 6     | The chain's first entry, for a return (6) or a correction (7)                                                       |
-| returned           | numeric(12,2) | yes  | —       | CHECK `(kind = 'return') = (returned IS NOT NULL)`, `returned > 0`                                                                  | 6     | Value given back to the shop                                                                                        |
-| taken              | numeric(12,2) | yes  | —       | CHECK `(kind = 'return') = (taken IS NOT NULL)`, `taken >= 0`, `amount = returned - taken`                                          | 6     | Value taken instead; `amount` is the money back                                                                     |
-| taken_receipt_id   | uuid          | yes  | —       | FK `attachment`, UNIQUE; CHECK `(kind = 'return' AND taken > 0) = (taken_receipt_id IS NOT NULL)`                                   | 6     | The receipt for what was taken instead                                                                              |
-| return_reason      | text          | yes  | —       | CHECK from `ReturnReason` (`not_needed`, `wrong_item`, `damaged`, `other`); CHECK `(kind = 'return') = (return_reason IS NOT NULL)` | 6     | The design's reasons                                                                                                |
+| Column             | Type          | Null | Default | Constraint                                                                                                                          | Group | Why                                                                                                     |
+| ------------------ | ------------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------- |
+| paid_for           | text          | yes  | —       | CHECK from `PaidFor` (`rent`, `prepaid`, `postpaid`, `general`); CHECK `paid_for IS NULL OR kind = 'fund_in'`                       | 2     | A payment into the home fund's purpose; the service requires it there                                   |
+| method             | text          | yes  | —       | CHECK from `PaymentMethod` (`cash`, `bkash`, `nagad`, `bank`); CHECK `method IS NULL OR kind IN ('fund_in', 'refund')` (8)          | 2     | FR-16; required by the API for new payments in and refunds                                              |
+| transaction_ref    | text          | yes  | —       | CHECK 1–40 characters after trim; CHECK `transaction_ref IS NULL OR method IS NOT NULL`                                             | 2     | "TrxID 8K2Q…"                                                                                           |
+| bill_category_id   | uuid          | yes  | —       | FK `bill_category`; CHECK `(kind = 'bill') = (bill_category_id IS NOT NULL)`                                                        | 3     | Which bill was paid                                                                                     |
+| bill_id            | uuid          | yes  | —       | FK `bill`; CHECK `bill_id IS NULL OR kind = 'bill'` (group 4: `OR kind = 'give'`)                                                   | 3     | The owed bill this pays, or the bill money was given for                                                |
+| paid_to_contact_id | uuid          | yes  | —       | FK `contact`; CHECK `paid_to_contact_id IS NULL OR kind IN ('bill', 'grocery')` _(groceries since group 16)_                        | 3     | FR-111: whom it was paid to; past payments never change                                                 |
+| original_id        | uuid          | yes  | —       | FK `entry`; CHECK `kind <> 'return' OR original_id IS NOT NULL`                                                                     | 6     | The chain's first entry, for a return (6) or a correction (7)                                           |
+| returned           | numeric(12,2) | yes  | —       | CHECK `(kind = 'return') = (returned IS NOT NULL)`, `returned > 0`                                                                  | 6     | Value given back to the shop                                                                            |
+| taken              | numeric(12,2) | yes  | —       | CHECK `(kind = 'return') = (taken IS NOT NULL)`, `taken >= 0`, `amount = returned - taken`                                          | 6     | Value taken instead; `amount` is the money back                                                         |
+| taken_receipt_id   | uuid          | yes  | —       | FK `attachment`, UNIQUE; CHECK `(kind = 'return' AND taken > 0) = (taken_receipt_id IS NOT NULL)`                                   | 6     | The receipt for what was taken instead                                                                  |
+| return_reason      | text          | yes  | —       | CHECK from `ReturnReason` (`not_needed`, `wrong_item`, `damaged`, `other`); CHECK `(kind = 'return') = (return_reason IS NOT NULL)` | 6     | The design's reasons                                                                                    |
 | split_id           | uuid          | yes  | —       | FK `entry`; CHECK `split_id IS NULL OR kind IN ('grocery', 'bill')`                                                                 | 25    | The first part's id, on every part of an expense paid by several people or sources; null = not in parts |
 
 Changed constraints:
@@ -2086,7 +2232,7 @@ Changed constraints:
 | `(COALESCE(original_id, id)) WHERE kind <> 'return' AND status = 'confirmed'` UNIQUE (7) | Only one version of an entry counts                       |
 | `entry(original_id) WHERE kind <> 'return' AND status = 'waiting'` UNIQUE (7)            | One waiting correction per entry                          |
 | `entry(home_id, occurred_on, created_at, id)` (14)                                       | A page of a month's entries, latest first                 |
-| `entry(split_id) WHERE split_id IS NOT NULL` (25)                             | An expense's parts                                        |
+| `entry(split_id) WHERE split_id IS NOT NULL` (25)                                        | An expense's parts                                        |
 
 ### bill _(Phase 5, built)_
 
@@ -2096,22 +2242,190 @@ Bills paid on the spot are `entry` rows of kind `bill`, with no `bill` row.
 Edited in place and removed with `removed_at`; every change is in
 `change_log` (`entity = bill`). Group 3 migration.
 
-| Column             | Type          | Null | Default | Constraint                          | Why                                                      |
-| ------------------ | ------------- | ---- | ------- | ----------------------------------- | -------------------------------------------------------- |
-| id                 | uuid          | no   | UUIDv7  | PK; sent by the client              | A retried save is saved once (NFR-08)                    |
-| home_id            | uuid          | no   | —       | FK `home`                           | Tenant                                                   |
-| bill_category_id   | uuid          | no   | —       | FK `bill_category`                  | Cook, Service charge, Landlord rent…                     |
-| month              | date          | no   | —       | CHECK `EXTRACT(DAY FROM month) = 1` | The month it is charged in (Phase 6's statement)         |
-| amount             | numeric(12,2) | no   | —       | CHECK `amount > 0`                  | What the home owes                                       |
-| due_on             | date          | yes  | —       | —                                   | "Due 5 Nov"                                              |
-| note               | text          | yes  | —       | CHECK 1–200 characters after trim   | "October salary"                                         |
-| paid_to_contact_id | uuid          | yes  | —       | FK `contact`                        | Whom it is owed to; null is no one _(group 16)_ |
-| created_by         | uuid          | no   | —       | FK `membership`                     | Who added it                                             |
-| removed_at         | timestamptz   | yes  | —       | —                                   | Added by mistake; only while nothing is paid on it       |
+| Column             | Type          | Null | Default | Constraint                          | Why                                                |
+| ------------------ | ------------- | ---- | ------- | ----------------------------------- | -------------------------------------------------- |
+| id                 | uuid          | no   | UUIDv7  | PK; sent by the client              | A retried save is saved once (NFR-08)              |
+| home_id            | uuid          | no   | —       | FK `home`                           | Tenant                                             |
+| bill_category_id   | uuid          | no   | —       | FK `bill_category`                  | Cook, Service charge, Landlord rent…               |
+| month              | date          | no   | —       | CHECK `EXTRACT(DAY FROM month) = 1` | The month it is charged in (Phase 6's statement)   |
+| amount             | numeric(12,2) | no   | —       | CHECK `amount > 0`                  | What the home owes                                 |
+| due_on             | date          | yes  | —       | —                                   | "Due 5 Nov"                                        |
+| note               | text          | yes  | —       | CHECK 1–200 characters after trim   | "October salary"                                   |
+| paid_to_contact_id | uuid          | yes  | —       | FK `contact`                        | Whom it is owed to; null is no one _(group 16)_    |
+| created_by         | uuid          | no   | —       | FK `membership`                     | Who added it                                       |
+| removed_at         | timestamptz   | yes  | —       | —                                   | Added by mistake; only while nothing is paid on it |
 
 | Index                                           | Serves                                                                      |
 | ----------------------------------------------- | --------------------------------------------------------------------------- |
 | `bill(home_id, month) WHERE removed_at IS NULL` | Bills to pay and Expenses → Bills for a month; earlier months' unpaid bills |
+
+#### entry and bill: Phase 6 changes _(Phase 6, planned)_
+
+From [Statement, month close and charges](#statement-month-close-and-charges-agreed-31-dec-2026);
+group 6 migration. Existing rows are unchanged.
+
+- `entry.kind` gains `opening`: cash someone held, or was given, before the
+  home's first month. It names `fund_id`, `member_id` (who has it) and
+  `shared_from` (`held` or `given`), with `pocket_part` 0, no `holder_id` and no
+  receipt; `occurred_on` is the day before the first month, so no list shows it.
+  The `holder` CHECK counts it among the kinds with none.
+- `bill.estimated` (boolean, not null, default false): its month was closed, or
+  its starting balance entered, before the real bill came.
+
+### closed_month _(Phase 6, planned)_
+
+A month that is closed (FR-25, FR-89). No row: it is open. Never deleted. The
+month before the home's first holds the starting balances (FR-24). Group 6
+migration.
+
+| Column    | Type        | Null | Default | Constraint             | Why           |
+| --------- | ----------- | ---- | ------- | ---------------------- | ------------- |
+| id        | uuid        | no   | UUIDv7  | PK                     | Convention    |
+| home_id   | uuid        | no   | —       | FK `home`              | Tenant        |
+| month     | date        | no   | —       | CHECK day of month = 1 | Which month   |
+| closed_by | uuid        | no   | —       | FK `membership`        | Who closed it |
+| closed_at | timestamptz | no   | —       | —                      | When          |
+
+| Index                                 | Serves                                                   |
+| ------------------------------------- | -------------------------------------------------------- |
+| `closed_month(home_id, month)` UNIQUE | Is this month closed, on every save; a month closes once |
+
+### statement_line _(Phase 6, planned)_
+
+One member's figures for a closed month (FR-20, FR-25). Group 6 migration.
+
+| Column          | Type          | Null | Default | Constraint                                                                                     | Why                                                  |
+| --------------- | ------------- | ---- | ------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| id              | uuid          | no   | UUIDv7  | PK                                                                                             | Convention                                           |
+| home_id         | uuid          | no   | —       | FK `home`                                                                                      | Tenant                                               |
+| closed_month_id | uuid          | no   | —       | FK `closed_month`                                                                              | Which month                                          |
+| membership_id   | uuid          | no   | —       | FK `membership`                                                                                | Whose                                                |
+| meals           | numeric(9,3)  | no   | 0       | CHECK `meals >= 0`                                                                             | Billable meals; half meals × a weight of 2 decimals  |
+| meal_cost       | numeric(12,2) | no   | 0       | CHECK `>= 0`                                                                                   | BR-2                                                 |
+| prepaid         | numeric(12,2) | no   | 0       | CHECK `>= 0`                                                                                   | BR-4, the Other group included                       |
+| postpaid        | numeric(12,2) | no   | 0       | CHECK `>= 0`                                                                                   | BR-4                                                 |
+| rent            | numeric(12,2) | no   | 0       | CHECK `>= 0`                                                                                   | BR-3, a share of a rent gap included                 |
+| opening         | numeric(12,2) | no   | 0       | —                                                                                              | From the month before: + credit, − due               |
+| adjusted        | numeric(12,2) | no   | 0       | —                                                                                              | The adjustments that count in this month             |
+| paid            | numeric(12,2) | no   | 0       | CHECK `>= 0`                                                                                   | BR-6, without the opening credit                     |
+| refunded        | numeric(12,2) | no   | 0       | CHECK `>= 0`                                                                                   | BR-7                                                 |
+| balance         | numeric(12,2) | no   | —       | CHECK `balance = opening + adjusted + paid - refunded - meal_cost - prepaid - postpaid - rent` | The line adds up; corrected with its figures         |
+| carried         | numeric(12,2) | no   | —       | —                                                                                              | The balance at the close, the next month's `opening` |
+
+| Index                                                   | Serves                                    |
+| ------------------------------------------------------- | ----------------------------------------- |
+| `statement_line(closed_month_id, membership_id)` UNIQUE | A closed month's statement; one line each |
+| `statement_line(home_id, membership_id)`                | A member's past bills                     |
+
+### carried_cash _(Phase 6, planned)_
+
+Who held a fund's cash when a month closed (FR-99): proof, read by no
+calculation. Group 6 migration.
+
+| Column          | Type          | Null | Default | Constraint                                | Why                                      |
+| --------------- | ------------- | ---- | ------- | ----------------------------------------- | ---------------------------------------- |
+| id              | uuid          | no   | UUIDv7  | PK                                        | Convention                               |
+| home_id         | uuid          | no   | —       | FK `home`                                 | Tenant                                   |
+| closed_month_id | uuid          | no   | —       | FK `closed_month`                         | Which close                              |
+| fund_id         | uuid          | no   | —       | FK `fund`                                 | Which fund                               |
+| membership_id   | uuid          | no   | —       | FK `membership`                           | Who had it                               |
+| source          | text          | no   | —       | CHECK from `SharedFrom` (`held`, `given`) | A holder's cash, or money with a shopper |
+| amount          | numeric(12,2) | no   | —       | CHECK `amount > 0`                        | How much; ৳0 has no row                  |
+
+| Index                                                                  | Serves                  |
+| ---------------------------------------------------------------------- | ----------------------- |
+| `carried_cash(closed_month_id, fund_id, membership_id, source)` UNIQUE | Previous month balances |
+
+### adjustment _(Phase 6, planned)_
+
+One member's difference from a correction of a closed month (FR-90, BR-22).
+Never changed. Group 9 migration.
+
+| Column          | Type          | Null | Default | Constraint                                      | Why                                  |
+| --------------- | ------------- | ---- | ------- | ----------------------------------------------- | ------------------------------------ |
+| id              | uuid          | no   | UUIDv7  | PK                                              | Convention                           |
+| home_id         | uuid          | no   | —       | FK `home`                                       | Tenant                               |
+| closed_month_id | uuid          | no   | —       | FK `closed_month`                               | The month corrected                  |
+| membership_id   | uuid          | no   | —       | FK `membership`                                 | Whose share                          |
+| month           | date          | no   | —       | CHECK day of month = 1                          | The open month it counts in          |
+| amount          | numeric(12,2) | no   | —       | CHECK `amount <> 0`                             | + credit, − due                      |
+| bill_id         | uuid          | yes  | —       | FK `bill`                                       | "November cook adjustment"           |
+| entry_id        | uuid          | yes  | —       | FK `entry`; CHECK exactly one of the two is set | "October correction"                 |
+| created_by      | uuid          | no   | —       | FK `membership`                                 | Who confirmed or made the correction |
+
+| Index                                        | Serves                            |
+| -------------------------------------------- | --------------------------------- |
+| `adjustment(home_id, month)`                 | The adjustment lines of a month   |
+| `adjustment(closed_month_id, membership_id)` | `balance = carried + adjustments` |
+
+### bill_estimate _(Phase 6, planned)_
+
+A bill type's estimate for one month, instead of its default (FR-100). Group 5
+migration.
+
+| Column           | Type          | Null | Default | Constraint             | Why                              |
+| ---------------- | ------------- | ---- | ------- | ---------------------- | -------------------------------- |
+| id               | uuid          | no   | UUIDv7  | PK                     | Convention                       |
+| home_id          | uuid          | no   | —       | FK `home`              | Tenant                           |
+| bill_category_id | uuid          | no   | —       | FK `bill_category`     | Which bill type                  |
+| month            | date          | no   | —       | CHECK day of month = 1 | Which month                      |
+| amount           | numeric(12,2) | yes  | —       | CHECK `amount > 0`     | Null: no estimate for this month |
+
+| Index                                           | Serves                                          |
+| ----------------------------------------------- | ----------------------------------------------- |
+| `bill_estimate(bill_category_id, month)` UNIQUE | The estimate of a month; one per bill and month |
+| `bill_estimate(home_id, month)`                 | To pay and the statement of a month             |
+
+### charge_override _(Phase 6, planned)_
+
+What one member pays for one bill type instead of the usual share (FR-06, FR-50,
+BR-3, BR-4). Group 10 migration; `rent_revision_id` in group 11.
+
+| Column           | Type          | Null | Default | Constraint                                                                                 | Why                                               |
+| ---------------- | ------------- | ---- | ------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| id               | uuid          | no   | UUIDv7  | PK                                                                                         | Convention                                        |
+| home_id          | uuid          | no   | —       | FK `home`                                                                                  | Tenant                                            |
+| membership_id    | uuid          | no   | —       | FK `membership`                                                                            | Who                                               |
+| bill_category_id | uuid          | no   | —       | FK `bill_category`                                                                         | Which bill type; Landlord rent for their own rent |
+| starts_on        | date          | no   | —       | CHECK day of month = 1                                                                     | From this month                                   |
+| ends_on          | date          | yes  | —       | CHECK `ends_on >= starts_on`                                                               | The first month without it; null: runs on         |
+| amount           | numeric(12,2) | yes  | —       | CHECK `amount >= 0`; CHECK `(amount IS NULL) = by_days`                                    | The fixed amount                                  |
+| by_days          | boolean       | no   | false   | CHECK `NOT by_days OR ends_on IS NOT DISTINCT FROM` the 1st of the month after `starts_on` | Rent for the days stayed, exactly one month       |
+| rent_revision_id | uuid          | yes  | —       | FK `rent_revision`                                                                         | Set when Change rent wrote it _(group 11)_        |
+| reason           | text          | no   | —       | CHECK 1–200 characters after trim                                                          | Shown to the member                               |
+| created_by       | uuid          | no   | —       | FK `membership`                                                                            | Who set it                                        |
+
+| Index                                                                           | Serves                                   |
+| ------------------------------------------------------------------------------- | ---------------------------------------- |
+| `charge_override(membership_id, bill_category_id) WHERE ends_on IS NULL` UNIQUE | One running row per member and bill type |
+| `charge_override(home_id, starts_on)`                                           | The overrides of a month                 |
+
+Rows of one member and bill type don't overlap, checked in the service under the
+member's row lock; a row by days may lie over their own rent, whose amount it
+then uses. One replaced before it starts ends on the day it starts, as
+`expense_share`.
+
+### rent_revision _(Phase 6, planned)_
+
+One rent change (FR-48 to FR-55). It writes the `home_rent`, `room_rent` or
+`charge_override` rows that name it. One that hasn't started can be removed: its
+rows and it are deleted, kept in `change_log`, as Phase 2's. Group 11 migration.
+
+| Column     | Type          | Null | Default | Constraint                                                                                                      | Why                                       |
+| ---------- | ------------- | ---- | ------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| id         | uuid          | no   | UUIDv7  | PK                                                                                                              | Convention                                |
+| home_id    | uuid          | no   | —       | FK `home`                                                                                                       | Tenant                                    |
+| scope      | text          | no   | —       | CHECK from `RentScope` (`home`, `room`, `member`)                                                               | What it changes                           |
+| starts_on  | date          | no   | —       | CHECK day of month = 1                                                                                          | From which month                          |
+| change     | numeric(12,2) | no   | —       | CHECK `change <> 0`                                                                                             | How much the rent goes up or down         |
+| split      | text          | yes  | —       | CHECK from `RentSplit`; CHECK null unless `scope = 'home'`                                                      | BR-19; null under Everyone equally        |
+| gap_policy | text          | yes  | —       | CHECK in (`split_equally`, `split_by_rent_share`, `home_fund`); CHECK `(scope = 'home') = (gap_policy IS NULL)` | BR-20: who covers the difference it makes |
+| reason     | text          | no   | —       | CHECK 1–200 characters after trim                                                                               | FR-48                                     |
+| created_by | uuid          | no   | —       | FK `membership`                                                                                                 | Who changed it                            |
+
+| Index                               | Serves                                     |
+| ----------------------------------- | ------------------------------------------ |
+| `rent_revision(home_id, starts_on)` | Rent history; the gaps in force in a month |
 
 ## Change log
 
@@ -2159,4 +2473,5 @@ Edited in place and removed with `removed_at`; every change is in
 | Phase 5 (30 Dec 2026)     | Planned (group 21, new funds): `fund` gains `name` and `closed_at`, both for `custom` only, and a unique index on the open funds' names; `change_log` gains `fund`. Groups 19 and 20 change nothing. Rejected: names stored for the two starting funds, a table for custom funds, deleting a fund                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Phase 5 (30 Dec 2026)     | Planned (group 23, money from any fund): no new table, column or migration; any fund gives for and pays any expense, and money given is counted per fund, not per purpose. A closed fund's entries can't be returned, deleted or corrected. Group 22 changes nothing. Rejected: a balance of money given per purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Phase 5 (31 Dec 2026)     | Planned (group 25, an expense paid by several people): `entry` gains `split_id`, for groceries and bills; the unique `receipt_id` index lets an expense's parts share one receipt; new index `entry(split_id)`; priced items of such an expense add up to its total, not to their entry's amount. Group 24 changes nothing. Rejected: a table `expense_split`, a table of payers inside an entry                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Phase 5 (31 Dec 2026) | Built (groups 12 to 25) in `d2a7c3f48b16_entry_pages` (group 14's index), `e81b5c27d940_paid_to`, `a94e6d2c70f3_new_funds` and `c7f2a9d4e156_split_payments`, matching the tables above; groups 12, 13, 15, 17 to 20 and 22 to 24 needed none. Checked again on a copy of the development database: taken down to Phase 4 and back up, its 275 entries, 59 items, 1,326 funds and 34 fund keepers are unchanged. Going down deletes what the older tables can't hold: new funds and expenses in parts, with their history |
+| Phase 5 (31 Dec 2026)     | Built (groups 12 to 25) in `d2a7c3f48b16_entry_pages` (group 14's index), `e81b5c27d940_paid_to`, `a94e6d2c70f3_new_funds` and `c7f2a9d4e156_split_payments`, matching the tables above; groups 12, 13, 15, 17 to 20 and 22 to 24 needed none. Checked again on a copy of the development database: taken down to Phase 4 and back up, its 275 entries, 59 items, 1,326 funds and 34 fund keepers are unchanged. Going down deletes what the older tables can't hold: new funds and expenses in parts, with their history                                                                                                                                                                                                                                                                                    |
+| Phase 6 (31 Dec 2026)     | Planned: new `bill_estimate` (group 5); `closed_month`, `statement_line`, `carried_cash`, `entry` kind `opening`, `bill.estimated` (group 6); `adjustment` (group 9); `charge_override` (group 10); `rent_revision` with its links on `home_rent`, `room_rent` and `charge_override` (group 11); `expense_share` for any bill type; `change_log` gains `bill_estimate`, `closed_month`, `statement_line`, `charge_override` and `rent_revision`. Settles three open questions: a carried bill is the same `bill` row, and stays and away days can't change in a closed month. Rejected: only the carried balance stored, unpaid bills copied each month, differences as entries, waiting entries moved to the next month, separate tables for deals and rents                                                |
