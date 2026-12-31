@@ -7052,3 +7052,65 @@ def test_expenses_filtered_by_both_a_source_and_a_fund_answer_422(
     response = client.get("/api/v1/entries", params=both)
 
     assert response.status_code == 422, response.text
+
+
+# An expense paid by several people (Phase 5, B157 to B171).
+
+
+@pytest.mark.xfail(strict=True, reason="acceptance: B159, B164, B167, B170")
+def test_groceries_paid_by_two_people_are_one_expense(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+) -> None:
+    """
+    GIVEN Maruf (member) adds fish for ৳150: ৳100 from his pocket and ৳50
+          from Hijam's
+    WHEN  Rabbi (owner) confirms it once
+    THEN  the month lists one row of ৳150 with both parts, spent ৳150, and
+          each of them paid their own part
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    saved = client.post(
+        "/api/v1/entries/groceries",
+        json=split_body(
+            flat.maruf,
+            session,
+            {"paid_from": "pocket", "amount": "100.00"},
+            {
+                "member_id": str(flat.hijam.id),
+                "paid_from": "pocket",
+                "amount": "50.00",
+            },
+        ),
+    )
+    assert saved.status_code == 201, saved.text
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    confirmed = confirm(client, saved.json()["data"]["id"])
+
+    assert confirmed.status_code == 200, confirmed.text
+    month = client.get("/api/v1/entries", params={"month": "2026-11-01"}).json()
+    [row] = month["data"]
+    assert (row["status"], row["split"]["amount"]) == ("confirmed", "150.00")
+    assert [(p["member"]["name"], p["amount"]) for p in row["split"]["parts"]] == [
+        ("Maruf", "100.00"),
+        ("Hijam Shusil", "50.00"),
+    ]
+    assert confirmed.json()["data"]["spent"]["total"] == "150.00"
+    for member, own in ((flat.maruf, "100.00"), (flat.hijam, "50.00")):
+        log_in_member(client, redis_client, clock, member)
+        home = client.get("/api/v1/home/summary").json()["data"]
+        assert home["i_paid"]["pocket"] == own
+
+
+def split_body(
+    buyer: Membership, session: Session, *parts: dict[str, Any], **changes: Any
+) -> dict[str, Any]:
+    """Fish for ৳150 bought today, paid in these parts, as the form sends it."""
+    body = groceries_body(buyer, session, amount="150.00", items="Fish") | changes
+    del body["paid_from"]
+    return body | {"parts": list(parts)}
