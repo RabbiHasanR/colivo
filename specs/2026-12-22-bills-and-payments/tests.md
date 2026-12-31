@@ -1805,7 +1805,7 @@ Web acceptance: `web/tests/acceptance/split-expense-test.ts` › a member adds f
 ### B158 — Adding up
 
 - [x] T158.1 integration — 422 and nothing saved: parts under or over the total, the same person and source twice, one part, 11 parts, both ways at once, `parts` on a bill not paid yet (parameterised) ✅
-- [x] T158.2 web unit — what is still to add, exact to the paisa: under, over, equal, unreadable (parameterised)
+- [x] T158.2 web unit — what is still to add, exact to the paisa: under, over, equal, unreadable (parameterised) ✅
 - [x] T158.3 web integration — the line's words, and Save waits until the parts add up (parameterised)
 
 ### B159 — Saved together
@@ -1860,13 +1860,13 @@ Web acceptance: `web/tests/acceptance/split-expense-test.ts` › a member adds f
 - [x] T165.4 unit — a rejected one is sent again with every part waiting ✅
 - [x] T165.5 unit — every part's page shows the edit once, naming the parts before and after ✅
 - [x] T165.6 web integration — Edit opens with the parts and sends them; back to one sends one part
-- [x] T165.7 web unit — the history's words
+- [x] T165.7 web unit — the history's words ✅
 
 ### B166 — Told on Home
 
 - [x] T166.1 unit — each person named has their own part in their updates, when added and when decided (parameterised) ✅
 - [x] T166.2 unit — whoever added it has one line ✅
-- [x] T166.3 web unit — the words (parameterised)
+- [x] T166.3 web unit — the words (parameterised) ✅
 
 ### B167 — One row
 

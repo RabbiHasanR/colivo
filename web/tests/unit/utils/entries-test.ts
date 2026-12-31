@@ -31,6 +31,7 @@ import {
   fundInEntry,
   handoverEntry,
 } from 'colivo-web/tests/helpers/entries';
+import { fish } from 'colivo-web/tests/helpers/parts';
 import {
   GROCERY_FUND,
   HOME_FUND,
@@ -629,6 +630,120 @@ module('Unit | Utils | entries', function () {
       });
 
       assert.strictEqual(historyText(row, mine), `Paid from ${words}`);
+    });
+  }
+
+  type PartPaid = components['schemas']['PartPaidOut'];
+  const paidOf = (
+    member: string,
+    amount: string,
+    from: Partial<PartPaid> = {},
+  ): PartPaid => ({ member, amount, paid_from: 'pocket', fund: null, ...from });
+  const partsNow: Array<[string, PartPaid[], PartPaid[], string]> = [
+    [
+      'one payer to two people',
+      [paidOf('Maruf', '150.00')],
+      [paidOf('Maruf', '100.00'), paidOf('Hijam Shusil', '50.00')],
+      'Paid by Maruf ৳150 → Maruf ৳100, Hijam ৳50',
+    ],
+    [
+      "from a fund's cash, and from money given",
+      [
+        paidOf('Maruf', '100.00'),
+        paidOf('Maruf', '50.00', { paid_from: 'held', fund: GROCERY_FUND }),
+      ],
+      [
+        paidOf('Maruf', '100.00'),
+        paidOf('Maruf', '50.00', { paid_from: 'given', fund: SOFA }),
+      ],
+      'Paid by Maruf ৳100, Maruf ৳50 (Grocery fund) → Maruf ৳100, Maruf ৳50 (New sofa money given)',
+    ],
+  ];
+  for (const [name, before, after, words] of partsNow) {
+    test(`an expense's history says who paid what before and after (${name})`, function (assert) {
+      // GIVEN an edit changed who paid an expense: ${name}
+      // WHEN  its Change is written
+      // THEN  it reads "${words}"
+      const row = historyRow({
+        action: 'edited',
+        changes: [{ field: 'parts', old: before, new: after }],
+      });
+
+      assert.strictEqual(historyText(row, true), words);
+    });
+  }
+
+  const RABBI = 'Rabbi Hasan';
+  const hijamsPart = (fields: Partial<Entry>) =>
+    fish({
+      amount: '50.00',
+      pocket_part: '50.00',
+      member: HIJAM,
+      created_by: RABBI,
+      ...fields,
+    });
+  const told: Array<[string, Entry, string]> = [
+    [
+      'added',
+      hijamsPart({ status: 'waiting' }),
+      'Rabbi added ৳50 you paid for Fish',
+    ],
+    [
+      'added and counted at once',
+      hijamsPart({ status: 'confirmed', decided_by: RABBI }),
+      'Rabbi added ৳50 you paid for Fish',
+    ],
+    [
+      'confirmed by another',
+      hijamsPart({
+        status: 'confirmed',
+        created_by: 'Maruf',
+        decided_by: RABBI,
+      }),
+      'Rabbi confirmed ৳50 you paid for Fish',
+    ],
+    [
+      'rejected',
+      hijamsPart({
+        status: 'rejected',
+        created_by: 'Maruf',
+        decided_by: RABBI,
+        reject_reason: 'receipt_unclear',
+      }),
+      'Rabbi rejected ৳50 you paid for Fish · Receipt not clear',
+    ],
+    [
+      'a bill',
+      hijamsPart({ kind: 'bill', note: null, bill_name: 'Internet' }),
+      'Rabbi added ৳50 you paid for Internet',
+    ],
+    [
+      'to whoever added it, all of it',
+      hijamsPart({
+        member: { id: MARUF_ID, name: 'Maruf' },
+        status: 'confirmed',
+        created_by: HIJAM.name,
+        decided_by: RABBI,
+      }),
+      'Rabbi confirmed Fish ৳150 you added',
+    ],
+    [
+      'to whoever added it and paid some',
+      hijamsPart({
+        status: 'rejected',
+        created_by: HIJAM.name,
+        decided_by: RABBI,
+        reject_reason: 'receipt_unclear',
+      }),
+      'Rabbi rejected Fish ৳150 you added · Receipt not clear',
+    ],
+  ];
+  for (const [what, update, text] of told) {
+    test(`updateText tells what I paid of an expense in parts (${what})`, function (assert) {
+      // GIVEN fish for ৳150, ৳50 of it Hijam's (me): ${what}
+      // WHEN  Home's Your entries writes it
+      // THEN  it reads "${text}"
+      assert.strictEqual(updateText(update, HIJAM.id), text);
     });
   }
 

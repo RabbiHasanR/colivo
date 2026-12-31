@@ -583,14 +583,14 @@ export function linesSum(prices: readonly string[]): string {
 }
 
 /** An amount as typed, in whole paisa; what isn't an amount counts as 0. */
-function paisaOf(typed: string): number {
+export function paisaOf(typed: string): number {
   const match = PRICE.exec(typed.trim());
   if (!match) return 0;
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
 }
 
 /** Whole paisa as the API writes taka: "450.00", "-50.00". */
-function takaOf(paisa: number): string {
+export function takaOf(paisa: number): string {
   const sign = paisa < 0 ? '-' : '';
   const whole = Math.abs(paisa);
   const rest = String(whole % 100).padStart(2, '0');
@@ -655,9 +655,21 @@ interface PaidFrom {
   with_pocket: boolean;
 }
 
-/** One side of a changed field: words, priced items or Paid from. */
+/** What one person paid of an expense in parts, in its history (B165). */
+interface PartPaid {
+  member: string;
+  paid_from: string;
+  fund: NamedFund | null;
+  amount: string;
+}
+
+/** One side of a changed field: words, priced items, Paid from or parts. */
 type ChangeValue =
-  string | ReadonlyArray<{ name: string; price: string }> | PaidFrom | null;
+  | string
+  | ReadonlyArray<{ name: string; price: string }>
+  | ReadonlyArray<PartPaid>
+  | PaidFrom
+  | null;
 
 /** A history row as these helpers read it (`HistoryOut`). */
 interface HistoryRow {
@@ -694,6 +706,7 @@ const FIELD_WORDS: Record<string, string> = {
   note: 'Note',
   paid_to: 'Paid to',
   bill_category: 'Bill',
+  parts: 'Paid by',
 };
 
 /** Paid from as rows say it: "My pocket", "New sofa + pocket" (B6). */
@@ -706,6 +719,13 @@ function paidFromWords(
   return with_pocket ? `${words} + pocket` : words;
 }
 
+/** "Hijam ৳50 (Grocery fund)"; money from a pocket doesn't say so. */
+function partPaidText({ member, paid_from, fund, amount }: PartPaid): string {
+  const words = `${firstName(member)} ${formatTaka(amount)}`;
+  if (!fund) return words;
+  return `${words} (${sourceWords(fund, paid_from === 'given')})`;
+}
+
 /** One side of an edited field, or "—" for none. */
 function valueText(field: string, value: ChangeValue, mine: boolean): string {
   if (value !== null && typeof value === 'object' && 'paid_from' in value) {
@@ -714,7 +734,11 @@ function valueText(field: string, value: ChangeValue, mine: boolean): string {
   if (value === null || value.length === 0) return '—';
   if (typeof value !== 'string') {
     return value
-      .map((line) => `${line.name} ${formatTaka(line.price)}`)
+      .map((each) =>
+        'price' in each
+          ? `${each.name} ${formatTaka(each.price)}`
+          : partPaidText(each),
+      )
       .join(', ');
   }
   if (field === 'occurred_on' || field === 'due_on') return dayMonth(value);
@@ -800,10 +824,16 @@ export function updateText(
     decided_by: string | null;
     original_id?: string | null;
     previous_amount?: string | null;
-    bill_name?: string | null;
+    bill_name: string | null;
+    note: string | null;
+    lines: ReadonlyArray<{ name: string }>;
+    split?: { amount: string } | null;
   },
   myId: string,
 ): string {
+  if (entry.split && !isCorrection(entry)) {
+    return partUpdateText({ ...entry, split: entry.split }, myId);
+  }
   const amount = formatTaka(entry.amount);
   const who = firstName(entry.decided_by ?? '');
   const groceries = entry.kind === 'grocery';
@@ -834,6 +864,29 @@ export function updateText(
   return [`${who} ${entry.status} ${what}`, entry.bill_name, reasonLabel(entry)]
     .filter(Boolean)
     .join(' · ');
+}
+
+/**
+ * What someone else did with an expense in parts (Phase 5, B166): to whoever
+ * added it, all of it, "Rabbi confirmed Fish ৳150 you added"; to someone else
+ * named in it, their part, "Rabbi added ৳50 you paid for Fish".
+ */
+function partUpdateText(
+  entry: Parameters<typeof updateText>[0] & { split: { amount: string } },
+  myId: string,
+): string {
+  const { created_by, decided_by, member, split, status } = entry;
+  const name = expenseName(entry);
+  // One not mine is listed only to whoever added it.
+  const iAdded = member.id !== myId || created_by === member.name;
+  const isDecided = decided_by !== null && decided_by !== created_by;
+  const did = isDecided
+    ? `${firstName(decided_by)} ${status}`
+    : `${firstName(created_by)} added`;
+  const what = iAdded
+    ? `${name} ${formatTaka(split.amount)} you added`
+    : `${formatTaka(entry.amount)} you paid for ${name}`;
+  return [`${did} ${what}`, reasonLabel(entry)].filter(Boolean).join(' · ');
 }
 
 /**
