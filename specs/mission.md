@@ -63,8 +63,8 @@ In scope:
 - A **manager** gives a member money from any **fund** they hold to pay a **bill**.
 - The **owner** or a **manager** changes **rent** for the home, a room or a
   member, from a chosen month.
-- Every **member** sees their **bill** by purpose; the **owner** or a
-  **manager** sees the **monthly statement** for everyone.
+- Every **member** sees their **bill** by purpose, and the **monthly
+  statement** with everyone's totals.
 - The **owner** or a **manager** closes a **month**: member credits and
   dues, **home fund** and **grocery fund** cash, money still with shoppers
   and unpaid bills carry into the next month; unpaid bills are never charged

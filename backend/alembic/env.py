@@ -15,6 +15,7 @@ from app.modules.history import models as history_models  # noqa: F401
 from app.modules.homes import models as homes_models  # noqa: F401
 from app.modules.ledger import models as ledger_models  # noqa: F401
 from app.modules.meals import models as meals_models  # noqa: F401
+from app.modules.statements import models as statements_models  # noqa: F401
 
 config = context.config
 
