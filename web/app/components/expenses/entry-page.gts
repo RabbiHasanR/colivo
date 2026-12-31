@@ -630,7 +630,7 @@ export default class EntryPage extends Component {
                         </th>
                         <td class={{CELL}}>{{firstName row.by}}</td>
                         <td
-                          class="{{CELL}} min-w-60 whitespace-normal"
+                          class="min-w-60 px-3.5 py-[11px] text-left"
                         >{{this.change row}}</td>
                         <td class="{{CELL}} text-ink-soft">{{historyReason
                             row
