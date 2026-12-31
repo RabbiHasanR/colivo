@@ -2,6 +2,111 @@
 
 All notable changes to Colivo, grouped by date (newest first).
 
+## 2026-12-31
+
+- In the specs, Phase 5 gained groups 24 and 25, for many funds on one page and an expense paid by several people.
+- On Funds, the home's own funds shared one card, a line each that opens, and a drop-down chose the list's fund in place of tabs.
+- An expense could be paid by several people, or from several places, in 2 to 10 parts that add up to its total, with one receipt and one confirmation.
+- Expenses showed such an expense as one row that opens to its parts, and a filter that keeps only some of it reads "৳50 of ৳150".
+- A return or a correction of an expense in parts was made on one part, and each person named was told on Home what they are said to have paid.
+- Fixed a member being able to edit a bill in parts so that all of it was another member's money (found by the phase's security review).
+- Long names wrapped in the tables of Expenses, Funds and Home's in and out, and long changes in an entry's history, so the other columns stay in view.
+- Recorded Phase 5 as built: the data model checked against its migrations, its decisions and known limitations in the tech stack, and Phase 4's data checked to migrate unchanged.
+- Completed Phase 5 — Bills, payments and confirmation.
+
+## 2026-12-30
+
+- In the specs, Phase 5 gained groups 19 to 23 from the manual checks: Funds asks for less, a refund from any fund, new funds, clearer moves between funds, and money from any fund.
+- Funds read only the cash now, and took each month's totals from the list of money moved, so another month is one request.
+- Move money asked only for the names of who can pay, and for the bills to pay only when the money is for a bill.
+- Saving a money move kept Funds on its tab and read nothing again, with a See it in All link when the tab leaves the move out.
+- In the API, a home's cash was read in one query, about halving the queries behind Funds and every save.
+- A refund could come from any fund its payer holds cash of, and each fund's card said what it refunded.
+- The owner and managers made their own funds, such as "New sofa", while putting money in or handing cash over, and could rename them, or close them once empty.
+- A move between funds named both of them, and who keeps or gets the cash; a holder's line said how much is free to use.
+- Money could be given and spent from any fund, for groceries, a bill or anything else, and Expenses could be filtered by the fund that paid.
+- What a closed fund paid for could no longer be changed, and its page says why.
+- Home's in and out said what grocery fund money was given for.
+
+## 2026-12-29
+
+- To pay was kept for a minute, so opening it again asks for nothing.
+- Expenses and Funds loaded more rows by themselves near the end of the list, with Show more kept for the keyboard and for trying again.
+- Every expense, groceries included, could say whom it was paid to, or no one.
+- The owner and managers could add someone new to Contacts while saving an expense.
+- A bill not paid yet kept whom it is owed to, and a bill saved to our bills kept whom it was paid to as its usual contact.
+- Funds' list came in pages, and its fund and person filters looked through the whole month.
+- A person chosen in a filter stayed named in a month without them.
+- An end-to-end journey of the meals passes on any date.
+- In the specs, Phase 5 gained group 18, Expenses asks for less and stays fast.
+- In the API, bills and contacts were read in the same few queries however many there are.
+- Add expense and the edit forms opened with small answers holding only the names they offer; members don't get the landlord among them.
+- Saving an expense kept Expenses on its tab, so several bills can be paid one after another.
+- Paid to said who each contact is, such as "Rahima (Cook)".
+- A filter on Expenses made one request, which also says what its rows come to.
+
+## 2026-12-28
+
+- In the specs, Phase 5 gained groups 13 to 17: cards that follow the filters, long months in pages, a lighter Add expense, Paid to on every expense, and Funds' list in pages.
+- Expenses' cards followed the filters, and a return updated what the month on screen spent.
+- A long month came in pages of 30, with its tabs and filters looking through the whole month and its cards added up by the server.
+- Add expense gained Something else, recorded by its own name.
+- Add expense asked only for what each choice needs, and kept who can pay and the bills to pay for a minute.
+- Saving or deciding a bill paid made one request.
+- A refused expense kept what was typed and renewed its choices.
+- Money could be given for an Estimated bill from To pay.
+
+## 2026-12-27
+
+- On Funds, one Move money form put money in, gave it, handed it over and refunded a member.
+- Money given for something in the giver's own words could be paid with Pay on Home.
+- All money moved to two pages, Expenses and Funds, linked to each other's form; I paid, Bills to pay, Give money, Hand over cash and Record a payment were removed.
+- Funds showed the money given to me.
+- Fund keepers got its own icon in the menu.
+- Fixed a dialog opened from a table row cutting its text off.
+- Fixed a rejected payment being sent again after its bill was removed.
+- In the specs, Phase 5 gained group 12, each page reads only what it shows.
+- Expenses and Funds each read only their own money, their rows only what they show, and the bills to pay only when To pay opens.
+- Rejected and withdrawn amounts were struck through on Expenses, as they never count.
+
+## 2026-12-26
+
+- Funds showed each fund's cash, who has it, and the money that moved.
+- Money could be put in any fund from one form, with a general payment described in one's own words.
+- Money could be given for groceries, a bill or something else in one's own words, and the owner or a manager could save a new bill with it.
+- Cash was handed over, and money given handed back, from the same form, and members were refunded from Funds.
+
+## 2026-12-25
+
+- Expenses became one page for groceries and bills paid, with what the month spent and what is still to pay.
+- One Add expense form recorded groceries, a bill or household things, with priced items for household things too.
+- What a fund doesn't cover could be paid from the pocket in the same entry.
+- A bill that isn't in our bills could be paid by its own name, and the owner or a manager could save it to our bills in the same save.
+- To pay became a tab of Expenses.
+- A bill's note showed on its row and its page.
+- Pay and Spend on Home opened Add expense with Paid from already at that money.
+
+## 2026-12-24
+
+- Money back beyond the payer's pocket part went back to the fund cash that paid it, and the return page says so.
+- Members sent a correction of their own confirmed entry, which counts only once confirmed; the owner's or a manager's counts at once.
+- An entry's history listed every version, and only the latest confirmed one counts.
+- Fixed an edited bill's date going unchecked, and bills staying out of date after a decision.
+- The owner or a manager refunded a member from the home fund cash they hold; it counts once the member confirms it.
+- Added the bills and payments end-to-end journey.
+- Rejected and withdrawn payments got a tag in Recent payments.
+- Members no longer see the landlord's phone on bills (found by the phase's security review).
+- In the specs, Phase 5 gained groups 10 and 11, Expenses and Funds with one form each.
+
+## 2026-12-23
+
+- A home fund holder gave a member money to pay a bill; the member confirms it, pays from it, their pocket or both, and hands back what is left.
+- A member reported a bill paid on the spot, with what it was and whom it was paid to, for the owner or a manager to confirm.
+- A rejected entry could be fixed and sent again with a new receipt, or withdrawn, by its sender only.
+- Members recorded groceries another member bought from their own pocket; both are told on Home what became of them.
+- Something bought could be returned or exchanged, with its receipt, never for more than is left of the entry.
+- A confirmed return lowered the cost per meal or the bills' total, and gave money back to the payer's pocket part first.
+
 ## 2026-12-22
 
 - The Groceries table says who bought and who added each entry.
@@ -9,6 +114,16 @@ All notable changes to Colivo, grouped by date (newest first).
 - An end-to-end journey no longer leaves "Go to my home" before Home has opened, which failed when several ran at once.
 - Recorded Phase 4 as built: the ledger tables marked built and checked against their migrations, the decisions and known limitations of Phase 4 in the tech stack (an uploaded file can be replaced for 10 minutes among them), and change notes on FR-15, FR-62, FR-63, FR-69 and FR-75; Phase 3c data was checked to migrate unchanged.
 - Completed Phase 4 — Groceries and the grocery fund.
+- In the specs, added Phase 5 — Bills, payments and confirmation.
+- Members reported rent and other payments into the home fund, with a purpose, a method and a transaction ID, to the holder who got the money and confirms it.
+- On the web, I paid became one page for every purpose, with my entries this month under it.
+- The owner or a manager recorded a payment for any member.
+- A waiting payment could be edited by its sender, the owner or a manager; one changed by someone else asks its member to confirm it again.
+- The owner or a manager added, edited and removed the bills the home owes, each with its payments and history on its own page.
+- Bills could be paid on the spot from a member's pocket or a holder's home fund cash, or marked paid later, never for more than is left, even by two people at once.
+- Bills to pay listed what is left, earlier months' bills, the cash free to spend and how much the home is short by.
+- Landlord rent and bills with a default estimate showed as Estimated until the real bill was entered; marking one paid asks the actual amount.
+- Home's I paid counted the pocket part of bills too, and matched October 2026's sheet to the paisa.
 
 ## 2026-12-21
 
