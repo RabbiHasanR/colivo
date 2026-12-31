@@ -486,8 +486,8 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
   themselves, with a placeholder and **Try again**.
 - **After a log-out or an ended session** the log-in page that opens doesn't
   ask `/me`: it could only answer 401.
-- **Backend tests run on 4 workers** (`pytest-xdist`), each with its own
-  test database.
+- **Backend tests run on 8 workers** (`pytest-xdist`; 4 until Phase 6), each
+  with its own test database.
 
 ## Decided in Phase 5
 

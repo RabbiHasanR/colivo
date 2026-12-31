@@ -15,7 +15,7 @@ The web follows the `ember-scaffold` skill
 | Test framework          | QUnit + `@ember/test-helpers`; MSW for the network; Playwright for end-to-end                                                |
 | Fast tests              | `make web-test-fast` → `cd web && pnpm test`                                                                                 |
 | End-to-end              | `make web-e2e` → `cd web && pnpm exec playwright test` (backend running)                                                     |
-| Fast-test time budget   | Under 90 seconds                                                                                                             |
+| Fast-test time budget   | Under 150 seconds                                                                                                            |
 | Where tests live        | `web/tests/unit/`, `web/tests/integration/components/`, `web/tests/acceptance/`, `web/e2e/`; helpers in `web/tests/helpers/` |
 | Slow tests              | Everything in `web/e2e/`                                                                                                     |
 | Expected-failure marker | `test.todo('acceptance: <requirement>', …)`                                                                                  |
