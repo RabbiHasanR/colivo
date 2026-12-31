@@ -88,7 +88,7 @@ export default class FundInOut extends Component {
                         <th scope="row" class="{{CELL}} font-medium">
                           {{dayMonth row.occurred_on}}
                         </th>
-                        <td class="{{CELL}} whitespace-normal">
+                        <td class="min-w-40 px-3.5 py-2.5 text-left">
                           {{words.what}}
                         </td>
                         <td class={{CELL}}>{{firstName row.who}}</td>

@@ -180,7 +180,7 @@ export default class MovesList extends Component<MovesListSignature> {
                 {{on "click" (fn this.openEntry entry)}}
               >
                 <td class={{CELL}}>{{dayMonth entry.occurred_on}}</td>
-                <td class="{{CELL}} font-medium whitespace-normal"><LinkTo
+                <td class="min-w-40 px-3.5 py-2.5 text-left font-medium"><LinkTo
                     @route="authenticated.expenses.entry"
                     @model={{entry.id}}
                     class="hover:underline"

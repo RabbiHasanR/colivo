@@ -479,7 +479,7 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
                   {{on "click" (fn this.openEntry entry)}}
                 >
                   <td class={{CELL}}>{{dayMonth entry.occurred_on}}</td>
-                  <td class="{{CELL}} whitespace-normal"><LinkTo
+                  <td class="min-w-50 px-3.5 py-1.5 text-left"><LinkTo
                       @route="authenticated.expenses.entry"
                       @model={{entry.id}}
                       class="hover:underline"
