@@ -1151,4 +1151,7 @@ was another member's, even from the fund cash that member holds (T160.7). The
 layout check at 320, 768 and 1280 px, of every page of this phase, found no page
 that overflows; an entry's History now wraps its long changes._
 
-**Left:** every manual check, groups 12's to 25's included, then `/changelog`.
+_The user did the manual checks and reported them done on 31 Dec 2026, in light only, as the
+app has no dark theme yet._
+
+**Left:** `/changelog`, then the pull request.

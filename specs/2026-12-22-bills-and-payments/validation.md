@@ -849,7 +849,8 @@ names a page that has gone:
      paid reads ৳11,410.00.
 2. **Responsive:** Expenses (each tab), Add expense (each choice, with items
    and a new bill), Funds, Move money (each choice), Return or exchange, the entry page (correction, returns, replaced) and
-   Home's new rows, at **320 px / 768 px / 1280 px**, in light and dark:
+   Home's new rows, at **320 px / 768 px / 1280 px**, in light (the app has no
+   dark theme yet):
    nothing overflows, tables scroll or stack on a phone, money stays
    right-aligned.
 3. **Keyboard only:** report a payment with a receipt, add and mark paid a

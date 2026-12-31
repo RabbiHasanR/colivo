@@ -327,7 +327,7 @@ After this phase, groceries are recorded with who paid and from where.
 - Each page of Expenses asks only for what it shows; Give money has a
   "‹ Funds" link; logging out asks nothing more.
 
-## Phase 5 — Bills, payments and confirmation 🔎 Built, manual checks left
+## Phase 5 — Bills, payments and confirmation ✅ Complete
 
 `[backend] [web]`
 
