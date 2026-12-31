@@ -76,6 +76,9 @@ from app.modules.ledger.schemas import (
     NewPaidToIn,
     PaidFrom,
     PaidFromOut,
+    PartCorrectionIn,
+    PartIn,
+    PartPaidOut,
     PendingCorrectionOut,
     RefundIn,
     RejectIn,
@@ -15094,3 +15097,1331 @@ def test_whoever_holds_any_fund_can_pay_a_bill(
     answer = service.bills_to_pay(session, reader, NOVEMBER, clock())
 
     assert answer.can_pay is can_pay
+
+
+# An expense paid by several people (Phase 5, group 25).
+
+
+def part(payer: Membership, amount: str, **changes: Any) -> PartIn:
+    """``amount`` paid from ``payer``'s pocket, or from what ``changes`` say."""
+    fields: dict[str, Any] = {
+        "member_id": payer.id,
+        "paid_from": PaidFrom.POCKET,
+        "amount": Decimal(amount),
+    }
+    return PartIn(**(fields | changes))
+
+
+def fish(
+    session: Session, sender: Membership, *parts: PartIn, **changes: Any
+) -> GroceryIn:
+    """Fish bought today, paid in these parts, with a receipt ``sender`` uploaded."""
+    fields: dict[str, Any] = {
+        "id": uuid.uuid7(),
+        "occurred_on": TODAY,
+        "amount": sum(each.amount for each in parts),
+        "items": "Fish",
+        "receipt_id": a_receipt(session, sender).id,
+        "parts": list(parts),
+    }
+    return GroceryIn(**(fields | changes))
+
+
+def fish_edited(
+    receipt_id: uuid.UUID | None, *parts: PartIn, **changes: Any
+) -> GroceryEditIn:
+    """Fish edited to be paid in these parts."""
+    fields: dict[str, Any] = {
+        "kind": "grocery",
+        "occurred_on": TODAY,
+        "amount": sum(each.amount for each in parts),
+        "items": "Fish",
+        "receipt_id": receipt_id,
+        "parts": list(parts),
+    }
+    return GroceryEditIn(**(fields | changes))
+
+
+def marufs_and_hijams_fish(
+    session: Session, flat: Flat, clock: MovableClock, **changes: Any
+) -> SavedEntryOut:
+    """Fish for ৳150 Maruf added, waiting: ৳100 of his, ৳50 of Hijam's pocket."""
+    data = fish(
+        session, flat.maruf, part(flat.maruf, "100"), part(flat.hijam, "50"), **changes
+    )
+    saved, _ = service.record_groceries(session, flat.maruf, data, clock())
+    return saved
+
+
+def paid_in(entry: EntryOut) -> list[tuple[str, Decimal]]:
+    """Who paid each part of an expense, and how much."""
+    assert entry.split is not None
+    return [(each.member.name, each.amount) for each in entry.split.parts]
+
+
+def second_part(entry: EntryOut) -> uuid.UUID:
+    """The id of an expense's second part."""
+    assert entry.split is not None
+    return entry.split.parts[1].id
+
+
+def a_parts_correction(
+    session: Session, sender: Membership, amount: str, **changes: Any
+) -> PartCorrectionIn:
+    """A part corrected to ``amount`` from the pocket, with a new receipt."""
+    fields: dict[str, Any] = {
+        "kind": "part",
+        "id": uuid.uuid7(),
+        "amount": Decimal(amount),
+        "paid_from": PaidFrom.POCKET,
+        "receipt_id": a_receipt(session, sender).id,
+        "reason": "Typed it wrong",
+    }
+    return PartCorrectionIn(**(fields | changes))
+
+
+@pytest.mark.parametrize("kind", ["groceries", "bill"])
+def test_every_part_of_an_expense_says_the_same_of_it(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, kind: str
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳100 of the grocery fund
+    WHEN  he adds groceries, or internet, for ৳150 paid by Maruf's pocket, his
+          own and that fund, ৳50 each
+    THEN  there are three entries with one date, name, Paid to, receipt and
+          status, in the order he typed them
+    """
+    holding(session, funds, flat.rabbi, "100", clock)
+    parts = [
+        part(flat.maruf, "50"),
+        part(flat.rabbi, "50"),
+        part(flat.rabbi, "50", **held_from(funds.grocery)),
+    ]
+    shop = a_contact(session, flat.home_id, "Karim Store")
+    if kind == "groceries":
+        data = fish(session, flat.rabbi, *parts, paid_to_contact_id=shop.id)
+        saved, _ = service.record_groceries(session, flat.rabbi, data, clock())
+    else:
+        bill = BillPaymentIn(
+            id=uuid.uuid7(),
+            occurred_on=TODAY,
+            amount=Decimal(150),
+            note="November top-up",
+            bill_category_id=an_internet_bill(session, flat).id,
+            receipt_id=a_receipt(session, flat.rabbi).id,
+            paid_to_contact_id=shop.id,
+            parts=parts,
+        )
+        saved, _ = service.record_bill_payment(session, flat.rabbi, bill, clock())
+
+    assert saved.split is not None
+    rows = [session.get_one(Entry, each.id) for each in saved.split.parts]
+    assert [(row.member_id, row.fund_id) for row in rows] == [
+        (flat.maruf.id, None),
+        (flat.rabbi.id, None),
+        (flat.rabbi.id, funds.grocery.id),
+    ]
+    whole = {
+        (
+            row.occurred_on,
+            row.note,
+            row.paid_to_contact_id,
+            row.receipt_id,
+            row.status,
+            row.split_id,
+        )
+        for row in rows
+    }
+    assert whole == {
+        (TODAY, saved.note, shop.id, saved.receipt_id, "confirmed", saved.id)
+    }
+
+
+def test_an_expense_with_one_part_refused_saves_nothing(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳30 of the grocery fund
+    WHEN  he adds fish paid ৳100 by his pocket and ৳50 by that fund
+    THEN  it is refused, and no part is saved
+    """
+    holding(session, funds, flat.rabbi, "30", clock)
+    before = len(session.exec(select(Entry)).all())
+    data = fish(
+        session,
+        flat.rabbi,
+        part(flat.rabbi, "100"),
+        part(flat.maruf, "50"),
+        part(flat.rabbi, "50", **held_from(funds.grocery)),
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, flat.rabbi, data, clock())
+
+    assert refused.value.status_code == 400
+    assert len(session.exec(select(Entry)).all()) == before
+
+
+@pytest.mark.parametrize("again", ["the same", "other parts"])
+def test_an_expense_in_parts_sent_twice_is_saved_once(
+    session: Session, flat: Flat, clock: MovableClock, again: str
+) -> None:
+    """
+    GIVEN Maruf's fish, ৳100 of his pocket and ৳50 of Hijam's, is saved
+    WHEN  the same save comes again, or one with its id and ৳90 and ৳60
+    THEN  the first answers the saved expense, the other is refused (409);
+          there are two entries either way
+    """
+    parts = (part(flat.maruf, "100"), part(flat.hijam, "50"))
+    data = fish(session, flat.maruf, *parts)
+    first, _ = service.record_groceries(session, flat.maruf, data, clock())
+
+    if again == "the same":
+        second, saved_now = service.record_groceries(session, flat.maruf, data, clock())
+        assert (second.id, paid_in(second), saved_now) == (
+            first.id,
+            paid_in(first),
+            False,
+        )
+    else:
+        others = [part(flat.maruf, "90"), part(flat.hijam, "60")]
+        with pytest.raises(HTTPException) as refused:
+            service.record_groceries(
+                session,
+                flat.maruf,
+                data.model_copy(update={"parts": others}),
+                clock(),
+            )
+        assert refused.value.status_code == 409
+    assert len(session.exec(select(Entry)).all()) == 2
+
+
+def test_one_persons_pocket_and_one_fund_are_one_entry(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳100 of the grocery fund
+    WHEN  he adds fish paid ৳100 by his pocket and ৳50 by that fund
+    THEN  it is one entry of ৳150, ৳100 of it his pocket's, not in parts
+    """
+    holding(session, funds, flat.rabbi, "100", clock)
+    data = fish(
+        session,
+        flat.rabbi,
+        part(flat.rabbi, "100"),
+        part(flat.rabbi, "50", **held_from(funds.grocery)),
+    )
+
+    saved, _ = service.record_groceries(session, flat.rabbi, data, clock())
+
+    assert (saved.amount, saved.pocket_part, saved.split) == (150, 100, None)
+
+
+@pytest.mark.parametrize("source", ["held", "given"])
+@pytest.mark.parametrize("sender_name", ["maruf", "rabbi"])
+def test_a_member_names_anothers_pocket_only(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    source: str,
+    sender_name: str,
+) -> None:
+    """
+    GIVEN Hijam holds ৳100 of the grocery fund, or Rabbi gave him ৳100 of it
+    WHEN  Maruf (member), then Rabbi (owner), adds fish paid ৳50 of it and the
+          rest by their own pocket
+    THEN  Maruf is refused (400) and told to ask; Rabbi's is saved
+    """
+    sender: Membership = getattr(flat, sender_name)
+    if source == "held":
+        holding(session, funds, flat.hijam, "100", clock)
+        money = held_from(funds.grocery)
+    else:
+        holding(session, funds, flat.rabbi, "100", clock)
+        given = give(funds, flat.hijam, amount=Decimal(100))
+        give_confirmed(session, flat.rabbi, given, clock())
+        money = given_from(funds.grocery)
+    data = fish(session, sender, part(sender, "100"), part(flat.hijam, "50", **money))
+
+    if sender_name == "maruf":
+        with pytest.raises(HTTPException) as refused:
+            service.record_groceries(session, sender, data, clock())
+        assert (refused.value.status_code, refused.value.detail) == (
+            400,
+            "You can add another member's pocket only. "
+            "Ask them to add what they paid from a fund.",
+        )
+    else:
+        saved, _ = service.record_groceries(session, sender, data, clock())
+        assert paid_in(saved) == [("Rabbi Hasan", 100), ("Hijam Shusil", 50)]
+
+
+def test_a_part_of_a_member_who_left_is_refused(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Hijam has left the home
+    WHEN  Rabbi (owner) adds fish he and Hijam paid
+    THEN  it is refused with 400 "Hijam Shusil isn't a current member."
+    """
+    flat.hijam.status = MembershipStatus.INACTIVE
+    session.add(flat.hijam)
+    data = fish(session, flat.rabbi, part(flat.rabbi, "100"), part(flat.hijam, "50"))
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, flat.rabbi, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Hijam Shusil isn't a current member.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "words"),
+    [
+        ("held", "Hijam Shusil holds only ৳30 of the grocery fund."),
+        (
+            "given",
+            "Hijam Shusil has only ৳30 left of the money given from the grocery fund.",
+        ),
+    ],
+)
+def test_a_part_over_what_its_payer_has_is_refused_by_name(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    source: str,
+    words: str,
+) -> None:
+    """
+    GIVEN Hijam holds ৳30 of the grocery fund, or was given ৳30 of it
+    WHEN  Rabbi (owner) adds fish with ৳50 of that and ৳100 of his pocket
+    THEN  it is refused (400), saying who has how much
+    """
+    if source == "held":
+        holding(session, funds, flat.hijam, "30", clock)
+        money = held_from(funds.grocery)
+    else:
+        holding(session, funds, flat.rabbi, "30", clock)
+        given = give(funds, flat.hijam, amount=Decimal(30))
+        give_confirmed(session, flat.rabbi, given, clock())
+        money = given_from(funds.grocery)
+    data = fish(
+        session,
+        flat.rabbi,
+        part(flat.rabbi, "100"),
+        part(flat.hijam, "50", **money),
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, flat.rabbi, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, words)
+
+
+def test_two_saves_naming_the_same_people_both_finish_and_spend_once(
+    engine: Engine,
+) -> None:
+    """
+    GIVEN the owner and a manager hold ৳100 of the grocery fund each, committed
+    WHEN  two fish of ৳160 are saved at the same moment, on two connections, ৳80
+          from each of them, named in the opposite order
+    THEN  neither waits forever: one is saved, the other refused; ৳20 is left
+          with each
+    """
+    now = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
+    with Session(engine) as setup:
+        home = Home(code="RC-0025", name="Race", first_month=date(2026, 11, 1))
+        setup.add(home)
+        setup.flush()
+        service.add_starting_funds(setup, home)
+        setup.flush()
+        fund = service.fund_by_kind(setup, home.id, FundKind.GROCERY)
+        people = [
+            new_member(setup, home.id, "Owner", "+8801500000251", Role.OWNER),
+            new_member(setup, home.id, "Manager", "+8801500000252", Role.MANAGER),
+        ]
+        for person in people:
+            put_in = FundInIn(
+                id=uuid.uuid7(),
+                fund_id=fund.id,
+                occurred_on=now.date(),
+                amount=Decimal(100),
+                receipt_id=a_receipt(setup, person).id,
+            )
+            service.record_fund_in(setup, person, put_in, now)
+        half = [part(person, "80", **held_from(fund)) for person in people]
+        saves = [
+            (people[0].id, fish(setup, people[0], *half)),
+            (people[1].id, fish(setup, people[1], *half[::-1])),
+        ]
+        setup.commit()
+        home_id, fund_id = home.id, fund.id
+        people_ids = [person.id for person in people]
+    start = threading.Barrier(2)
+    outcomes: list[int] = []
+
+    def save(sender_id: uuid.UUID, data: GroceryIn) -> None:
+        with Session(engine) as own:
+            # A circle of waits would end here with an error, not a refusal.
+            own.exec(text("SET lock_timeout = '10s'"))  # pyright: ignore[reportCallIssue, reportArgumentType]
+            sender = own.get_one(Membership, sender_id)
+            start.wait()
+            try:
+                service.record_groceries(own, sender, data, now)
+                outcomes.append(200)
+            except HTTPException as refused:
+                outcomes.append(refused.status_code)
+
+    try:
+        threads = [threading.Thread(target=save, args=each) for each in saves]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(outcomes) == [200, 400]
+        with Session(engine) as check:
+            assert [
+                service.held_cash(check, fund_id, person_id) for person_id in people_ids
+            ] == [20, 20]
+    finally:
+        forget_home(engine, home_id)
+
+
+def test_parts_pay_a_bill_in_full_together(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN the cook is owed ৳2,500
+    WHEN  Rabbi (owner) pays it, ৳1,500 of his pocket and ৳1,000 of Maruf's
+    THEN  the bill is paid, with nothing left, and it is no longer to pay
+    """
+    bill_id = cooks_bill(session, flat, clock)
+
+    service.record_bill_payment(
+        session,
+        flat.rabbi,
+        cook_in_parts(session, flat, bill_id, "1500", "1000"),
+        clock(),
+    )
+
+    bill = service.read_bill(session, flat.rabbi, bill_id)
+    assert (bill.status, bill.left) == (BillStatus.PAID, 0)
+    to_pay = service.bills_to_pay(session, flat.rabbi, NOVEMBER, clock())
+    assert bill_id not in [line.bill_id for line in to_pay.lines]
+
+
+def cook_in_parts(
+    session: Session, flat: Flat, bill_id: uuid.UUID, rabbis: str, marufs: str
+) -> BillPaymentIn:
+    """The cook's bill paid by Rabbi's pocket and Maruf's."""
+    return BillPaymentIn(
+        id=uuid.uuid7(),
+        occurred_on=TODAY,
+        amount=Decimal(rabbis) + Decimal(marufs),
+        bill_id=bill_id,
+        receipt_id=a_receipt(session, flat.rabbi).id,
+        parts=[part(flat.rabbi, rabbis), part(flat.maruf, marufs)],
+    )
+
+
+def test_parts_together_over_what_is_left_of_a_bill_are_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN the cook is owed ৳2,500
+    WHEN  Rabbi (owner) pays ৳1,500 of his pocket and ৳1,001 of Maruf's
+    THEN  it is refused (400), though neither part is over it alone
+    """
+    bill_id = cooks_bill(session, flat, clock)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_bill_payment(
+            session,
+            flat.rabbi,
+            cook_in_parts(session, flat, bill_id, "1500", "1001"),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Can't pay more than is left of this bill.",
+    )
+
+
+def test_every_parts_page_has_the_items_and_the_receipt(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's rice, oil and chicken, ৳900.50, paid ৳900 by him and ৳0.50 by
+          Hijam
+    WHEN  Hijam's part is opened
+    THEN  its page has the three items and the receipt
+    """
+    saved, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        fish(
+            session,
+            flat.maruf,
+            part(flat.maruf, "900"),
+            part(flat.hijam, "0.50"),
+            amount=None,
+            items=None,
+            lines=three_items(),
+        ),
+        clock(),
+    )
+
+    page = service.read_entry(session, flat.rabbi, second_part(saved))
+
+    assert [line.name for line in page.lines] == ["Rice", "Oil", "Chicken"]
+    assert (page.amount, page.receipt_id) == (Decimal("0.50"), saved.receipt_id)
+
+
+def test_an_expenses_receipt_is_refused_on_another(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's fish in two parts, with its receipt
+    WHEN  he adds groceries with that receipt
+    THEN  it is refused (400)
+    """
+    saved = marufs_and_hijams_fish(session, flat, clock)
+    receipt = session.get_one(Attachment, saved.receipt_id)
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_groceries(session, flat.maruf, groceries(receipt), clock())
+
+    assert refused.value.detail == "That receipt is already on another entry."
+
+
+@pytest.mark.parametrize("decision", ["confirmed", "rejected", "withdrawn", "deleted"])
+def test_one_decision_on_any_part_covers_every_part(
+    session: Session, flat: Flat, clock: MovableClock, decision: str
+) -> None:
+    """
+    GIVEN Maruf's fish, paid by him and Hijam, waits
+    WHEN  Rabbi (owner) confirms, rejects or deletes it, or Maruf withdraws it,
+          from the page of Hijam's part
+    THEN  both parts are decided, by the same person, and each part's page says
+          so once
+    """
+    saved = marufs_and_hijams_fish(session, flat, clock)
+    from_part = second_part(saved)
+
+    match decision:
+        case "confirmed":
+            confirm(session, flat.rabbi, from_part, clock())
+        case "rejected":
+            reject(session, flat.rabbi, from_part, clock())
+        case "withdrawn":
+            service.withdraw_entry(session, flat.maruf, from_part, clock())
+        case _:
+            why = DeleteIn(reason=DeleteReason.ENTERED_TWICE)
+            service.delete_entry(session, flat.rabbi, from_part, why, clock())
+
+    decider = "Maruf" if decision == "withdrawn" else "Rabbi Hasan"
+    for part_id in (saved.id, from_part):
+        page = service.read_entry(session, flat.maruf, part_id)
+        assert (page.status, page.decided_by) == (decision, decider)
+        assert page.history is not None
+        assert [row.action for row in page.history] == [decision, "created"]
+
+
+def test_an_edit_since_it_was_seen_refuses_the_confirmation(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) opened Maruf's part of the fish Hijam paid ৳50 of, then
+          Maruf made Hijam's part ৳60
+    WHEN  Rabbi confirms what he saw
+    THEN  it is refused (409), and both parts still wait
+    """
+    saved = marufs_and_hijams_fish(session, flat, clock)
+    seen = service.read_entry(session, flat.rabbi, saved.id)
+    clock.advance(timedelta(minutes=1))
+    service.edit_groceries(
+        session,
+        flat.maruf,
+        saved.id,
+        fish_edited(saved.receipt_id, part(flat.maruf, "100"), part(flat.hijam, "60")),
+        clock(),
+    )
+
+    with pytest.raises(HTTPException) as refused:
+        service.confirm_entry(
+            session,
+            flat.rabbi,
+            saved.id,
+            ConfirmEntryIn(updated_at=seen.updated_at),
+            clock(),
+        )
+
+    assert refused.value.status_code == 409
+    statuses = session.exec(select(Entry.status)).all()
+    assert statuses == ["waiting", "waiting"]
+
+
+@pytest.mark.parametrize("held_up_by", ["a return", "a correction"])
+def test_an_expense_isnt_deleted_while_a_part_has_a_return_or_a_correction(
+    session: Session, flat: Flat, clock: MovableClock, held_up_by: str
+) -> None:
+    """
+    GIVEN Maruf's and Hijam's confirmed fish, with a return, or a waiting
+          correction, of Hijam's part
+    WHEN  Rabbi (owner) deletes it from Maruf's part
+    THEN  it is refused (409), and the page doesn't offer it
+    """
+    saved = marufs_and_hijams_fish(session, flat, clock)
+    confirm(session, flat.rabbi, saved.id, clock())
+    hijams = second_part(saved)
+    shusil_and_maruf = session.get_one(Entry, hijams)
+    assert shusil_and_maruf.member_id == flat.hijam.id
+    if held_up_by == "a return":
+        given_back = a_return(session, flat.hijam, returned=Decimal(10))
+        service.record_return(session, flat.hijam, hijams, given_back, clock())
+    else:
+        # Only a member's correction waits.
+        flat.hijam.role = Role.MEMBER
+        session.add(flat.hijam)
+        corrected = a_parts_correction(session, flat.hijam, "40")
+        service.record_correction(session, flat.hijam, hijams, corrected, clock())
+
+    page = service.read_entry(session, flat.rabbi, saved.id)
+    with pytest.raises(HTTPException) as refused:
+        service.delete_entry(
+            session,
+            flat.rabbi,
+            saved.id,
+            DeleteIn(reason=DeleteReason.ENTERED_TWICE),
+            clock(),
+        )
+
+    assert (refused.value.status_code, page.can_delete) == (409, False)
+
+
+def test_a_confirm_and_a_reject_from_two_parts_at_once_decide_it_once(
+    engine: Engine,
+) -> None:
+    """
+    GIVEN a member's fish, paid by them and a manager, waits, committed
+    WHEN  the owner confirms it from one part and the manager rejects it from the
+          other at the same moment, on two connections
+    THEN  one wins and the other is refused (409); both parts say the same
+    """
+    now = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
+    with Session(engine) as setup:
+        home = Home(code="RC-0026", name="Race", first_month=date(2026, 11, 1))
+        setup.add(home)
+        setup.flush()
+        service.add_starting_funds(setup, home)
+        owner = new_member(setup, home.id, "Owner", "+8801500000261", Role.OWNER)
+        boss = new_member(setup, home.id, "Manager", "+8801500000262", Role.MANAGER)
+        member = new_member(setup, home.id, "Member", "+8801500000263")
+        data = fish(setup, member, part(member, "100"), part(boss, "50"))
+        saved, _ = service.record_groceries(setup, member, data, now)
+        first_id, second_id = saved.id, second_part(saved)
+        seen = ConfirmEntryIn(updated_at=saved.updated_at)
+        home_id, owner_id, boss_id = home.id, owner.id, boss.id
+    start = threading.Barrier(2)
+    outcomes: list[int] = []
+
+    def decide(decider_id: uuid.UUID, confirms: bool) -> None:
+        with Session(engine) as own:
+            decider = own.get_one(Membership, decider_id)
+            start.wait()
+            try:
+                if confirms:
+                    service.confirm_entry(own, decider, first_id, seen, now)
+                else:
+                    reject(own, decider, second_id, now)
+                outcomes.append(200)
+            except HTTPException as refused:
+                outcomes.append(refused.status_code)
+
+    try:
+        threads = [
+            threading.Thread(target=decide, args=each)
+            for each in ((owner_id, True), (boss_id, False))
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert sorted(outcomes) == [200, 409]
+        with Session(engine) as check:
+            of_home = select(Entry.status).where(Entry.home_id == home_id)
+            assert len(set(check.exec(of_home).all())) == 1
+    finally:
+        forget_home(engine, home_id)
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "left"),
+    [
+        (["m100", "f50"], ["m100", "f60"], 40),
+        (["m100", "f50"], ["m100", "f50", "h10"], 50),
+        (["m100", "f50", "h10"], ["m100", "h10"], 100),
+        (["m150"], ["m100", "f50"], 50),
+        (["m100", "f50"], ["f150"], None),
+        (["m100", "f50"], ["m150"], 100),
+        (["m100", "h50"], ["h50", "f20"], 80),
+    ],
+    ids=[
+        "an amount",
+        "a part added",
+        "a part taken away",
+        "one payer to two",
+        "one part more than the fund has",
+        "two to one payer",
+        "the first part taken away",
+    ],
+)
+def test_an_edit_changes_the_whole_expense(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    before: list[str],
+    after: list[str],
+    left: int | None,
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳100 of the grocery fund, and Maruf's fish, paid
+          by his pocket (m), Hijam's (h) and that fund (f), waits
+    WHEN  Rabbi edits it to be paid another way
+    THEN  the expense is what he sent, still waiting, and that fund has what the
+          parts leave it; more than it has is refused and changes nothing
+    """
+    holding(session, funds, flat.rabbi, "100", clock)
+
+    def parts(codes: list[str]) -> list[PartIn]:
+        payers = {
+            "m": (flat.maruf, {}),
+            "h": (flat.hijam, {}),
+            "f": (flat.rabbi, held_from(funds.grocery)),
+        }
+        return [
+            part(payers[code[0]][0], code[1:], **payers[code[0]][1]) for code in codes
+        ]
+
+    # A member can't name the owner's fund cash: Rabbi put it there.
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt, items="Fish"), clock()
+    )
+    service.edit_groceries(
+        session, flat.rabbi, saved.id, fish_edited(receipt.id, *parts(before)), clock()
+    )
+    data = fish_edited(receipt.id, *parts(after))
+
+    if left is None:
+        with pytest.raises(HTTPException):
+            service.edit_groceries(session, flat.rabbi, saved.id, data, clock())
+        after, left = before, 50
+    else:
+        service.edit_groceries(session, flat.rabbi, saved.id, data, clock())
+
+    names = {"m": "Maruf", "h": "Hijam Shusil", "f": "Rabbi Hasan"}
+    page = service.read_entry(session, flat.rabbi, saved.id)
+    now_paid = paid_in(page) if page.split else [(page.member.name, page.amount)]
+    assert sorted(now_paid) == sorted(
+        (names[code[0]], Decimal(code[1:])) for code in after
+    )
+    rows = session.exec(select(Entry).where(Entry.kind == EntryKind.GROCERY)).all()
+    assert [row.status for row in rows] == ["waiting"] * len(after)
+    assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == left
+
+
+def test_the_items_and_the_receipt_stay_when_the_first_part_is_taken_away(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's rice, oil and chicken, ৳900.50, paid ৳900 by him and ৳0.50 by
+          Hijam
+    WHEN  he takes his own part away, as Hijam and Rabbi paid it
+    THEN  the expense has the same id, items and receipt, and their two parts
+    """
+    priced: dict[str, Any] = {"amount": None, "items": None, "lines": three_items()}
+    saved, _ = service.record_groceries(
+        session,
+        flat.maruf,
+        fish(
+            session,
+            flat.maruf,
+            part(flat.maruf, "900"),
+            part(flat.hijam, "0.50"),
+            **priced,
+        ),
+        clock(),
+    )
+
+    edited_now = service.edit_groceries(
+        session,
+        flat.maruf,
+        saved.id,
+        fish_edited(
+            saved.receipt_id,
+            part(flat.hijam, "0.50"),
+            part(flat.rabbi, "900"),
+            **priced,
+        ),
+        clock(),
+    )
+
+    assert (edited_now.id, edited_now.receipt_id) == (saved.id, saved.receipt_id)
+    assert [line.name for line in edited_now.lines] == ["Rice", "Oil", "Chicken"]
+    assert sorted(paid_in(edited_now)) == [
+        ("Hijam Shusil", Decimal("0.50")),
+        ("Rabbi Hasan", Decimal(900)),
+    ]
+
+
+def test_a_parts_own_cash_is_there_for_its_edit(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) held ৳100 of the grocery fund, and it all went into the
+          fish he edited, with Maruf's ৳50
+    WHEN  he moves ৳10 of the fund's part to Maruf's
+    THEN  it is saved: the ৳100 is his to spend again on it
+    """
+    holding(session, funds, flat.rabbi, "100", clock)
+    receipt = a_receipt(session, flat.maruf)
+    saved, _ = service.record_groceries(
+        session, flat.maruf, groceries(receipt), clock()
+    )
+    fund = held_from(funds.grocery)
+    service.edit_groceries(
+        session,
+        flat.rabbi,
+        saved.id,
+        fish_edited(
+            receipt.id, part(flat.maruf, "50"), part(flat.rabbi, "100", **fund)
+        ),
+        clock(),
+    )
+
+    edited_now = service.edit_groceries(
+        session,
+        flat.rabbi,
+        saved.id,
+        fish_edited(receipt.id, part(flat.maruf, "60"), part(flat.rabbi, "90", **fund)),
+        clock(),
+    )
+
+    assert paid_in(edited_now) == [("Maruf", 60), ("Rabbi Hasan", 90)]
+
+
+def test_a_rejected_expense_in_parts_is_sent_again_whole(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) rejected Maruf's fish, paid by him and Hijam
+    WHEN  Maruf sends it again from Hijam's part, with a new receipt
+    THEN  every part waits again with the new receipt, its rejection gone
+    """
+    saved = marufs_and_hijams_fish(session, flat, clock)
+    reject(session, flat.rabbi, saved.id, clock())
+    receipt = a_receipt(session, flat.maruf)
+
+    service.edit_groceries(
+        session,
+        flat.maruf,
+        second_part(saved),
+        fish_edited(receipt.id, part(flat.maruf, "100"), part(flat.hijam, "50")),
+        clock(),
+    )
+
+    rows = session.exec(select(Entry)).all()
+    assert [(row.status, row.receipt_id, row.reject_reason) for row in rows] == [
+        ("waiting", receipt.id, None)
+    ] * 2
+
+
+def test_an_edit_is_told_once_on_every_part_with_who_paid_before_and_after(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's fish, ৳100 of his and ৳50 of Hijam's
+    WHEN  he edits it to ৳90 of his, ৳50 of Hijam's and ৳20 of Rabbi's
+    THEN  the page of every part tells it once: the total, and the parts before
+          and after
+    """
+    saved = marufs_and_hijams_fish(session, flat, clock)
+
+    edited_now = service.edit_groceries(
+        session,
+        flat.maruf,
+        saved.id,
+        fish_edited(
+            saved.receipt_id,
+            part(flat.maruf, "90"),
+            part(flat.hijam, "50"),
+            part(flat.rabbi, "20"),
+        ),
+        clock(),
+    )
+
+    def of(name: str, amount: int) -> PartPaidOut:
+        return PartPaidOut(
+            member=name, paid_from=PaidFrom.POCKET, fund=None, amount=Decimal(amount)
+        )
+
+    assert edited_now.split is not None
+    for each in edited_now.split.parts:
+        page = service.read_entry(session, flat.rabbi, each.id)
+        assert page.history is not None
+        assert [row.action for row in page.history] == ["edited", "created"]
+        assert page.history[0].changes == [
+            ChangeOut(field=EntryField.AMOUNT, old="150.00", new="160.00"),
+            ChangeOut(
+                field=EntryField.PARTS,
+                old=[of("Maruf", 100), of("Hijam Shusil", 50)],
+                new=[of("Maruf", 90), of("Hijam Shusil", 50), of("Rabbi Hasan", 20)],
+            ),
+        ]
+
+
+@pytest.mark.parametrize("decision", [None, "confirmed", "rejected"])
+@pytest.mark.parametrize("kind", ["groceries", "bill"])
+def test_each_person_named_is_told_of_their_part(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    kind: str,
+    decision: str | None,
+) -> None:
+    """
+    GIVEN Maruf added fish, or internet, that he paid ৳100 and Hijam ৳50 of
+    WHEN  nobody decided it yet, or Rabbi (owner) confirmed or rejected it
+    THEN  Hijam's updates have one line for it, his part of ৳50, in its status
+    """
+    parts = [part(flat.maruf, "100"), part(flat.hijam, "50")]
+    if kind == "groceries":
+        saved = marufs_and_hijams_fish(session, flat, clock)
+    else:
+        bill = BillPaymentIn(
+            id=uuid.uuid7(),
+            occurred_on=TODAY,
+            amount=Decimal(150),
+            bill_category_id=an_internet_bill(session, flat).id,
+            receipt_id=a_receipt(session, flat.maruf).id,
+            parts=parts,
+        )
+        saved, _ = service.record_bill_payment(session, flat.maruf, bill, clock())
+    if decision == "confirmed":
+        confirm(session, flat.rabbi, saved.id, clock())
+    elif decision == "rejected":
+        reject(session, flat.rabbi, saved.id, clock())
+
+    [line] = service.entry_updates(session, flat.hijam, clock())
+
+    assert (line.id, line.amount) == (second_part(saved), 50)
+    assert line.status == (decision or "waiting")
+
+
+@pytest.mark.parametrize("decision", ["confirmed", "rejected"])
+def test_whoever_added_an_expense_in_parts_is_told_once(
+    session: Session, flat: Flat, clock: MovableClock, decision: str
+) -> None:
+    """
+    GIVEN Maruf added fish that he, Hijam and Rabbi paid ৳50 each of
+    WHEN  Rabbi (owner) confirms or rejects it
+    THEN  Maruf's updates have one line for it
+    """
+    data = fish(
+        session,
+        flat.maruf,
+        *(part(payer, "50") for payer in (flat.maruf, flat.hijam, flat.rabbi)),
+    )
+    saved, _ = service.record_groceries(session, flat.maruf, data, clock())
+    if decision == "confirmed":
+        confirm(session, flat.rabbi, saved.id, clock())
+    else:
+        reject(session, flat.rabbi, saved.id, clock())
+
+    [line] = service.entry_updates(session, flat.maruf, clock())
+
+    assert (line.status, line.split and line.split.amount) == (decision, 150)
+
+
+def test_a_month_lists_an_expense_in_parts_once(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf's fish, ৳100 of his and ৳50 of Hijam's, and Rabbi's rice
+    WHEN  November is read
+    THEN  it has two rows: the rice, and the fish with ৳150 and its two parts
+    """
+    saved = marufs_and_hijams_fish(session, flat, clock)
+    recorded_at(session, saved.id, clock() - timedelta(hours=1))
+    [rice] = rabbis_groceries(session, flat, clock, 1)
+
+    month = service.month_entries(session, flat.maruf, NOVEMBER, clock())
+
+    assert [row.id for row in month.entries] == [rice, saved.id]
+    split = month.entries[1].split
+    assert split is not None
+    assert (split.amount, split.kept) == (150, 150)
+    assert [each.amount for each in split.parts] == [100, 50]
+
+
+def test_a_page_counts_an_expense_in_parts_once_and_the_next_misses_nothing(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN 31 fish of today, made a minute apart, each in two parts
+    WHEN  the first page and the one after it are read
+    THEN  the first has the latest 30 and the second the one left
+    """
+    ids = []
+    for number in range(31):
+        parts = (part(flat.rabbi, "100"), part(flat.maruf, "50"))
+        data = fish(session, flat.rabbi, *parts)
+        saved, _ = service.record_groceries(session, flat.rabbi, data, clock())
+        assert saved.split is not None
+        for each in saved.split.parts:
+            recorded_at(session, each.id, clock() + timedelta(minutes=number))
+        ids.insert(0, saved.id)
+
+    first = service.month_entries(session, flat.maruf, NOVEMBER, clock())
+    second = service.month_entries(
+        session, flat.maruf, NOVEMBER, clock(), cursor=first.next_cursor
+    )
+
+    assert [row.id for row in first.entries] == ids[:30]
+    assert [row.id for row in second.entries] == ids[30:]
+    assert second.next_cursor is None
+
+
+@pytest.mark.parametrize(
+    ("asked", "kept"),
+    [
+        ({"member_id": MARUF}, 50),
+        ({"source": PaidFrom.POCKET}, 100),
+        ({"fund": FundKind.GROCERY}, 50),
+        ({"member_id": MARUF, "source": PaidFrom.POCKET}, 50),
+        ({"member_id": MARUF, "fund": FundKind.GROCERY}, None),
+        ({"source": PaidFrom.GIVEN}, None),
+        ({"status": EntryStatus.CONFIRMED}, 150),
+    ],
+    ids=[
+        "a person",
+        "the pocket",
+        "a fund",
+        "a person's pocket",
+        "a person without that fund",
+        "money given",
+        "a status",
+    ],
+)
+def test_a_filter_keeps_an_expense_when_any_part_fits(
+    session: Session,
+    flat: Flat,
+    funds: Funds,
+    clock: MovableClock,
+    asked: dict[str, Any],
+    kept: int | None,
+) -> None:
+    """
+    GIVEN fish of ৳150: ৳50 of Rabbi's pocket, ৳50 of the grocery fund's cash he
+          holds and ৳50 of Maruf's pocket
+    WHEN  November is read with a filter
+    THEN  the fish is listed once if any of its parts fits, and both its row and
+          the month say how much of it does
+    """
+    holding(session, funds, flat.rabbi, "50", clock)
+    data = fish(
+        session,
+        flat.rabbi,
+        part(flat.rabbi, "50"),
+        part(flat.rabbi, "50", **held_from(funds.grocery)),
+        part(flat.maruf, "50"),
+    )
+    service.record_groceries(session, flat.rabbi, data, clock())
+
+    month = service.month_entries(
+        session, flat.maruf, NOVEMBER, clock(), filters_of(flat, funds, asked)
+    )
+
+    listed = [row.split and (row.split.amount, row.split.kept) for row in month.entries]
+    assert listed == ([(150, kept)] if kept else [])
+    assert month.spent is not None
+    assert month.spent.total == (kept or 0)
+
+
+def test_a_return_is_capped_by_its_part(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi's (owner) fish, ৳100 of his and ৳50 of Hijam's
+    WHEN  he returns ৳60 of it on Hijam's part
+    THEN  it is refused (400): only ৳50 of it is that part's
+    """
+    parts = (part(flat.rabbi, "100"), part(flat.hijam, "50"))
+    data = fish(session, flat.rabbi, *parts)
+    saved, _ = service.record_groceries(session, flat.rabbi, data, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_return(
+            session,
+            flat.rabbi,
+            second_part(saved),
+            a_return(session, flat.rabbi, returned=Decimal(60)),
+            clock(),
+        )
+
+    assert refused.value.detail == "Can't return more than is left on this entry."
+
+
+@pytest.mark.parametrize("corrector_name", ["maruf", "rabbi"])
+def test_a_parts_correction_changes_the_part_and_the_total(
+    session: Session, flat: Flat, clock: MovableClock, corrector_name: str
+) -> None:
+    """
+    GIVEN rice, oil and chicken for ৳900.50, paid ৳900 by Rabbi (owner) and ৳0.50
+          by Maruf
+    WHEN  Maruf's part is corrected to ৳10, by him and once confirmed, or by
+          Rabbi at once
+    THEN  the month's one row is ৳910, his part ৳10, with the same items; until
+          it is confirmed the row says the correction waits
+    """
+    corrector: Membership = getattr(flat, corrector_name)
+    data = fish(
+        session,
+        flat.rabbi,
+        part(flat.rabbi, "900"),
+        part(flat.maruf, "0.50"),
+        amount=None,
+        items=None,
+        lines=three_items(),
+    )
+    saved, _ = service.record_groceries(session, flat.rabbi, data, clock())
+    corrected = a_parts_correction(session, corrector, "10")
+
+    service.record_correction(
+        session, corrector, second_part(saved), corrected, clock()
+    )
+    if corrector_name == "maruf":
+        [waiting] = service.month_entries(
+            session, flat.rabbi, NOVEMBER, clock()
+        ).entries
+        assert waiting.split is not None
+        assert waiting.split.amount == Decimal("900.50")
+        assert waiting.split.parts[1].pending_correction == PendingCorrectionOut(
+            id=corrected.id, amount=Decimal(10)
+        )
+        confirm(session, flat.rabbi, corrected.id, clock())
+
+    [row] = service.month_entries(session, flat.rabbi, NOVEMBER, clock()).entries
+    assert row.split is not None
+    assert row.split.amount == 910
+    assert paid_in(service.read_entry(session, flat.rabbi, corrected.id)) == [
+        ("Rabbi Hasan", 900),
+        ("Maruf", 10),
+    ]
+    assert [line.name for line in row.lines] == ["Rice", "Oil", "Chicken"]
+
+
+@pytest.mark.parametrize("sent", ["groceries for a part", "a part for groceries"])
+def test_a_correction_of_the_wrong_kind_for_a_part_is_refused(
+    session: Session, flat: Flat, clock: MovableClock, sent: str
+) -> None:
+    """
+    GIVEN Rabbi's (owner) fish in two parts, and his rice with one payer
+    WHEN  a grocery correction is sent for a part, or a part's for the rice
+    THEN  it is refused (400), saying why
+    """
+    data: CorrectionIn
+    if sent == "groceries for a part":
+        parts = (part(flat.rabbi, "100"), part(flat.hijam, "50"))
+        saved, _ = service.record_groceries(
+            session, flat.rabbi, fish(session, flat.rabbi, *parts), clock()
+        )
+        entry_id, data = saved.id, a_correction(session, flat.rabbi)
+        words = (
+            "The date, name, items and bill belong to the whole expense, "
+            "so a part can't change them."
+        )
+    else:
+        [entry_id] = rabbis_groceries(session, flat, clock, 1)
+        data = a_parts_correction(session, flat.rabbi, "10")
+        words = "This expense has one payer. Correct all of it."
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(session, flat.rabbi, entry_id, data, clock())
+
+    assert (refused.value.status_code, refused.value.detail) == (400, words)
+
+
+def test_a_correction_listing_a_payers_source_twice_is_refused(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN fish paid by Rabbi's (owner) pocket, the grocery fund's cash he holds
+          and Hijam's pocket, ৳50 each
+    WHEN  he corrects the fund's part to come from his pocket
+    THEN  it is refused (400) "Rabbi Hasan's pocket is listed twice."
+    """
+    holding(session, funds, flat.rabbi, "50", clock)
+    data = fish(
+        session,
+        flat.rabbi,
+        part(flat.rabbi, "50"),
+        part(flat.rabbi, "50", **held_from(funds.grocery)),
+        part(flat.hijam, "50"),
+    )
+    saved, _ = service.record_groceries(session, flat.rabbi, data, clock())
+
+    with pytest.raises(HTTPException) as refused:
+        service.record_correction(
+            session,
+            flat.rabbi,
+            second_part(saved),
+            a_parts_correction(session, flat.rabbi, "50"),
+            clock(),
+        )
+
+    assert (refused.value.status_code, refused.value.detail) == (
+        400,
+        "Rabbi Hasan's pocket is listed twice.",
+    )
+
+
+@pytest.mark.parametrize("change", ["correct its part", "edit the expense"])
+def test_a_part_a_closed_fund_paid_cant_change(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock, change: str
+) -> None:
+    """
+    GIVEN fish paid by Rabbi's (owner) pocket and ৳2,000 of New sofa, which is
+          closed since, rejected when it was Maruf's to edit
+    WHEN  the sofa's part is corrected, or the expense is sent again
+    THEN  it is refused (400), and the page of the other part offers no Edit
+    """
+    sofa = new_sofa(session, flat, clock)
+    parts = (
+        part(flat.maruf, "100"),
+        part(flat.rabbi, "2000", **held_from(sofa)),
+    )
+    if change == "correct its part":
+        data = fish(session, flat.rabbi, *parts)
+        saved, _ = service.record_groceries(session, flat.rabbi, data, clock())
+    else:
+        receipt = a_receipt(session, flat.maruf)
+        saved, _ = service.record_groceries(
+            session, flat.maruf, groceries(receipt), clock()
+        )
+        edit = fish_edited(receipt.id, *parts)
+        service.edit_groceries(session, flat.rabbi, saved.id, edit, clock())
+        reject(session, flat.rabbi, saved.id, clock())
+        moved = handover(
+            sofa.id, flat.rabbi, to_fund_id=funds.home.id, amount=Decimal(2000)
+        )
+        service.record_handover(session, flat.rabbi, moved, clock())
+    service.close_fund(session, flat.rabbi, sofa.id, clock())
+    page = service.read_entry(session, flat.maruf, saved.id)
+
+    with pytest.raises(HTTPException) as refused:
+        if change == "correct its part":
+            sofas = [p.id for p in page.split.parts if p.fund] if page.split else []
+            corrected = a_parts_correction(session, flat.rabbi, "1900")
+            service.record_correction(session, flat.rabbi, sofas[0], corrected, clock())
+        else:
+            again = fish_edited(
+                a_receipt(session, flat.maruf).id,
+                part(flat.maruf, "100"),
+                part(flat.hijam, "2000"),
+            )
+            service.edit_groceries(session, flat.maruf, saved.id, again, clock())
+
+    assert refused.value.detail == (
+        "New sofa is closed, so what it paid for can't change."
+    )
+    assert page.can_edit is False
+
+
+def test_an_expense_in_parts_counts_once_everywhere(
+    session: Session, flat: Flat, funds: Funds, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rabbi (owner) holds ৳100 of the grocery fund
+    WHEN  he adds fish for ৳150: ৳50 of his pocket, ৳50 of that fund and ৳50 of
+          Maruf's pocket
+    THEN  November spent ৳150 on groceries, which is what the cost per meal
+          divides; the fund has ৳50 left; Rabbi paid ৳150 himself, ৳100 of it
+          into the fund, and Maruf ৳50
+    """
+    holding(session, funds, flat.rabbi, "100", clock)
+    data = fish(
+        session,
+        flat.rabbi,
+        part(flat.rabbi, "50"),
+        part(flat.rabbi, "50", **held_from(funds.grocery)),
+        part(flat.maruf, "50"),
+    )
+
+    service.record_groceries(session, flat.rabbi, data, clock())
+
+    assert service.confirmed_groceries(session, flat.home_id, NOVEMBER) == 150
+    assert service.held_cash(session, funds.grocery.id, flat.rabbi.id) == 50
+    rabbis = service.paid_by(session, flat.rabbi, NOVEMBER)
+    marufs = service.paid_by(session, flat.maruf, NOVEMBER)
+    assert (rabbis.fund, rabbis.pocket, marufs.pocket) == (100, 50, 50)
+
+
+def test_a_page_takes_the_same_queries_however_many_parts(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN November with one fish in two parts
+    WHEN  five more in three parts are added, and November is read again
+    THEN  reading it takes as many queries as before
+    """
+
+    def read() -> object:
+        return service.month_entries(session, flat.maruf, NOVEMBER, clock())
+
+    marufs_and_hijams_fish(session, flat, clock)
+    before = queries_of(session, read)
+    people = (flat.rabbi, flat.hijam, flat.maruf)
+    for _ in range(5):
+        data = fish(session, flat.rabbi, *(part(payer, "50") for payer in people))
+        service.record_groceries(session, flat.rabbi, data, clock())
+
+    assert queries_of(session, read) == before
+
+
+def forget_home(engine: Engine, home_id: uuid.UUID) -> None:
+    """Delete a home committed by a test on two connections, and its people."""
+    with engine.begin() as cleanup:
+        people = (
+            cleanup.execute(
+                text("SELECT person_id FROM membership WHERE home_id = :home"),
+                {"home": home_id},
+            )
+            .scalars()
+            .all()
+        )
+        for table in (
+            "change_log",
+            "entry",
+            "attachment",
+            "fund",
+            "membership_period",
+            "membership",
+        ):
+            cleanup.execute(
+                text(f"DELETE FROM {table} WHERE home_id = :home"), {"home": home_id}
+            )
+        cleanup.execute(
+            text("DELETE FROM person WHERE id = ANY(:ids)"), {"ids": [*people]}
+        )
+        cleanup.execute(text("DELETE FROM home WHERE id = :home"), {"home": home_id})

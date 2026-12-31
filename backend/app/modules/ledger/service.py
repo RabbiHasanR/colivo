@@ -7,19 +7,29 @@ specs/data-model.md → Money storage and → Groceries and funds.
 import uuid
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, NamedTuple
 
-from sqlalchemy import ColumnElement, Text, case, func, literal, tuple_, union_all
+from sqlalchemy import (
+    ColumnElement,
+    Text,
+    case,
+    false,
+    func,
+    literal,
+    true,
+    tuple_,
+    union_all,
+)
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 from sqlmodel import Session, and_, col, or_, select
 from starlette.exceptions import HTTPException
 
-from app.modules.accounts.members import get_member
+from app.modules.accounts.members import MEMBER_NOT_FOUND, get_member
 from app.modules.accounts.models import STAFF, Membership, MembershipStatus, Role
 from app.modules.bills import service as bills_service
 from app.modules.bills.models import Bill, BillCategory, StartingBill
@@ -67,10 +77,12 @@ from app.modules.ledger.constants import (
     FUND_NOT_FOUND,
     GIVE_MORE_THAN_HELD,
     GIVE_TO_YOURSELF,
+    GIVEN_ONLY,
     GROCERIES_ONLY,
     GROCERY_FUND_LOW,
     HAND_TO_YOURSELF,
     HAS_RETURNS,
+    HOLDS_ONLY,
     ID_USED,
     KEEPS_SOURCE,
     METHOD_NEEDED,
@@ -90,6 +102,7 @@ from app.modules.ledger.constants import (
     NOT_CORRECTABLE,
     NOT_CURRENT_MEMBER,
     NOT_ENOUGH_MONEY,
+    NOT_IN_PARTS,
     NOT_PAYER_RETURN,
     NOT_RECEIVER,
     NOT_RETURNABLE,
@@ -103,10 +116,13 @@ from app.modules.ledger.constants import (
     NOTHING_LEFT_OF_BILL,
     ONLY_CURRENT_DELETED,
     OTHER_KIND,
+    OTHERS_POCKET_ONLY,
     OWED_BILL_NO_ITEMS,
     OWN_ENTRY,
     PAGE_ROWS,
     PAID_BY_CLOSED_FUND,
+    PART_KEEPS_THE_REST,
+    PART_TWICE,
     POCKET_FOR_OTHERS,
     PURPOSE_NEEDED,
     RECEIPT_USED,
@@ -190,6 +206,10 @@ from app.modules.ledger.schemas import (
     PaidOut,
     PaidToFields,
     PaidToRef,
+    PartCorrectionIn,
+    PartOut,
+    PartPaidOut,
+    PartsFields,
     PayeeOut,
     PendingCorrectionOut,
     RefundIn,
@@ -200,6 +220,7 @@ from app.modules.ledger.schemas import (
     SpendableOut,
     SpendFields,
     SpentOut,
+    SplitOut,
     SummaryOut,
     ToPayLine,
     ToPaySummaryOut,
@@ -230,6 +251,8 @@ STAFF_CONFIRMS = (EntryKind.GROCERY, EntryKind.BILL, EntryKind.RETURN)
 # Entries someone else may record in my name, which my updates tell me of
 # (B50); and the decisions that take an entry away, which they show (B44).
 RECORDED_FOR_YOU = (EntryKind.GROCERY, EntryKind.FUND_IN)
+# Or their part of any expense several people paid (Phase 5, B166).
+IN_PARTS = col(Entry.split_id).is_not(None)
 GONE = (EntryStatus.REJECTED, EntryStatus.DELETED)
 # Every expense of a month (Phase 5, B83).
 NO_FILTERS = ExpenseFilters()
@@ -1450,6 +1473,354 @@ def add_payee(
     return contact.id
 
 
+class Paid(NamedTuple):
+    """What one entry of an expense says of its money, by its columns."""
+
+    member_id: uuid.UUID
+    amount: Decimal
+    pocket_part: Decimal
+    shared_from: SharedFrom | None
+    fund_id: uuid.UUID | None
+
+
+# Who paid a part and from where: once in an expense (Phase 5, B158).
+type PartKey = tuple[uuid.UUID, SharedFrom | None, uuid.UUID | None]
+
+
+def part_key(part: Entry | Paid) -> PartKey:
+    """Who paid a part and from where (Phase 5, B158).
+
+    Args:
+        part: The part, saved or about to be.
+
+    Returns:
+        Its payer and its source, the pocket's none.
+    """
+    return part.member_id, part.shared_from, part.fund_id
+
+
+def payments_of(
+    sender: Membership, data: PartsFields, alone: uuid.UUID
+) -> list[tuple[uuid.UUID, SpendFields]]:
+    """Who paid what of an expense sent, one for each entry it is (B157, B159).
+
+    One person's pocket and one fund, and nobody else, are one entry, as they
+    were before parts.
+
+    Args:
+        sender: Who sends it: a part with no name is theirs.
+        data: The expense.
+        alone: Who paid it when it names no parts.
+
+    Returns:
+        Each payer with what they paid, in the order sent.
+    """
+    if data.parts is None:
+        return [(alone, data)]
+    sent = [
+        (
+            part.member_id or sender.id,
+            SpendFields(
+                amount=part.amount, paid_from=part.paid_from, fund_id=part.fund_id
+            ),
+        )
+        for part in data.parts
+    ]
+    payers = {payer_id for payer_id, _ in sent}
+    funds = [paid for _, paid in sent if paid.fund_id is not None]
+    if len(sent) == 2 and len(payers) == 1 and len(funds) == 1:
+        [shared] = funds
+        both = SpendFields(
+            amount=data.total,
+            paid_from=shared.paid_from,
+            fund_id=shared.fund_id,
+            with_pocket=True,
+            shared_part=shared.amount,
+        )
+        return [(payers.pop(), both)]
+    return sent
+
+
+def lock_payers(
+    session: Session, home_id: uuid.UUID, payer_ids: Collection[uuid.UUID]
+) -> dict[uuid.UUID, Membership]:
+    """The people who paid an expense, locked until the commit (B22, B161).
+
+    In the order of their ids, so two saves naming the same people never wait
+    for each other. Naming someone in a new row is allowed meanwhile, as another
+    save does with who sent it.
+
+    Args:
+        session: The database session.
+        home_id: The home the request is for.
+        payer_ids: Who paid.
+
+    Returns:
+        The members by id.
+
+    Raises:
+        HTTPException: 404 for another home's member or an unknown id.
+    """
+    members = session.exec(
+        select(Membership)
+        .where(col(Membership.id).in_(payer_ids), Membership.home_id == home_id)
+        .order_by(col(Membership.id))
+        .with_for_update(key_share=True)
+    ).all()
+    if len(members) < len(set(payer_ids)):
+        raise HTTPException(404, MEMBER_NOT_FOUND)
+    return {member.id: member for member in members}
+
+
+def check_current(payers: Collection[Membership]) -> None:
+    """Refuse an expense paid by someone who left (B31).
+
+    Args:
+        payers: Who paid.
+
+    Raises:
+        HTTPException: 400 naming the first who left.
+    """
+    for payer in payers:
+        if payer.status != MembershipStatus.ACTIVE:
+            raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=payer.name))
+
+
+def check_may_name(
+    sender: Membership, sent: Sequence[tuple[uuid.UUID, SpendFields]]
+) -> None:
+    """Refuse a member naming anyone else's money but their pocket (B32, B160).
+
+    Args:
+        sender: Who sends the expense.
+        sent: Who paid what of it.
+
+    Raises:
+        HTTPException: 400 for a member naming what another holds of a fund.
+    """
+    if sender.role in STAFF:
+        return
+    for payer_id, paid in sent:
+        if payer_id != sender.id and paid.paid_from != PaidFrom.POCKET:
+            alone = len(sent) == 1
+            raise HTTPException(400, POCKET_FOR_OTHERS if alone else OTHERS_POCKET_ONLY)
+
+
+def pay(
+    session: Session,
+    payers: Mapping[uuid.UUID, Membership],
+    sent: Sequence[tuple[uuid.UUID, SpendFields]],
+    own: Sequence[Entry] = (),
+) -> list[Paid]:
+    """Where the money of an expense comes from, one for each entry it is.
+
+    Called with its payers locked, so two spends at once take turns (B22).
+
+    Args:
+        session: The database session.
+        payers: The locked payers, by id.
+        sent: Who paid what of it.
+        own: The entries of an expense being edited: their cash is the payers'
+            to spend again (B41, B165); none for a new one.
+
+    Returns:
+        What each entry says of its money, in the order sent.
+
+    Raises:
+        HTTPException: 422 for a payer and a source listed twice; 400 and 404 as
+            ``spend``, a part's refusal naming its payer.
+    """
+    in_parts = len(sent) > 1
+    paid = []
+    for payer_id, data in sent:
+        payer = payers[payer_id]
+        its_own = next(
+            (
+                entry
+                for entry in own
+                if part_key(entry) == (payer_id, data.paid_from, data.fund_id)
+            ),
+            None,
+        )
+        shared, fund_id, source = spend(
+            session, payer.home_id, payer, data, its_own, in_parts=in_parts
+        )
+        paid.append(Paid(payer_id, data.total, data.total - shared, source, fund_id))
+    keys = [part_key(part) for part in paid]
+    for index, part in enumerate(paid):
+        if part_key(part) in keys[:index]:
+            raise HTTPException(422, twice_text(session, payers[part.member_id], part))
+    return paid
+
+
+def twice_text(session: Session, payer: Membership, part: Entry | Paid) -> str:
+    """The refusal of a payer and a source listed twice (B158, B169).
+
+    Args:
+        session: The database session.
+        payer: Who paid the part.
+        part: The part.
+
+    Returns:
+        "Rabbi's pocket is listed twice.", or the fund's money by its name.
+    """
+    words = f"{payer.name}'s pocket"
+    if part.fund_id is not None:
+        fund = in_words(session.get_one(Fund, part.fund_id))
+        given = part.shared_from == SharedFrom.GIVEN
+        money = "money given from" if given else "cash of"
+        words = f"{payer.name}'s {money} {fund}"
+    return PART_TWICE.format(part=words)
+
+
+def save_payments(
+    session: Session, first_id: uuid.UUID, paid: Sequence[Paid], **whole: Any
+) -> Entry:
+    """Save a new expense: an entry for each who paid (B159; not committed).
+
+    Args:
+        session: The database session.
+        first_id: The id sent, the first one's.
+        paid: What each entry says of its money.
+        **whole: The columns that are the whole expense's.
+
+    Returns:
+        The first entry, which keeps the items.
+    """
+    split_id = first_id if len(paid) > 1 else None
+    # Later ids sort later, so the parts stay in the order they were sent.
+    ids = [first_id, *(uuid.uuid7() for _ in paid[1:])]
+    entries = [
+        Entry(id=entry_id, split_id=split_id, **part._asdict(), **whole)
+        for entry_id, part in zip(ids, paid, strict=True)
+    ]
+    session.add_all(entries)
+    return entries[0]
+
+
+def same_payments(
+    session: Session, saved: Entry, sent: Sequence[tuple[uuid.UUID, SpendFields]]
+) -> bool:
+    """Whether an expense sent again was paid as the one saved (NFR-08, B159).
+
+    Args:
+        session: The database session.
+        saved: The entry with the id sent.
+        sent: Who paid what of the one sent again.
+
+    Returns:
+        True when the same people paid the same amounts, of parts from the same
+        place too.
+    """
+    rows = parts_of(session, saved)
+    if [(row.member_id, row.amount) for row in rows] != [
+        (payer_id, paid.total) for payer_id, paid in sent
+    ]:
+        return False
+    return len(sent) == 1 or [part_key(row) for row in rows] == [
+        (
+            payer_id,
+            None if paid.paid_from == PaidFrom.POCKET else paid.paid_from,
+            paid.fund_id,
+        )
+        for payer_id, paid in sent
+    ]
+
+
+def parts_of(session: Session, entry: Entry) -> Sequence[Entry]:
+    """The entries an expense is, as they count now (Phase 5, B159, B169).
+
+    Args:
+        session: The database session.
+        entry: Any of them.
+
+    Returns:
+        Itself for one payer's; else the version that counts of each part, the
+        first part first.
+    """
+    if entry.split_id is None:
+        return [entry]
+    parts = parts_by_split(session, [entry.split_id])[entry.split_id]
+    return [part for part, _ in parts]
+
+
+def parts_by_split(
+    session: Session,
+    split_ids: Collection[uuid.UUID],
+    filters: ExpenseFilters = NO_FILTERS,
+) -> dict[uuid.UUID, list[tuple[Entry, bool]]]:
+    """The parts of many expenses, read together (Phase 5, B171).
+
+    Args:
+        session: The database session.
+        split_ids: The expenses, by their first part.
+        filters: What Expenses is filtered by.
+
+    Returns:
+        The version that counts of each one's parts, the first part first, then
+        as they were sent, each with whether the filters keep it (B168).
+    """
+    parts: dict[uuid.UUID, list[tuple[Entry, bool]]] = defaultdict(list)
+    if not split_ids:
+        return parts
+    rows = session.exec(
+        select(Entry, func.coalesce(and_(true(), *kept_by(filters)), false())).where(
+            col(Entry.split_id).in_(split_ids)
+        )
+    ).all()
+    for part, kept in sorted(
+        rows,
+        key=lambda row: (
+            first_version(row[0]) != row[0].split_id,
+            first_version(row[0]),
+        ),
+    ):
+        if part.split_id is not None and is_current(part):
+            parts[part.split_id].append((part, kept))
+    return parts
+
+
+def lock_expense(
+    session: Session, home_id: uuid.UUID, entry_id: uuid.UUID
+) -> tuple[Entry, Sequence[Entry]]:
+    """An entry with every part of its expense, locked until the commit (B164).
+
+    The first part's row is locked before the others, whichever is asked for, so
+    two changes of one expense take turns on it.
+
+    Args:
+        session: The database session.
+        home_id: The home the request is for.
+        entry_id: The entry.
+
+    Returns:
+        The entry; and the entries it is changed with, the first part first:
+        itself alone for one payer's, for a version that doesn't count and for
+        every other kind.
+
+    Raises:
+        HTTPException: 404 for another home's entry or an unknown id, or a part
+            taken away.
+    """
+    split_id = session.exec(
+        select(Entry.split_id).where(Entry.id == entry_id, Entry.home_id == home_id)
+    ).first()
+    first = get_entry(session, home_id, split_id or entry_id, lock=True)
+    if first.split_id is None:
+        if first.id != entry_id:
+            raise HTTPException(404, ENTRY_NOT_FOUND)
+        return first, [first]
+    session.exec(
+        select(Entry)
+        .where(Entry.split_id == first.split_id)
+        .order_by(col(Entry.id))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).all()
+    entry = get_entry(session, home_id, entry_id)
+    return entry, parts_of(session, entry) if is_current(entry) else [entry]
+
+
 def record_groceries(
     session: Session, recorder: Membership, data: GroceryIn, now: datetime
 ) -> tuple[SavedEntryOut, bool]:
@@ -1463,7 +1834,8 @@ def record_groceries(
     Args:
         session: The database session.
         recorder: Who records them.
-        data: The groceries; ``member_id`` names the buyer, none for me.
+        data: The groceries; ``member_id`` names the buyer, none for me, or
+            ``parts`` everyone who paid (B159).
         now: The current time.
 
     Returns:
@@ -1477,56 +1849,49 @@ def record_groceries(
             member, receipt or contact; 409 for an id saved with other
             details.
     """
-    # Two sends of one save wait for each other on the buyer's row, so the
+    # Two sends of one save wait for each other on the buyers' rows, so the
     # second finds the first's entry (NFR-08).
-    buyer = get_member(
-        session, recorder.home_id, data.member_id or recorder.id, lock=True
-    )
-    if buyer.status != MembershipStatus.ACTIVE:
-        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=buyer.name))
+    sent = payments_of(recorder, data, data.member_id or recorder.id)
+    payers = lock_payers(session, recorder.home_id, [payer_id for payer_id, _ in sent])
+    check_current(payers.values())
     saved = session.get(Entry, data.id)
     if saved is not None:
-        if not same_entry(
-            saved,
-            home_id=recorder.home_id,
-            kind=EntryKind.GROCERY,
-            member_id=buyer.id,
-            occurred_on=data.occurred_on,
-            amount=data.total,
-            note=data.items,
-            receipt_id=data.receipt_id,
-        ) or lines_of(session, saved.id) != sent_lines(data):
+        if (
+            not same_entry(
+                saved,
+                home_id=recorder.home_id,
+                kind=EntryKind.GROCERY,
+                occurred_on=data.occurred_on,
+                note=data.items,
+                receipt_id=data.receipt_id,
+            )
+            or not same_payments(session, saved, sent)
+            or lines_of(session, saved.id) != sent_lines(data)
+        ):
             raise HTTPException(409, ID_USED)
         out = entry_out(session, saved, recorder)
         return expense_out(session, saved, out, recorder), False
-    staff = recorder.role in STAFF
-    # A member records another's groceries from that member's pocket only (B32).
-    if buyer.id != recorder.id and not staff and data.paid_from != PaidFrom.POCKET:
-        raise HTTPException(400, POCKET_FOR_OTHERS)
+    check_may_name(recorder, sent)
     check_entry_date(session, recorder.home_id, data.occurred_on, now, "Groceries")
     ready_attachment(
         session, recorder.home_id, data.receipt_id, AttachmentPurpose.RECEIPT
     )
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
-    shared, fund_id, source = spend(session, recorder.home_id, buyer, data, None)
-    entry = Entry(
-        id=data.id,
+    paid = pay(session, payers, sent)
+    entry = save_payments(
+        session,
+        data.id,
+        paid,
         home_id=recorder.home_id,
         kind=EntryKind.GROCERY,
         occurred_on=data.occurred_on,
-        amount=data.total,
-        pocket_part=data.total - shared,
-        shared_from=source,
-        fund_id=fund_id,
-        member_id=buyer.id,
         note=data.items,
         receipt_id=data.receipt_id,
-        status=EntryStatus.CONFIRMED if staff else EntryStatus.WAITING,
+        status=EntryStatus.CONFIRMED if recorder.role in STAFF else EntryStatus.WAITING,
         created_by=recorder.id,
         paid_to_contact_id=payee_of(session, recorder, data, None, now),
     )
-    session.add(entry)
     replace_items(session, entry.id, sent_lines(data))
     session.commit()
     out = entry_out(session, entry, recorder)
@@ -1561,19 +1926,19 @@ def edit_groceries(
             as when they were saved: the buyer left, the date, the receipt,
             not enough money.
     """
-    entry = get_entry(session, editor.home_id, entry_id, lock=True)
+    _, parts = lock_expense(session, editor.home_id, entry_id)
+    entry = parts[0]
     if entry.kind != EntryKind.GROCERY:
         raise HTTPException(409, GROCERIES_ONLY.format(what="edited"))
     again = check_editable(entry, editor, data.receipt_id)
-    # The cap is checked again under the buyer's lock, as when saved (B22).
-    buyer = get_member(session, editor.home_id, entry.member_id, lock=True)
-    if buyer.status != MembershipStatus.ACTIVE:
-        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=buyer.name))
-    check_paid_by_open_fund(session, entry)
+    # The cap is checked again under the buyers' locks, as when saved (B22).
+    sent = payments_of(editor, data, entry.member_id)
+    payers = lock_payers(session, editor.home_id, [payer_id for payer_id, _ in sent])
+    check_current(payers.values())
+    for part in parts:
+        check_paid_by_open_fund(session, part)
     # As when saved: a member's for someone else, from their pocket (B32).
-    others = buyer.id != editor.id and editor.role not in STAFF
-    if others and data.paid_from != PaidFrom.POCKET:
-        raise HTTPException(400, POCKET_FOR_OTHERS)
+    check_may_name(editor, sent)
     check_entry_date(session, editor.home_id, data.occurred_on, now, "Groceries")
     if data.receipt_id != entry.receipt_id:
         ready_attachment(
@@ -1582,40 +1947,149 @@ def edit_groceries(
         if is_receipt(session, data.receipt_id):
             raise HTTPException(400, RECEIPT_USED)
     # A rejected one never counted: no cash of its own to give back.
-    own = None if again else entry
-    shared, fund_id, source = spend(session, editor.home_id, buyer, data, own)
-    payee = payee_of(session, editor, data, entry.paid_to_contact_id, now)
-    old = edit_values(session, entry, lines_of(session, entry.id))
-    if again:
-        reopen(entry)
-    old_fund_id = entry.fund_id
-    entry.occurred_on, entry.amount = data.occurred_on, data.total
-    entry.pocket_part = data.total - shared
-    entry.shared_from, entry.fund_id = source, fund_id
-    entry.note, entry.receipt_id = data.items, data.receipt_id
-    entry.paid_to_contact_id = payee
+    paid = pay(session, payers, sent, own=() if again else parts)
+    return save_edit(
+        session,
+        editor,
+        parts,
+        data,
+        paid,
+        now,
+        occurred_on=data.occurred_on,
+        note=data.items,
+        receipt_id=data.receipt_id,
+        paid_to_contact_id=payee_of(
+            session, editor, data, entry.paid_to_contact_id, now
+        ),
+    )
+
+
+def save_edit(
+    session: Session,
+    editor: Membership,
+    parts: Sequence[Entry],
+    data: GroceryEditIn | BillPaymentEditIn,
+    paid: Sequence[Paid],
+    now: datetime,
+    **whole: Any,
+) -> SavedEntryOut:
+    """Save the edit of a whole expense, with its history (B41, B28, B165).
+
+    Each part is changed in place, found by who paid and from where. The first
+    one always stays, as it keeps the receipt and the items; one taken away
+    leaves the table, and the history keeps who paid it. The history is the
+    first part's, once for them all.
+
+    Args:
+        session: The database session.
+        editor: Who edits it.
+        parts: Its entries as they are, locked, the first part first.
+        data: The expense as it is now, and why.
+        paid: What each of its entries says of its money now.
+        now: The current time.
+        **whole: The columns that are the whole expense's.
+
+    Returns:
+        The first part, with its history.
+    """
+    first = parts[0]
+    in_parts = len(parts) > 1 or len(paid) > 1
+    old_funds = [part.fund_id for part in parts]
+    old = expense_values(session, parts, lines_of(session, first.id), in_parts)
+    if first.status == EntryStatus.REJECTED:
+        for part in parts:
+            reopen(part)
+    by_key = {part_key(part): part for part in parts}
+    rows = [by_key.pop(part_key(part), None) for part in paid]
+    if all(row is not first for row in rows):
+        # Its payer was taken away: it becomes the first one with no row.
+        place = rows.index(None) if None in rows else 0
+        displaced, rows[place] = rows[place], first
+        by_key = {key: part for key, part in by_key.items() if part is not first}
+        if displaced is not None:
+            by_key[part_key(displaced)] = displaced
+    for gone in by_key.values():
+        session.delete(gone)
+    split_id = first.id if len(paid) > 1 else None
+    shared = {
+        "home_id": first.home_id,
+        "kind": first.kind,
+        "status": first.status,
+        "created_by": first.created_by,
+        "bill_id": first.bill_id,
+        "bill_category_id": first.bill_category_id,
+        "split_id": split_id,
+        **whole,
+    }
+    now_paid = []
+    for part, row in zip(paid, rows, strict=True):
+        saved = row or Entry(id=uuid.uuid7(), **shared, **part._asdict())
+        for column, value in (shared | part._asdict()).items():
+            setattr(saved, column, value)
+        session.add(saved)
+        now_paid.append(saved)
+    now_paid.sort(key=lambda part: (part is not first, part.id))
     lines = sent_lines(data)
-    new = edit_values(session, entry, lines)
+    new = expense_values(session, now_paid, lines, in_parts)
     changed = [field for field in new if new[field] != old[field]]
     if changed:
-        replace_items(session, entry.id, lines)
+        replace_items(session, first.id, lines)
         # Its items aren't on its row: a new version for them too (B77).
-        entry.updated_at = now
-        session.add(entry)
+        for part in now_paid:
+            part.updated_at = now
         history.record_change(
             session,
-            home_id=entry.home_id,
+            home_id=first.home_id,
             changed_by=editor.id,
             entity=ChangeEntity.ENTRY,
-            entity_id=entry.id,
+            entity_id=first.id,
             action=ChangeAction.UPDATE,
             old_values={field: old[field] for field in changed},
             new_values={field: new[field] for field in changed},
             reason=data.reason,
         )
     session.commit()
-    out = entry_page(session, entry, editor)
-    return saved_out(session, entry, out, editor, old_fund_id)
+    out = entry_page(session, first, editor)
+    return saved_out(session, first, out, editor, old_funds)
+
+
+def expense_values(
+    session: Session, parts: Sequence[Entry], lines: list[LineOut], in_parts: bool
+) -> dict[str, Any]:
+    """What an edit of a whole expense can change, as its history keeps it.
+
+    Args:
+        session: The database session.
+        parts: Its entries, the first part first.
+        lines: Its priced items.
+        in_parts: Several people paid it before the edit or after: who paid what
+            is in place of one payer's Paid from (Phase 5, B165).
+
+    Returns:
+        Each field, by its ``EntryField`` name, as an edit of its kind keeps it.
+    """
+    values = version_values(session, parts[0], lines)
+    if not in_parts:
+        return values
+    del values[EntryField.PAID_FROM], values[EntryField.SHARED_PART]
+    total = sum((part.amount for part in parts), Decimal(0))
+    return values | {
+        EntryField.AMOUNT: f"{total:.2f}",
+        EntryField.PARTS: [
+            {
+                "member_id": str(part.member_id),
+                "paid_from": source,
+                "fund_id": fund_id and str(fund_id),
+                "amount": f"{amount:.2f}",
+            }
+            for part in parts
+            for source, fund_id, amount in (
+                (part.shared_from, part.fund_id, part.amount - part.pocket_part),
+                (PaidFrom.POCKET, None, part.pocket_part),
+            )
+            if amount
+        ],
+    }
 
 
 def edit_fund_in(
@@ -1827,6 +2301,28 @@ def paid_from_out(
     )
 
 
+def parts_out(session: Session, kept: list[dict[str, Any]]) -> list[PartPaidOut]:
+    """Who paid what, kept in an expense's history, with the names of now (B165).
+
+    Args:
+        session: The database session.
+        kept: What the history kept, as ``expense_values`` has it.
+
+    Returns:
+        The same, for the entry's page.
+    """
+    return [
+        PartPaidOut(
+            member=session.get_one(Membership, uuid.UUID(part["member_id"])).name,
+            paid_from=part["paid_from"],
+            fund=part["fund_id"]
+            and fund_ref(session.get_one(Fund, uuid.UUID(part["fund_id"]))),
+            amount=part["amount"],
+        )
+        for part in kept
+    ]
+
+
 def sent_lines(data: SpendFields) -> list[LineOut]:
     """The priced items a save sends, as an entry's answer has them (B38).
 
@@ -1864,6 +2360,8 @@ def spend(
     payer: Membership,
     data: SpendFields,
     own: Entry | None,
+    *,
+    in_parts: bool = False,
 ) -> tuple[Decimal, uuid.UUID | None, SharedFrom | None]:
     """What of an expense the payer's fund cash pays, and from where (B19 to B33).
 
@@ -1878,6 +2376,8 @@ def spend(
         data: The expense, with Paid from.
         own: The expense being edited, whose cash the payer has back for it
             (B41); none for a new one.
+        in_parts: Several people paid, so a refusal says who has too little
+            (B161).
 
     Returns:
         The shared part, its fund and which cash paid it; 0 and none for one
@@ -1897,6 +2397,10 @@ def spend(
     # Whoever stopped keeping it may still have cash of it in this expense.
     if source == SharedFrom.HELD and not cash:
         check_holds(session, payer, fund)
+    if in_parts and data.total > cash:
+        short = HOLDS_ONLY if source == SharedFrom.HELD else GIVEN_ONLY
+        words = {"name": payer.name, "fund": in_words(fund)}
+        raise HTTPException(400, short.format(amount=taka_text(cash), **words))
     shared = shared_part(cash, data)
     if not shared:
         return Decimal(0), None, None
@@ -2657,6 +3161,18 @@ def given_cash(session: Session, fund_id: uuid.UUID, member_id: uuid.UUID) -> De
     return given[fund_id, member_id]
 
 
+def items_id(entry: Entry) -> uuid.UUID:
+    """Whose priced items are an entry's: its expense's first part's (B163).
+
+    Args:
+        entry: The entry.
+
+    Returns:
+        The first part's id, or its own.
+    """
+    return entry.split_id or entry.id
+
+
 def lines_of(session: Session, entry_id: uuid.UUID) -> list[LineOut]:
     """An entry's priced items, in order (B38).
 
@@ -2715,6 +3231,7 @@ def entries_out(
     entries: Sequence[Entry],
     viewer: Membership,
     members: Mapping[uuid.UUID, Membership] | None = None,
+    filters: ExpenseFilters = NO_FILTERS,
 ) -> list[EntryOut]:
     """Entries as ``viewer`` sees them.
 
@@ -2727,6 +3244,8 @@ def entries_out(
         entries: The entries, all of the viewer's home.
         viewer: Who is asking.
         members: The home's members, when the caller has read them.
+        filters: What the list is filtered by, for how much of an expense in
+            parts they keep (Phase 5, B168).
 
     Returns:
         The entries with their names, in the same order.
@@ -2739,13 +3258,19 @@ def entries_out(
     # A closed fund's entries stay as they are (Phase 5, B134).
     closed = {fund.id for fund in funds if fund.closed_at is not None}
     # Money moved has no items, and only expenses are returned.
-    lines = lines_by_entry(session, [e.id for e in entries if e.kind not in MOVES])
+    lines = lines_by_entry(
+        session, [items_id(e) for e in entries if e.kind not in MOVES]
+    )
     categories, bills, payees = bill_refs(session, entries)
-    returned = returned_entries(session, [e.id for e in entries if e.kind in EXPENSES])
+    splits = parts_by_split(
+        session, {e.split_id for e in entries if e.split_id}, filters
+    )
+    every = [*entries, *(part for parts in splits.values() for part, _ in parts)]
+    returned = returned_entries(session, [e.id for e in every if e.kind in EXPENSES])
     # A correction is of its original's kind; a return isn't.
     returns = [entry for entry in entries if entry.kind == EntryKind.RETURN]
     originals = kinds_of(session, [e.original_id for e in returns if e.original_id])
-    pending = pending_corrections(session, entries)
+    pending = pending_corrections(session, every)
     previous = previous_amounts(session, entries)
     current = current_versions(session, entries)
 
@@ -2769,7 +3294,38 @@ def entries_out(
         if entry.bill_category_id is None:
             return None
         category = categories[entry.bill_category_id]
-        return shown_name(category, entry.note, lines[entry.id])
+        return shown_name(category, entry.note, lines[items_id(entry)])
+
+    def split_of(entry: Entry) -> SplitOut | None:
+        if entry.split_id is None:
+            return None
+        parts = splits[entry.split_id]
+        return SplitOut(
+            amount=sum((part.amount for part, _ in parts), Decimal("0.00")),
+            kept=sum((part.amount for part, kept in parts if kept), Decimal("0.00")),
+            parts=[
+                PartOut(
+                    id=part.id,
+                    member=ref(part.member_id),
+                    amount=part.amount,
+                    pocket_part=part.pocket_part,
+                    shared_from=part.shared_from,
+                    fund=part.fund_id and refs[part.fund_id],
+                    money_back=returned.get(part.id, Decimal("0.00")),
+                    pending_correction=pending.get(first_version(part)),
+                )
+                for part, _ in parts
+            ],
+        )
+
+    def together(entry: Entry) -> list[Entry]:
+        """What is changed with it: every part, or itself."""
+        if entry.split_id is None or not is_current(entry):
+            return [entry]
+        return [part for part, _ in splits[entry.split_id]]
+
+    def open_funds_paid(parts: Sequence[Entry]) -> bool:
+        return all(part.fund_id not in closed for part in parts)
 
     return [
         EntryOut(
@@ -2785,13 +3341,13 @@ def entries_out(
             member=ref(entry.member_id),
             holder=entry.holder_id and ref(entry.holder_id),
             note=entry.note,
-            lines=lines[entry.id],
+            lines=lines[items_id(entry)],
             receipt_id=entry.receipt_id,
             status=entry.status,
             created_by=members[entry.created_by].name,
             created_by_role=members[entry.created_by].role,
             created_at=entry.created_at,  # pyright: ignore[reportArgumentType]
-            updated_at=entry.updated_at,  # pyright: ignore[reportArgumentType]
+            updated_at=latest_change(together(entry)),
             decided_by=entry.decided_by and members[entry.decided_by].name,
             decided_at=entry.decided_at,
             reject_reason=entry.reject_reason,
@@ -2817,12 +3373,14 @@ def entries_out(
             can_confirm=entry.status == EntryStatus.WAITING
             and is_confirmer(entry, viewer),
             can_withdraw=withdrawable(entry) and entry.created_by == viewer.id,
-            can_edit=may_edit(entry, viewer) and entry.fund_id not in closed,
-            # A return keeps its groceries (B36).
+            can_edit=may_edit(entry, viewer) and open_funds_paid(together(entry)),
+            # A return keeps its groceries (B36), and a part all of it (B164).
             can_delete=may_delete(entry, viewer)
-            and entry.fund_id not in closed
-            and entry.id not in returned
-            and first_version(entry) not in pending,
+            and open_funds_paid(together(entry))
+            and not any(
+                part.id in returned or first_version(part) in pending
+                for part in together(entry)
+            ),
             can_correct=correctable(entry)
             and may_correct(entry, viewer)
             and entry.fund_id not in closed
@@ -2839,6 +3397,7 @@ def entries_out(
                 else None
             ),
             previous_amount=previous.get(entry.id),
+            split=split_of(entry),
         )
         for entry in entries
     ]
@@ -3196,7 +3755,7 @@ def delete_entry(
             deleting another's or a decided entry; 409 for one already
             deleted, or anything but groceries.
     """
-    entry = get_entry(session, deleter.home_id, entry_id, lock=True)
+    entry, parts = lock_expense(session, deleter.home_id, entry_id)
     senders = entry.created_by == deleter.id and entry.status == EntryStatus.WAITING
     if deleter.role not in STAFF and not senders:
         raise HTTPException(403, NOT_YOUR_DELETE)
@@ -3206,11 +3765,12 @@ def delete_entry(
         raise HTTPException(409, GROCERIES_ONLY.format(what="deleted"))
     if not is_current(entry):
         raise HTTPException(409, ONLY_CURRENT_DELETED)
-    if pending_corrections(session, [entry]):
+    if pending_corrections(session, parts):
         raise HTTPException(409, CORRECTION_PENDING)
-    if entry.id in returned_entries(session, [entry.id]):
+    if returned_entries(session, [part.id for part in parts]):
         raise HTTPException(409, HAS_RETURNS)
-    check_paid_by_open_fund(session, entry)
+    for part in parts:
+        check_paid_by_open_fund(session, part)
     # Read back from the database, the status is a plain string. A
     # rejection's reason and note move to the history (CHECK `rejected`).
     old_values = {
@@ -3218,23 +3778,25 @@ def delete_entry(
         "reject_reason": entry.reject_reason and str(entry.reject_reason),
         "reject_note": entry.reject_note,
     }
-    entry.status = EntryStatus.DELETED
-    entry.decided_by, entry.decided_at = deleter.id, now
-    entry.reject_reason, entry.reject_note = None, None
-    entry.delete_reason, entry.delete_note = data.reason, data.note
+    for part in parts:
+        part.status = EntryStatus.DELETED
+        part.decided_by, part.decided_at = deleter.id, now
+        part.reject_reason, part.reject_note = None, None
+        part.delete_reason, part.delete_note = data.reason, data.note
+        session.add(part)
     new_values = {
         "status": EntryStatus.DELETED.value,
         "delete_reason": data.reason.value,
     }
     if data.note:
         new_values |= {"delete_note": data.note}
-    session.add(entry)
     history.record_change(
         session,
         home_id=entry.home_id,
         changed_by=deleter.id,
         entity=ChangeEntity.ENTRY,
-        entity_id=entry.id,
+        # Once for the whole expense, on its first part (Phase 5, B164).
+        entity_id=entry.split_id or entry.id,
         action=ChangeAction.DELETE,
         old_values={key: value for key, value in old_values.items() if value},
         new_values=new_values,
@@ -3276,11 +3838,16 @@ def entry_page(session: Session, entry: Entry, viewer: Membership) -> EntryOut:
         (B47); for one who may edit it, what its buyer can spend on it; and
         why nothing can change when the fund that paid it is closed (B151).
     """
-    rows = [
-        row
-        for version in versions_of(session, entry)
-        for row in version_history(session, version)
-    ]
+    versions = versions_of(session, entry)
+    if entry.split_id is not None and is_current(entry):
+        # What happened to the whole expense is kept once, on its first part;
+        # a part's corrections on the part (Phase 5, B165).
+        whole = session.get_one(Entry, entry.split_id)
+        versions = [whole, *(each for each in versions if is_correction(each))]
+    rows = [row for version in versions for row in version_history(session, version)]
+    if entry.split_id is not None:
+        # The whole expense may be deleted after a part's correction.
+        rows.sort(key=lambda row: row.at)
     out = entry_out(session, entry, viewer)
     spendable = (
         spendable_on(session, entry) if out.can_edit or out.can_correct else None
@@ -3498,6 +4065,9 @@ def history_row(session: Session, entry: Entry, change: ChangeLog) -> HistoryOut
         if each["field"] == EntryField.PAID_FROM:
             each["old"] = paid_from_out(session, entry, each["old"])
             each["new"] = paid_from_out(session, entry, each["new"])
+        elif each["field"] == EntryField.PARTS:
+            each["old"] = parts_out(session, each["old"])
+            each["new"] = parts_out(session, each["new"])
     if change.action == ChangeAction.CREATE:
         return HistoryOut.model_validate(
             row
@@ -3553,10 +4123,10 @@ def confirm_entry(
         HTTPException: 404 for another home's entry; 403 for anyone but its
             confirmer; 409 for an entry no longer waiting or edited since.
     """
-    entry = get_entry(session, decider.home_id, entry_id, lock=True)
+    entry, parts = lock_expense(session, decider.home_id, entry_id)
     check_confirmer(session, entry, decider)
     check_waiting(entry)
-    if entry.updated_at != seen.updated_at:
+    if latest_change(parts) != seen.updated_at:
         raise HTTPException(409, ENTRY_EDITED)
     if member_confirms_first(entry):
         out = member_confirms(session, entry, decider, now)
@@ -3565,7 +4135,7 @@ def confirm_entry(
             current = counting_version(session, entry)
             check_correction(session, current, entry.amount, entry.holder_id)
             replace_version(session, entry, decider)
-        out = decide(session, entry, decider, EntryStatus.CONFIRMED, now)
+        out = decide(session, entry, parts, decider, EntryStatus.CONFIRMED, now)
     return saved_out(session, entry, out, decider)
 
 
@@ -3805,7 +4375,7 @@ def saved_out(
     entry: Entry,
     out: EntryOut,
     viewer: Membership,
-    old_fund_id: uuid.UUID | None = None,
+    old_funds: Sequence[uuid.UUID | None] = (),
 ) -> SavedEntryOut:
     """An entry just saved or decided, with the funds it changed too (B61).
 
@@ -3814,7 +4384,7 @@ def saved_out(
         entry: The entry.
         out: The same entry, as ``viewer`` sees it.
         viewer: Who changed it.
-        old_fund_id: The fund that paid it before an edit.
+        old_funds: The funds that paid it before an edit.
 
     Returns:
         What ``expense_out`` answers; its funds as ``home_funds`` answers them,
@@ -3822,7 +4392,13 @@ def saved_out(
         changed.
     """
     saved = expense_out(session, entry, out, viewer)
-    changed = [entry.fund_id, entry.to_fund_id, old_fund_id]
+    parts = out.split.parts if out.split else []
+    changed = {
+        entry.fund_id,
+        entry.to_fund_id,
+        *old_funds,
+        *(part.fund.id for part in parts if part.fund),
+    }
     funds = session.exec(
         select(Fund).where(col(Fund.id).in_(changed)).order_by(*FUND_ORDER)
     ).all()
@@ -3918,9 +4494,9 @@ def reject_entry(
         HTTPException: 404 for another home's entry; 403 for anyone but its
             confirmer; 409 for an entry no longer waiting.
     """
-    entry = get_entry(session, decider.home_id, entry_id, lock=True)
+    entry, parts = lock_expense(session, decider.home_id, entry_id)
     check_confirmer(session, entry, decider)
-    out = decide(session, entry, decider, EntryStatus.REJECTED, now, reason=data)
+    out = decide(session, entry, parts, decider, EntryStatus.REJECTED, now, reason=data)
     return saved_out(session, entry, out, decider)
 
 
@@ -4072,9 +4648,22 @@ def reopen(entry: Entry) -> None:
     entry.reject_reason, entry.reject_note = None, None
 
 
+def latest_change(parts: Sequence[Entry]) -> datetime:
+    """When an entry, or any part of its expense, last changed (B77, B164).
+
+    Args:
+        parts: The entry, or every part.
+
+    Returns:
+        The latest time.
+    """
+    return max(part.updated_at for part in parts if part.updated_at is not None)
+
+
 def decide(
     session: Session,
     entry: Entry,
+    parts: Sequence[Entry],
     decider: Membership,
     status: EntryStatus,
     now: datetime,
@@ -4087,6 +4676,8 @@ def decide(
     Args:
         session: The database session.
         entry: The entry.
+        parts: Everything decided with it: itself, or every part of its expense,
+            the first part first (Phase 5, B164).
         decider: Who confirms, rejects or withdraws it.
         status: The decision.
         now: The current time.
@@ -4099,27 +4690,42 @@ def decide(
         HTTPException: 409 for an entry no longer waiting.
     """
     check_waiting(entry)
-    entry.status = status
-    entry.decided_by, entry.decided_at = decider.id, now
     new_values = {"status": status.value}
     if reason is not None:
-        entry.reject_reason, entry.reject_note = reason.reason, reason.note
         new_values |= {"reject_reason": reason.reason.value}
         if reason.note:
             new_values |= {"reject_note": reason.note}
-    session.add(entry)
+    for part in parts:
+        part.status = status
+        part.decided_by, part.decided_at = decider.id, now
+        if reason is not None:
+            part.reject_reason, part.reject_note = reason.reason, reason.note
+        session.add(part)
     history.record_change(
         session,
         home_id=entry.home_id,
         changed_by=decider.id,
         entity=ChangeEntity.ENTRY,
-        entity_id=entry.id,
+        entity_id=parts[0].id,
         action=ChangeAction.UPDATE,
         old_values={"status": EntryStatus.WAITING.value},
         new_values=new_values,
     )
     session.commit()
     return entry_page(session, entry, decider)
+
+
+def is_listed(entry: Entry) -> bool:
+    """Whether an entry has a line of its own (Phase 5, B164, B167).
+
+    Args:
+        entry: The entry.
+
+    Returns:
+        False for an expense's other parts: its first part's line is for them
+        all. A waiting correction is decided on its own.
+    """
+    return not is_current(entry) or entry.split_id in (None, first_version(entry))
 
 
 def waiting_for(session: Session, viewer: Membership) -> list[EntryOut]:
@@ -4139,7 +4745,9 @@ def waiting_for(session: Session, viewer: Membership) -> list[EntryOut]:
         .where(Entry.home_id == viewer.home_id, Entry.status == EntryStatus.WAITING)
         .order_by(col(Entry.created_at), col(Entry.id))
     )
-    mine = [entry for entry in waiting if is_confirmer(entry, viewer)]
+    mine = [
+        entry for entry in waiting if is_confirmer(entry, viewer) and is_listed(entry)
+    ]
     return entries_out(session, mine, viewer)
 
 
@@ -4171,14 +4779,14 @@ def entry_updates(
                 Entry.created_by == viewer.id,
                 and_(
                     Entry.member_id == viewer.id,
-                    col(Entry.kind).in_(RECORDED_FOR_YOU),
+                    or_(col(Entry.kind).in_(RECORDED_FOR_YOU), IN_PARTS),
                 ),
             ),
             or_(
                 col(Entry.status).in_(GONE),
                 # What they recorded for someone else, once confirmed (B33).
                 and_(
-                    Entry.kind == EntryKind.GROCERY,
+                    or_(Entry.kind == EntryKind.GROCERY, IN_PARTS),
                     Entry.status == EntryStatus.CONFIRMED,
                     Entry.created_by == viewer.id,
                     Entry.member_id != viewer.id,
@@ -4195,6 +4803,7 @@ def entry_updates(
             Entry.created_by != viewer.id,
             or_(
                 Entry.kind == EntryKind.GROCERY,
+                IN_PARTS,
                 # Anyone else's money put in asks them instead (B68).
                 and_(
                     Entry.kind == EntryKind.FUND_IN,
@@ -4216,7 +4825,28 @@ def entry_updates(
         key=lambda entry: (updated_at(entry), entry.id),
         reverse=True,
     )
-    return entries_out(session, latest_first, viewer)
+    return entries_out(session, one_line_each(latest_first), viewer)
+
+
+def one_line_each(entries: Sequence[Entry]) -> list[Entry]:
+    """An expense's parts on someone's updates as one line (Phase 5, B166).
+
+    Args:
+        entries: Their updates, in order.
+
+    Returns:
+        The same, with an expense where its first line was; a part's correction
+        has its own.
+    """
+    listed = []
+    told: set[uuid.UUID] = set()
+    for entry in entries:
+        if entry.split_id is not None and not is_correction(entry):
+            if entry.split_id in told:
+                continue
+            told.add(entry.split_id)
+        listed.append(entry)
+    return listed
 
 
 def updated_at(entry: Entry) -> datetime:
@@ -4325,13 +4955,14 @@ def withdraw_entry(
             sender; 409 for an entry neither waiting nor rejected, or a
             refund not received.
     """
-    entry = get_entry(session, sender.home_id, entry_id, lock=True)
+    entry, parts = lock_expense(session, sender.home_id, entry_id)
     if entry.created_by != sender.id:
         raise HTTPException(403, NOT_SENDER)
     if entry.status == EntryStatus.REJECTED and withdrawable(entry):
         # Withdrawn instead of sent again; the rejection stays in its history.
-        reopen(entry)
-    out = decide(session, entry, sender, EntryStatus.WITHDRAWN, now)
+        for part in parts:
+            reopen(part)
+    out = decide(session, entry, parts, sender, EntryStatus.WITHDRAWN, now)
     return saved_out(session, entry, out, sender)
 
 
@@ -4542,16 +5173,30 @@ def month_entries(
             that isn't ours.
     """
     check_offered(session, viewer, month, now)
+    kinds = [kind] if kind else EXPENSES
+    listed = listed_in(viewer.home_id, month, kinds)
+    # One row for an expense in parts: its first part's (B167).
     wanted = [
-        *listed_in(viewer.home_id, month, [kind] if kind else EXPENSES),
-        *kept_by(filters),
+        *listed,
+        or_(
+            col(Entry.split_id).is_(None),
+            Entry.split_id == func.coalesce(Entry.original_id, Entry.id),
+        ),
     ]
+    if filters != NO_FILTERS:
+        # Kept when any part fits (B168).
+        fits = (
+            select(Entry.split_id)
+            .where(*listed, *kept_by(filters), col(Entry.split_id).is_not(None))
+            .correlate(None)
+        )
+        wanted.append(or_(and_(*kept_by(filters)), col(Entry.split_id).in_(fits)))
     page, next_cursor = page_of(session, wanted, cursor)
     # The rows after the first page leave it as it is (Phase 5, B113).
     says_spent = filters != NO_FILTERS and cursor is None
     return EntriesOut(
         month=month,
-        entries=[*entries_out(session, page, viewer)],
+        entries=[*entries_out(session, page, viewer, filters=filters)],
         next_cursor=next_cursor,
         spent=spent_in(session, viewer.home_id, month, filters) if says_spent else None,
     )
@@ -4999,7 +5644,8 @@ def record_bill_payment(
     Args:
         session: The database session.
         recorder: Who records it.
-        data: The bill paid; ``member_id`` names who paid it, none for me.
+        data: The bill paid; ``member_id`` names who paid it, none for me, or
+            ``parts`` everyone who did (B159).
         now: The current time.
 
     Returns:
@@ -5013,11 +5659,10 @@ def record_bill_payment(
             bill or category, more than is left of the bill or than the payer
             has, a contact who left, the date or the receipt.
     """
-    # Two sends of one save wait for each other on the payer's row, so the
+    # Two sends of one save wait for each other on the payers' rows, so the
     # second finds the first's entry (NFR-08).
-    payer = get_member(
-        session, recorder.home_id, data.member_id or recorder.id, lock=True
-    )
+    sent = payments_of(recorder, data, data.member_id or recorder.id)
+    payers = lock_payers(session, recorder.home_id, [payer_id for payer_id, _ in sent])
     saved = session.get(Entry, data.id)
     if saved is not None:
         if (
@@ -5025,13 +5670,12 @@ def record_bill_payment(
                 saved,
                 home_id=recorder.home_id,
                 kind=EntryKind.BILL,
-                member_id=payer.id,
                 occurred_on=data.occurred_on,
-                amount=data.total,
                 bill_id=data.bill_id,
                 note=data.note,
                 receipt_id=data.receipt_id,
             )
+            or not same_payments(session, saved, sent)
             or lines_of(session, saved.id) != sent_lines(data)
             or not same_new_bill(session, saved.bill_category_id, data.new_bill)
         ):
@@ -5039,8 +5683,8 @@ def record_bill_payment(
         return expense_out(
             session, saved, entry_out(session, saved, recorder), recorder
         ), False
-    if payer.status != MembershipStatus.ACTIVE:
-        raise HTTPException(400, NOT_CURRENT_MEMBER.format(name=payer.name))
+    check_current(payers.values())
+    check_may_name(recorder, sent)
     category = None
     usual = None
     if data.bill_id is not None:
@@ -5063,22 +5707,19 @@ def record_bill_payment(
     )
     if is_receipt(session, data.receipt_id):
         raise HTTPException(400, RECEIPT_USED)
-    shared, fund_id, source = spend(session, recorder.home_id, payer, data, None)
+    paid_parts = pay(session, payers, sent)
     payee = payee_of(session, recorder, data, usual, now)
     if category is None:
         # Last of all, so a refused payment saves no new bill (B58).
         assert data.new_bill is not None
         category = bills_service.save_new_bill(session, recorder, data.new_bill, payee)
-    entry = Entry(
-        id=data.id,
+    entry = save_payments(
+        session,
+        data.id,
+        paid_parts,
         home_id=recorder.home_id,
         kind=EntryKind.BILL,
         occurred_on=data.occurred_on,
-        amount=data.total,
-        pocket_part=data.total - shared,
-        shared_from=source,
-        fund_id=fund_id,
-        member_id=payer.id,
         note=data.note,
         receipt_id=data.receipt_id,
         status=EntryStatus.CONFIRMED if recorder.role in STAFF else EntryStatus.WAITING,
@@ -5087,7 +5728,6 @@ def record_bill_payment(
         bill_id=data.bill_id,
         paid_to_contact_id=payee,
     )
-    session.add(entry)
     replace_items(session, entry.id, sent_lines(data))
     session.commit()
     out = entry_out(session, entry, recorder)
@@ -5123,14 +5763,20 @@ def edit_bill_payment(
             a bill the home owes, a removed bill, more than is left of the
             bill or than the payer has, the receipt, whom it was paid to.
     """
-    entry = get_entry(session, editor.home_id, entry_id, lock=True)
+    _, parts = lock_expense(session, editor.home_id, entry_id)
+    entry = parts[0]
     if entry.kind != EntryKind.BILL:
         raise HTTPException(409, NOT_A_BILL_PAID)
     again = check_editable(entry, editor, data.receipt_id)
     check_entry_date(session, editor.home_id, data.occurred_on, now, "A bill paid")
-    # The cap is checked again under the payer's lock, as when saved (B22).
-    payer = get_member(session, editor.home_id, entry.member_id, lock=True)
-    check_paid_by_open_fund(session, entry)
+    # The cap is checked again under the payers' locks, as when saved (B22).
+    sent = payments_of(editor, data, entry.member_id)
+    payers = lock_payers(session, editor.home_id, [payer_id for payer_id, _ in sent])
+    if data.parts is not None:
+        check_current(payers.values())
+        check_may_name(editor, sent)
+    for part in parts:
+        check_paid_by_open_fund(session, part)
     if entry.bill_id is not None:
         if data.lines is not None:
             raise HTTPException(400, OWED_BILL_NO_ITEMS)
@@ -5140,8 +5786,8 @@ def edit_bill_payment(
             raise HTTPException(400, BILL_REMOVED)
         paid, waiting = paid_on_bills(session, [bill.id])
         # A waiting one's own amount waits on the bill: left for this edit.
-        own_part = 0 if again else entry.amount
-        left = bill.amount - paid[bill.id] - waiting[bill.id] + own_part
+        own = 0 if again else sum(part.amount for part in parts)
+        left = bill.amount - paid[bill.id] - waiting[bill.id] + own
         if data.total > left:
             raise HTTPException(400, MORE_THAN_BILL_LEFT)
     else:
@@ -5152,40 +5798,20 @@ def edit_bill_payment(
         )
         if is_receipt(session, data.receipt_id):
             raise HTTPException(400, RECEIPT_USED)
-    shared, fund_id, source = spend(
-        session, editor.home_id, payer, data, None if again else entry
+    return save_edit(
+        session,
+        editor,
+        parts,
+        data,
+        pay(session, payers, sent, own=() if again else parts),
+        now,
+        occurred_on=data.occurred_on,
+        note=data.note,
+        receipt_id=data.receipt_id,
+        paid_to_contact_id=payee_of(
+            session, editor, data, entry.paid_to_contact_id, now
+        ),
     )
-    payee = payee_of(session, editor, data, entry.paid_to_contact_id, now)
-    old = bill_payment_values(session, entry, lines_of(session, entry.id))
-    if again:
-        reopen(entry)
-    entry.occurred_on, entry.amount = data.occurred_on, data.total
-    entry.pocket_part = data.total - shared
-    entry.shared_from, entry.fund_id = source, fund_id
-    entry.note, entry.receipt_id = data.note, data.receipt_id
-    entry.paid_to_contact_id = payee
-    lines = sent_lines(data)
-    new = bill_payment_values(session, entry, lines)
-    changed = [field for field in new if new[field] != old[field]]
-    if changed:
-        replace_items(session, entry.id, lines)
-        # Its items aren't on its row: a new version for them too (B77).
-        entry.updated_at = now
-        session.add(entry)
-        history.record_change(
-            session,
-            home_id=entry.home_id,
-            changed_by=editor.id,
-            entity=ChangeEntity.ENTRY,
-            entity_id=entry.id,
-            action=ChangeAction.UPDATE,
-            old_values={field: old[field] for field in changed},
-            new_values={field: new[field] for field in changed},
-            reason=data.reason,
-        )
-    session.commit()
-    out = entry_page(session, entry, editor)
-    return saved_out(session, entry, out, editor)
 
 
 def bill_payment_values(
@@ -5852,17 +6478,20 @@ def record_correction(
     """
     # Two sends of one correction wait for each other on its entry's row, so
     # the second finds the first's (NFR-08).
-    entry = get_entry(session, sender.home_id, entry_id, lock=True)
+    entry, parts = lock_expense(session, sender.home_id, entry_id)
     if not may_correct(entry, sender):
         raise HTTPException(403, NOT_YOUR_CORRECTION)
     amount = data.amount if isinstance(data, FundInCorrectionIn) else data.total
+    # The date is the whole expense's: a part keeps it (B169).
+    is_part = isinstance(data, PartCorrectionIn)
+    occurred_on = entry.occurred_on if is_part else data.occurred_on
     saved = session.get(Entry, data.id)
     if saved is not None:
         if not same_entry(
             saved,
             home_id=sender.home_id,
             original_id=entry.original_id or entry.id,
-            occurred_on=data.occurred_on,
+            occurred_on=occurred_on,
             amount=amount,
             receipt_id=data.receipt_id,
         ):
@@ -5872,13 +6501,17 @@ def record_correction(
         ), False
     if not correctable(entry):
         raise HTTPException(409, NOT_CORRECTABLE)
-    if data.kind != entry.kind:
+    if is_part and entry.split_id is None:
+        raise HTTPException(400, NOT_IN_PARTS)
+    if not is_part and entry.split_id is not None:
+        raise HTTPException(400, PART_KEEPS_THE_REST)
+    if not is_part and data.kind != entry.kind:
         raise HTTPException(409, OTHER_KIND)
     if entry.id in returned_entries(session, [entry.id]):
         raise HTTPException(409, RETURNED_NOT_CORRECTED)
     if pending_corrections(session, [entry]):
         raise HTTPException(409, CORRECTION_WAITING)
-    check_entry_date(session, sender.home_id, data.occurred_on, now, "A correction")
+    check_entry_date(session, sender.home_id, occurred_on, now, "A correction")
     if isinstance(data, FundInCorrectionIn):
         fund = session.get_one(Fund, entry.fund_id)
         # Its holder's row before the fund's, as money put in (B134).
@@ -5917,6 +6550,10 @@ def record_correction(
     else:
         payer = session.get_one(Membership, entry.member_id)
         shared, fund_id, source = spend(session, sender.home_id, payer, data, entry)
+        corrected = Paid(payer.id, amount, amount - shared, source, fund_id)
+        others = [part for part in parts if part is not entry]
+        if part_key(corrected) in [part_key(part) for part in others]:
+            raise HTTPException(400, twice_text(session, payer, corrected))
     holder_id = data.holder_id if isinstance(data, FundInCorrectionIn) else None
     check_correction(session, entry, amount, holder_id)
     correction = Entry(
@@ -5925,7 +6562,8 @@ def record_correction(
         kind=entry.kind,
         # Every version names the first one (data model, 22 Dec).
         original_id=entry.original_id or entry.id,
-        occurred_on=data.occurred_on,
+        split_id=entry.split_id,
+        occurred_on=occurred_on,
         amount=amount,
         pocket_part=amount - shared,
         shared_from=source,
@@ -5940,7 +6578,10 @@ def record_correction(
         created_by=sender.id,
     )
     lines = [] if isinstance(data, FundInCorrectionIn) else sent_lines(data)
-    if isinstance(data, GroceryCorrectionIn):
+    if isinstance(data, PartCorrectionIn):
+        # The items stay on the first part, for them all (B163).
+        correction.note = entry.note
+    elif isinstance(data, GroceryCorrectionIn):
         correction.note = data.items
     elif isinstance(data, BillCorrectionIn):
         correction.note = data.note
@@ -5958,8 +6599,9 @@ def record_correction(
         replace_version(session, correction, sender)
     session.add(correction)
     replace_items(session, correction.id, lines)
-    old = version_values(session, entry, lines_of(session, entry.id))
-    new = version_values(session, correction, lines)
+    old_lines = lines_of(session, items_id(entry))
+    old = version_values(session, entry, old_lines)
+    new = version_values(session, correction, old_lines if is_part else lines)
     changed = [
         field for field in EntryField if field in new and new[field] != old[field]
     ]
@@ -5976,4 +6618,4 @@ def record_correction(
     )
     session.commit()
     out = entry_out(session, correction, sender)
-    return saved_out(session, correction, out, sender, entry.fund_id), True
+    return saved_out(session, correction, out, sender, [entry.fund_id]), True

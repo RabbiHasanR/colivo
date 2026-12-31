@@ -157,3 +157,24 @@ NOT_YOUR_BILL = "Only the owner or a manager records a bill someone else paid."
 NEW_PAID_TO_FOR_STAFF = "Only the owner or a manager adds someone new to Contacts."
 # Anyone pays a one-off; our bills are the owner's and managers' (Phase 5, B59).
 NEW_BILL_FOR_STAFF = "Only the owner or a manager saves a new bill to our bills."
+
+# An expense paid by several people (Phase 5, B157 to B171).
+
+# An expense has at most this many parts.
+PARTS_MAX = 10
+PARTS_ADD_UP = "The parts must add up to the total."
+# {part}: "Rabbi's pocket", "Rabbi's cash of the grocery fund" or "Rabbi's money
+# given from the grocery fund".
+PART_TWICE = "{part} is listed twice."
+OTHERS_POCKET_ONLY = (
+    "You can add another member's pocket only. "
+    "Ask them to add what they paid from a fund."
+)
+# {fund}: as in NOT_A_HOLDER.
+HOLDS_ONLY = "{name} holds only ৳{amount} of {fund}."
+GIVEN_ONLY = "{name} has only ৳{amount} left of the money given from {fund}."
+PART_KEEPS_THE_REST = (
+    "The date, name, items and bill belong to the whole expense, "
+    "so a part can't change them."
+)
+NOT_IN_PARTS = "This expense has one payer. Correct all of it."

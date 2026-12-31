@@ -5651,6 +5651,7 @@ ROW_FIELDS = {
     "can_confirm",
     "can_withdraw",
     "pending_correction",
+    "split",
 }
 
 
@@ -7057,7 +7058,6 @@ def test_expenses_filtered_by_both_a_source_and_a_fund_answer_422(
 # An expense paid by several people (Phase 5, B157 to B171).
 
 
-@pytest.mark.xfail(strict=True, reason="acceptance: B159, B164, B167, B170")
 def test_groceries_paid_by_two_people_are_one_expense(
     client: TestClient,
     session: Session,
@@ -7094,7 +7094,7 @@ def test_groceries_paid_by_two_people_are_one_expense(
 
     assert confirmed.status_code == 200, confirmed.text
     month = client.get("/api/v1/entries", params={"month": "2026-11-01"}).json()
-    [row] = month["data"]
+    [row] = month["data"]["entries"]
     assert (row["status"], row["split"]["amount"]) == ("confirmed", "150.00")
     assert [(p["member"]["name"], p["amount"]) for p in row["split"]["parts"]] == [
         ("Maruf", "100.00"),
@@ -7114,3 +7114,223 @@ def split_body(
     body = groceries_body(buyer, session, amount="150.00", items="Fish") | changes
     del body["paid_from"]
     return body | {"parts": list(parts)}
+
+
+MINE = {"paid_from": "pocket", "amount": "100.00"}
+HIJAMS = {"member_id": "hijam", "paid_from": "pocket", "amount": "50.00"}
+
+
+def named(flat: Flat, parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The parts, with Hijam's id in place of his name."""
+    hijam = {"member_id": str(flat.hijam.id)}
+    return [part | (hijam if "member_id" in part else {}) for part in parts]
+
+
+@pytest.mark.parametrize(
+    ("path", "parts", "changes"),
+    [
+        ("groceries", [MINE], {"amount": "100.00"}),
+        ("groceries", [MINE, HIJAMS], {"amount": "160.00"}),
+        ("groceries", [MINE, HIJAMS], {"amount": "140.00"}),
+        ("groceries", [MINE, MINE, HIJAMS], {"amount": "250.00"}),
+        ("groceries", [MINE | {"amount": "10.00"}] * 11, {"amount": "110.00"}),
+        ("groceries", [MINE, HIJAMS | {"amount": "0"}], {"amount": "100.00"}),
+        ("groceries", [MINE, HIJAMS], {"paid_from": "pocket"}),
+        ("groceries", None, {}),
+        ("bills", [MINE, HIJAMS], {"amount": "160.00"}),
+        ("bill not paid", [MINE, HIJAMS], {}),
+    ],
+    ids=[
+        "one part",
+        "under the total",
+        "over the total",
+        "one source twice",
+        "11 parts",
+        "a part of ৳0",
+        "one payer and parts",
+        "neither",
+        "a bill's under the total",
+        "a bill not paid yet",
+    ],
+)
+def test_parts_that_dont_say_who_paid_it_all_answer_422_and_save_nothing(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    path: str,
+    parts: list[dict[str, Any]] | None,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Rabbi (owner) is logged in
+    WHEN  he sends an expense whose parts are too few, too many, of another sum,
+          of ৳0, twice from one place, sent with one payer too, or not at all;
+          or parts of a bill nobody paid yet
+    THEN  it answers 422, and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    sent = {} if parts is None else {"parts": named(flat, parts)}
+    category = a_category(session, flat.home_id)
+    if path == "bill not paid":
+        body, path = bill_body(str(category.id)), "/api/v1/bills"
+    else:
+        body = split_body(flat.rabbi, session)
+        del body["parts"]
+        if path == "bills":
+            del body["items"]
+            body["bill_category_id"] = str(category.id)
+        path = f"/api/v1/entries/{path}"
+
+    response = client.post(path, json=body | sent | changes)
+
+    assert response.status_code == 422, response.text
+    assert session.exec(select(Entry)).all() == []
+    assert session.exec(select(Bill)).all() == []
+
+
+@pytest.mark.parametrize("sent_as", ["new", "an edit"])
+def test_a_member_cant_add_a_bill_with_no_part_of_their_own(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    sent_as: str,
+) -> None:
+    """
+    GIVEN Maruf (member) is logged in
+    WHEN  he adds a bill paid by Rabbi and Hijam, or edits his own into one
+    THEN  it answers 403, and nothing changes
+    """
+    category = a_category(session, flat.home_id)
+    log_in_member(client, redis_client, clock, flat.maruf)
+    theirs = [
+        {"member_id": str(payer.id), "paid_from": "pocket", "amount": "1250.00"}
+        for payer in (flat.rabbi, flat.hijam)
+    ]
+    body = bill_paid_body(flat.maruf, session, bill_category_id=str(category.id))
+    one_payer = body.pop("paid_from")
+    if sent_as == "new":
+        response = client.post("/api/v1/entries/bills", json=body | {"parts": theirs})
+    else:
+        saved = client.post(
+            "/api/v1/entries/bills", json=body | {"paid_from": one_payer}
+        )
+        assert saved.status_code == 201, saved.text
+        response = client.put(
+            f"/api/v1/entries/{body['id']}",
+            json={
+                "kind": "bill",
+                "occurred_on": body["occurred_on"],
+                "amount": body["amount"],
+                "receipt_id": body["receipt_id"],
+                "parts": theirs,
+            },
+        )
+
+    assert response.status_code == 403, response.text
+    payers = session.exec(select(Entry.member_id)).all()
+    assert payers == ([] if sent_as == "new" else [flat.maruf.id])
+
+
+@pytest.mark.parametrize("theirs", ["member", "fund"])
+def test_a_part_of_another_homes_member_or_fund_is_404(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    funds: Funds,
+    theirs: str,
+) -> None:
+    """
+    GIVEN Karim lives in Old Fort, which has funds of its own
+    WHEN  Rabbi (owner of Our Flat) adds fish with a part of Karim's pocket, or
+          of Old Fort's grocery fund
+    THEN  it answers 404, and nothing is saved
+    """
+    karim = member_of_old_fort(session)
+    ledger.add_starting_funds(session, session.get_one(Home, karim.home_id))
+    session.flush()
+    fund = ledger.fund_by_kind(session, karim.home_id, FundKind.GROCERY)
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    other = (
+        {"member_id": str(karim.id), "paid_from": "pocket"}
+        if theirs == "member"
+        else {"paid_from": "held", "fund_id": str(fund.id)}
+    )
+    hijams = named(flat, [HIJAMS | {"amount": "40.00"}])[0]
+    body = split_body(flat.rabbi, session, MINE, hijams, other | {"amount": "10.00"})
+
+    response = client.post("/api/v1/entries/groceries", json=body)
+
+    assert response.status_code == 404, response.text
+    assert session.exec(select(Entry)).all() == []
+
+
+def test_an_expense_in_parts_waits_once_in_needs_you(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+) -> None:
+    """
+    GIVEN Maruf's fish, paid by him and Hijam, waits
+    WHEN  Rabbi (owner) sends GET /api/v1/entries/waiting
+    THEN  it is there once, with both parts
+    """
+    log_in_member(client, redis_client, clock, flat.maruf)
+    body = split_body(flat.maruf, session, *named(flat, [MINE, HIJAMS]))
+    assert client.post("/api/v1/entries/groceries", json=body).status_code == 201
+    log_in_member(client, redis_client, clock, flat.rabbi)
+
+    [waiting] = client.get("/api/v1/entries/waiting").json()["data"]
+
+    assert (waiting["id"], len(waiting["split"]["parts"])) == (body["id"], 2)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"reason": None},
+        {"amount": None},
+        {"lines": [{"name": "Fish", "price": "60"}], "amount": None},
+        {"paid_to_contact_id": None},
+    ],
+    ids=["no reason", "no amount", "items", "a Paid to"],
+)
+def test_a_parts_correction_that_isnt_the_parts_own_is_422(
+    client: TestClient,
+    session: Session,
+    redis_client: Redis,
+    clock: MovableClock,
+    flat: Flat,
+    changes: dict[str, Any],
+) -> None:
+    """
+    GIVEN Rabbi's (owner) confirmed fish in two parts
+    WHEN  he corrects his part with no reason or amount, or with items or a
+          Paid to, which are the whole expense's
+    THEN  it answers 422, and nothing is saved
+    """
+    log_in_member(client, redis_client, clock, flat.rabbi)
+    body = split_body(flat.rabbi, session, *named(flat, [MINE, HIJAMS]))
+    assert client.post("/api/v1/entries/groceries", json=body).status_code == 201
+    correction = {
+        "kind": "part",
+        "id": str(uuid.uuid7()),
+        "amount": "110.00",
+        "paid_from": "pocket",
+        "receipt_id": body["receipt_id"],
+        "reason": "Typed it wrong",
+    }
+
+    response = client.post(
+        f"/api/v1/entries/{body['id']}/corrections", json=correction | changes
+    )
+
+    assert response.status_code == 422, response.text
+    assert len(session.exec(select(Entry)).all()) == 2

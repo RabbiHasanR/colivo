@@ -29,6 +29,8 @@ from app.modules.ledger.constants import (
     ITEMS_MAX,
     NOTE_MAX,
     OWED_BILL_NO_ITEMS,
+    PARTS_ADD_UP,
+    PARTS_MAX,
     TRANSACTION_REF_MAX,
     TRANSACTION_WITHOUT_METHOD,
     WORDS_NOT_GENERAL,
@@ -44,6 +46,8 @@ from app.modules.ledger.models import (
     ReturnReason,
     SharedFrom,
 )
+
+FUND_WITH_ITS_MONEY = "Send the fund with its money, and none with the pocket."
 
 # An amount of money moved: above ৳0, to the paisa, fits numeric(12,2).
 Amount = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
@@ -191,7 +195,7 @@ class SpendFields(PaidToFields):
             ValueError: For either.
         """
         if (self.paid_from == PaidFrom.POCKET) != (self.fund_id is None):
-            raise ValueError("Send the fund with its money, and none with the pocket.")
+            raise ValueError(FUND_WITH_ITS_MONEY)
         return self
 
     @model_validator(mode="after")
@@ -212,6 +216,67 @@ class SpendFields(PaidToFields):
                 raise ValueError("A shared part is sent with the pocket.")
             if self.shared_part > self.total:
                 raise ValueError("The shared part can't be more than the total.")
+        return self
+
+
+class PartIn(BaseModel):
+    """What one person paid of an expense, from one place (Phase 5, B157)."""
+
+    # None means me.
+    member_id: uuid.UUID | None = None
+    paid_from: PaidFrom
+    fund_id: uuid.UUID | None = None
+    amount: Amount
+
+    @model_validator(mode="after")
+    def fund_unless_the_pocket(self) -> Self:
+        """Check that a fund's money names its fund, and the pocket none (B145).
+
+        Returns:
+            The same part.
+
+        Raises:
+            ValueError: For either.
+        """
+        if (self.paid_from == PaidFrom.POCKET) != (self.fund_id is None):
+            raise ValueError(FUND_WITH_ITS_MONEY)
+        return self
+
+
+# What one payer's expense says, which its parts say instead (B158).
+ONE_PAYER = {"member_id", "paid_from", "fund_id", "with_pocket", "shared_part"}
+
+
+class PartsFields(SpendFields):
+    """An expense saved new or edited: one payer's, or its parts (Phase 5, B157).
+
+    Listed before the other base of a body, as ``paid_from`` may be left out.
+    """
+
+    paid_from: PaidFrom = PaidFrom.POCKET
+    # An edit may leave one, to say who it is.
+    parts: Annotated[list[PartIn], Field(min_length=1, max_length=PARTS_MAX)] | None = (
+        None
+    )
+
+    @model_validator(mode="after")
+    def one_payer_or_parts(self) -> Self:
+        """Check it says who paid one way, and that its parts add up (B158).
+
+        Returns:
+            The same expense.
+
+        Raises:
+            ValueError: For both ways or neither, or another sum.
+        """
+        one_payer = ONE_PAYER & self.model_fields_set
+        if self.parts is None:
+            if "paid_from" not in one_payer:
+                raise ValueError("Send where it was paid from, or its parts.")
+        elif one_payer:
+            raise ValueError("Send one payer or the parts, not both.")
+        elif sum(part.amount for part in self.parts) != self.total:
+            raise ValueError(PARTS_ADD_UP)
         return self
 
 
@@ -241,17 +306,23 @@ class GroceryFields(SpendFields):
         return self
 
 
-class GroceryIn(GroceryFields):
+class GroceryIn(PartsFields, GroceryFields):
     """Groceries someone bought (FR-74, FR-75)."""
 
     # Made by the client, so a retried save never counts twice (NFR-08).
     id: uuid.UUID
     # Who bought them; none means me. Only the owner and managers name another.
     member_id: uuid.UUID | None = None
+    parts: Annotated[list[PartIn], Field(min_length=2, max_length=PARTS_MAX)] | None = (
+        None
+    )
 
 
-class GroceryEditIn(GroceryFields):
-    """Waiting groceries as edited: the buyer never changes (B41, FR-103)."""
+class GroceryEditIn(PartsFields, GroceryFields):
+    """Waiting groceries as edited (B41, FR-103).
+
+    With no parts the buyer stays; with them, whoever they name (Phase 5, B165).
+    """
 
     kind: Literal["grocery"]
     # Why they were edited, for the history.
@@ -498,6 +569,8 @@ class EntryField(StrEnum):
     # The form's Paid from, as `PaidFromOut`.
     PAID_FROM = "paid_from"
     SHARED_PART = "shared_part"
+    # Who paid, from where and how much, as `PartPaidOut` (Phase 5, B165).
+    PARTS = "parts"
     # Money put in: what for, how, its transaction ID, and who got it, by name.
     PAID_FOR = "paid_for"
     METHOD = "method"
@@ -522,12 +595,21 @@ class PaidFromOut(BaseModel):
     with_pocket: bool
 
 
+class PartPaidOut(BaseModel):
+    """One part of an expense, before or after a change (Phase 5, B165)."""
+
+    member: str
+    paid_from: PaidFrom
+    fund: FundRef | None
+    amount: Decimal
+
+
 class ChangeOut(BaseModel):
     """One field an edit changed: its old and new value (B41)."""
 
     field: EntryField
-    old: str | list[LineOut] | PaidFromOut | None
-    new: str | list[LineOut] | PaidFromOut | None
+    old: str | list[LineOut] | list[PartPaidOut] | PaidFromOut | None
+    new: str | list[LineOut] | list[PartPaidOut] | PaidFromOut | None
 
 
 class HistoryOut(BaseModel):
@@ -645,6 +727,29 @@ class PendingCorrectionOut(BaseModel):
     amount: Decimal
 
 
+class PartOut(BaseModel):
+    """One part of an expense paid by several people (Phase 5, B167)."""
+
+    id: uuid.UUID
+    member: MemberRef
+    amount: Decimal
+    pocket_part: Decimal
+    shared_from: SharedFrom | None
+    fund: FundRef | None
+    # From its confirmed returns.
+    money_back: Decimal
+    pending_correction: PendingCorrectionOut | None
+
+
+class SplitOut(BaseModel):
+    """An expense paid by several people, all of it (Phase 5, B167, B168)."""
+
+    # The parts' sum, and what of it the filters keep: all of it with none.
+    amount: Decimal
+    kept: Decimal
+    parts: list[PartOut]
+
+
 class EntryRowOut(BaseModel):
     """An entry in a month's list: what its row shows and acts on (Phase 5, B75)."""
 
@@ -698,6 +803,9 @@ class EntryRowOut(BaseModel):
     # The correction of it that waits, on the version that counts now
     # (Phase 5, B39); none when none waits.
     pending_correction: PendingCorrectionOut | None = None
+    # The whole expense this is one part of (Phase 5, B167); none when one
+    # person paid it.
+    split: SplitOut | None = None
 
 
 class WaitingRowOut(EntryRowOut):
@@ -991,6 +1099,8 @@ class BillIn(PaidToFields):
     due_on: date | None = None
     # "October salary".
     note: Note | None = None
+    # Nobody paid it yet, so parts are refused, not lost (Phase 5, B158).
+    parts: None = None
 
     @field_validator("month")
     @classmethod
@@ -1097,13 +1207,16 @@ class BillPaymentFields(SpendFields):
         return self
 
 
-class BillPaymentIn(BillPaymentFields):
+class BillPaymentIn(PartsFields, BillPaymentFields):
     """A bill paid: on the spot, or toward a bill the home owes (B11, B16)."""
 
     # Made by the client, so a retried save never counts twice (NFR-08).
     id: uuid.UUID
     # Who paid it; none means me.
     member_id: uuid.UUID | None = None
+    parts: Annotated[list[PartIn], Field(min_length=2, max_length=PARTS_MAX)] | None = (
+        None
+    )
     # The bill it pays, or, paid on the spot, its bill category or a new one
     # saved to our bills with it (B58): one of them.
     bill_id: uuid.UUID | None = None
@@ -1128,8 +1241,11 @@ class BillPaymentIn(BillPaymentFields):
         return self
 
 
-class BillPaymentEditIn(BillPaymentFields):
-    """A bill paid as edited: its payer and its bill never change (B28)."""
+class BillPaymentEditIn(PartsFields, BillPaymentFields):
+    """A bill paid as edited: its bill never changes (B28).
+
+    Nor does its payer with no parts; with them, whoever they name (B165).
+    """
 
     kind: Literal["bill"]
     # Why it was edited, for the history.
@@ -1175,10 +1291,38 @@ class BillCorrectionIn(BillPaymentFields):
     bill_category_id: uuid.UUID | None = None
 
 
-# A correction's body: groceries, money put in or a bill paid, told apart by
-# its kind (Phase 5, B39).
+class PartCorrectionIn(SpendFields):
+    """A correction of one part of an expense in parts (Phase 5, B169).
+
+    The date, the name, the items, Paid to and the bill are the whole expense's.
+    """
+
+    kind: Literal["part"]
+    id: uuid.UUID
+    receipt_id: uuid.UUID
+    reason: Note
+
+    @model_validator(mode="after")
+    def only_the_parts_own(self) -> Self:
+        """Check it says nothing of the whole expense, and its own amount.
+
+        Returns:
+            The same correction.
+
+        Raises:
+            ValueError: For items, a Paid to or no amount.
+        """
+        if self.amount is None or self.lines is not None:
+            raise ValueError("Send the part's amount, without items.")
+        if {"paid_to_contact_id", "new_paid_to"} & self.model_fields_set:
+            raise ValueError("Paid to belongs to the whole expense.")
+        return self
+
+
+# A correction's body: groceries, money put in, a bill paid or one part of an
+# expense in parts, told apart by its kind (Phase 5, B39, B169).
 CorrectionIn = Annotated[
-    GroceryCorrectionIn | FundInCorrectionIn | BillCorrectionIn,
+    GroceryCorrectionIn | FundInCorrectionIn | BillCorrectionIn | PartCorrectionIn,
     Field(discriminator="kind"),
 ]
 

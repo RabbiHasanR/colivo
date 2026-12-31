@@ -302,6 +302,11 @@ class Entry(TableBase, table=True):
             "(kind = 'return' AND taken > 0) = (taken_receipt_id IS NOT NULL)",
             name="taken_receipt",
         ),
+        # Only what the home bought or paid is paid by several people (Phase 5,
+        # B159).
+        CheckConstraint(
+            "split_id IS NULL OR kind IN ('grocery', 'bill')", name="split_kind"
+        ),
         # Only money put in is confirmed by its member first (B68).
         CheckConstraint(
             "member_confirmed_at IS NULL OR kind = 'fund_in'", name="member_confirmed"
@@ -336,12 +341,15 @@ class Entry(TableBase, table=True):
         # Cash per holder, the fund page and the spending cap (B19 to B23).
         Index("ix_entry_home_id_fund_id", "home_id", "fund_id"),
         # One receipt, one entry; a correction may keep its version's
-        # (Phase 5, B39).
+        # (Phase 5, B39), and an expense's parts share the first one's (B163).
         Index(
             "uq_entry_receipt_id",
             "receipt_id",
             unique=True,
-            postgresql_where=text("original_id IS NULL OR kind = 'return'"),
+            postgresql_where=text(
+                "(original_id IS NULL OR kind = 'return')"
+                " AND (split_id IS NULL OR split_id = id)"
+            ),
         ),
         # One version of an entry counts, and one correction of it waits
         # (Phase 5, B43); returns aren't versions.
@@ -362,6 +370,12 @@ class Entry(TableBase, table=True):
             "ix_entry_original_id",
             "original_id",
             postgresql_where=text("original_id IS NOT NULL"),
+        ),
+        # An expense's parts (Phase 5, B167).
+        Index(
+            "ix_entry_split_id",
+            "split_id",
+            postgresql_where=text("split_id IS NOT NULL"),
         ),
         # What is paid of each bill; Bills to pay; the bill cap (B16, B20).
         Index(
@@ -439,6 +453,9 @@ class Entry(TableBase, table=True):
         default=None, foreign_key="attachment.id", unique=True
     )
     return_reason: ReturnReason | None = Field(default=None, sa_type=Text)  # pyright: ignore[reportArgumentType]
+    # An expense paid by several people: its first part, on every part, the first
+    # too. The first keeps the receipt, the items and the history of them all.
+    split_id: uuid.UUID | None = Field(default=None, foreign_key="entry.id")
 
 
 class EntryItem(AppendOnlyBase, table=True):

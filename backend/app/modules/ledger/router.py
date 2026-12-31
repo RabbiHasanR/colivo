@@ -1,6 +1,7 @@
 """The ledger's endpoints: groceries, confirming, entries and funds (Phase 4)."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import date
 from typing import Annotated
 
@@ -12,7 +13,7 @@ from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
-from app.modules.accounts.models import STAFF
+from app.modules.accounts.models import STAFF, Membership
 from app.modules.homes.dates import month_or_this
 from app.modules.ledger import service
 from app.modules.ledger.constants import (
@@ -51,6 +52,7 @@ from app.modules.ledger.schemas import (
     KeepersIn,
     MoveFilters,
     MovesOut,
+    PartIn,
     RefundIn,
     RejectIn,
     ReturnIn,
@@ -60,6 +62,23 @@ from app.modules.ledger.schemas import (
 )
 
 router = CoreRouter()
+
+
+def check_own_bill(
+    membership: Membership, paid: Sequence[BillPaymentIn | PartIn]
+) -> None:
+    """Refuse a member's bill they paid nothing of (B24; Phase 5, B160).
+
+    Args:
+        membership: Who sends it.
+        paid: What names who paid it: itself, or its parts.
+
+    Raises:
+        HTTPException: 403 for a member who isn't among them.
+    """
+    mine = any(part.member_id in (None, membership.id) for part in paid)
+    if not mine and membership.role not in STAFF:
+        raise HTTPException(403, NOT_YOUR_BILL)
 
 
 @router.post("/entries/groceries")
@@ -113,8 +132,7 @@ def record_bill_payment(
     A member records their own; the owner or a manager anyone's (B24), and
     only they save a new bill with it (B59).
     """
-    if data.member_id not in (None, membership.id) and membership.role not in STAFF:
-        raise HTTPException(403, NOT_YOUR_BILL)
+    check_own_bill(membership, data.parts or [data])
     if data.new_bill is not None and membership.role not in STAFF:
         raise HTTPException(403, NEW_BILL_FOR_STAFF)
     entry, saved_now = service.record_bill_payment(session, membership, data, clock())
@@ -344,6 +362,8 @@ def edit_entry(
         edited = service.edit_fund_in(session, membership, entry_id, data, clock())
         set_response_message(request, "Payment saved")
     elif isinstance(data, BillPaymentEditIn):
+        if data.parts is not None:
+            check_own_bill(membership, data.parts)
         edited = service.edit_bill_payment(session, membership, entry_id, data, clock())
         set_response_message(request, "Bill paid saved")
     else:

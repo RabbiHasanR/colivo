@@ -870,3 +870,82 @@ def test_a_refund_needs_a_receipt_and_two_people(
 
     with pytest.raises(IntegrityError, match=check):
         session.flush()
+
+
+# An expense paid by several people (Phase 5, group 25).
+
+
+@pytest.mark.parametrize(
+    ("kind", "saved"),
+    [("grocery", True), ("bill", True), ("fund_in", False), ("return", False)],
+)
+def test_only_groceries_and_bills_paid_are_in_parts(
+    session: Session, flat: Flat, funds: Funds, kind: str, saved: bool
+) -> None:
+    """
+    GIVEN an expense's first part
+    WHEN  groceries, a bill paid, money put in or a return are saved as
+          another part of it
+    THEN  the first two are kept, and the database refuses the others
+    """
+    first = confirmed_wire(session, flat)
+    match kind:
+        case "grocery":
+            part = grocery_row(session, flat.hijam, split_id=first.id)
+        case "bill":
+            category = a_category(session, flat.home_id)
+            part = grocery_row(
+                session,
+                flat.hijam,
+                split_id=first.id,
+                kind=EntryKind.BILL,
+                bill_category_id=category.id,
+            )
+        case "fund_in":
+            part = grocery_row(
+                session,
+                flat.hijam,
+                split_id=first.id,
+                kind=EntryKind.FUND_IN,
+                fund_id=funds.grocery.id,
+                holder_id=flat.rabbi.id,
+            )
+        case _:
+            part = return_row(session, first, split_id=first.id)
+    session.add(part)
+
+    if saved:
+        session.flush()
+    else:
+        with pytest.raises(IntegrityError, match="ck_entry_split_kind"):
+            session.flush()
+
+
+@pytest.mark.parametrize("same_expense", [True, False], ids=["a part", "another"])
+def test_an_expenses_parts_share_its_receipt_and_nothing_else_does(
+    session: Session, flat: Flat, same_expense: bool
+) -> None:
+    """
+    GIVEN the first part of an expense, with its receipt
+    WHEN  another part of it, or an expense of its own, is saved with it
+    THEN  the part is kept, and the database refuses the other
+    """
+    first = grocery_row(session, flat.maruf)
+    first.split_id = first.id
+    session.add(first)
+    session.flush()
+
+    session.add(
+        grocery_row(
+            session,
+            flat.hijam,
+            receipt_id=first.receipt_id,
+            split_id=first.id if same_expense else None,
+        )
+    )
+
+    if same_expense:
+        session.flush()
+    else:
+        with pytest.raises(IntegrityError, match="uq_entry_receipt_id"):
+            session.flush()
