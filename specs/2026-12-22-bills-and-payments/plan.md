@@ -1142,8 +1142,13 @@ thing, now fixed: a popup opened from a table row cut its text off. Also
 fixed: a rejected payment could be sent again after its bill was removed
 (T28.19)._
 
-**Left, once group 25 is built:** the automated checks again, a
-`/security-review` of `GET /entries/moves` and groups 14 to 25's endpoints, the layout check of Expenses and
-Funds, every manual check (groups 12's to 25's included), the `specs/tech-stack.md`
-line and `specs/roadmap.md`'s "as built" note for group 12, then
-`/changelog`.
+_Done for groups 12 to 25 on 31 Dec 2026, except the manual checks and
+`/changelog`, which are the user's. Every automated check in
+[validation.md](validation.md) ran again. The security review read
+`GET /entries/moves` and every endpoint of groups 14 to 25, and found one thing,
+now fixed: a member could edit a bill in parts, naming no parts, so that all of it
+was another member's, even from the fund cash that member holds (T160.7). The
+layout check at 320, 768 and 1280 px, of every page of this phase, found no page
+that overflows; an entry's History now wraps its long changes._
+
+**Left:** every manual check, groups 12's to 25's included, then `/changelog`.

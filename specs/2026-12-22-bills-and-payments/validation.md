@@ -695,7 +695,7 @@ expense.
 
 ## TDD record
 
-Every group's section in `tests.md` (groups 2–8, 10 and 11) is complete: each selected
+Every group's section in `tests.md` (groups 2–8 and 10–25) is complete: each selected
 test is ✅, each unticked test has its reason, and no `xfail` or
 `test.todo` mark is left. Every earlier test this phase changes (Phase 4's
 403 for a member naming another buyer, the exact fields of `EntryOut`,
@@ -705,13 +705,12 @@ Groups 1, 9 and 26 have no behaviours of their own. The web tests of the
 pages groups 10 and 11 replace are each listed with where their behaviour is
 tested now; none is dropped without that.
 
-Group 12 (B74 to B78) was approved at Gate 2 on 27 Dec 2026, and groups 13 (B79
-to B81), 14 (B82 to B88) and 15 (B89 to B95) on 28 Dec 2026; the automated
-checks above run again once group 15 is built.
+Groups 12 to 25 were each approved at Gate 2 between 27 and 31 Dec 2026. The
+automated checks above ran again on 31 Dec 2026, after group 25.
 
 ## Manual checks
 
-Run these after group 17, on the new pages. Where a step of groups 2 to 8
+Run these after group 25, on the new pages. Where a step of groups 2 to 8
 names a page that has gone:
 
 | The step says                                   | Use                                    |

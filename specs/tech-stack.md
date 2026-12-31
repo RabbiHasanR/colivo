@@ -532,6 +532,30 @@ these are the choices later phases build on.
 - **`new_bill` saves a bill to our bills with its entry,** in one request and
   one transaction: both or neither. The bill is added last, after every check,
   so a refused entry adds nothing.
+- **A list sends rows; an entry's own page reads the whole entry.** History,
+  receipts, returns and what can be spent come only from
+  `GET /entries/{entry_id}`.
+- **A long list comes in pages of 30 with a cursor,** made from the last
+  row's day, time and id, so nothing is repeated or missed when a row is added
+  meanwhile. The API filters and sums; the web never adds up a list to show a
+  total, as it holds only a part of it.
+- **A save answers with everything it changed** (the entry, its funds, the
+  month's totals), and the web puts that in its cache. No list is read again
+  after it, unless a filter is on: only the API knows whether the row fits.
+- **What a form offers has its own small answers,** `GET /entries/choices` and
+  `GET /entries/spendable`, kept in the web's cache and marked stale by our own
+  changes. Contacts there have no phone or photo.
+- **Any fund gives money for anything and pays for anything.** Money given is
+  counted per fund, not per purpose. A fund the home made is closed, never
+  deleted, and only with nothing left in it, given out or waiting.
+- **An expense paid by several people is one entry per part,** joined by
+  `split_id`, so every sum over entries stays as it was. `lock_expense` locks
+  the first part before the others, and one decision covers them all; a return
+  or a correction is of one part.
+- **Rows are always locked in one order:** the entry, then the people by id,
+  then the bill and the fund. Payments only share the fund's row; renaming or
+  closing it locks it alone. A new money action follows the same order, so
+  two saves never wait for each other forever.
 
 ## Project conventions
 
@@ -765,7 +789,12 @@ Add each one as it's discovered: **<Area>:** <limitation>.
   bills paid, returns and refunds aren't: each needs a check that nobody's
   cash goes below ৳0 (later).
 - **Paying from a fund:** an entry has one shared source plus the pocket,
-  and only cash the payer holds.
+  and only cash the payer holds or was given. More sources or people are parts
+  of one expense, 10 at most.
+- **Going back below `a94e6d2c70f3` (new funds) stops** when a new fund paid
+  for groceries with priced items, or for something later returned or
+  corrected: those rows still name its entries. Nothing is lost, as the whole
+  step is undone; delete them first.
 - **Corrections (Phase 5):** money given, handovers, returns and refunds
   can't be corrected; a correction keeps the entry's kind, so groceries that
   should be a bill are deleted and entered again. A member can't ask for a

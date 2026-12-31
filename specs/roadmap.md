@@ -331,7 +331,7 @@ After this phase, groceries are recorded with who paid and from where.
 
 `[backend] [web]`
 
-_As built (22–27 Dec 2026, `specs/2026-12-22-bills-and-payments/`): money is
+_As built (22–31 Dec 2026, `specs/2026-12-22-bills-and-payments/`): money is
 entered in two places with one form each. **Expenses** has what left the
 home, groceries, bills and household things, and what is still to pay,
 earlier months and estimates included, against the home fund's cash.
@@ -342,8 +342,12 @@ list is typed in, and the owner or a manager can save a new bill in the same
 save. Rejected entries are fixed and sent again, groceries are recorded for
 another member, purchases are returned or exchanged, and confirmed entries
 are corrected with every version kept. A refund counts once the member
-confirms it. Rabbi's I paid matches October 2026 to the paisa. Deposits wait
-for Phase 7, balances and month close for Phase 6._
+confirms it. Rabbi's I paid matches October 2026 to the paisa. The user's
+manual checks added the rest: the owner and managers make their own funds, and
+any fund gives, pays and refunds; one expense can be paid by several people;
+every expense can name whom it was paid to; long months come in pages; and a
+save is one request with no list read after it. Deposits wait for Phase 7,
+balances and month close for Phase 6._
 
 After this phase, every money movement is reported with proof and confirmed.
 
