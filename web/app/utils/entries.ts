@@ -242,7 +242,8 @@ function correctedText(entry: Parameters<typeof waitingText>[0]): string {
  * bill paid, "Hijam Shusil paid ৳1,000 · Cook" (Phase 5 B16); a refund,
  * "Did you get ৳2,000 back? · Refund from Rabbi", or "Rabbi Hasan refunds
  * Hijam Shusil ৳2,000" when it isn't mine to confirm (Phase 5 B48); a
- * correction, 'Maruf sent a correction "Eggs, bread" ৳340 → ৳430' (B39).
+ * correction, 'Maruf sent a correction "Eggs, bread" ৳340 → ৳430' (B39); an
+ * expense in parts, "Fish ৳150 · paid by 2 people" (Phase 5 B164).
  */
 export function waitingText(entry: {
   kind: string;
@@ -258,8 +259,9 @@ export function waitingText(entry: {
   fund: NamedFund | null;
   to_fund: NamedFund | null;
   paid_for?: string | null;
-  bill_name?: string | null;
+  bill_name: string | null;
   bill?: { name: string } | null;
+  split?: (Parameters<typeof splitText>[0] & { amount: string }) | null;
   original_kind?: string | null;
   returned?: string | null;
   original_id?: string | null;
@@ -269,6 +271,10 @@ export function waitingText(entry: {
   const amount = formatTaka(entry.amount);
   if (isCorrection(entry)) {
     return `${entry.created_by} sent a correction "${correctedText(entry)}" ${amountChange(entry)}`;
+  }
+  if (entry.split) {
+    const { split } = entry;
+    return `${expenseName(entry)} ${formatTaka(split.amount)} · ${splitText(split)}`;
   }
   if (entry.kind === 'return') {
     const of = entry.original_kind === 'bill' ? 'a bill' : 'groceries';
@@ -382,14 +388,20 @@ function reasonLabel(entry: Decided): string | undefined {
   return reasons.find((each) => each.value === chosen)?.label;
 }
 
-/** An entry as the filters and Paid from read it. */
-interface Row {
+/** What someone paid, and from where: an entry, or a part of an expense. */
+interface PaidBySomeone {
   member: { id: string };
   amount: string;
   pocket_part: string;
   shared_from: string | null;
   fund: NamedFund | null;
+}
+
+/** An entry as the filters and Paid from read it. */
+interface Row extends PaidBySomeone {
   status: string;
+  /** Every part of an expense paid by several people (Phase 5, B167). */
+  split?: { parts: readonly PaidBySomeone[] } | null;
 }
 
 /**
@@ -397,7 +409,7 @@ interface Row {
  * pocket when all of it did (B1), else its fund's id, or that with "-given"
  * for money given to them (Phase 5, B147).
  */
-export function sourceOf(entry: Row): string {
+export function sourceOf(entry: PaidBySomeone): string {
   const { fund } = entry;
   if (entry.pocket_part === entry.amount || !fund) return 'pocket';
   return entry.shared_from === 'given' ? givenFrom(fund.id) : fund.id;
@@ -496,21 +508,26 @@ export function rowsOn<T extends Row & { kind: string }>(
 }
 
 /** Whether an entry was paid from what the filter says (Phase 5, B148). */
-const isFrom = (entry: Row, source: string): boolean =>
+const isFrom = (entry: PaidBySomeone, source: string): boolean =>
   source === 'given'
     ? entry.shared_from === 'given'
     : sourceOf(entry) === source;
 
-/** The rows the filters keep, in their order (B6). */
+/**
+ * The rows the filters keep, in their order (B6): an expense in parts when one
+ * part fits both who paid and Paid from (Phase 5, B168).
+ */
 export function filterEntries<T extends Row>(
   entries: readonly T[],
   filters: EntryFilters,
 ): T[] {
+  const { member, source, status } = filters;
+  const fits = (paid: PaidBySomeone): boolean =>
+    (!member || paid.member.id === member) && (!source || isFrom(paid, source));
   return entries.filter(
     (entry) =>
-      (!filters.member || entry.member.id === filters.member) &&
-      (!filters.source || isFrom(entry, filters.source)) &&
-      (!filters.status || entry.status === filters.status),
+      (!status || entry.status === status) &&
+      (entry.split?.parts ?? [entry]).some(fits),
   );
 }
 
@@ -527,7 +544,7 @@ export function notCountedText(status: string): string | undefined {
 }
 
 /** A row's Paid from, for the person looking (B6, B19; Phase 5 B24, B147). */
-export function paidFromText(entry: Row, myId: string): string {
+export function paidFromText(entry: PaidBySomeone, myId: string): string {
   return paidFromWords(
     {
       paid_from: entry.shared_from,
@@ -550,7 +567,7 @@ export interface PaidPart {
  * looking.
  */
 export function paidParts(
-  entry: Row & { member: { name: string }; shared_part: string },
+  entry: PaidBySomeone & { member: { name: string }; shared_part: string },
   myId: string,
 ): PaidPart[] {
   const pocket = {
@@ -635,6 +652,29 @@ export function billNote(entry: {
   if (!entry.bill_name) return null;
   const note = entry.bill ? entry.bill.note : entry.note;
   return note === entry.bill_name ? null : note;
+}
+
+/** "paid by 2 people", or "paid in 2 parts" when one person paid them all. */
+export function splitText({
+  parts,
+}: {
+  parts: ReadonlyArray<{ member: { id: string } }>;
+}): string {
+  const people = new Set(parts.map(({ member }) => member.id)).size;
+  return people > 1
+    ? `paid by ${people} people`
+    : `paid in ${parts.length} parts`;
+}
+
+/** "Confirm, Reject and Delete are for the whole expense."; none for none. */
+export function areForText(
+  buttons: ReadonlyArray<string | false | null | undefined>,
+  what: string,
+): string {
+  const shown = buttons.filter((each) => typeof each === 'string');
+  if (shown.length === 0) return '';
+  const listed = new Intl.ListFormat('en-GB').format(shown);
+  return `${listed} ${shown.length > 1 ? 'are' : 'is'} for ${what}.`;
 }
 
 /** An expense's type and its tag's colour: Groceries, Bill or Household. */

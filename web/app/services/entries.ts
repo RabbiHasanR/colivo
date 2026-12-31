@@ -121,6 +121,24 @@ const isLoaded = (
   { entries, next_cursor }: { entries: EntryRow[]; next_cursor: string | null },
 ): boolean => !next_cursor || placeOf(entry, entries) < entries.length;
 
+/**
+ * What every part of an expense says the same of, in its row: an answer about
+ * one part is about them all (Phase 5, B164).
+ */
+const SHARED_BY_PARTS = [
+  'split',
+  'status',
+  'updated_at',
+  'reject_reason',
+  'reject_note',
+  'waiting_for',
+  'can_confirm',
+  'can_withdraw',
+] as const satisfies ReadonlyArray<keyof EntryRow>;
+
+/** The entry an expense's row is: its first part, or itself (B167). */
+const rowIdOf = ({ id, split }: Entry): string => split?.parts[0]?.id ?? id;
+
 /** What Expenses shows: a month, on a tab, with its filters (B52, B83). */
 interface Asked extends EntryFilters {
   /** The month's 1st; none for this month. */
@@ -465,6 +483,7 @@ export default class EntriesService extends Service {
   async open(id: string): Promise<void> {
     const { content } = await this.store.request<Doc<Entry>>(getEntry(id));
     this.opened = { ...content.data };
+    this.showOnOtherParts(this.opened);
   }
 
   /** Read the entries waiting for me (always from the API) for Home (B3). */
@@ -548,9 +567,23 @@ export default class EntriesService extends Service {
     this.waiting = this.waiting.map((each) => (each.id === id ? now : each));
   }
 
-  /** The entry on its page takes an answer about it, history included (B40). */
+  /**
+   * The entry on its page takes an answer about it, history included (B40),
+   * and so do the other parts of its expense that were read.
+   */
   private showOpened(entry: Entry): void {
     if (this.opened?.id === entry.id) this.opened = { ...entry };
+    this.showOnOtherParts(entry);
+  }
+
+  /** The other parts of an expense, and so its row, take an answer about one. */
+  private showOnOtherParts(entry: Entry): void {
+    const shared = Object.fromEntries(
+      SHARED_BY_PARTS.map((field) => [field, entry[field]]),
+    );
+    for (const { id } of entry.split?.parts ?? []) {
+      if (id !== entry.id) this.store.updateIfRead('entry', id, shared);
+    }
   }
 
   /** The bills to pay were just read: their month's card says the same (B74). */
@@ -566,13 +599,14 @@ export default class EntriesService extends Service {
    * still has to pay (Phase 5, B93). A bill paid in another month may be one
    * this month still had to pay, so its cards are read again. With a filter
    * on, its first page is read for what it comes to now; the rows on screen
-   * stay (B114).
+   * stay (B114), unless it is in parts: only the API says how much of those
+   * the filter keeps, so its rows are shown (B171).
    */
   private async showSpent(saved: SavedEntry): Promise<void> {
-    const { spent, to_pay } = saved;
-    if (!spent) return;
+    const { spent, split, to_pay } = saved;
+    if (!spent && !split) return;
     const { summary, shown } = this;
-    if (summary?.month === monthOf(saved.occurred_on)) {
+    if (spent && summary?.month === monthOf(saved.occurred_on)) {
       this.summary = { ...summary, spent, to_pay: to_pay ?? summary.to_pay };
     } else if (to_pay && shown) {
       const now = await this.readSummary(shown.month);
@@ -580,9 +614,9 @@ export default class EntriesService extends Service {
     }
     if (!this.month || !shown || !isFiltered(shown)) return;
     const now = await this.readPage(shown);
-    if (this.shown === shown && this.month) {
-      this.month = { ...this.month, spent: now.spent };
-    }
+    if (this.shown !== shown || !this.month) return;
+    if (split) this.pages = 1;
+    this.month = split ? now : { ...this.month, spent: now.spent };
   }
 
   /**
@@ -685,7 +719,7 @@ export default class EntriesService extends Service {
     // A bill paid waits on its bill, so what is left of it changes (B28).
     if (edited.kind === 'bill') this.bills.markStale();
     this.showOpened(edited);
-    this.leaveMonth(id);
+    this.leaveMonth(rowIdOf(edited));
     await this.showSaved(edited);
     await this.fundsChanged(edited);
     return edited;
@@ -704,7 +738,7 @@ export default class EntriesService extends Service {
     const deleted = content.data;
     this.showOpened(deleted);
     this.leaveWaiting(id);
-    this.leaveMonth(id);
+    this.leaveMonth(rowIdOf(deleted));
     await this.fundsChanged(deleted);
     this.totalsChanged();
     await this.showSpent(deleted);
@@ -777,6 +811,7 @@ export default class EntriesService extends Service {
       return saved;
     }
     if (saved.kind === 'bill') this.bills.markStale();
+    this.showOnOtherParts(saved);
     this.leaveMonth(entryId);
     await Promise.all([this.fundsChanged(saved), this.homeSummary.changed()]);
     await this.showSaved(saved);
@@ -914,7 +949,13 @@ export default class EntriesService extends Service {
       return;
     }
     const { month } = this;
-    if (month && this.belongs(entry, month)) {
+    // The row of a part that isn't the first took its answer already; with a
+    // filter on, the list is read once more below (B171).
+    const isRow = rowIdOf(entry) === entry.id;
+    const isReadAgain = entry.split && this.shown && isFiltered(this.shown);
+    if (!isRow || isReadAgain) {
+      this.store.markStale(isRow ? 'entry' : PART_OF_MONTH);
+    } else if (month && this.belongs(entry, month)) {
       const index = placeOf(entry, month.entries);
       this.changeCached((list) =>
         this.store.addToList(list, 'entry', entry.id, index),

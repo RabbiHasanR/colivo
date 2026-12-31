@@ -22,11 +22,35 @@ import {
   GROCERY_FUND,
   HOME_FUND,
 } from 'colivo-web/tests/helpers/funds';
+import { fish } from 'colivo-web/tests/helpers/parts';
 import NeedsYou from 'colivo-web/components/home/needs-you';
 
 module('Integration | Component | home/needs-you', function (hooks) {
   setupRenderingTest(hooks);
   setupMsw(hooks);
+
+  test('an expense in parts is one line, and Confirm takes it away with one request', async function (assert) {
+    // GIVEN Maruf sent ৳150 of fish, paid by him and Hijam
+    // WHEN  the owner sees Needs you, and presses Confirm
+    // THEN  it counts 1 and reads "Fish ৳150 · paid by 2 people", with its
+    //       Details; one confirm is sent, and the line leaves
+    const log = requestLog();
+    worker.use(log.handler, decideEntryApi(fish({ status: 'confirmed' })));
+    this.owner.lookup('service:entries').waiting = [
+      fish({ kind: 'bill', bill_name: 'Fish', can_confirm: true }),
+    ];
+    await render(<template><NeedsYou @runsHome={{true}} /></template>);
+
+    assert.dom('[data-test-waiting]').hasText('1');
+    assert
+      .dom(`[data-test-waiting-entry="${ENTRY_ID}"] > span`)
+      .hasText('Fish ৳150 · paid by 2 people');
+    assert.dom(`[data-test-entry-details="${ENTRY_ID}"]`).exists();
+    await click(`[data-test-confirm-entry="${ENTRY_ID}"]`);
+
+    assert.deepEqual(await log.sent(), [`POST entries/${ENTRY_ID}/confirm`]);
+    assert.dom('[data-test-waiting-entry]').doesNotExist();
+  });
 
   test('lists waiting groceries with the meal and away requests; Confirm takes the row away', async function (assert) {
     // GIVEN Maruf asked to change a lunch and to be away, and sent ৳450 of

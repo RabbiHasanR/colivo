@@ -41,6 +41,13 @@ import { newId } from '../../utils/ids';
 import { amountToType } from '../../utils/money';
 import { DEFAULT_TIME_ZONE } from '../../utils/months';
 import {
+  addsUp,
+  partsFields,
+  startingParts,
+  typedParts,
+  type PartTyped,
+} from '../../utils/parts';
+import {
   paidToFields,
   type PaidToTyped,
   type Payee,
@@ -56,6 +63,7 @@ import Select, { type SelectOption } from '../ui/select';
 import TextInput from '../ui/text-input';
 import ItemLines, { type ItemLine } from './item-lines';
 import PaidTo from './paid-to';
+import PayerParts from './payer-parts';
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
@@ -102,6 +110,8 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   @tracked typedPaidFrom: string | null = null;
   @tracked amount = '';
   @tracked sharedPart = '';
+  /** Several people or sources, instead of one payer (Phase 5, B157). */
+  @tracked parts: PartTyped[] = [];
   @tracked items = '';
   /** Priced items instead of the amount and items written out (B38). */
   @tracked lines: ItemLine[] = [];
@@ -143,6 +153,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       return;
     }
     this.typedDate = entry.occurred_on;
+    if (entry.split) this.parts = typedParts(entry.split.parts);
     const source = sourceOf(entry);
     this.typedPaidFrom = source;
     // Its fund's money may be gone since it was rejected.
@@ -155,7 +166,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
       price: amountToType(price),
     }));
     if (!this.hasLines) {
-      this.amount = amountToType(entry.amount);
+      this.amount = amountToType(entry.split?.amount ?? entry.amount);
       this.items = itemsText(entry);
     }
     this.receipt =
@@ -235,6 +246,30 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     return partHint(mine, canSpendFrom(this.source, this.spendable));
   }
 
+  get inParts(): boolean {
+    return this.parts.length > 0;
+  }
+
+  /** A correction is of one payer's expense, or of one part of it (B169). */
+  get canBeInParts(): boolean {
+    return !corrects(this.args.entry);
+  }
+
+  /** What was typed for one payer, once another part is added. */
+  get startingParts(): PartTyped[] {
+    const { boughtBy, source, amountShown } = this;
+    return startingParts(
+      { memberId: boughtBy, source, amount: amountShown },
+      this.sharedPart || (canSpendFrom(source, this.spendable) ?? ''),
+    );
+  }
+
+  /** It can't be saved: no new receipt, or the parts don't add up (B158). */
+  get waits(): boolean {
+    const { amountShown, inParts, parts, waitsForReceipt } = this;
+    return waitsForReceipt || (inParts && !addsUp(amountShown, parts));
+  }
+
   get whoConfirms(): string {
     return whoConfirmsText(this.session.me?.membership.role);
   }
@@ -249,6 +284,22 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
   @action setPaidFrom(value: string): void {
     this.typedPaidFrom = value;
     this.sharedPart = '';
+  }
+
+  /**
+   * With one part left a new one has one payer again, as typed; an edit says
+   * who that is (B157, B165).
+   */
+  @action setParts(parts: PartTyped[]): void {
+    const [only, ...others] = parts;
+    if (this.args.entry || others.length > 0 || !only) {
+      this.parts = parts;
+      return;
+    }
+    this.parts = [];
+    this.setBuyer(only.memberId);
+    this.setPaidFrom(only.source);
+    if (this.fromFund) this.sharedPart = only.amount;
   }
 
   @action setDate(value: string): void {
@@ -303,6 +354,30 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     return this.refusal?.fieldErrors['receipt_id']?.[0];
   }
 
+  /** Who paid it and from where: one payer, or the parts. */
+  private get paid() {
+    if (this.inParts) return { parts: partsFields(this.parts) };
+    const { boughtBy, myId } = this;
+    return {
+      // None means mine (B2); an edit keeps its buyer (B41).
+      ...(this.choosesBuyer && boughtBy !== myId
+        ? { member_id: boughtBy }
+        : {}),
+      ...this.paidByOne,
+    };
+  }
+
+  private get paidByOne() {
+    return {
+      ...paidFromFields(this.source),
+      with_pocket: this.fromFund,
+      // Left empty, the API takes all the buyer holds, up to the amount.
+      ...(this.fromFund && this.sharedPart
+        ? { shared_part: this.sharedPart }
+        : {}),
+    };
+  }
+
   @action
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
@@ -319,12 +394,6 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         ? { lines: this.lines }
         : { amount: this.amount, items: this.items }),
       receipt_id: this.receipt.id,
-      ...paidFromFields(this.source),
-      with_pocket: this.fromFund,
-      // Left empty, the API takes all the buyer holds, up to the amount.
-      ...(this.fromFund && this.sharedPart
-        ? { shared_part: this.sharedPart }
-        : {}),
       ...paidToFields(this.paidTo, entry?.paid_to),
     };
     let saved: Entry;
@@ -334,20 +403,21 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           kind: 'grocery',
           id: this.id,
           ...fields,
+          ...this.paidByOne,
           reason: this.reason,
         });
       } else if (entry) {
         saved = await this.entries.edit(entry.id, {
           kind: 'grocery',
           ...fields,
+          ...this.paid,
           reason: this.reason || null,
         });
       } else {
         saved = await this.entries.saveGroceries({
           id: this.id,
-          // None means mine (B2).
-          ...(this.boughtBy !== this.myId ? { member_id: this.boughtBy } : {}),
           ...fields,
+          ...this.paid,
         });
       }
     } catch (error) {
@@ -369,6 +439,7 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
     this.id = newId();
     this.amount = '';
     this.sharedPart = '';
+    this.parts = [];
     this.items = '';
     this.lines = [];
     this.paidTo = UNTOUCHED;
@@ -431,51 +502,64 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
           />
         </Field>
       </div>
-      {{#if this.choosesBuyer}}
-        <Field
-          @label="Who paid?"
-          @errors={{get this.fieldErrors "member_id"}}
-          data-test-field="member_id"
-          as |id|
-        >
+      {{#unless this.inParts}}
+        {{#if this.choosesBuyer}}
+          <Field
+            @label="Who paid?"
+            @errors={{get this.fieldErrors "member_id"}}
+            data-test-field="member_id"
+            as |id|
+          >
+            <Select
+              id={{id}}
+              @options={{this.buyers}}
+              @value={{this.boughtBy}}
+              @onChange={{this.setBuyer}}
+              data-test-groceries-bought-by
+            />
+          </Field>
+        {{/if}}
+        <Field @label="Paid from" @hint={{this.paidFromHint}} as |id|>
           <Select
             id={{id}}
-            @options={{this.buyers}}
-            @value={{this.boughtBy}}
-            @onChange={{this.setBuyer}}
-            data-test-groceries-bought-by
+            @options={{this.paidFrom}}
+            @value={{this.source}}
+            @onChange={{this.setPaidFrom}}
+            class="disabled:bg-page disabled:text-ink-soft"
+            disabled={{this.sourceKept}}
+            data-test-groceries-paid-from
           />
         </Field>
-      {{/if}}
-      <Field @label="Paid from" @hint={{this.paidFromHint}} as |id|>
-        <Select
-          id={{id}}
-          @options={{this.paidFrom}}
-          @value={{this.source}}
-          @onChange={{this.setPaidFrom}}
-          class="disabled:bg-page disabled:text-ink-soft"
-          disabled={{this.sourceKept}}
-          data-test-groceries-paid-from
+        {{#if this.fromFund}}
+          <Field
+            @label={{this.sharedPartLabel}}
+            @hint={{this.sharedPartHint}}
+            @errors={{get this.fieldErrors "shared_part"}}
+            data-test-field="shared_part"
+            as |id|
+          >
+            <TextInput
+              id={{id}}
+              inputmode="decimal"
+              class="read-only:bg-page read-only:text-ink-soft"
+              readonly={{this.sourceKept}}
+              @value={{this.sharedPart}}
+              @onInput={{this.setSharedPart}}
+              data-test-groceries-shared-part
+            />
+          </Field>
+        {{/if}}
+      {{/unless}}
+      {{#if this.canBeInParts}}
+        <PayerParts
+          @parts={{this.parts}}
+          @starting={{this.startingParts}}
+          @total={{this.amountShown}}
+          @spendableBy={{@spendableBy}}
+          @entry={{@entry}}
+          @errors={{this.fieldErrors}}
+          @onChange={{this.setParts}}
         />
-      </Field>
-      {{#if this.fromFund}}
-        <Field
-          @label={{this.sharedPartLabel}}
-          @hint={{this.sharedPartHint}}
-          @errors={{get this.fieldErrors "shared_part"}}
-          data-test-field="shared_part"
-          as |id|
-        >
-          <TextInput
-            id={{id}}
-            inputmode="decimal"
-            class="read-only:bg-page read-only:text-ink-soft"
-            readonly={{this.sourceKept}}
-            @value={{this.sharedPart}}
-            @onInput={{this.setSharedPart}}
-            data-test-groceries-shared-part
-          />
-        </Field>
       {{/if}}
       <PaidTo
         @contacts={{@contacts}}
@@ -516,11 +600,15 @@ export default class AddGroceries extends Component<AddGroceriesSignature> {
         </Field>
         <Button
           type="submit"
-          disabled={{this.waitsForReceipt}}
+          disabled={{this.waits}}
           data-test-save-groceries
         >{{this.editLabel}}</Button>
       {{else}}
-        <Button type="submit" data-test-save-groceries>Save expense</Button>
+        <Button
+          type="submit"
+          disabled={{this.waits}}
+          data-test-save-groceries
+        >Save expense</Button>
         <p
           class="text-xs text-muted"
           data-test-groceries-who-confirms

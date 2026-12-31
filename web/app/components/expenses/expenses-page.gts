@@ -28,6 +28,7 @@ import {
   paidFromText,
   rowsOn,
   sourceFilters,
+  splitText,
   type EntryFilters,
 } from '../../utils/entries';
 import type { NamedFund } from '../../utils/funds';
@@ -48,6 +49,7 @@ import AddExpenseDialog from './add-expense-dialog';
 import EntryActions from './entry-actions';
 import EntryStatus from './entry-status';
 import ExpensesTabs from './expenses-tabs';
+import PartState, { type Part } from './part-state';
 import ToPayTab from './to-pay-tab';
 
 const HEAD =
@@ -68,7 +70,32 @@ const STATUSES: SelectOption[] = [
 const addedByOther = (entry: EntryRow): boolean =>
   entry.created_by !== entry.member.name;
 
-const payerOf = ({ member }: EntryRow) => member;
+type SaidOnItsRow = 'money_back' | 'pending_correction';
+
+/** Who paid an expense, and from where: its parts, or itself (B167). */
+const partsOf = (entry: EntryRow): ReadonlyArray<Omit<Part, SaidOnItsRow>> =>
+  entry.split?.parts ?? [entry];
+
+/** Who paid it: "Maruf, Hijam". */
+const payersText = (entry: EntryRow): string => {
+  const names = partsOf(entry).map(({ member }) => firstName(member.name));
+  return [...new Set(names)].join(', ');
+};
+
+/** An expense's amount; "৳50 of ৳150" when the filters keep some (B168). */
+const amountText = ({ amount, split }: EntryRow): string => {
+  if (!split) return formatTaka(amount);
+  const all = formatTaka(split.amount);
+  return Number(split.kept) === Number(split.amount)
+    ? all
+    : `${formatTaka(split.kept)} of ${all}`;
+};
+
+/** A row's status: a part's return or correction is said on its own line. */
+const ofTheWhole = (entry: EntryRow): EntryRow =>
+  entry.split
+    ? { ...entry, money_back: null, pending_correction: null }
+    : entry;
 
 /** Whether it counts in no total, now or later: its amount is struck through. */
 const neverCounts = ({ status }: EntryRow): boolean =>
@@ -114,6 +141,8 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   @tracked saved = '';
   /** The expense it says is saved; none for a bill not paid yet. */
   @tracked private savedExpense: Entry | null = null;
+  /** The rows opened to their parts, by their entry's id (B167). */
+  @tracked private openRows: readonly string[] = [];
   /** How many times To pay opened anew, over a list it couldn't renew. */
   @tracked private toPayOpenings = 0;
   /** A filter's read failed, over these rows on screen. */
@@ -213,7 +242,7 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
   /** Everyone who paid in the month, one just saved and one chosen included. */
   get payers(): SelectOption[] {
     const paid = this.entries.summary?.payers ?? [];
-    const listed = this.expenses.map(payerOf);
+    const listed = this.expenses.flatMap(partsOf).map(({ member }) => member);
     const chosen = this.entries.chosenPerson(this.filters.member);
     return personOptions([...paid, ...listed, ...chosen], this.myId);
   }
@@ -223,7 +252,9 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
    * and one chosen included (Phase 5, B148).
    */
   get paidByFunds(): NamedFund[] {
-    const held = this.expenses.filter((each) => each.shared_from === 'held');
+    const held = this.expenses
+      .flatMap(partsOf)
+      .filter((each) => each.shared_from === 'held');
     return [
       ...(this.entries.summary?.funds ?? []),
       ...held.flatMap(({ fund }) => (fund ? [fund] : [])),
@@ -268,10 +299,25 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
 
   showMore = (): Promise<void> => this.entries.showMore();
 
-  paidFrom = (entry: EntryRow): string => paidFromText(entry, this.myId);
+  /** Where it was paid from: "My pocket, Grocery fund" for one in parts. */
+  paidFrom = (entry: EntryRow): string => {
+    const sources = partsOf(entry).map((each) => paidFromText(each, this.myId));
+    return [...new Set(sources)].join(', ');
+  };
+
+  partPaidFrom = (part: Part): string => paidFromText(part, this.myId);
+
+  isOpen = (entry: EntryRow): boolean => this.openRows.includes(entry.id);
+
+  /** Show an expense's parts under its row, or hide them (B167). */
+  @action toggleParts({ id }: EntryRow): void {
+    this.openRows = this.openRows.includes(id)
+      ? this.openRows.filter((each) => each !== id)
+      : [...this.openRows, id];
+  }
 
   /** A click on a row opens its entry, unless on its own buttons (B46). */
-  @action openEntry(entry: EntryRow, event: Event): void {
+  @action openEntry(entry: { id: string }, event: Event): void {
     if (onOwnControl(event)) return;
     this.router.transitionTo('authenticated.expenses.entry', entry.id);
   }
@@ -298,7 +344,8 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
    * bills are read again if it changed them (B116).
    */
   @action async expenseSaved(entry: Entry, newBill?: string): Promise<void> {
-    const what = `${expenseName(entry)} ${formatTaka(entry.amount)}`;
+    const amount = entry.split?.amount ?? entry.amount;
+    const what = `${expenseName(entry)} ${formatTaka(amount)}`;
     this.saved = `${what} is saved.${nowOursText(newBill)}`;
     this.savedExpense = entry;
     this.closeForm();
@@ -438,6 +485,21 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
                       class="hover:underline"
                       data-test-entry-link
                     >{{expenseName entry}}</LinkTo>
+                    {{#if entry.split}}
+                      <button
+                        type="button"
+                        class="-my-3 inline-flex min-h-touch items-center gap-1 text-muted hover:text-ink"
+                        aria-expanded={{if (this.isOpen entry) "true" "false"}}
+                        {{on "click" (fn this.toggleParts entry)}}
+                        data-test-show-parts
+                      >·
+                        {{splitText entry.split}}
+                        <span aria-hidden="true">{{if
+                            (this.isOpen entry)
+                            "⌃"
+                            "⌄"
+                          }}</span></button>
+                    {{/if}}
                     {{#let (billNote entry) as |note|}}
                       {{#if note}}
                         <span
@@ -452,29 +514,59 @@ export default class ExpensesPage extends Component<ExpensesPageSignature> {
                     {{/let}}
                   </td>
                   <td class={{CELL}} data-test-who-paid>
-                    {{firstName entry.member.name}}
+                    {{payersText entry}}
                     {{#if (addedByOther entry)}}
                       <span class="block text-xs text-muted">added by
                         {{firstName entry.created_by}}</span>
                     {{/if}}
                   </td>
                   <td class={{CELL}}>{{this.paidFrom entry}}</td>
-                  <td class="{{CELL}} text-right">
+                  <td class="{{CELL}} text-right" data-test-entry-amount>
                     {{#if (neverCounts entry)}}
-                      <s class="text-muted" data-test-not-counted>{{formatTaka
-                          entry.amount
+                      <s class="text-muted" data-test-not-counted>{{amountText
+                          entry
                         }}</s>
                     {{else}}
-                      {{formatTaka entry.amount}}
+                      {{amountText entry}}
                     {{/if}}
                   </td>
                   <td class={{CELL}}>
                     <span class="flex flex-col items-start gap-1.5">
-                      <EntryStatus @entry={{entry}} />
+                      <EntryStatus @entry={{ofTheWhole entry}} />
                       <EntryActions @entry={{entry}} />
                     </span>
                   </td>
                 </tr>
+                {{#if (this.isOpen entry)}}
+                  {{#each entry.split.parts as |part|}}
+                    <tr
+                      class="cursor-pointer bg-page/60 text-[13px] hover:bg-page"
+                      data-test-part-line={{part.id}}
+                      {{on "click" (fn this.openEntry part)}}
+                    >
+                      <td></td>
+                      {{! Under the name, so a phone shows it unscrolled. }}
+                      <td colspan="6" class={{CELL}}>
+                        <span
+                          class="flex max-w-[250px] flex-wrap items-center gap-x-3 gap-y-1 sm:max-w-none"
+                        >
+                          <LinkTo
+                            @route="authenticated.expenses.entry"
+                            @model={{part.id}}
+                            class="min-w-14 hover:underline"
+                          >{{firstName part.member.name}}</LinkTo>
+                          <span class="min-w-26">{{this.partPaidFrom
+                              part
+                            }}</span>
+                          <span class="font-medium">{{formatTaka
+                              part.amount
+                            }}</span>
+                          <PartState @part={{part}} />
+                        </span>
+                      </td>
+                    </tr>
+                  {{/each}}
+                {{/if}}
               {{/each}}
             </tbody>
           </table>

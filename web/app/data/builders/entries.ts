@@ -24,13 +24,22 @@ export type Choices = Schemas['ChoicesOut'];
 export type MovesMonth = Schemas['MovesOut'];
 /** What a month came to in a fund (Phase 5, B120). */
 export type FundTotals = Schemas['FundTotalsOut'];
+/** What one payer's expense says, which its parts say instead (B158). */
+type OnePayer =
+  'member_id' | 'paid_from' | 'fund_id' | 'with_pocket' | 'shared_part';
+/** An expense paid by one person, or in parts (Phase 5, B157). */
+type InParts<Fields extends { parts?: unknown }> =
+  | Fields
+  | (Omit<Fields, OnePayer | 'parts'> & {
+      parts: NonNullable<Fields['parts']>;
+    });
 /** Groceries bought, as the form sends them. */
-export type GroceryFields = Schemas['GroceryIn'];
+export type GroceryFields = InParts<Schemas['GroceryIn']>;
 /** Waiting groceries edited, as the form sends them (B41). */
-export type GroceryEditFields = Schemas['GroceryEditIn'];
+export type GroceryEditFields = InParts<Schemas['GroceryEditIn']>;
 /** A waiting payment in edited, as the form sends it (Phase 5 B8). */
 export type FundInEditFields = Schemas['FundInEditIn'];
-export type BillPaymentEditFields = Schemas['BillPaymentEditIn'];
+export type BillPaymentEditFields = InParts<Schemas['BillPaymentEditIn']>;
 /** Why groceries are deleted, and an optional note (B42). */
 export type DeleteFields = Schemas['DeleteIn'];
 /** Money put in a fund, as the form sends it (B16, B17). */
@@ -45,7 +54,7 @@ export type GiveFields = Schemas['GiveIn'];
 /** A shopper's leftover handed back to a holder (B28). */
 export type HandoverFields = Schemas['HandoverIn'];
 /** A bill paid, on the spot or toward a bill the home owes (Phase 5, B11). */
-export type BillPaymentFields = Schemas['BillPaymentIn'];
+export type BillPaymentFields = InParts<Schemas['BillPaymentIn']>;
 /** A return or exchange on a confirmed entry (Phase 5, B34). */
 export type ReturnFields = Schemas['ReturnIn'];
 
@@ -54,7 +63,8 @@ export type RefundFields = Schemas['RefundIn'];
 export type CorrectionFields =
   | Schemas['GroceryCorrectionIn']
   | Schemas['FundInCorrectionIn']
-  | Schemas['BillCorrectionIn'];
+  | Schemas['BillCorrectionIn']
+  | Schemas['PartCorrectionIn'];
 export type ReturnReason = Schemas['ReturnReason'];
 
 const ENTRY: Records = { resource: 'entry' };

@@ -7,22 +7,25 @@ import { LinkTo } from '@ember/routing';
 import type RouterService from '@ember/routing/router-service';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type { Choices, Entry } from '../../services/entries';
+import type { Choices, Entry, WhoCanPay } from '../../services/entries';
 import type FundsService from '../../services/funds';
 import type { Fund } from '../../services/funds';
 import type SessionService from '../../services/session';
 import type UploadsService from '../../services/uploads';
 import { dayMonth, dayTime, formatDate } from '../../utils/dates';
 import {
+  areForText,
   billNote,
   historyReason,
   historyText,
+  isCorrection,
   itemsText,
   paidFromText,
   paidParts,
   type PaidPart,
   returnReasonText,
   sendsAgain,
+  splitText,
   statusText,
 } from '../../utils/entries';
 import { formatTaka } from '../../utils/money';
@@ -40,6 +43,7 @@ import BillForm from './bill-form';
 import DeleteDialog from './delete-dialog';
 import EntryActions from './entry-actions';
 import EntryStatus from './entry-status';
+import PartCorrection from './part-correction';
 
 const HEAD =
   'px-3.5 py-2.5 text-left text-xs font-medium whitespace-nowrap text-muted';
@@ -56,6 +60,7 @@ const EYEBROWS: Partial<Record<Entry['kind'], string>> = {
 };
 
 type HistoryRow = NonNullable<Entry['history']>[number];
+type Part = NonNullable<Entry['split']>['parts'][number];
 
 /** A return under its entry: "14 Dec · ৳450 back · Confirmed" (B36). */
 const returnRow = (entry: Entry): string =>
@@ -80,6 +85,8 @@ export default class EntryPage extends Component {
   @tracked editing = false;
   /** Whom an expense can be paid to, and our bills (B42, B99). */
   @tracked choices: Choices = { payees: [], bills: [] };
+  /** Who can pay, while an expense in parts is edited (B165). */
+  @tracked whoCanPay?: WhoCanPay;
   /** The funds, while a payment is edited: who can get it (B8). */
   @tracked fundsNow: Fund[] = [];
   /** The delete dialog is open (B42). */
@@ -92,6 +99,54 @@ export default class EntryPage extends Component {
   /** The entry's month, where "‹ Expenses" or "‹ Funds" goes back to (B48). */
   get month(): string {
     return monthOf(this.entry?.occurred_on ?? '');
+  }
+
+  /**
+   * The whole expense, when this is one part of it (B167). A correction that
+   * waits, or an earlier version, is shown as itself.
+   */
+  get split(): Entry['split'] {
+    const { id, split } = this.entry ?? {};
+    return split?.parts.some((part) => part.id === id) ? split : null;
+  }
+
+  /** A confirmed expense is corrected one part at a time (B169). */
+  get changesPart(): boolean {
+    return Boolean(this.split && this.entry?.can_correct);
+  }
+
+  /** The amount of all of it. */
+  get amount(): string {
+    return this.split?.amount ?? this.entry?.amount ?? '0';
+  }
+
+  /** "Hijam's part", or "your part". */
+  get partName(): string {
+    const { id, name } = this.entry?.member ?? { id: '', name: '' };
+    return id === this.myId ? 'your part' : `${firstName(name)}'s part`;
+  }
+
+  /** Which of the buttons act on every part, and which on this one (B164). */
+  get actsOn(): string {
+    const { entry } = this;
+    if (!entry || !this.split) return '';
+    const whole = [
+      entry.can_edit && (this.again ? 'Fix and send again' : 'Edit'),
+      entry.can_delete && 'Delete',
+      entry.can_confirm && 'Confirm',
+      entry.can_confirm && 'Reject',
+      !entry.can_confirm && entry.can_withdraw && 'Withdraw',
+    ];
+    const part = [
+      entry.can_return && 'Return or exchange',
+      entry.can_correct && (this.sendsCorrection ? 'Send correction' : 'Edit'),
+    ];
+    return [
+      areForText(whole, 'the whole expense'),
+      areForText(part, this.partName),
+    ]
+      .filter(Boolean)
+      .join(' ');
   }
 
   /** Money still in someone's hands: it is listed on Funds (Phase 5 B63). */
@@ -125,6 +180,7 @@ export default class EntryPage extends Component {
   get formTitle(): string {
     if (this.again) return 'Fix and send again';
     if (this.sendsCorrection) return 'Send correction';
+    if (this.changesPart) return `Edit ${this.partName}`;
     if (this.isPayment) return 'Edit payment';
     return this.isBill ? 'Edit bill paid' : 'Edit groceries';
   }
@@ -174,12 +230,17 @@ export default class EntryPage extends Component {
     if (this.isReturn) {
       return `${formatDate(entry.occurred_on)} · returned by ${firstName(entry.member.name)}`;
     }
+    const payee = entry.paid_to?.name;
+    if (this.split) {
+      const from = !this.isBill && payee ? `bought from ${payee} · ` : '';
+      const to = this.isBill && payee ? ` to ${payee}` : '';
+      return `${formatDate(entry.occurred_on)} · ${from}${splitText(this.split)}${to}`;
+    }
     const words = paidFromText(entry, this.myId);
     // A new fund keeps the name it was given.
     const paidFrom =
       entry.fund?.kind === 'custom' ? words : words.toLowerCase();
     const who = firstName(entry.member.name);
-    const payee = entry.paid_to?.name;
     const what = this.isBill
       ? `paid by ${who}${payee ? ` to ${payee}` : ''}`
       : `bought by ${who}${payee ? ` from ${payee}` : ''}`;
@@ -193,7 +254,7 @@ export default class EntryPage extends Component {
 
   /** What each source paid of an expense (B57). */
   get paid(): PaidPart[] {
-    if (!this.entry || this.isMoved || this.isReturn) return [];
+    if (!this.entry || this.isMoved || this.isReturn || this.split) return [];
     return paidParts(this.entry, this.myId);
   }
 
@@ -226,6 +287,11 @@ export default class EntryPage extends Component {
     return this.entry?.original_id ?? '';
   }
 
+  /** Where a part came from, under Paid by. */
+  partPaidFrom = (part: Part): string => paidFromText(part, this.myId);
+
+  isThisOne = (part: Part): boolean => part.id === this.entry?.id;
+
   /** A history row's Change cell; "My pocket" when I bought them. */
   change = (row: HistoryRow): string =>
     historyText(row, this.entry?.member.id === this.myId);
@@ -233,20 +299,30 @@ export default class EntryPage extends Component {
   /**
    * What the form chooses from is read as it opens: a payment's holders
    * (B8), or whom an expense can be paid to and our bills (B42; Phase 5,
-   * B112). An owed bill's payment keeps both.
+   * B112), and who can pay one in parts. An owed bill's payment keeps both; a
+   * part's correction chooses from neither.
    */
   @action async edit(open: boolean): Promise<void> {
     if (open && this.isPayment) this.fundsNow = await this.funds.list();
-    if (open && !this.isPayment && !this.entry?.bill) {
-      this.choices = await this.entries.choices();
+    if (open && !this.isPayment && !this.changesPart) {
+      const [choices, whoCanPay] = await Promise.all([
+        this.entry?.bill ? this.choices : this.entries.choices(),
+        this.split ? this.entries.spendableBy() : undefined,
+      ]);
+      this.choices = choices;
+      this.whoCanPay = whoCanPay;
     }
     this.editing = open;
   }
 
-  /** Saved: a correction that counts at once opens as its own page (B42). */
+  /**
+   * Saved: a correction that counts at once opens as its own page (B42), and
+   * an expense in parts edited from another part's page as its first (B165).
+   */
   @action saved(entry: Entry): void {
     this.editing = false;
-    if (entry.id !== this.entry?.id && entry.status === 'confirmed') {
+    const counts = entry.status === 'confirmed' || !isCorrection(entry);
+    if (entry.id !== this.entry?.id && counts) {
       this.router.transitionTo('authenticated.expenses.entry', entry.id);
     }
   }
@@ -344,7 +420,7 @@ export default class EntryPage extends Component {
                   <p
                     class="font-display text-[28px] font-semibold"
                     data-test-entry-amount
-                  >{{formatTaka this.entry.amount}}</p>
+                  >{{formatTaka this.amount}}</p>
                   <p class="text-sm/normal text-ink-soft" data-test-entry-facts>
                     {{this.facts}}
                   </p>
@@ -353,6 +429,35 @@ export default class EntryPage extends Component {
                       class="text-sm/normal text-ink-soft"
                       data-test-entry-note
                     >{{this.note}}</p>
+                  {{/if}}
+                  {{#if this.split}}
+                    <p class="pt-1 text-xs text-muted">Paid by</p>
+                    <ul
+                      class="flex flex-col text-sm tabular-nums"
+                      aria-label="Paid by"
+                    >
+                      {{#each this.split.parts as |part|}}
+                        <li class="border-t border-divider">
+                          <LinkTo
+                            @route="authenticated.expenses.entry"
+                            @model={{part.id}}
+                            class="flex min-h-touch items-center justify-between gap-3
+                              {{if
+                                (this.isThisOne part)
+                                'font-semibold text-ink'
+                                'text-primary hover:text-primary-hover'
+                              }}"
+                            aria-current={{if (this.isThisOne part) "page"}}
+                            data-test-paid-part={{part.id}}
+                          >
+                            <span>{{firstName part.member.name}}
+                              ·
+                              {{this.partPaidFrom part}}</span>
+                            <span>{{formatTaka part.amount}}</span>
+                          </LinkTo>
+                        </li>
+                      {{/each}}
+                    </ul>
                   {{/if}}
                   <ul class="flex flex-col gap-0.5 text-sm tabular-nums">
                     {{#each this.paid as |part|}}
@@ -489,6 +594,11 @@ export default class EntryPage extends Component {
                     {{/if}}
                     <EntryActions @entry={{this.entry}} />
                   </div>
+                  {{#if this.actsOn}}
+                    <p class="text-[13px] text-muted" data-test-acts-on>
+                      {{this.actsOn}}
+                    </p>
+                  {{/if}}
                 </div>
               </div>
             </Card>
@@ -519,7 +629,9 @@ export default class EntryPage extends Component {
                           {{when row}}
                         </th>
                         <td class={{CELL}}>{{firstName row.by}}</td>
-                        <td class={{CELL}}>{{this.change row}}</td>
+                        <td
+                          class="{{CELL}} min-w-60 whitespace-normal"
+                        >{{this.change row}}</td>
                         <td class="{{CELL}} text-ink-soft">{{historyReason
                             row
                           }}</td>
@@ -549,10 +661,15 @@ export default class EntryPage extends Component {
               @onSaved={{this.saved}}
             />
           </FormDialog>
+        {{else if this.changesPart}}
+          <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
+            <PartCorrection @entry={{this.entry}} @onSaved={{this.saved}} />
+          </FormDialog>
         {{else if this.isBill}}
           <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
             <BillForm
               @entry={{this.entry}}
+              @spendableBy={{this.whoCanPay}}
               @categories={{this.choices.bills}}
               @contacts={{this.choices.payees}}
               @onSaved={{this.saved}}
@@ -562,6 +679,7 @@ export default class EntryPage extends Component {
           <FormDialog @title={{this.formTitle}} @onClose={{fn this.edit false}}>
             <AddGroceries
               @entry={{this.entry}}
+              @spendableBy={{this.whoCanPay}}
               @contacts={{this.choices.payees}}
               @onSaved={{this.saved}}
             />

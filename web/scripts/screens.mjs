@@ -1977,7 +1977,164 @@ const ADDS = {
   'bills/to-pay': TO_PAY_SHORT,
 };
 
+/** One part of an expense paid by several people (group 25). */
+const part = (id, who, amount, changes = {}) => ({
+  id,
+  member: { id: who[0], name: who[1] },
+  amount,
+  pocket_part: amount,
+  shared_from: null,
+  fund: null,
+  money_back: '0.00',
+  pending_correction: null,
+  ...changes,
+});
+const FISH_PARTS = [
+  part('p1', MARUF, '50.00'),
+  part('p2', MARUF, '50.00', FROM_THE_FUND('50.00')),
+  part('p3', HIJAM, '50.00'),
+];
+/** ৳150 of fish: Maruf's pocket and the grocery fund's cash, and Hijam's. */
+const fish = (status, changes = {}, parts = FISH_PARTS) =>
+  grocery('p1', '2026-12-13', 'Fish', MARUF, '50.00', status, {
+    bill_name: null,
+    split: { amount: '150.00', kept: '150.00', parts },
+    history: [
+      {
+        at: '2026-12-13T15:02:00Z',
+        by: 'Maruf',
+        action: 'edited',
+        changes: [
+          {
+            field: 'parts',
+            old: [
+              {
+                member: 'Maruf',
+                paid_from: 'pocket',
+                fund: null,
+                amount: '100.00',
+              },
+              {
+                member: 'Hijam Shusil',
+                paid_from: 'pocket',
+                fund: null,
+                amount: '50.00',
+              },
+            ],
+            new: [
+              {
+                member: 'Maruf',
+                paid_from: 'pocket',
+                fund: null,
+                amount: '50.00',
+              },
+              {
+                member: 'Maruf',
+                paid_from: 'held',
+                fund: GROCERY_FUND,
+                amount: '50.00',
+              },
+              {
+                member: 'Hijam Shusil',
+                paid_from: 'pocket',
+                fund: null,
+                amount: '50.00',
+              },
+            ],
+          },
+        ],
+        reason: null,
+        note: null,
+      },
+    ],
+    receipt_url: RECEIPT_PHOTO,
+    receipt_type: 'image/svg+xml',
+    ...changes,
+  });
+/** Confirmed, Hijam's part with some returned and a correction waiting. */
+const FISH_SINCE = fish('confirmed', {}, [
+  ...FISH_PARTS.slice(0, 2),
+  part('p3', HIJAM, '50.00', {
+    money_back: '10.00',
+    pending_correction: { id: 'c9', amount: '40.00' },
+  }),
+]);
+const SPLIT_ROW = {
+  ...spending(...ALL_SPENDING),
+  entries: {
+    ...EXPENSES,
+    entries: [FISH_SINCE, ...EXPENSES.entries.slice(0, 4)],
+  },
+};
+
 const PAGES = [
+  // Phase 5, group 25: an expense paid by several people.
+  {
+    name: 'split-row',
+    path: '/expenses',
+    loggedIn: true,
+    api: SPLIT_ROW,
+    click: '[data-test-show-parts]',
+  },
+  {
+    name: 'split-add',
+    path: '/expenses?add=groceries',
+    loggedIn: true,
+    height: 1100,
+    api: ADDS,
+    click: '[data-test-add-part]',
+    fill: ['[data-test-groceries-amount]', '150'],
+    then: '[data-test-add-part]',
+  },
+  {
+    name: 'split-entry',
+    path: '/expenses/entries/p1',
+    loggedIn: true,
+    api: {
+      'entries/p1': fish('waiting', {
+        can_confirm: true,
+        can_edit: true,
+        can_delete: true,
+      }),
+    },
+  },
+  {
+    name: 'split-edit',
+    path: '/expenses/entries/p1',
+    loggedIn: true,
+    height: 1200,
+    api: { 'entries/p1': fish('waiting', { can_edit: true }) },
+    click: '[data-test-edit-entry]',
+  },
+  {
+    name: 'split-part-edit',
+    path: '/expenses/entries/p1',
+    loggedIn: true,
+    api: {
+      'entries/p1': fish('confirmed', {
+        can_correct: true,
+        can_return: true,
+        can_delete: true,
+        spendable: { funds: STARTING_FUNDS, cash: [] },
+      }),
+    },
+    click: '[data-test-edit-entry]',
+  },
+  {
+    name: 'split-home',
+    path: '/',
+    loggedIn: true,
+    api: {
+      'entries/waiting': [fish('waiting', { can_confirm: true })],
+      'entries/updates': [
+        fish('confirmed', {
+          member: { id: 'm1', name: 'Rabbi Hasan' },
+          created_by: 'Maruf',
+          decided_by: 'Hijam Shusil',
+        }),
+      ],
+    },
+  },
   // Phase 5, group 10: Expenses in one place, and its one form.
   {
     name: 'expenses-all',

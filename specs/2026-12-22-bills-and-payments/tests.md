@@ -1797,16 +1797,16 @@ Web acceptance: `web/tests/acceptance/split-expense-test.ts` › a member adds f
 
 ### B157 — Adding parts
 
-- [x] T157.1 web integration — + Add another part turns the payer into rows, on both forms, starting from what was typed; the new amount is what is still to add (parameterised)
-- [x] T157.2 web integration — ✕ takes a row away; with one left the form is as before and sends one payer
-- [x] T157.3 web integration — an expense not paid yet offers no parts
-- [x] T157.4 web integration — with 10 parts no more can be added
+- [x] T157.1 web integration — + Add another part turns the payer into rows, on both forms, starting from what was typed; the new amount is what is still to add (parameterised) ✅
+- [x] T157.2 web integration — ✕ takes a row away; with one left the form is as before and sends one payer ✅
+- [x] T157.3 web integration — an expense not paid yet offers no parts ✅
+- [x] T157.4 web integration — with 10 parts no more can be added ✅
 
 ### B158 — Adding up
 
 - [x] T158.1 integration — 422 and nothing saved: parts under or over the total, the same person and source twice, one part, 11 parts, both ways at once, `parts` on a bill not paid yet (parameterised) ✅
 - [x] T158.2 web unit — what is still to add, exact to the paisa: under, over, equal, unreadable (parameterised) ✅
-- [x] T158.3 web integration — the line's words, and Save waits until the parts add up (parameterised)
+- [x] T158.3 web integration — the line's words, and Save waits until the parts add up (parameterised) ✅
 
 ### B159 — Saved together
 
@@ -1823,7 +1823,7 @@ Web acceptance: `web/tests/acceptance/split-expense-test.ts` › a member adds f
 - [x] T160.2 integration — a member's bill with no part of their own is 403 ✅
 - [x] T160.3 integration — another home's member or fund is 404 (parameterised) ✅
 - [x] T160.4 unit — a member who left is refused (400) ✅
-- [x] T160.5 web integration — a row's Paid from: everything I have for me, only the pocket for others; everything for the owner (parameterised)
+- [x] T160.5 web integration — a row's Paid from: everything I have for me, only the pocket for others; everything for the owner (parameterised) ✅
 - [ ] T160.6 web — the 403 for a bill with no part of mine _(not selected: the form shows any refusal the same way, tested already)_
 
 ### B161 — Not more than they hold
@@ -1849,8 +1849,9 @@ Web acceptance: `web/tests/acceptance/split-expense-test.ts` › a member adds f
 - [x] T164.3 unit — delete is refused while any part has a return or a correction waiting (409, parameterised) ✅
 - [x] T164.4 integration — Needs you's list has it once ✅
 - [x] T164.5 unit — on two connections, a confirm and a reject from different parts: one wins, the other is 409 ✅
-- [x] T164.6 web integration — Needs you's line, and Confirm takes it away with one request
-- [x] T164.7 web integration — the page says which buttons act on the whole expense
+- [x] T164.6 web integration — Needs you's line, and Confirm takes it away with one request ✅
+- [x] T164.7 web integration — the page says which buttons act on the whole expense ✅
+- [x] T164.8 web unit — a decision, a correction or a delete from another part's page shows on the expense's row, with no list read _(added while building: the row is the first part's)_ ✅
 
 ### B165 — Editing the whole
 
@@ -1859,7 +1860,7 @@ Web acceptance: `web/tests/acceptance/split-expense-test.ts` › a member adds f
 - [x] T165.3 unit — a part's own cash counts as free in its edit ✅
 - [x] T165.4 unit — a rejected one is sent again with every part waiting ✅
 - [x] T165.5 unit — every part's page shows the edit once, naming the parts before and after ✅
-- [x] T165.6 web integration — Edit opens with the parts and sends them; back to one sends one part
+- [x] T165.6 web integration — Edit opens with the parts and sends them; back to one sends one part ✅
 - [x] T165.7 web unit — the history's words ✅
 
 ### B166 — Told on Home
@@ -1872,12 +1873,12 @@ Web acceptance: `web/tests/acceptance/split-expense-test.ts` › a member adds f
 
 - [x] T167.1 unit — the month lists it once, with its total and parts ✅
 - [x] T167.2 unit — 30 rows count it once, and the next page repeats and misses nothing ✅
-- [x] T167.3 web integration — "paid by 2 people"; it opens to the parts with no request
+- [x] T167.3 web integration — "paid by 2 people"; it opens to the parts with no request ✅
 
 ### B168 — Filters
 
 - [x] T168.1 unit — person, fund and pocket filters keep it when any part fits; `kept` and the month's spent have only the parts that fit (parameterised) ✅
-- [x] T168.2 web integration — "৳50 of ৳150"
+- [x] T168.2 web integration — "৳50 of ৳150" ✅
 
 ### B169 — One part's return and correction
 
@@ -1887,7 +1888,7 @@ Web acceptance: `web/tests/acceptance/split-expense-test.ts` › a member adds f
 - [x] T169.4 unit — a correction that makes a person and source twice is refused (400) ✅
 - [x] T169.5 unit — a part paid by a closed fund can't change, and an edit of its expense is refused (parameterised) ✅
 - [x] T169.6 integration — a part's correction with no reason or amount is 422 (parameterised) ✅
-- [x] T169.7 web integration — Paid by links to each part; a part's correction form has only amount, source, receipt and reason
+- [x] T169.7 web integration — Paid by links to each part; a part's correction form has only amount, source, receipt and reason ✅
 
 ### B170 — Totals
 
@@ -1896,7 +1897,7 @@ Web acceptance: `web/tests/acceptance/split-expense-test.ts` › a member adds f
 ### B171 — Requests and queries
 
 - [x] T171.1 unit — a page takes the same number of queries however many parts ✅
-- [x] T171.2 web acceptance — a save makes one request with no filter, and reads the list once more with one
+- [x] T171.2 web acceptance — a save makes one request with no filter, and reads the list once more with one ✅
 
 T163.2, T165.3, T169.1 and T170.1 may pass at once. Each is seen failing by breaking its rule for a moment.
 

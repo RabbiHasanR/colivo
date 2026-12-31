@@ -14,9 +14,12 @@ import Tag from '../ui/tag';
 /** Details ›: a link that looks like the design's link button. */
 const DETAILS = buttonClasses('link');
 
-/** Groceries (B40), and a correction, whose page has its reason (Phase 5 B39). */
+/**
+ * Groceries (B40), a correction, whose page has its reason (Phase 5 B39), and
+ * an expense in parts, whose page says who paid what (B164).
+ */
 const hasDetails = (entry: Entry): boolean =>
-  entry.kind === 'grocery' || isCorrection(entry);
+  entry.kind === 'grocery' || isCorrection(entry) || Boolean(entry.split);
 
 /**
  * Needs you on Home (colivo-design/web/WebManagerHome.html): the entries

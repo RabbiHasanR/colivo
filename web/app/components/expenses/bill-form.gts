@@ -47,6 +47,13 @@ import { newId } from '../../utils/ids';
 import { amountToType, formatTaka } from '../../utils/money';
 import { DEFAULT_TIME_ZONE, formatMonth } from '../../utils/months';
 import {
+  addsUp,
+  partsFields,
+  startingParts,
+  typedParts,
+  type PartTyped,
+} from '../../utils/parts';
+import {
   paidToFields,
   type PaidToTyped,
   type Payee,
@@ -69,6 +76,7 @@ import AnotherBill, {
 } from './another-bill';
 import ItemLines, { type ItemLine } from './item-lines';
 import PaidTo from './paid-to';
+import PayerParts from './payer-parts';
 
 const RECEIPT_LABEL = '+ Receipt, screenshot or photo (required)';
 const NO_RECEIPT = 'Add a receipt, screenshot or photo.';
@@ -155,6 +163,8 @@ export default class BillForm extends Component<BillFormSignature> {
   @tracked typedPayer: string | null = null;
   @tracked source = 'pocket';
   @tracked sharedPart = '';
+  /** Several people or sources, instead of one payer (B157). */
+  @tracked parts: PartTyped[] = [];
   @tracked paidTo: PaidToTyped = UNTOUCHED;
   @tracked receipt: UploadedFile | null = null;
   @tracked refusal: Refusal | null = null;
@@ -184,7 +194,9 @@ export default class BillForm extends Component<BillFormSignature> {
       name,
       price: amountToType(price),
     }));
-    if (!this.hasLines) this.typedAmount = amountToType(entry.amount);
+    if (!this.hasLines)
+      this.typedAmount = amountToType(entry.split?.amount ?? entry.amount);
+    if (entry.split) this.parts = typedParts(entry.split.parts);
     const source = sourceOf(entry);
     this.setPaidFrom(source);
     // Its fund's money may be gone since it was rejected.
@@ -455,6 +467,26 @@ export default class BillForm extends Component<BillFormSignature> {
     return partHint(mine, canSpendFrom(this.source, this.spendable));
   }
 
+  get inParts(): boolean {
+    return this.parts.length > 0;
+  }
+
+  /** What was typed for one payer, once another part is added. */
+  get startingParts(): PartTyped[] {
+    const { amountShown, payer, source } = this;
+    return startingParts(
+      { memberId: payer, source, amount: amountShown },
+      this.sharedPart || (canSpendFrom(source, this.spendable) ?? ''),
+    );
+  }
+
+  /** It can't be saved: no new receipt, or the parts don't add up (B158). */
+  get waits(): boolean {
+    const { amountShown, inParts, isPaid, parts, waitsForReceipt } = this;
+    const partsWait = isPaid && inParts && !addsUp(amountShown, parts);
+    return waitsForReceipt || partsWait;
+  }
+
   get saveLabel(): string {
     const { entry } = this.args;
     if (entry) return saveChangeText(entry, this.session.isOwnerOrManager);
@@ -548,6 +580,26 @@ export default class BillForm extends Component<BillFormSignature> {
     this.sharedPart = '';
   }
 
+  /**
+   * With one part left a new one has one payer again, as typed; an edit says
+   * who that is (B157, B165). A member's bill with one payer is theirs.
+   */
+  @action setParts(parts: PartTyped[]): void {
+    const [only, ...others] = parts;
+    if (this.args.entry || others.length > 0 || !only) {
+      this.parts = parts;
+      return;
+    }
+    this.parts = [];
+    if (!this.choosesPayer && only.memberId !== this.myId) {
+      this.setPaidFrom('pocket');
+      return;
+    }
+    this.setPayer(only.memberId);
+    this.setPaidFrom(only.source);
+    if (this.fromFund) this.sharedPart = only.amount;
+  }
+
   @action setSharedPart(value: string): void {
     this.sharedPart = value;
   }
@@ -630,18 +682,34 @@ export default class BillForm extends Component<BillFormSignature> {
     });
   }
 
-  /** What was paid, when, and from where. */
+  /** What was paid, when, and its receipt. */
   private get spent() {
     return {
       ...(this.hasLines ? { lines: this.lines } : { amount: this.amount }),
       occurred_on: this.date,
+      receipt_id: this.receipt!.id,
+    };
+  }
+
+  /** Who paid it and from where: one payer, or the parts (B157). */
+  private get paid() {
+    if (this.inParts) return { parts: partsFields(this.parts) };
+    const { args, myId, payer } = this;
+    return {
+      // None means mine; a change keeps its payer.
+      ...(!args.entry && payer !== myId ? { member_id: payer } : {}),
+      ...this.paidByOne,
+    };
+  }
+
+  private get paidByOne() {
+    return {
       ...paidFromFields(this.source),
       with_pocket: this.fromFund,
       // Left empty, the API takes all the payer has, up to the amount.
       ...(this.fromFund && this.sharedPart
         ? { shared_part: this.sharedPart }
         : {}),
-      receipt_id: this.receipt!.id,
     };
   }
 
@@ -655,9 +723,12 @@ export default class BillForm extends Component<BillFormSignature> {
       paid_to_contact_id: null,
       ...paidToFields(this.paidTo, this.startingPaidTo),
     };
-    if (!this.correcting) return this.entries.edit(entry.id, fields);
+    if (!this.correcting) {
+      return this.entries.edit(entry.id, { ...fields, ...this.paid });
+    }
     return this.entries.correct(entry.id, {
       ...fields,
+      ...this.paidByOne,
       id: this.id,
       ...(this.billKept ? {} : { bill_category_id: this.choice }),
       reason: this.reason,
@@ -684,10 +755,9 @@ export default class BillForm extends Component<BillFormSignature> {
     const paysFor = line ? { bill_id: await this.billOf(line) } : this.bill;
     return this.entries.payBill({
       id: this.id,
-      // None means mine.
-      ...(this.payer !== this.myId ? { member_id: this.payer } : {}),
       ...paysFor,
       ...this.spent,
+      ...this.paid,
       ...paidToFields(this.paidTo, this.startingPaidTo),
     });
   }
@@ -834,52 +904,65 @@ export default class BillForm extends Component<BillFormSignature> {
         {{/if}}
       </div>
       {{#if this.isPaid}}
-        {{#if this.choosesPayer}}
-          <Field
-            @label="Who paid?"
-            @errors={{get this.fieldErrors "member_id"}}
-            data-test-field="member_id"
-            as |id|
-          >
+        {{#unless this.inParts}}
+          {{#if this.choosesPayer}}
+            <Field
+              @label="Who paid?"
+              @errors={{get this.fieldErrors "member_id"}}
+              data-test-field="member_id"
+              as |id|
+            >
+              <Select
+                id={{id}}
+                @options={{this.payers}}
+                @value={{this.payer}}
+                @onChange={{this.setPayer}}
+                data-test-expense-who-paid
+              />
+            </Field>
+          {{/if}}
+          <Field @label="Paid from" @hint={{this.paidFromHint}} as |id|>
             <Select
               id={{id}}
-              @options={{this.payers}}
-              @value={{this.payer}}
-              @onChange={{this.setPayer}}
-              data-test-expense-who-paid
+              class="disabled:bg-page disabled:text-ink-soft"
+              @options={{this.paidFrom}}
+              @value={{this.source}}
+              @onChange={{this.setPaidFrom}}
+              disabled={{this.sourceKept}}
+              data-test-expense-paid-from
             />
           </Field>
-        {{/if}}
-        <Field @label="Paid from" @hint={{this.paidFromHint}} as |id|>
-          <Select
-            id={{id}}
-            class="disabled:bg-page disabled:text-ink-soft"
-            @options={{this.paidFrom}}
-            @value={{this.source}}
-            @onChange={{this.setPaidFrom}}
-            disabled={{this.sourceKept}}
-            data-test-expense-paid-from
+          {{#if this.fromFund}}
+            <Field
+              @label={{this.sharedPartLabel}}
+              @hint={{this.sharedPartHint}}
+              @errors={{get this.fieldErrors "shared_part"}}
+              data-test-field="shared_part"
+              as |id|
+            >
+              <TextInput
+                id={{id}}
+                inputmode="decimal"
+                class="read-only:bg-page read-only:text-ink-soft"
+                readonly={{this.sourceKept}}
+                @value={{this.sharedPart}}
+                @onInput={{this.setSharedPart}}
+                data-test-expense-shared-part
+              />
+            </Field>
+          {{/if}}
+        {{/unless}}
+        {{#unless this.correcting}}
+          <PayerParts
+            @parts={{this.parts}}
+            @starting={{this.startingParts}}
+            @total={{this.amountShown}}
+            @spendableBy={{@spendableBy}}
+            @entry={{@entry}}
+            @errors={{this.fieldErrors}}
+            @onChange={{this.setParts}}
           />
-        </Field>
-        {{#if this.fromFund}}
-          <Field
-            @label={{this.sharedPartLabel}}
-            @hint={{this.sharedPartHint}}
-            @errors={{get this.fieldErrors "shared_part"}}
-            data-test-field="shared_part"
-            as |id|
-          >
-            <TextInput
-              id={{id}}
-              inputmode="decimal"
-              class="read-only:bg-page read-only:text-ink-soft"
-              readonly={{this.sourceKept}}
-              @value={{this.sharedPart}}
-              @onInput={{this.setSharedPart}}
-              data-test-expense-shared-part
-            />
-          </Field>
-        {{/if}}
+        {{/unless}}
         {{#if this.asksPaidTo}}
           <PaidTo
             @contacts={{@contacts}}
@@ -958,7 +1041,7 @@ export default class BillForm extends Component<BillFormSignature> {
       {{/if}}
       <Button
         type="submit"
-        disabled={{this.waitsForReceipt}}
+        disabled={{this.waits}}
         data-test-save-expense
       >{{this.saveLabel}}</Button>
       {{#unless @entry}}

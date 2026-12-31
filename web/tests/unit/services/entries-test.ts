@@ -80,6 +80,13 @@ import {
   summaryApi,
 } from 'colivo-web/tests/helpers/entries';
 import {
+  SECOND_PART_ID,
+  fish,
+  part,
+  secondPart,
+  type Part,
+} from 'colivo-web/tests/helpers/parts';
+import {
   GROCERY_FUND_ID,
   HOME_FUND_ID,
   MARUF,
@@ -124,6 +131,139 @@ const changedFunds = (fields: Parameters<typeof groceryFund>[0] = {}) => ({
 module('Unit | Service | entries', function (hooks) {
   setupTest(hooks);
   setupMsw(hooks, summaryApi());
+
+  /** Hijam's ৳50 of the fish: the second part, on its own page. */
+  const hijamsPart = (fields: Partial<Entry> = {}, parts?: Part[]) =>
+    fish(
+      { id: SECOND_PART_ID, member: HIJAM, amount: '50.00', ...fields },
+      parts,
+    );
+
+  test("a decision from another part's page shows on the expense's row, with no read", async function (assert) {
+    // GIVEN December lists Maruf's and Hijam's fish, waiting; its row is
+    //       Maruf's part
+    // WHEN  I reject it from Hijam's part
+    // THEN  the row says Rejected and why; one request was sent
+    const log = requestLog();
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ entries: [fish({ can_confirm: true })] })),
+      decideEntryApi(
+        hijamsPart({ status: 'rejected', reject_reason: 'receipt_unclear' }),
+      ),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    log.clear();
+
+    await entries.reject(SECOND_PART_ID, { reason: 'receipt_unclear' });
+
+    const [row] = entries.month!.entries;
+    assert.deepEqual(
+      [row?.id, row?.status, row?.reject_reason, row?.can_confirm],
+      [ENTRY_ID, 'rejected', 'receipt_unclear', false],
+    );
+    assert.deepEqual(await log.sent(), [
+      `POST entries/${SECOND_PART_ID}/reject`,
+    ]);
+  });
+
+  test("a member's waiting correction of another part shows on the expense's row", async function (assert) {
+    // GIVEN December lists Maruf's and Hijam's confirmed fish
+    // WHEN  Hijam corrects his ৳50 to ৳40, which waits
+    // THEN  the row's second part says the correction waits; only his part
+    //       was read again, for its page
+    const log = requestLog();
+    const waits = { id: CORRECTION_ID, amount: '40.00' };
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ entries: [fish({ status: 'confirmed' })] })),
+      correctEntryApi(() =>
+        hijamsPart({ id: CORRECTION_ID, original_id: SECOND_PART_ID }),
+      ),
+      entryApi(
+        hijamsPart({ status: 'confirmed', history: [] }, [
+          part(),
+          secondPart({ pending_correction: waits }),
+        ]),
+      ),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    log.clear();
+
+    await entries.correct(SECOND_PART_ID, {
+      kind: 'part',
+      id: CORRECTION_ID,
+      amount: '40',
+      paid_from: 'pocket',
+      with_pocket: false,
+      receipt_id: RECEIPT_ID,
+      reason: 'Typed it wrong',
+    });
+
+    const [row] = entries.month!.entries;
+    assert.deepEqual(row?.split?.parts[1]?.pending_correction, waits);
+    assert.deepEqual(await log.sent(), [
+      `POST entries/${SECOND_PART_ID}/corrections`,
+      `GET entries/${SECOND_PART_ID}`,
+    ]);
+  });
+
+  test("a correction or a delete of another part shows on the expense's row, with no read", async function (assert) {
+    // GIVEN December lists Maruf's and Hijam's confirmed fish, ৳150
+    // WHEN  the owner corrects Hijam's ৳50 to ৳40, then deletes it all from
+    //       the corrected part's page
+    // THEN  the row is still Maruf's part, of ৳140; then it is gone; one
+    //       request was sent for each
+    const log = requestLog();
+    const parts = [
+      part(),
+      secondPart({ id: CORRECTION_ID, amount: '40.00', pocket_part: '40.00' }),
+    ];
+    const corrected = hijamsPart(
+      {
+        id: CORRECTION_ID,
+        original_id: SECOND_PART_ID,
+        amount: '40.00',
+        status: 'confirmed',
+        split: { amount: '140.00', kept: '140.00', parts },
+      },
+      parts,
+    );
+    worker.use(
+      log.handler,
+      entriesApi(entriesMonth({ entries: [fish({ status: 'confirmed' })] })),
+      correctEntryApi(() => corrected),
+      deleteEntryApi({ ...corrected, status: 'deleted' }),
+    );
+    const entries = entriesService(this.owner);
+    await entries.readMonth();
+    log.clear();
+
+    await entries.correct(SECOND_PART_ID, {
+      kind: 'part',
+      id: CORRECTION_ID,
+      amount: '40',
+      paid_from: 'pocket',
+      with_pocket: false,
+      receipt_id: RECEIPT_ID,
+      reason: 'Typed it wrong',
+    });
+
+    assert.deepEqual(
+      entries.month!.entries.map(({ id, split }) => [id, split?.amount]),
+      [[ENTRY_ID, '140.00']],
+    );
+
+    await entries.delete(CORRECTION_ID, { reason: 'entered_twice' });
+
+    assert.deepEqual(entries.month!.entries, []);
+    assert.deepEqual(await log.sent(), [
+      `POST entries/${SECOND_PART_ID}/corrections`,
+      `POST entries/${CORRECTION_ID}/delete`,
+    ]);
+  });
 
   test("a member's waiting save is added to the month read, with no second read", async function (assert) {
     // GIVEN December's groceries, Hijam's ৳620 of 10 Dec, were read
