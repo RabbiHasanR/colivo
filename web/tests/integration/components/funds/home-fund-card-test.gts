@@ -60,10 +60,10 @@ module('Integration | Component | funds/home-fund-card', function (hooks) {
       assert.dom('[data-test-home-fund-held]').hasText('৳1,000');
       assert
         .dom('[data-test-home-fund-holders]')
-        .hasAttribute('href', '/expenses/funds');
+        .hasAttribute('href', '/funds');
       assert
         .dom('[data-test-home-fund-hand-over]')
-        .hasAttribute('href', '/expenses/handover?fund=home');
+        .hasAttribute('href', '/funds?fund=home&move=hand');
       if (waiting) {
         assert.dom('[data-test-home-fund-handing]').hasText(waiting[0]);
         assert.dom('[data-test-home-fund-locked]').hasText(waiting[1]);

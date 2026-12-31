@@ -70,19 +70,6 @@ export default class MembersService extends Service {
     return content.data;
   }
 
-  /**
-   * The current members, to choose from: the owner and managers read
-   * everyone and keep the active; a member reads the directory, which
-   * lists only current members (B80). Plain copies, so emptying the cache
-   * (choosing a home) never takes them off Home.
-   */
-  async current(): Promise<Array<{ id: string; name: string }>> {
-    const members = this.session.isOwnerOrManager
-      ? (await this.list()).filter((member) => member.status === 'active')
-      : await this.directory();
-    return members.map(({ id, name }) => ({ id, name }));
-  }
-
   /** The current members, as another member sees them (B80). */
   async directory(): Promise<PublicMember[]> {
     const { content } =
@@ -133,6 +120,8 @@ export default class MembersService extends Service {
     // today's meals and the grids are read again when next shown.
     this.store.markStale('todays-meals');
     this.store.markStale('meal-month');
+    // Someone back can pay again (Phase 5, B91).
+    this.store.markStale('spendable');
     return answer;
   }
 
@@ -147,8 +136,10 @@ export default class MembersService extends Service {
       addMember(fields),
     );
     this.store.addToList(listMembers(), 'member', content.data.id);
-    // Each share counts the members: the rooms table is read when next shown.
+    // Each share counts the members: the rooms table is read when next shown,
+    // as is who can pay, in Add expense (Phase 5, B91).
     this.store.markStale('room');
+    this.store.markStale('spendable');
     return content.data;
   }
 
@@ -162,6 +153,8 @@ export default class MembersService extends Service {
     // Their meals from that day went: today's meals and the grids too.
     this.store.markStale('todays-meals');
     this.store.markStale('meal-month');
+    // They can no longer pay (Phase 5, B91).
+    this.store.markStale('spendable');
     return content.data;
   }
 
@@ -169,9 +162,11 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       reactivateMember(id, on),
     );
-    // Their room stay and stays changed: both are read when next shown.
+    // Their room stay and stays changed, and they can pay again: all are
+    // read when next shown.
     this.store.markStale('room');
     this.store.markStale('stay');
+    this.store.markStale('spendable');
     return content.data;
   }
 
@@ -186,8 +181,11 @@ export default class MembersService extends Service {
     const { content } = await this.store.request<Doc<Member>>(
       updateMember(id, changes),
     );
-    // Rooms lists people by name: the table is read when next shown.
-    if (changes.name) this.store.markStale('room');
+    // Rooms and Add expense list people by name: read when next shown.
+    if (changes.name) {
+      this.store.markStale('room');
+      this.store.markStale('spendable');
+    }
     this.session.showMember(content.data);
     return content.data;
   }

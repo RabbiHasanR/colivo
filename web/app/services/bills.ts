@@ -1,66 +1,141 @@
 import Service, { service } from '@ember/service';
+import { tracked } from '@glimmer/tracking';
 import {
   addBill,
-  listBills,
+  editBill,
+  getBill,
+  getBillsToPay,
   removeBill,
-  updateBill,
   type Bill,
-  type BillChanges,
+  type BillEditFields,
   type BillFields,
+  type BillPage,
+  type BillRemoveFields,
+  type BillsToPay,
 } from '../data/builders/bills';
 import type { Doc } from '../data/builders/request';
+import { DEFAULT_TIME_ZONE, thisMonth } from '../utils/months';
+import type ContactsService from './contacts';
+import type EntriesService from './entries';
+import type HomeSummaryService from './home-summary';
 import type Store from './store';
 
 // For components, which don't import the data layer.
 export type {
   Bill,
-  BillChanges,
-  BillClass,
+  BillEditFields,
   BillFields,
+  BillPage,
+  BillRemoveFields,
+  BillsToPay,
+  ToPayLine,
 } from '../data/builders/bills';
 
-/** The home's bills (Phase 2), for the owner and managers. */
+/** The bills the home owes (Phase 5, group 3). */
 export default class BillsService extends Service {
+  @service declare contacts: ContactsService;
+  @service declare entries: EntriesService;
+  @service declare homeSummary: HomeSummaryService;
   @service declare store: Store;
 
-  async list(): Promise<Bill[]> {
-    const { content } = await this.store.request<Doc<Bill[]>>(listBills());
+  /** The bill on its page, with its payments and history (B18). */
+  @tracked opened: BillPage | null = null;
+
+  /** Bills to pay on screen (B13); none once it closes. */
+  @tracked toPay: BillsToPay | null = null;
+
+  /** The month asked for when `toPay` was read. */
+  private toPayAsked: string | undefined;
+
+  /**
+   * Read what the home owes in a month (its 1st), or this month (B13). This
+   * month is asked for in one way, though the address may name it, so Add
+   * expense finds it in the cache (B92).
+   */
+  async toPayIn(month?: string): Promise<BillsToPay> {
+    const isThisMonth = month === thisMonth(new Date(), DEFAULT_TIME_ZONE);
+    const { content } = await this.store.request<Doc<BillsToPay>>(
+      getBillsToPay(isThisMonth ? undefined : month),
+    );
+    return { ...content.data };
+  }
+
+  /** Put a month's bills to pay on screen; the cards say what is left too. */
+  showToPay(toPay: BillsToPay, month?: string): void {
+    this.toPayAsked = month;
+    this.toPay = toPay;
+    this.entries.showStillToPay(toPay);
+  }
+
+  /** Read a month's bills to pay again now, kept or not, for the screen. */
+  async readToPay(month?: string): Promise<void> {
+    this.store.markStale('bills-to-pay');
+    this.showToPay(await this.toPayIn(month), month);
+  }
+
+  /**
+   * What the home still owes now, for Add expense's and Move money's bills
+   * (B54): up to a minute old (B91).
+   */
+  async toPayNow(): Promise<BillsToPay> {
+    const { content } =
+      await this.store.request<Doc<BillsToPay>>(getBillsToPay());
+    return { ...content.data };
+  }
+
+  /** Open a bill on its page (B18). */
+  async open(id: string): Promise<void> {
+    const { content } = await this.store.request<Doc<BillPage>>(getBill(id));
+    this.opened = { ...content.data };
+  }
+
+  /** Change a bill (B18): its page, with its new history, is read again. */
+  async edit(id: string, fields: BillEditFields): Promise<void> {
+    await this.store.request<Doc<Bill>>(editBill(id, fields));
+    this.contacts.addedWith(fields);
+    await Promise.all([this.changed(), this.open(id)]);
+  }
+
+  /** Remove a bill (B18): it leaves the bills to pay. */
+  async remove(id: string, fields: BillRemoveFields): Promise<void> {
+    await this.store.request<Doc<Bill>>(removeBill(id, fields));
+    await this.changed();
+  }
+
+  /**
+   * Add a bill not paid yet (B10): what it changes is read again when next
+   * shown. One saved to our bills with it is on their list then too (B58).
+   */
+  async add(fields: BillFields): Promise<Bill> {
+    const { content } = await this.store.request<Doc<Bill>>(addBill(fields));
+    if (fields.new_bill) this.store.markStale('bill-category');
+    this.contacts.addedWith(fields);
+    this.markStale();
     return content.data;
   }
 
   /**
-   * Every bill save shows in the cached list at once (B72). Contacts lists
-   * the bills each one is paid: read again when next shown, but only when the
-   * bill is, or was, paid to someone (B137).
+   * A bill or a bill paid changed: the bills to pay, and the months of
+   * Expenses, which say what is still to pay, are read again when next shown.
    */
-  async add(fields: BillFields): Promise<Bill> {
-    const { content } = await this.store.request<Doc<Bill>>(addBill(fields));
-    this.store.addToList(listBills(), 'bill', content.data.id);
-    if (fields.paid_to_contact_id) this.store.markStale('contact');
-    return content.data;
+  markStale(): void {
+    this.store.markStale('entry');
+    this.store.markStale('bills-to-pay');
   }
 
-  async update(id: string, changes: BillChanges): Promise<Bill> {
-    const listed = 'name' in changes && this.isPaidToSomeone(id);
-    const { content } = await this.store.request<Doc<Bill>>(
-      updateBill(id, changes),
-    );
-    if (listed || 'paid_to_contact_id' in changes) {
-      this.store.markStale('contact');
-    }
-    return content.data;
-  }
-
-  async remove(id: string): Promise<Bill> {
-    const listed = this.isPaidToSomeone(id);
-    const { content } = await this.store.request<Doc<Bill>>(removeBill(id));
-    this.store.removeFromList(listBills(), 'bill', id);
-    if (listed) this.store.markStale('contact');
-    return content.data;
-  }
-
-  private isPaidToSomeone(id: string): boolean {
-    return Boolean(this.store.plain<Partial<Bill>>('bill', id).paid_to);
+  /**
+   * A bill changed on its page: the bills to pay and Home's summary, where
+   * shown, are read again now. Expenses always shows what is still to pay in
+   * its month, To pay opened or not (B77).
+   */
+  private async changed(): Promise<void> {
+    this.markStale();
+    const { summary, asked } = this.entries;
+    const shown = summary ? asked.month : this.toPayAsked;
+    await Promise.all([
+      summary || this.toPay ? this.readToPay(shown) : null,
+      this.homeSummary.changed(),
+    ]);
   }
 }
 

@@ -54,10 +54,10 @@ module('Integration | Component | home/setup-checklist', function (hooks) {
       .hasAttribute('href', '/settings/rules');
   });
 
-  test('the bills step opens Bills & categories', async function (assert) {
+  test('the bills step opens Bill types', async function (assert) {
     // GIVEN a new home whose bills step isn't done
     // WHEN  the setup checklist is rendered
-    // THEN  "Add bills" starts on Bills & categories
+    // THEN  "Add bills" starts on Bill types
     (this.owner as unknown as { setupRouter(): void }).setupRouter();
     const steps = newHomeSetupBody.data?.steps ?? [];
 

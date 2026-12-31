@@ -18,7 +18,7 @@ from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service as homes_service
 from app.modules.homes.models import Home
 from tests.accounts.test_service import sign_up_with_new_code
-from tests.conftest import MovableClock, new_member
+from tests.conftest import MovableClock, new_member, queries_of
 from tests.contacts.test_service import nurul, rahima
 
 
@@ -447,3 +447,31 @@ def test_a_member_sees_no_phone_of_the_landlord_or_a_contact_who_left(
         "Nurul Hossain",
         "Salma Khatun",
     ]
+
+
+def test_reading_our_bills_takes_the_same_queries_however_many(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN the Cook bill, paid to Rahima Begum, who has a phone
+    WHEN  the home has 4 more bills, each paid to someone else with a phone,
+          and the owner reads them again
+    THEN  reading them takes as many queries as before
+    """
+
+    def read() -> object:
+        return service.list_bills_for(session, owner)
+
+    def add(name: str) -> None:
+        payee = contacts_service.add_contact(
+            session, owner, rahima(name=f"{name} payee"), clock()
+        )
+        bill = cook_bill(name=name, paid_to_contact_id=payee.id)
+        service.add_bill(session, owner, bill, clock())
+
+    add("Cook")
+    before = queries_of(session, read)
+    for name in ("Gas", "Internet", "Water", "Garbage"):
+        add(name)
+
+    assert queries_of(session, read) == before

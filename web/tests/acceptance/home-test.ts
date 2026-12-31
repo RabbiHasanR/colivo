@@ -20,12 +20,20 @@ import {
   homeSummaryApi,
 } from 'colivo-web/tests/helpers/home-summary';
 import {
+  fundInEntry,
+  waitingEntriesApi,
+} from 'colivo-web/tests/helpers/entries';
+import {
+  GROCERY_FUND_ID,
   MARUF,
   SHUSIL,
+  fundTotals,
   fundsApi,
   groceryFund,
   holder,
   homeFund,
+  inOutApi,
+  inOutRow,
   keeper,
 } from 'colivo-web/tests/helpers/funds';
 import { membersApi } from 'colivo-web/tests/helpers/members';
@@ -163,7 +171,7 @@ module('Acceptance | home', function (hooks) {
       findAll('[data-test-loading] h2').map((each) => each.textContent?.trim()),
       ["Today's meals", 'Set up your home', 'Needs you'],
     );
-    assert.dom('[data-test-quick-add-groceries]').exists();
+    assert.dom('[data-test-quick-add-expense]').exists();
 
     release();
     await settled();
@@ -224,7 +232,12 @@ module('Acceptance | home', function (hooks) {
     ['the owner', 'owner', {}, staff],
     ['a manager', 'manager', {}, staff],
     ['a member', 'member', keeper(MARUF), [...everyone, 'GET funds']],
-    ['a fund keeper', 'member', keeper(SHUSIL), [...everyone, 'GET funds']],
+    [
+      'a fund keeper',
+      'member',
+      keeper(SHUSIL),
+      [...everyone, 'GET funds', `GET funds/${GROCERY_FUND_ID}/in-out`],
+    ],
   ] as const;
   for (const [who, role, person, reads] of readers) {
     test(`Home asks only for what it shows (${who})`, async function (assert) {
@@ -232,7 +245,8 @@ module('Acceptance | home', function (hooks) {
       // WHEN  ${who} opens Home
       // THEN  each thing it shows is read once, and nothing else: the
       //       checklist and members' requests for the owner and managers,
-      //       the funds for members
+      //       the funds for members, and the grocery fund's in and out for
+      //       its keeper
       const log = requestLog();
       worker.use(
         log.handler,
@@ -248,4 +262,66 @@ module('Acceptance | home', function (hooks) {
       assert.deepEqual((await log.sent()).sort(), [...reads].sort());
     });
   }
+
+  test("a keeper's in and out follows a decision on Home, read again once", async function (assert) {
+    // GIVEN Shusil keeps the grocery fund; Maruf's ৳2,000 put in it waits
+    //       for him, on Needs you and in the in and out
+    // WHEN  he rejects it on Needs you
+    // THEN  only the reject is sent, then the in and out is read again once,
+    //       without that row
+    const log = requestLog();
+    const putIn = fundInEntry({
+      member: MARUF,
+      holder: keeper(SHUSIL),
+      amount: '2000.00',
+      waiting_for: keeper(SHUSIL),
+      can_confirm: true,
+    });
+    const spend = inOutRow({
+      id: 'spend',
+      kind: 'spent',
+      what: 'Fish, dal',
+      amount: '740.00',
+    });
+    const grocery = groceryFund({
+      keepers: [keeper(SHUSIL)],
+      holders: [holder(SHUSIL, '140.00')],
+    });
+    worker.use(
+      log.handler,
+      loggedInAs('member', keeper(SHUSIL)),
+      ...fundsApi([grocery, homeFund()]),
+      waitingEntriesApi([putIn]),
+      inOutApi([inOutRow({ id: putIn.id }), spend]),
+      http.post('*/api/v1/entries/:id/reject', () => {
+        worker.use(log.handler, inOutApi([spend]));
+        return HttpResponse.json({
+          success: true,
+          message: 'Entry rejected',
+          data: {
+            ...putIn,
+            status: 'rejected',
+            can_confirm: false,
+            waiting_for: null,
+            funds: [grocery],
+            totals: [fundTotals(GROCERY_FUND_ID)],
+          },
+        });
+      }),
+    );
+    await visit('/');
+    assert.dom('[data-test-in-out] tbody tr').exists({ count: 2 });
+    log.clear();
+
+    await click(`[data-test-reject-entry="${putIn.id}"]`);
+    await click('[data-test-reject-reason="not_received"]');
+    await click('[data-test-reject-send]');
+
+    assert.deepEqual(await log.sent(), [
+      `POST entries/${putIn.id}/reject`,
+      `GET funds/${GROCERY_FUND_ID}/in-out`,
+    ]);
+    assert.dom('[data-test-in-out] tbody tr').exists({ count: 1 });
+    assert.dom('[data-test-in-out]').includesText('Fish, dal');
+  });
 });

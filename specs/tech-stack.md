@@ -489,6 +489,74 @@ _Filled in as Phase 0 is planned and built. Record each decision as:_
 - **Backend tests run on 4 workers** (`pytest-xdist`), each with its own
   test database.
 
+## Decided in Phase 5
+
+The shapes are in
+[data-model.md → Bills, payments, returns and corrections](data-model.md#bills-payments-returns-and-corrections-agreed-22-dec-2026);
+these are the choices later phases build on.
+
+- **A payment in is money put into the home fund** (`fund_in`) with a
+  purpose (rent, prepaid, postpaid, general) and a method. It keeps Phase
+  4's confirmations; there is no separate payment kind.
+- **A bill owed is a `bill` row; a bill paid on the spot is only an entry.**
+  What is left of a bill is summed from its payments, never stored, and a
+  payment is capped by it under a lock on the bill's row.
+- **Bills to pay works out what nobody has entered:** Landlord rent and
+  bills with a default estimate show until the month has a bill, or a bill
+  paid, of that kind. Nothing is stored until someone enters or pays it.
+- **A correction is a new version** of its entry (`original_id` names the
+  first). Confirming it marks the old version `replaced` in the same
+  transaction, and two unique indexes allow one counting version and one
+  waiting correction.
+- **What counts is one expression, `COUNTED`,** in `ledger/service.py`:
+  confirmed entries, and waiting ones except corrections. Every sum of cash
+  uses it.
+- **A return mirrors what it returns:** its amount is the money back, which
+  lowers the pocket part first; the rest goes back to the cash it came from.
+  Totals subtract it.
+- **A refund works as money given does:** locked in the payer's cash until
+  the member confirms it. One not received stays rejected; the payer records
+  a new one.
+- **A rejected entry is sent again in place,** with a new receipt. It never
+  counted, so nothing confirmed is overwritten.
+- **An edit's body is tagged by kind,** so a refusal names its fields
+  `body.<kind>.<field>`; the web's entry forms read them with
+  `entryRefusal`.
+- **Money has two places on the web, with one form each.** Expenses is money
+  that left the home (Add expense); Funds is money still in someone's hands
+  (Move money). The open form is in the address (`/expenses?add=bill`,
+  `/funds?move=give`), so any page can link straight to it.
+- **A one-off bill is a Household bill with its name in `note`.** The API
+  sends the name to show (`bill_name`, and `name` on a bill), so the web never
+  works it out.
+- **`new_bill` saves a bill to our bills with its entry,** in one request and
+  one transaction: both or neither. The bill is added last, after every check,
+  so a refused entry adds nothing.
+- **A list sends rows; an entry's own page reads the whole entry.** History,
+  receipts, returns and what can be spent come only from
+  `GET /entries/{entry_id}`.
+- **A long list comes in pages of 30 with a cursor,** made from the last
+  row's day, time and id, so nothing is repeated or missed when a row is added
+  meanwhile. The API filters and sums; the web never adds up a list to show a
+  total, as it holds only a part of it.
+- **A save answers with everything it changed** (the entry, its funds, the
+  month's totals), and the web puts that in its cache. No list is read again
+  after it, unless a filter is on: only the API knows whether the row fits.
+- **What a form offers has its own small answers,** `GET /entries/choices` and
+  `GET /entries/spendable`, kept in the web's cache and marked stale by our own
+  changes. Contacts there have no phone or photo.
+- **Any fund gives money for anything and pays for anything.** Money given is
+  counted per fund, not per purpose. A fund the home made is closed, never
+  deleted, and only with nothing left in it, given out or waiting.
+- **An expense paid by several people is one entry per part,** joined by
+  `split_id`, so every sum over entries stays as it was. `lock_expense` locks
+  the first part before the others, and one decision covers them all; a return
+  or a correction is of one part.
+- **Rows are always locked in one order:** the entry, then the people by id,
+  then the bill and the fund. Payments only share the fund's row; renaming or
+  closing it locks it alone. A new money action follows the same order, so
+  two saves never wait for each other forever.
+
 ## Project conventions
 
 Every phase follows this layout. Update this section when a convention changes.
@@ -717,13 +785,26 @@ Add each one as it's discovered: **<Area>:** <limitation>.
   asks for no meals: days it adds are 0.
 - **The Deactivate dialog doesn't say** that meals from a past day are
   removed.
-- **Entries (Phase 4):** only a waiting entry is edited, and only groceries
-  are deleted, until Phase 5's corrections. A member records only groceries
-  they bought, until Phase 5.
-- **Paying from a fund (Phase 4):** an entry has one shared source plus the
-  pocket, and only cash the buyer holds. Money put in has no payment method
-  (cash, bKash). The home fund gets cash only from the grocery fund until
-  Phase 5's payments.
+- **Only groceries are deleted.** Money put in, money given, handovers,
+  bills paid, returns and refunds aren't: each needs a check that nobody's
+  cash goes below ৳0 (later).
+- **Paying from a fund:** an entry has one shared source plus the pocket,
+  and only cash the payer holds or was given. More sources or people are parts
+  of one expense, 10 at most.
+- **Going back below `a94e6d2c70f3` (new funds) stops** when a new fund paid
+  for groceries with priced items, or for something later returned or
+  corrected: those rows still name its entries. Nothing is lost, as the whole
+  step is undone; delete them first.
+- **Corrections (Phase 5):** money given, handovers, returns and refunds
+  can't be corrected; a correction keeps the entry's kind, so groceries that
+  should be a bill are deleted and entered again. A member can't ask for a
+  confirmed entry to be removed; the owner or a manager deletes it.
+- **Free to spend is all the home fund's cash** its holders have, until
+  Phase 7 sets deposits aside.
+- **Earlier months' unpaid bills are worked out live** until month close
+  carries them over (Phase 6).
+- **A refund above the member's balance gives no warning:** balances come
+  in Phase 6.
 - **Nobody is notified of money entries** until the Inbox (Phase 8); Home's
   Needs you and Your entries show them when Home is opened.
 - **Who added an entry shows their role now,** not the role they had when

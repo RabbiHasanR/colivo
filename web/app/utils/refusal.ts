@@ -34,6 +34,23 @@ export function fieldErrorsUnder(
   );
 }
 
+/**
+ * What an entry's form shows for a failed save. An edit's or a correction's
+ * field errors come under the entry's kind ("grocery.amount"); one about
+ * several fields, "The shared part can't be more than the total.", is the
+ * form's message.
+ */
+export function entryRefusal(error: unknown, kind: string): Refusal | null {
+  const refusal = refusalFrom(error);
+  if (!refusal) return null;
+  const { fieldErrors, message } = refusal;
+  const whole = (fieldErrors[kind] ?? fieldErrors['base'])?.[0];
+  return {
+    fieldErrors: { ...fieldErrors, ...fieldErrorsUnder(fieldErrors, kind) },
+    message: message ?? whole?.replace('Value error, ', '') ?? null,
+  };
+}
+
 /** The form's own checks as a refusal, or null when they all pass (B61). */
 export function checksRefusal(
   fieldErrors: Record<string, string[]>,

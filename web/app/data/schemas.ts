@@ -65,13 +65,36 @@ export const schemas = [
     photo_url: true,
     documents: true,
   }),
-  resource<Schemas['BillCategoryOut']>('bill', {
+  resource<Schemas['BillCategoryOut']>('bill-category', {
     name: true,
     bill_class: true,
+    // Household or Landlord rent, whatever it is called now (group 10).
+    starting: true,
     split: true,
     default_estimate: true,
     paid_to: true,
     removable: true,
+  }),
+  // A bill the home owes (Phase 5, group 3); on its page with its payments
+  // and history.
+  resource<Schemas['BillPageOut']>('bill', {
+    // What it shows by: a one-off bill by its own name (group 10).
+    name: true,
+    bill_category: true,
+    month: true,
+    amount: true,
+    due_on: true,
+    note: true,
+    paid_to: true,
+    paid: true,
+    waiting: true,
+    left: true,
+    status: true,
+    created_by: true,
+    removed_at: true,
+    can_edit: true,
+    payments: true,
+    history: true,
   }),
   // Owners and managers get everything; members the public fields.
   resource<Schemas['HomeDetailsOut'] & Schemas['HomeDetailsPublicOut']>(
@@ -199,11 +222,34 @@ export const schemas = [
     decided_at: true,
     reject_reason: true,
     reject_note: true,
+    // A payment into a fund: what for, how, its transaction ID (Phase 5).
+    paid_for: true,
+    method: true,
+    transaction_ref: true,
+    // A bill paid: which bill, the owed bill it pays and whom (Phase 5).
+    bill_category: true,
+    // What a bill shows by, paid or given for (Phase 5, group 10).
+    bill_name: true,
+    bill: true,
+    paid_to: true,
+    // A return: its entry, what went back, what was taken and why; on
+    // groceries and bills paid, the money back of their returns (Phase 5).
+    original_id: true,
+    original_kind: true,
+    returned: true,
+    taken: true,
+    taken_receipt_id: true,
+    return_reason: true,
+    money_back: true,
     waiting_for: true,
     can_confirm: true,
     can_withdraw: true,
-    // Groceries' month's confirmed total after a save or confirm (group 7).
-    month_total: true,
+    // Every part of an expense paid by several people (Phase 5, group 25).
+    split: true,
+    // What its month spent, in the answer of a save that changed it (Phase 5,
+    // group 10), and what it still has to pay, after a bill paid (group 15).
+    spent: true,
+    to_pay: true,
     // Why it was deleted, what the viewer may do, its history and what its
     // buyer can spend on it, on its page (group 9).
     delete_reason: true,
@@ -212,30 +258,68 @@ export const schemas = [
     can_delete: true,
     history: true,
     spendable: true,
+    // Why nothing about it can change (Phase 5, group 23).
+    cant_change: true,
     // Its receipt's link and type, on its page (group 11).
     receipt_url: true,
     receipt_type: true,
-    // The funds a save changed and what each member can spend after it, in
-    // its answer only (group 14).
+    // The funds a save changed, and what its month came to in them, in its
+    // answer only (group 14; Phase 5, group 19).
     funds: true,
-    spendable_by: true,
+    totals: true,
+    // On its page: its returns, what is left to give back and of its pocket
+    // part, and whether the viewer may record a return (Phase 5).
+    returns: true,
+    left_to_return: true,
+    pocket_left: true,
+    can_return: true,
+    can_correct: true,
+    pending_correction: true,
+    previous_amount: true,
+    replaced_by: true,
   }),
-  // A fund, its keepers (group 3), its holders' cash and a month's money in
-  // and out (group 4), and the money with shoppers (group 5); each member's
-  // money put in, for Home's I put in (group 11).
+  // Who paid something in a month, for Expenses' filter (Phase 5, group 14).
+  resource<Schemas['MemberRef']>('payer', { name: true }),
+  // Who can pay, and what each can spend, for Add expense (group 15).
+  resource<Schemas['MemberSpendableOut']>('spendable', {
+    name: true,
+    cash: true,
+  }),
+  // Whom an expense can be paid to and our bills, for its form (group 18): the
+  // only one of its type.
+  resource<Schemas['ChoicesOut']>('choices', { payees: true, bills: true }),
+  // What is left to pay in a month (Phase 5), kept since its group 15.
+  resource<Schemas['BillsToPayOut']>('bills-to-pay', {
+    month: true,
+    months: true,
+    lines: true,
+    earlier: true,
+    total: true,
+    free_to_spend: true,
+    short_by: true,
+    can_pay: true,
+  }),
+  // A fund, its keepers (group 3), who has its cash now (groups 4 and 5) and
+  // what waits (Phase 5, group 19).
   resource<Schemas['FundOut']>('fund', {
     kind: true,
+    name: true,
     keepers: true,
     total: true,
-    held: true,
     with_shoppers_total: true,
     holders: true,
-    put_in: true,
-    put_in_total: true,
-    spent: true,
-    spent_total: true,
     running_low: true,
     with_shoppers: true,
     waiting: true,
+  }),
+  // A row of the grocery fund's in and out this month, on a keeper's Home
+  // (Phase 5, group 19).
+  resource<Schemas['InOutRowOut']>('in-out', {
+    occurred_on: true,
+    kind: true,
+    what: true,
+    who: true,
+    amount: true,
+    left: true,
   }),
 ];

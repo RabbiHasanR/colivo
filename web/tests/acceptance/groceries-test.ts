@@ -24,6 +24,9 @@ import {
   entryUpdatesApi,
   saveGroceriesApi,
   waitingEntriesApi,
+  MARUF,
+  spent,
+  summaryApi,
 } from 'colivo-web/tests/helpers/entries';
 
 module('Acceptance | groceries', function (hooks) {
@@ -60,6 +63,7 @@ module('Acceptance | groceries', function (hooks) {
       }),
     );
     await visit('/expenses');
+    await click('[data-test-add-expense]');
     await fillIn('[data-test-groceries-date]', '2026-12-12');
     await fillIn('[data-test-groceries-amount]', '450');
     await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
@@ -110,7 +114,7 @@ module('Acceptance | groceries', function (hooks) {
     //       with a receipt photo, and saves; the API answers it confirmed,
     //       with December's confirmed groceries now ৳800
     // THEN  the only request the save sends is its POST, with no read of the
-    //       month again; the new row reads Confirmed and the total ৳800
+    //       month again; the new row reads Confirmed and Groceries ৳800
     const log = requestLog();
     worker.use(
       log.handler,
@@ -127,11 +131,11 @@ module('Acceptance | groceries', function (hooks) {
               status: 'confirmed',
             }),
           ],
-          total: '300.00',
         }),
       ),
-      saveGroceriesApi((fields) =>
-        entry({
+      summaryApi({ spent: spent('300.00') }),
+      saveGroceriesApi((fields) => ({
+        ...entry({
           id: fields.id,
           amount: '500.00',
           pocket_part: '500.00',
@@ -139,11 +143,12 @@ module('Acceptance | groceries', function (hooks) {
           receipt_id: fields.receipt_id,
           status: 'confirmed',
           created_by: 'Rabbi Hasan',
-          month_total: '800.00',
         }),
-      ),
+        spent: spent('800.00'),
+      })),
     );
     await visit('/expenses');
+    await click('[data-test-add-expense]');
     await fillIn('[data-test-groceries-date]', '2026-12-12');
     await fillIn('[data-test-groceries-amount]', '500');
     await fillIn('[data-test-groceries-items]', 'Fish, eggs');
@@ -156,7 +161,7 @@ module('Acceptance | groceries', function (hooks) {
 
     assert.deepEqual(await log.sent(), ['POST entries/groceries']);
     assert.dom('[data-test-entry-status]').exists({ count: 2 });
-    assert.dom('[data-test-entries-total]').includesText('৳800');
+    assert.dom('[data-test-spent="groceries"]').includesText('৳800');
   });
 
   test('acceptance: a member adds groceries as three priced items', async function (assert) {
@@ -191,6 +196,7 @@ module('Acceptance | groceries', function (hooks) {
       ),
     );
     await visit('/expenses');
+    await click('[data-test-add-expense]');
     await fillIn('[data-test-groceries-date]', '2026-12-12');
     for (const [index, line] of [
       ['Rice', '300'],
@@ -229,7 +235,7 @@ module('Acceptance | groceries', function (hooks) {
 
   test('the owner adds groceries from Home and its stat cards show the summary read again', async function (assert) {
     // GIVEN the owner is on Home; no groceries are confirmed this month
-    // WHEN  she adds ৳450 of groceries from Quick actions → Add groceries
+    // WHEN  she adds ৳450 of groceries from Quick actions → Add expense
     //       (saved confirmed)
     // THEN  the summary is read again once, and the Groceries and Cost per
     //       meal cards show it: ৳450 and ৳45
@@ -239,14 +245,14 @@ module('Acceptance | groceries', function (hooks) {
       loggedInAs('owner'),
       ...uploadsApi(),
       ...membersApi([owner, member()]),
-      saveGroceriesApi((fields) =>
-        entry({
+      saveGroceriesApi((fields) => ({
+        ...entry({
           id: fields.id,
           status: 'confirmed',
           decided_by: 'Rabbi Hasan',
-          month_total: '450.00',
         }),
-      ),
+        spent: spent('450.00'),
+      })),
     );
     await visit('/');
     assert
@@ -264,7 +270,7 @@ module('Acceptance | groceries', function (hooks) {
       ),
     );
     log.clear();
-    await click('[data-test-quick-add-groceries]');
+    await click('[data-test-quick-add-expense]');
     await fillIn('[data-test-groceries-date]', '2026-12-12');
     await fillIn('[data-test-groceries-amount]', '450');
     await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
@@ -272,6 +278,7 @@ module('Acceptance | groceries', function (hooks) {
       files: [pngFile('receipt.png')],
     });
     await click('[data-test-save-groceries]');
+    await visit('/');
 
     const reads = (await log.sent()).filter(
       (each) => each === 'GET home/summary',
@@ -287,7 +294,7 @@ module('Acceptance | groceries', function (hooks) {
 
   test('acceptance: a member adds groceries from Home and later sees them rejected on Home', async function (assert) {
     // GIVEN Maruf (a member) is logged in, on Home
-    // WHEN  he presses Quick actions → Add groceries, adds ৳450 of
+    // WHEN  he presses Quick actions → Add expense, adds ৳450 of
     //       "Potatoes, onions, eggs" with a receipt and saves; later Hijam
     //       rejects them as "Receipt not clear" and Maruf comes back to Home
     // THEN  saving sends the groceries and closes the dialog, with no second
@@ -298,7 +305,7 @@ module('Acceptance | groceries', function (hooks) {
     const sent: GroceryFields[] = [];
     worker.use(
       log.handler,
-      loggedInAs('member'),
+      loggedInAs('member', { id: MARUF.id }),
       ...uploadsApi(),
       entriesApi(),
       saveGroceriesApi(
@@ -309,7 +316,7 @@ module('Acceptance | groceries', function (hooks) {
     await visit('/');
     log.clear();
 
-    await click('[data-test-quick-add-groceries]');
+    await click('[data-test-quick-add-expense]');
     await fillIn('[data-test-groceries-date]', '2026-12-12');
     await fillIn('[data-test-groceries-amount]', '450');
     await fillIn('[data-test-groceries-items]', 'Potatoes, onions, eggs');
@@ -319,7 +326,7 @@ module('Acceptance | groceries', function (hooks) {
     await click('[data-test-save-groceries]');
 
     const saved = sent[0]!;
-    assert.dom('[data-test-add-groceries-dialog]').doesNotExist();
+    assert.dom('[data-test-add-expense-dialog]').doesNotExist();
     const reads = await log.sent();
     assert.true(reads.includes('POST entries/groceries'));
     assert.false(reads.includes('GET meals'), 'no second read of the meals');

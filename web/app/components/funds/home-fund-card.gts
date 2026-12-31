@@ -51,7 +51,8 @@ export default class HomeFundCard extends Component {
           <div class="flex items-baseline justify-between gap-3">
             <span class="text-[13px] text-muted">Home fund · you hold</span>
             <LinkTo
-              @route="authenticated.expenses.funds"
+              @route="authenticated.funds"
+              @query={{hash month=null}}
               class="text-[13px] font-semibold text-primary no-underline hover:text-primary-hover"
               data-test-home-fund-holders
             >All holders ›</LinkTo>
@@ -75,8 +76,8 @@ export default class HomeFundCard extends Component {
           {{/if}}
           <div>
             <LinkTo
-              @route="authenticated.expenses.handover"
-              @query={{hash fund="home"}}
+              @route="authenticated.funds"
+              @query={{hash fund="home" move="hand" month=null}}
               class={{buttonClasses "outline"}}
               data-test-home-fund-hand-over
             >Hand over cash</LinkTo>

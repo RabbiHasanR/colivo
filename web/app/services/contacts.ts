@@ -69,6 +69,11 @@ export default class ContactsService extends Service {
     return content.data;
   }
 
+  /** Someone new was saved with an expense or a bill: they are listed next (B101). */
+  addedWith(fields: object): void {
+    if ('new_paid_to' in fields) this.store.markStale('contact');
+  }
+
   async update(id: string, changes: ContactChanges): Promise<Contact> {
     const { content } = await this.store.request<Doc<Contact>>(
       updateContact(id, changes),
@@ -123,11 +128,12 @@ export default class ContactsService extends Service {
   }
 
   /**
-   * The bills' "Paid to" (names, "(left)") comes from contacts: they are
-   * read again when next shown.
+   * The bills' "Paid to" (names, "(left)") comes from contacts: our bills
+   * and the bills to pay are read again when next shown.
    */
   private contactsChanged(): void {
-    this.store.markStale('bill');
+    this.store.markStale('bill-category');
+    this.store.markStale('bills-to-pay');
   }
 }
 

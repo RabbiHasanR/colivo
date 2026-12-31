@@ -1,5 +1,3 @@
-import { dayMonth } from './dates';
-import { itemsText } from './entries';
 import { formatTaka } from './money';
 import { byName, firstName } from './names';
 
@@ -15,7 +13,7 @@ interface Candidate extends Person {
 
 /**
  * Who a fund's keeper chips offer, A to Z: the current members whose role is
- * member (the owner and managers hold both funds already), and anyone
+ * member (the owner and managers hold every fund already), and anyone
  * keeping it now.
  */
 export function keeperChoices(
@@ -69,9 +67,74 @@ const ROLE_WORDS: Record<string, string> = {
   keeper: 'Fund keeper',
 };
 
-/** A fund in words: "home fund", "grocery fund". */
-export function fundWords(kind: string | null): string {
-  return kind === 'home' ? 'home fund' : 'grocery fund';
+/** A fund as an entry names it, or a whole one: the API says its name. */
+export interface NamedFund {
+  id: string;
+  /** "grocery", "home", or "custom" for one the home made (Phase 5, B127). */
+  kind: string;
+  name: string;
+}
+
+/** The fund chosen by its id, or by its kind as Home's links name it. */
+export function fundNamed<T extends NamedFund>(
+  funds: readonly T[],
+  asked: string,
+): T | undefined {
+  return funds.find(({ id, kind }) => id === asked || kind === asked);
+}
+
+/** A fund as an address names it: "home", or the id of one the home made. */
+const inAddress = ({ id, kind }: NamedFund): string =>
+  kind === 'custom' ? id : kind;
+
+/** Money given from a fund, by the fund's id or its name in an address. */
+export const givenFrom = (fund: string): string => `${fund}-given`;
+
+/** Where a form opens on the money given from a fund: "home-given". */
+export const givenInAddress = (fund: NamedFund): string =>
+  givenFrom(inAddress(fund));
+
+/** A fund's name within a sentence: "home fund", "New sofa". */
+export function fundWords({ kind, name }: Omit<NamedFund, 'id'>): string {
+  return kind === 'custom' ? name : name.toLowerCase();
+}
+
+/** A fund in a sentence: "the home fund", "New sofa"; nothing for no fund. */
+export function inWords(fund: Omit<NamedFund, 'id'> | null): string {
+  if (!fund) return '';
+  return fund.kind === 'custom' ? fund.name : `the ${fundWords(fund)}`;
+}
+
+/** The funds with those the home made last, A to Z (Phase 5, B131). */
+export function newLast<T extends NamedFund>(funds: readonly T[]): T[] {
+  const isNew = ({ kind }: T) => kind === 'custom';
+  return [
+    ...funds.filter((fund) => !isNew(fund)),
+    ...byName(funds.filter(isNew)),
+  ];
+}
+
+/** The home's funds as Funds lists them: the home fund first. */
+export function homeFirst<T extends NamedFund>(
+  funds: readonly T[] | null,
+): T[] {
+  return newLast(funds ?? []).sort(
+    (a, b) => Number(b.kind === 'home') - Number(a.kind === 'home'),
+  );
+}
+
+/** The choice that makes a fund, after the home's own (Phase 5, B127). */
+export const NEW_FUND = { value: 'new', label: '+ New fund' } as const;
+export const NO_FUND_NAME = 'Name the new fund.';
+
+/**
+ * Who can get a new fund's first money (Phase 5, B127): the owner and the
+ * managers, who hold every fund. It has no keepers yet.
+ */
+export function newFundHolders<T extends { role: string }>(
+  funds: ReadonlyArray<{ holders: readonly T[] }>,
+): T[] {
+  return (funds[0]?.holders ?? []).filter(({ role }) => role !== 'keeper');
 }
 
 /** Why someone holds a fund, under Who holds the funds (B23). */
@@ -79,21 +142,57 @@ export function holderRoleText(role: string): string {
   return ROLE_WORDS[role] ?? role;
 }
 
+/** A fund's holder to choose: "Me · owner", "Hijam Shusil · manager". */
+export function holderChoice(
+  holder: { id: string; name: string; role: string },
+  myId: string,
+): { value: string; label: string } {
+  const name = holder.id === myId ? 'Me' : holder.name;
+  const role = holderRoleText(holder.role).toLowerCase();
+  return { value: holder.id, label: `${name} · ${role}` };
+}
+
 /**
- * Who holds the funds: why someone holds a fund, and their handover
- * waiting, "Fund keeper · handing ৳1,000 to Rabbi, waiting" (B30).
+ * Why a holder has a fund's cash, on its card (Phase 5, B62), and while some
+ * of it waits, what is free (B140): "manager", or "fund keeper · ৳3,000 free
+ * to use · ৳1,000 waiting for Rabbi".
  */
-export function holderText(holder: {
+export function holderNote(holder: {
   role: string;
+  can_spend: string;
   locked: string;
   handing_to: ReadonlyArray<{ name: string }>;
 }): string {
-  const role = holderRoleText(holder.role);
+  const role = holderRoleText(holder.role).toLowerCase();
   if (isNone(holder.locked)) return role;
   const names = namesText(
     holder.handing_to.map((each) => firstName(each.name)),
   );
-  return `${role} · handing ${formatTaka(holder.locked)} to ${names}, waiting`;
+  return `${role} · ${formatTaka(holder.can_spend)} free to use · ${formatTaka(holder.locked)} waiting for ${names}`;
+}
+
+/**
+ * Who has a new fund's cash, on its line (Phase 5, B155): "you hold ৳3,000",
+ * else everyone who holds some or was given some, "Hijam and Maruf hold it";
+ * nothing when nobody has any.
+ */
+export function whoHoldsText(
+  fund: {
+    holders: ReadonlyArray<{ id: string; name: string; cash: string }>;
+    with_shoppers: ReadonlyArray<{ id: string; name: string; left: string }>;
+  },
+  myId: string,
+): string {
+  const having = [
+    ...fund.holders.filter(({ cash }) => !isNone(cash)),
+    ...fund.with_shoppers.map((each) => ({ ...each, cash: each.left })),
+  ];
+  const mine = having.find(({ id }) => id === myId);
+  if (mine) return `you hold ${formatTaka(mine.cash)}`;
+  // Someone who holds some may have been given some too.
+  const names = new Map(having.map(({ id, name }) => [id, firstName(name)]));
+  if (names.size === 0) return '';
+  return `${namesText([...names.values()])} ${names.size > 1 ? 'hold' : 'holds'} it`;
 }
 
 /** Money into a fund: "+৳2,000". */
@@ -110,65 +209,120 @@ export function heldBy<T extends { id: string }>(
   return fund?.holders.find((each) => each.id === myId);
 }
 
-interface Moved {
-  id: string;
-  occurred_on: string;
-  member: { name: string };
-  amount: string;
-  shared_part: string;
-  note: string | null;
-  lines: ReadonlyArray<{ name: string }>;
+/** The cash I hold of a fund and can move: "0" for none. */
+const canSpendOf = (
+  fund:
+    { holders: ReadonlyArray<{ id: string; can_spend: string }> } | undefined,
+  myId: string,
+): string => heldBy(fund, myId)?.can_spend ?? '0';
+
+/**
+ * What I can move of a fund: "You hold ৳3,120 of the home fund.", with what
+ * a handover locks left out (B30).
+ */
+export function holdText(
+  fund:
+    | (NamedFund & {
+        holders: ReadonlyArray<{ id: string; can_spend: string }>;
+      })
+    | undefined,
+  myId: string,
+): string {
+  return `You hold ${formatTaka(canSpendOf(fund, myId))} of ${inWords(fund ?? null)}.`;
 }
 
-/** A row of a fund's in and out on Home. */
-export interface InOutRow {
-  id: string;
-  occurred_on: string;
-  what: string;
-  who: string;
+/** The funds I hold cash of, with what a handover locks left out. */
+export function fundsIHold<
+  T extends NamedFund & {
+    holders: ReadonlyArray<{ id: string; can_spend: string }>;
+  },
+>(funds: readonly T[], myId: string): T[] {
+  return funds.filter((fund) => !isNone(canSpendOf(fund, myId)));
+}
+
+/** A fund to choose: "Home fund · you hold ৳3,000" (Phase 5, B142). */
+export function heldChoice(
+  fund: Parameters<typeof canSpendOf>[0] & NamedFund,
+  myId: string,
+): { value: string; label: string } {
+  const held = formatTaka(canSpendOf(fund, myId));
+  return { value: fund.id, label: `${fund.name} · you hold ${held}` };
+}
+
+/** Money I can hand over: cash I hold of a fund, or was given from it. */
+export interface HandSource<T> {
+  /** Its fund's id, or that with "-given" for money given to me. */
+  value: string;
+  /** What a link calls it: "home", "home-given", a new fund's id. */
+  link: string;
+  label: string;
+  fund: T;
+  given: boolean;
+  /** What I can hand over of it, as the API sends it. */
   amount: string;
-  /** Money put in, rather than spent. */
-  isIn: boolean;
 }
 
 /**
- * A fund's money in and out in its month, latest first (B24); on the same
- * day, spends come before money put in, then the money given that day
- * (B29): "Given for groceries · spent ৳450", Settled or "৳50 left".
+ * What I can hand over or back (Phase 5, B70), the home fund first: the
+ * cash of each fund I hold, and money given to me that isn't spent.
  */
-export function inAndOut(fund: {
-  put_in: readonly Moved[];
-  spent: readonly Moved[];
-  with_shoppers: readonly (Given & { id: string; name: string })[];
-}): InOutRow[] {
-  const row = (entry: Moved, isIn: boolean): InOutRow => ({
-    id: entry.id,
-    occurred_on: entry.occurred_on,
-    what: isIn ? 'Money put in' : itemsText(entry),
-    who: firstName(entry.member.name),
-    amount: isIn ? takaIn(entry.amount) : takaOut(entry.shared_part),
-    isIn,
-  });
-  const given: InOutRow[] = [];
-  for (const shopper of fund.with_shoppers) {
-    // Given in an earlier month: nothing moved this month.
-    if (!shopper.given_on) continue;
-    given.push({
-      id: shopper.id,
-      occurred_on: shopper.given_on,
-      what: `Given for groceries · spent ${formatTaka(shopper.spent)}`,
-      who: firstName(shopper.name),
-      amount: isNone(shopper.left)
-        ? 'Settled'
-        : `${formatTaka(shopper.left)} left`,
-      isIn: false,
-    });
+export function handSources<
+  T extends NamedFund & {
+    holders: ReadonlyArray<{ id: string; can_spend: string }>;
+    with_shoppers: ReadonlyArray<{ id: string; can_spend: string }>;
+  },
+>(funds: readonly T[] | null, myId: string): Array<HandSource<T>> {
+  const sources: Array<HandSource<T>> = [];
+  for (const fund of homeFirst(funds)) {
+    const { id: fundId, name } = fund;
+    const held = fund.holders.find(({ id }) => id === myId);
+    if (held) {
+      sources.push({
+        value: fundId,
+        link: inAddress(fund),
+        label: name,
+        fund,
+        given: false,
+        amount: held.can_spend,
+      });
+    }
+    const given = fund.with_shoppers.find(({ id }) => id === myId);
+    if (given && !isNone(given.can_spend)) {
+      sources.push({
+        value: givenFrom(fundId),
+        link: givenInAddress(fund),
+        label: `${name} money given to you`,
+        fund,
+        given: true,
+        amount: given.can_spend,
+      });
+    }
   }
-  return [
-    ...fund.spent.map((entry) => row(entry, false)),
-    ...fund.put_in.map((entry) => row(entry, true)),
-    ...given,
-  ].sort((a, b) => b.occurred_on.localeCompare(a.occurred_on));
+  return sources;
+}
+
+/**
+ * A row of the grocery fund's in and out in words (B24, B29; Phase 5, B121,
+ * B150): money put in, what was bought, or "Given for groceries · spent ৳450"
+ * with "৳50 left" or Settled.
+ */
+export function inOutWords(row: {
+  kind: string;
+  what: string | null;
+  amount: string;
+  left: string | null;
+}): { what: string; amount: string } {
+  if (row.kind === 'put_in') {
+    return { what: 'Money put in', amount: takaIn(row.amount) };
+  }
+  if (row.kind === 'given') {
+    const left = row.left ?? '0';
+    return {
+      what: `Given for ${row.what ?? 'groceries'} · spent ${formatTaka(row.amount)}`,
+      amount: isNone(left) ? 'Settled' : `${formatTaka(left)} left`,
+    };
+  }
+  return { what: row.what ?? '', amount: takaOut(row.amount) };
 }
 
 /** Whether an amount the API sends ("0.00") is no money at all. */
@@ -185,51 +339,30 @@ export function namesText(names: readonly string[]): string {
  * and their first names; none when nobody has any.
  */
 export function withShoppers(fund: {
-  with_shoppers: readonly { name: string; left: string }[];
+  with_shoppers: readonly { name: string }[];
   with_shoppers_total: string;
 }): { amount: string; names: string } | null {
-  const out = fund.with_shoppers.filter((each) => !isNone(each.left));
-  if (out.length === 0) return null;
+  if (fund.with_shoppers.length === 0) return null;
   return {
     amount: formatTaka(fund.with_shoppers_total),
-    names: namesText(out.map((each) => firstName(each.name))),
+    names: namesText(fund.with_shoppers.map((each) => firstName(each.name))),
   };
 }
 
-/** Grocery money given to a shopper, as the funds list it (B29). */
-interface Given {
-  given: string;
-  given_on: string | null;
-  spent: string;
-  spent_waiting: boolean;
-  left: string;
-  handing_back: string;
+/** What money given is for: its bill, its words, or groceries (Phase 5, B62). */
+export function givenFor(member: {
+  bill?: { name: string } | null;
+  given_for?: string | null;
+}): string {
+  return member.bill?.name ?? member.given_for ?? 'groceries';
 }
 
-/** Who holds the funds: a shopper's row, "Given for groceries, not spent". */
-export function shopperRoleText(shopper: Given): string {
-  return isNone(shopper.spent)
-    ? 'Given for groceries, not spent'
-    : 'Given for groceries';
-}
-
-/** With shoppers' Given: "৳500 · 11 Dec", the month's latest give day. */
-export function givenText(shopper: Given): string {
-  const amount = formatTaka(shopper.given);
-  return shopper.given_on
-    ? `${amount} · ${dayMonth(shopper.given_on)}`
-    : amount;
-}
-
-/** With shoppers' Spent: "৳450 (waiting)" while a spend waits. */
-export function shopperSpentText(shopper: Given): string {
-  const amount = formatTaka(shopper.spent);
-  return shopper.spent_waiting ? `${amount} (waiting)` : amount;
-}
-
-/** With shoppers' Left: the money left, or Settled with none. */
-export function leftText(shopper: Given): string {
-  return isNone(shopper.left) ? 'Settled' : formatTaka(shopper.left);
+/** A member's row on a fund's card: "for Plumber", "for groceries, not spent". */
+export function givenForNote(
+  member: { not_spent: boolean } & Parameters<typeof givenFor>[0],
+): string {
+  const words = `for ${givenFor(member)}`;
+  return member.not_spent ? `${words}, not spent` : words;
 }
 
 /** A hand-back waiting for its holder: "৳80 handing back · waiting" (B28). */
@@ -238,8 +371,7 @@ export function handingBackText(amount: string): string {
 }
 
 /**
- * Who holds the home fund, for its stat card on Home and the Funds tab
- * (B36, B56): "Rabbi ৳200 · Maruf ৳100", or "No payments yet" while nobody
+ * Who holds the home fund, for its stat card on Home (B36, B56): "Rabbi ৳200 · Maruf ৳100", or "No payments yet" while nobody
  * holds any.
  */
 export function homeFundNote(

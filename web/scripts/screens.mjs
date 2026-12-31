@@ -104,12 +104,16 @@ function method(kind, shown, label, primary) {
   };
 }
 
+/** The two bills every home starts with, as the API marks them. */
+const STARTING = { Household: 'household', 'Landlord rent': 'landlord_rent' };
+
 /** A bill as the API sends it. */
 function bill(id, name, billClass, estimate, paid, removable = true) {
   return {
     id,
     name,
     bill_class: billClass,
+    starting: STARTING[name] ?? null,
     split: billClass === 'rent' ? 'by_room' : 'equal',
     default_estimate: estimate,
     paid_to: paid,
@@ -338,12 +342,18 @@ const RABBI = ['m1', 'Rabbi Hasan'];
 const HIJAM = ['m2', 'Hijam Shusil'];
 const MARUF = ['m3', 'Maruf'];
 
+/** The funds as an entry names them; the home made New sofa (Phase 5). */
+const GROCERY_FUND = { id: 'f1', kind: 'grocery', name: 'Grocery fund' };
+const HOME_FUND = { id: 'f2', kind: 'home', name: 'Home fund' };
+const SOFA = { id: 'f3', kind: 'custom', name: 'New sofa' };
+const STARTING_FUNDS = [GROCERY_FUND, HOME_FUND];
+
 /** Groceries all paid from the grocery fund cash the buyer holds (group 4). */
 const FROM_THE_FUND = (amount) => ({
   pocket_part: '0.00',
   shared_part: amount,
   shared_from: 'held',
-  fund: 'grocery',
+  fund: GROCERY_FUND,
 });
 
 /** Money put in the grocery fund (group 4): `who` gave it to `holder`. */
@@ -351,7 +361,7 @@ function moneyIn(id, on, who, holder, amount, status, changes = {}) {
   return {
     ...grocery(id, on, null, who, amount, status),
     kind: 'fund_in',
-    fund: 'grocery',
+    fund: GROCERY_FUND,
     holder: { id: holder[0], name: holder[1] },
     waiting_for:
       status === 'waiting' ? { id: holder[0], name: holder[1] } : null,
@@ -365,7 +375,7 @@ function moving(id, kind, who, holder, amount, changes = {}) {
     ...grocery(id, '2026-12-12', null, who, amount, 'waiting'),
     kind,
     shared_from: 'held',
-    fund: 'grocery',
+    fund: GROCERY_FUND,
     holder: { id: holder[0], name: holder[1] },
     ...changes,
   };
@@ -389,20 +399,14 @@ function holder([id, name], role, cash, changes = {}) {
 }
 
 /** A fund (group 4) as the API sends it, empty unless `changes` say. */
-function fund(id, kind, changes = {}) {
+function fund(ref, changes = {}) {
   return {
-    id,
-    kind,
+    ...ref,
     keepers: [],
     total: '0.00',
     holders: [],
-    put_in: [],
-    put_in_total: '0.00',
-    spent: [],
-    spent_total: '0.00',
     running_low: false,
-    // Group 5: the cash its holders hold, and the money with shoppers.
-    held: changes.total ?? '0.00',
+    // Group 5: the money with shoppers.
     with_shoppers: [],
     waiting: [],
     with_shoppers_total: '0.00',
@@ -410,20 +414,37 @@ function fund(id, kind, changes = {}) {
   };
 }
 
-/** Grocery money given to `who` (group 5), none of it spent yet. */
-function shopper([id, name], given, changes = {}) {
+/** Grocery money left with `who` (group 5), none of it spent yet. */
+function shopper([id, name], left, changes = {}) {
   return {
     id,
     name,
-    given,
-    given_on: '2026-12-11',
-    spent: '0.00',
-    spent_waiting: false,
-    left: given,
+    bill: null,
+    given_for: null,
+    not_spent: true,
+    left,
     handing_back: '0.00',
-    can_spend: given,
+    can_spend: left,
     ...changes,
   };
+}
+
+/** What December came to in a fund (Phase 5, group 19): nothing, unless
+ * `changes` say. */
+function fundTotals(fund_id, changes = {}) {
+  return {
+    fund_id,
+    put_in: '0.00',
+    spent: '0.00',
+    refunded: '0.00',
+    moved: '0.00',
+    ...changes,
+  };
+}
+
+/** A row of Home's in and out (Phase 5, group 19). */
+function inOutRow(id, day, kind, what, [, who], amount, left = null) {
+  return { id, occurred_on: day, kind, what, who, amount, left };
 }
 
 /** December's groceries as the owner sees them (WebExpenses.html). */
@@ -515,20 +536,223 @@ const ENTRY_PAGE = grocery(
         note: null,
       },
     ],
-    spendable: { grocery_fund: '0.00', given: '0.00', home_fund: '0.00' },
+    spendable: { funds: STARTING_FUNDS, cash: [] },
     receipt_url: RECEIPT_PHOTO,
     receipt_type: 'image/svg+xml',
   },
 );
 
+/** Rabbi's groceries, rejected by Hijam as Amount doesn't match (group 5). */
+const REJECTED_ENTRY = {
+  ...ENTRY_PAGE,
+  status: 'rejected',
+  decided_by: 'Hijam Shusil',
+  decided_at: '2026-12-12T16:10:00Z',
+  reject_reason: 'amount_mismatch',
+  reject_note: 'The receipt shows ৳1,200.',
+  can_delete: false,
+  history: [
+    {
+      at: '2026-12-12T16:10:00Z',
+      by: 'Hijam Shusil',
+      action: 'rejected',
+      changes: [],
+      reason: 'amount_mismatch',
+      note: 'The receipt shows ৳1,200.',
+    },
+    ...ENTRY_PAGE.history,
+  ],
+};
+
+/** Maruf's ৳450 back for wire, a plug taken instead (group 6). */
+const A_RETURN = {
+  ...grocery('r1', '2026-12-14', 'Plug, 2-pin', MARUF, '450.00', 'confirmed'),
+  kind: 'return',
+  original_id: 'e1',
+  original_kind: 'grocery',
+  returned: '800.00',
+  taken: '350.00',
+  taken_receipt_id: 'rc-r1-taken',
+  return_reason: 'wrong_item',
+  money_back: null,
+  history: [],
+};
+
+/**
+ * Maruf's confirmed ৳1,240 of wire and more: ৳300 of grocery money given
+ * to him and ৳940 of his pocket, with ৳450 back from a return (group 6).
+ */
+const RETURNED_ENTRY = {
+  ...ENTRY_PAGE,
+  note: 'Wire, 10 m and more',
+  member: { id: MARUF[0], name: MARUF[1] },
+  shared_part: '300.00',
+  pocket_part: '940.00',
+  shared_from: 'given',
+  fund: GROCERY_FUND,
+  status: 'confirmed',
+  decided_by: 'Rabbi Hasan',
+  decided_at: '2026-12-12T18:00:00+06:00',
+  can_withdraw: false,
+  can_edit: false,
+  can_delete: false,
+  money_back: '450.00',
+  returns: [A_RETURN],
+  left_to_return: '440.00',
+  pocket_left: '490.00',
+  can_return: true,
+};
+
+/** Maruf's confirmed ৳340: ৳200 of the grocery fund, his pocket (group 7). */
+const CORRECTABLE = {
+  ...ENTRY_PAGE,
+  note: 'Eggs, bread',
+  member: { id: MARUF[0], name: MARUF[1] },
+  amount: '340.00',
+  shared_part: '200.00',
+  pocket_part: '140.00',
+  shared_from: 'held',
+  fund: GROCERY_FUND,
+  status: 'confirmed',
+  can_withdraw: false,
+  can_edit: false,
+  can_delete: false,
+  can_return: true,
+  can_correct: true,
+  history: ENTRY_PAGE.history.slice(1).map((row) => ({ ...row, by: 'Maruf' })),
+};
+
+/** The same, once Maruf sent a correction to ৳430. */
+const CORRECTED = {
+  ...CORRECTABLE,
+  can_correct: false,
+  can_return: false,
+  pending_correction: { id: 'k1', amount: '430.00' },
+};
+
+/** That correction, waiting for Rabbi. */
+const CORRECTION = {
+  ...CORRECTABLE,
+  id: 'k1',
+  original_id: 'e1',
+  created_by: 'Maruf',
+  amount: '430.00',
+  previous_amount: '340.00',
+  pocket_part: '230.00',
+  status: 'waiting',
+  can_confirm: true,
+  can_correct: false,
+  can_return: false,
+  history: [
+    {
+      at: '2026-12-14T15:02:00Z',
+      by: 'Maruf',
+      action: 'corrected',
+      changes: [
+        { field: 'amount', old: '340.00', new: '430.00' },
+        { field: 'receipt', old: 'rc1', new: 'rc2' },
+      ],
+      reason: null,
+      note: 'Receipt says 430',
+    },
+    ...CORRECTABLE.history,
+  ],
+};
+
+/** Maruf's confirmed rent, which Rabbi got (group 7). */
+const CORRECTABLE_PAYMENT = {
+  ...CORRECTABLE,
+  id: 'p1',
+  kind: 'fund_in',
+  note: null,
+  amount: '3887.50',
+  shared_part: '0.00',
+  pocket_part: '3887.50',
+  shared_from: null,
+  fund: HOME_FUND,
+  holder: { id: RABBI[0], name: RABBI[1] },
+  paid_for: 'rent',
+  method: 'bkash',
+  transaction_ref: '8F3K2Q',
+  can_return: false,
+};
+
+/** Maruf's confirmed bulbs, paid on the spot under a bill (group 7). */
+const CORRECTABLE_BILL = {
+  ...CORRECTABLE,
+  id: 'b1',
+  kind: 'bill',
+  note: 'Bulbs',
+  shared_from: 'given',
+  fund: HOME_FUND,
+  bill: null,
+  bill_name: 'Bulbs',
+  bill_category: {
+    id: 'b8',
+    name: 'Household',
+    bill_class: 'other',
+    starting: 'household',
+  },
+  spendable: {
+    funds: STARTING_FUNDS,
+    cash: [{ fund_id: 'f2', held: '0.00', given: '500.00' }],
+  },
+};
+
+/** Rabbi's ৳2,000 refund to Hijam by bKash, waiting for him (group 8). */
+const REFUND = {
+  ...CORRECTABLE_PAYMENT,
+  id: 'x1',
+  kind: 'refund',
+  amount: '2000.00',
+  shared_part: '2000.00',
+  pocket_part: '0.00',
+  shared_from: 'held',
+  member: { id: 'm2', name: 'Hijam Shusil' },
+  created_by: 'Rabbi Hasan',
+  created_by_role: 'owner',
+  paid_for: null,
+  status: 'waiting',
+  waiting_for: { id: 'm2', name: 'Hijam Shusil' },
+  decided_by: null,
+  decided_at: null,
+  can_correct: false,
+  can_withdraw: true,
+};
+
 const API = {
   // Phase 4: December's groceries, and Maruf's waiting for the owner.
   entries: {
     month: '2026-12-01',
-    months: ['2026-11-01', '2026-12-01'],
     entries: GROCERIES,
-    total: '3580.00',
+    next_cursor: null,
+    spent: null,
   },
+  // Phase 5, group 14: Expenses' cards, and who paid.
+  'entries/summary': {
+    month: '2026-12-01',
+    spent: { total: '3580.00', groceries: '3580.00', bills: '0.00' },
+    payers: [HIJAM, MARUF, RABBI].map(([id, name]) => ({ id, name })),
+    funds: STARTING_FUNDS,
+  },
+  // Phase 5, group 12: Funds' own list, empty unless a page gives some.
+  'entries/moves': {
+    month: '2026-12-01',
+    entries: [],
+    next_cursor: null,
+    people: [],
+    totals: [
+      fundTotals('f1', { put_in: '2000.00', spent: '1360.00' }),
+      fundTotals('f2'),
+    ],
+  },
+  // Phase 5, group 19: Home's in and out, for the keeper (WebKeeperHome).
+  'funds/f1/in-out': [
+    inOutRow('e4', '2026-12-10', 'spent', 'Vegetables, eggs', HIJAM, '620.00'),
+    inOutRow('e5', '2026-12-09', 'spent', 'Fish, dal', RABBI, '740.00'),
+    inOutRow('e7', '2026-12-09', 'put_in', null, MARUF, '2000.00'),
+    inOutRow('m1', '2026-12-02', 'given', null, RABBI, '1450.00', '0.00'),
+  ],
   'entries/waiting': GROCERIES.filter((each) => each.can_confirm),
   'entries/e1': ENTRY_PAGE,
   // Group 10: none of my entries rejected or deleted, unless a page says.
@@ -536,7 +760,7 @@ const API = {
   // Phase 4, groups 3 and 4: Maruf keeps the grocery fund, running low;
   // nobody keeps the home fund, which holds nothing yet.
   funds: [
-    fund('f1', 'grocery', {
+    fund(GROCERY_FUND, {
       keepers: [{ id: 'm3', name: 'Maruf' }],
       total: '140.00',
       running_low: true,
@@ -547,14 +771,8 @@ const API = {
         holder(HIJAM, 'manager', '0.00'),
         holder(RABBI, 'owner', '0.00'),
       ],
-      put_in: [
-        moneyIn('e7', '2026-12-09', RABBI, MARUF, '2000.00', 'confirmed'),
-      ],
-      put_in_total: '2000.00',
-      spent: GROCERIES.filter((each) => each.fund),
-      spent_total: '1360.00',
     }),
-    fund('f2', 'home', {
+    fund(HOME_FUND, {
       holders: [
         holder(HIJAM, 'manager', '0.00'),
         holder(RABBI, 'owner', '0.00'),
@@ -1231,23 +1449,13 @@ const STAFF_AWAY = [
 
 /**
  * Group 5, as the keeper Maruf sees it (WebGroceryFund.html,
- * WebKeeperHome.html): he holds ৳140 and gave Hijam ৳500; Rabbi spent all
- * ৳1,450 he was given.
+ * WebKeeperHome.html): he holds ৳140 and gave Hijam ৳500.
  */
 const GIVEN_FUNDS = [
   {
     ...API.funds[0],
     total: '640.00',
-    held: '140.00',
-    with_shoppers: [
-      shopper(HIJAM, '500.00'),
-      shopper(RABBI, '1450.00', {
-        given_on: '2026-12-02',
-        spent: '1450.00',
-        left: '0.00',
-        can_spend: '0.00',
-      }),
-    ],
+    with_shoppers: [shopper(HIJAM, '500.00')],
     with_shoppers_total: '500.00',
   },
   API.funds[1],
@@ -1262,20 +1470,12 @@ const SHOPPER_FUNDS = [
     ...API.funds[0],
     keepers: [],
     total: '640.00',
-    held: '560.00',
     running_low: false,
     holders: [
       holder(HIJAM, 'manager', '560.00'),
       holder(RABBI, 'owner', '0.00'),
     ],
-    with_shoppers: [
-      shopper(MARUF, '500.00', {
-        spent: '420.00',
-        spent_waiting: true,
-        left: '80.00',
-        can_spend: '80.00',
-      }),
-    ],
+    with_shoppers: [shopper(MARUF, '80.00', { not_spent: false })],
     with_shoppers_total: '80.00',
   },
   API.funds[1],
@@ -1291,7 +1491,7 @@ const HANDOVER_FUNDS = [
     ...API.funds[0],
     running_low: false,
   },
-  fund('f2', 'home', {
+  fund(HOME_FUND, {
     keepers: [{ id: 'm3', name: 'Maruf' }],
     total: '4120.00',
     holders: [
@@ -1336,7 +1536,7 @@ const WAITING_FUNDS = [
       }),
       holder(RABBI, 'owner', '0.00'),
     ],
-    put_in: [
+    waiting: [
       moneyIn('w1', '2026-12-12', HIJAM, RABBI, '500.00', 'waiting', {
         created_by: 'Maruf',
         created_by_role: 'member',
@@ -1346,9 +1546,6 @@ const WAITING_FUNDS = [
       moneyIn('w2', '2026-12-11', RABBI, MARUF, '1000.00', 'waiting', {
         can_confirm: true,
       }),
-      ...API.funds[0].put_in,
-    ],
-    waiting: [
       moving('w3', 'give', HIJAM, MARUF, '100.00', {
         waiting_for: { id: 'm2', name: 'Hijam Shusil' },
         can_withdraw: true,
@@ -1359,13 +1556,182 @@ const WAITING_FUNDS = [
     ...API.funds[1],
     waiting: [
       moving('w4', 'handover', RABBI, MARUF, '3120.00', {
-        fund: 'home',
+        fund: HOME_FUND,
         waiting_for: { id: 'm3', name: 'Maruf' },
         can_confirm: true,
       }),
     ],
   },
 ];
+
+/** Hijam hands Rabbi ৳1,500 of the home fund, waiting for him. */
+const HANDED_TO_ME = moving('v2', 'handover', HIJAM, RABBI, '1500.00', {
+  fund: HOME_FUND,
+  waiting_for: { id: 'm1', name: 'Rabbi Hasan' },
+  can_confirm: true,
+});
+
+/**
+ * Phase 5, group 11 (the Expenses and Funds mockup): both funds with cash
+ * held and given, and December's money that moved.
+ */
+const FUNDS_PAGE = {
+  funds: [
+    fund(GROCERY_FUND, {
+      total: '1720.00',
+      holders: [
+        holder(HIJAM, 'manager', '720.00'),
+        holder(RABBI, 'owner', '500.00'),
+      ],
+      with_shoppers: [shopper(MARUF, '500.00')],
+    }),
+    fund(HOME_FUND, {
+      total: '6950.00',
+      holders: [
+        holder(HIJAM, 'manager', '1500.00', {
+          locked: '1500.00',
+          can_spend: '0.00',
+          handing_to: [{ id: 'm1', name: 'Rabbi Hasan' }],
+        }),
+        holder(RABBI, 'owner', '5450.00'),
+      ],
+      waiting: [HANDED_TO_ME],
+    }),
+  ],
+  'entries/moves': {
+    month: '2026-12-01',
+    entries: [
+      HANDED_TO_ME,
+      moving('v1', 'give', MARUF, HIJAM, '500.00', {
+        status: 'confirmed',
+        created_by: 'Hijam Shusil',
+      }),
+      moving('v3', 'refund', HIJAM, RABBI, '500.00', {
+        fund: HOME_FUND,
+        status: 'confirmed',
+        method: 'bkash',
+        created_by: 'Rabbi Hasan',
+      }),
+      moneyIn('v4', '2026-12-06', MARUF, HIJAM, '2000.00', 'confirmed'),
+      moneyIn('v5', '2026-12-02', MARUF, RABBI, '7500.00', 'confirmed', {
+        fund: HOME_FUND,
+        paid_for: 'rent',
+        method: 'bkash',
+        created_by: 'Rabbi Hasan',
+      }),
+      moneyIn('v6', '2026-12-01', RABBI, RABBI, '7500.00', 'confirmed', {
+        fund: HOME_FUND,
+        paid_for: 'rent',
+        method: 'cash',
+      }),
+    ],
+    next_cursor: null,
+    people: [HIJAM, MARUF, RABBI].map(([id, name]) => ({ id, name })),
+    totals: [
+      fundTotals('f1', { put_in: '6000.00', spent: '4280.00' }),
+      fundTotals('f2', {
+        put_in: '23000.00',
+        spent: '15550.00',
+        refunded: '500.00',
+      }),
+    ],
+  },
+};
+
+/**
+ * Group 21: Rabbi made New sofa, which Maruf keeps, with ৳3,000 of the home
+ * fund moved into it and ৳1,000 put in.
+ */
+const SOFA_PAGE = {
+  funds: [
+    ...FUNDS_PAGE.funds,
+    fund(SOFA, {
+      keepers: [{ id: 'm3', name: 'Maruf' }],
+      total: '4000.00',
+      holders: [
+        holder(MARUF, 'keeper', '1000.00'),
+        holder(HIJAM, 'manager', '0.00'),
+        holder(RABBI, 'owner', '3000.00'),
+      ],
+    }),
+  ],
+  'entries/moves': {
+    ...FUNDS_PAGE['entries/moves'],
+    entries: [
+      moving('v8', 'handover', RABBI, RABBI, '3000.00', {
+        fund: HOME_FUND,
+        to_fund: SOFA,
+        status: 'confirmed',
+      }),
+      moneyIn('v9', '2026-12-12', HIJAM, MARUF, '1000.00', 'confirmed', {
+        fund: SOFA,
+        method: 'bkash',
+      }),
+      ...FUNDS_PAGE['entries/moves'].entries,
+    ],
+    totals: [
+      fundTotals('f1', { put_in: '6000.00', spent: '4280.00' }),
+      fundTotals('f2', {
+        put_in: '23000.00',
+        spent: '15550.00',
+        refunded: '500.00',
+        moved: '-3000.00',
+      }),
+      fundTotals('f3', { put_in: '1000.00', moved: '3000.00' }),
+    ],
+  },
+};
+
+/**
+ * Group 23: New sofa, ৳600 of it given to Maruf for curtains, who was given
+ * ৳500 of the grocery fund too.
+ */
+const ANY_FUND = {
+  ...SOFA_PAGE,
+  funds: [
+    SHOPPER_FUNDS[0],
+    SOFA_PAGE.funds[1],
+    fund(SOFA, {
+      ...SOFA_PAGE.funds[2],
+      with_shoppers: [shopper(MARUF, '600.00', { given_for: 'Curtains' })],
+      with_shoppers_total: '600.00',
+    }),
+  ],
+};
+
+/**
+ * Phase 5, group 24: five funds the home made: one I (Rabbi) hold some of, one
+ * with Maruf, one two people hold, one with a long name given out, one empty.
+ */
+const MANY_FUNDS = {
+  ...SOFA_PAGE,
+  funds: [
+    ...SOFA_PAGE.funds,
+    fund(
+      { id: 'f4', kind: 'custom', name: 'Eid' },
+      { total: '1200.00', holders: [holder(MARUF, 'keeper', '1200.00')] },
+    ),
+    fund(
+      { id: 'f5', kind: 'custom', name: 'Fridge' },
+      {
+        total: '2500.50',
+        holders: [
+          holder(HIJAM, 'manager', '1500.50'),
+          holder(MARUF, 'keeper', '1000.00'),
+        ],
+      },
+    ),
+    fund(
+      { id: 'f6', kind: 'custom', name: 'Curtains for the big front room' },
+      {
+        total: '600.00',
+        with_shoppers: [shopper(MARUF, '600.00', { given_for: 'Curtains' })],
+        with_shoppers_total: '600.00',
+      },
+    ),
+    fund({ id: 'f7', kind: 'custom', name: 'Trip' }, {}),
+  ],
+};
 
 /** Money given to Maruf, and his own that Hijam recorded (group 15). */
 const ASKS_MARUF = [
@@ -1404,16 +1770,40 @@ const homeCards = (answer) =>
     ].map((path) => [path, answer]),
   );
 
-/** What each member can spend, from the sample funds (group 14). */
-function spendableBy([grocery, home]) {
+/** Who can pay, A to Z, and what each can spend, from the sample funds. */
+function spendableBy(funds) {
   const of = (people, id) =>
     people.find((each) => each.id === id)?.can_spend ?? '0.00';
-  return [RABBI, HIJAM, MARUF].map(([id]) => ({
-    member_id: id,
-    grocery_fund: of(grocery.holders, id),
-    given: of(grocery.with_shoppers, id),
-    home_fund: of(home.holders, id),
-  }));
+  const cashOf = (id) =>
+    funds
+      .map((each) => ({
+        fund_id: each.id,
+        held: of(each.holders, id),
+        given: of(each.with_shoppers, id),
+      }))
+      .filter(({ held, given }) => Number(held) || Number(given));
+  return {
+    funds: funds.map(({ id, kind, name }) => ({ id, kind, name })),
+    members: [HIJAM, MARUF, RABBI].map(([id, name]) => ({
+      id,
+      name,
+      cash: cashOf(id),
+    })),
+  };
+}
+
+/** What Add expense chooses from (Phase 5, group 18): names, never phones. */
+function choicesFrom(contacts, bills) {
+  const asPayee = ({ id, name, kind }) => ({ id, name, kind });
+  return {
+    payees: contacts.map(asPayee),
+    bills: bills.map(({ id, name, starting, paid_to }) => ({
+      id,
+      name,
+      starting,
+      paid_to: paid_to && !paid_to.left ? asPayee(paid_to) : null,
+    })),
+  };
 }
 
 /** A member's Home settings page. */
@@ -1427,7 +1817,463 @@ function asMember(name, path) {
  * as [selector, value]) first, if anything;
  * `widths` and `height` when not the usual ones.
  */
+/**
+ * Phase 5, group 4 (WebGiveMoney.html, WebPayBill.html, WebMemberHome.html):
+ * Rabbi holds the home fund; he gave Maruf ৳581 for October's service
+ * charge, due 5 Nov. The cook's ৳2,500 is due this month.
+ */
+const SERVICE_CHARGE = {
+  id: 'bl2',
+  name: 'Service charge',
+  month: '2026-10-01',
+  due_on: '2026-11-05',
+  note: null,
+};
+const BILL_FUNDS = [
+  SHOPPER_FUNDS[0],
+  fund(HOME_FUND, {
+    total: '5581.00',
+    holders: [holder(RABBI, 'owner', '5000.00')],
+    with_shoppers: [
+      shopper(MARUF, '581.00', {
+        bill: SERVICE_CHARGE,
+      }),
+    ],
+    with_shoppers_total: '581.00',
+  }),
+];
+const toPayLine = (billId, category, month, dueOn, amount) => ({
+  bill_id: billId,
+  name: category.name,
+  bill_category: {
+    id: category.id,
+    name: category.name,
+    bill_class: category.bill_class,
+    starting: category.starting,
+  },
+  month,
+  due_on: dueOn,
+  note: null,
+  paid_to: category.paid_to,
+  amount,
+  estimated: false,
+});
+const [COOK_CATEGORY] = API['bill-categories'];
+const SERVICE_CATEGORY = API['bill-categories'][6];
+const BILLS_TO_PAY = {
+  month: '2026-12-01',
+  months: ['2026-11-01', '2026-12-01'],
+  lines: [
+    toPayLine('bl1', COOK_CATEGORY, '2026-12-01', '2026-12-31', '2500.00'),
+  ],
+  earlier: [
+    {
+      month: '2026-10-01',
+      lines: [
+        toPayLine(
+          'bl2',
+          SERVICE_CATEGORY,
+          '2026-10-01',
+          '2026-11-05',
+          '581.00',
+        ),
+      ],
+    },
+  ],
+  total: '3081.00',
+  free_to_spend: '5500.00',
+  short_by: null,
+  can_pay: true,
+};
+
+/** Expenses reads what is still to pay (group 10); a member only looks. */
+API['bills/to-pay'] = BILLS_TO_PAY;
+MEMBER['bills/to-pay'] = { ...BILLS_TO_PAY, can_pay: false };
+
+/** A bill paid on Expenses: `category` as the API's bills list it. */
+const paidBill = (id, on, name, category, who, amount, changes = {}) =>
+  grocery(id, on, null, who, amount, 'confirmed', {
+    kind: 'bill',
+    bill: null,
+    bill_name: name,
+    bill_category: {
+      id: category.id,
+      name: category.name,
+      bill_class: category.bill_class,
+      starting: category.starting,
+    },
+    paid_to: null,
+    ...changes,
+  });
+
+/** December's groceries, bills and household things (group 10). */
+const [, ELECTRICITY, , HOUSEHOLD, INTERNET] = API['bill-categories'];
+const EXPENSES = {
+  ...API.entries,
+  entries: [
+    paidBill('x1', '2026-12-13', 'Electricity', ELECTRICITY, RABBI, '1840.00', {
+      pocket_part: '0.00',
+      shared_part: '1840.00',
+      shared_from: 'held',
+      fund: HOME_FUND,
+    }),
+    ...GROCERIES,
+    paidBill(
+      'x2',
+      '2026-12-04',
+      'LED bulbs, extension cord',
+      HOUSEHOLD,
+      MARUF,
+      '620.00',
+    ),
+    paidBill('x3', '2026-12-02', 'Internet', INTERNET, RABBI, '1050.00', {
+      note: 'New router',
+    }),
+    // Group 12: these two count nowhere, so their amounts are struck through.
+    grocery('x4', '2026-12-02', 'Rice', MARUF, '760.00', 'rejected', {
+      reject_reason: 'amount_mismatch',
+      reject_note: 'The receipt says 670.',
+    }),
+    grocery('x5', '2026-12-01', 'Soap', MARUF, '90.00', 'withdrawn'),
+  ],
+};
+/**
+ * Expenses with those rows, and what the server says was spent: the month's
+ * in the summary, a filter's with its rows (groups 14 and 18).
+ */
+const spending = (total, groceries, bills, changes = {}) => ({
+  entries: { ...EXPENSES, spent: { total, groceries, bills }, ...changes },
+  'entries/summary': {
+    ...API['entries/summary'],
+    spent: { total, groceries, bills },
+  },
+});
+const ALL_SPENDING = ['7090.00', '3580.00', '3510.00'];
+
+/** To pay with a worked-out bill, and less cash than the bills (group 10). */
+const TO_PAY_SHORT = {
+  ...BILLS_TO_PAY,
+  lines: [
+    ...BILLS_TO_PAY.lines,
+    {
+      ...toPayLine(
+        null,
+        API['bill-categories'][5],
+        '2026-12-01',
+        null,
+        '15645.00',
+      ),
+      estimated: true,
+    },
+  ],
+  total: '18726.00',
+  free_to_spend: '5500.00',
+  short_by: '13226.00',
+};
+/** Rabbi adds an expense: he holds ৳5,000 of the home fund. */
+const ADDS = {
+  ...spending(...ALL_SPENDING),
+  funds: BILL_FUNDS,
+  'bills/to-pay': TO_PAY_SHORT,
+};
+
+/** One part of an expense paid by several people (group 25). */
+const part = (id, who, amount, changes = {}) => ({
+  id,
+  member: { id: who[0], name: who[1] },
+  amount,
+  pocket_part: amount,
+  shared_from: null,
+  fund: null,
+  money_back: '0.00',
+  pending_correction: null,
+  ...changes,
+});
+const FISH_PARTS = [
+  part('p1', MARUF, '50.00'),
+  part('p2', MARUF, '50.00', FROM_THE_FUND('50.00')),
+  part('p3', HIJAM, '50.00'),
+];
+/** ৳150 of fish: Maruf's pocket and the grocery fund's cash, and Hijam's. */
+const fish = (status, changes = {}, parts = FISH_PARTS) =>
+  grocery('p1', '2026-12-13', 'Fish', MARUF, '50.00', status, {
+    bill_name: null,
+    split: { amount: '150.00', kept: '150.00', parts },
+    history: [
+      {
+        at: '2026-12-13T15:02:00Z',
+        by: 'Maruf',
+        action: 'edited',
+        changes: [
+          {
+            field: 'parts',
+            old: [
+              {
+                member: 'Maruf',
+                paid_from: 'pocket',
+                fund: null,
+                amount: '100.00',
+              },
+              {
+                member: 'Hijam Shusil',
+                paid_from: 'pocket',
+                fund: null,
+                amount: '50.00',
+              },
+            ],
+            new: [
+              {
+                member: 'Maruf',
+                paid_from: 'pocket',
+                fund: null,
+                amount: '50.00',
+              },
+              {
+                member: 'Maruf',
+                paid_from: 'held',
+                fund: GROCERY_FUND,
+                amount: '50.00',
+              },
+              {
+                member: 'Hijam Shusil',
+                paid_from: 'pocket',
+                fund: null,
+                amount: '50.00',
+              },
+            ],
+          },
+        ],
+        reason: null,
+        note: null,
+      },
+    ],
+    receipt_url: RECEIPT_PHOTO,
+    receipt_type: 'image/svg+xml',
+    ...changes,
+  });
+/** Confirmed, Hijam's part with some returned and a correction waiting. */
+const FISH_SINCE = fish('confirmed', {}, [
+  ...FISH_PARTS.slice(0, 2),
+  part('p3', HIJAM, '50.00', {
+    money_back: '10.00',
+    pending_correction: { id: 'c9', amount: '40.00' },
+  }),
+]);
+const SPLIT_ROW = {
+  ...spending(...ALL_SPENDING),
+  entries: {
+    ...EXPENSES,
+    entries: [FISH_SINCE, ...EXPENSES.entries.slice(0, 4)],
+  },
+};
+
 const PAGES = [
+  // Phase 5, group 25: an expense paid by several people.
+  {
+    name: 'split-row',
+    path: '/expenses',
+    loggedIn: true,
+    api: SPLIT_ROW,
+    click: '[data-test-show-parts]',
+  },
+  {
+    name: 'split-add',
+    path: '/expenses?add=groceries',
+    loggedIn: true,
+    height: 1100,
+    api: ADDS,
+    click: '[data-test-add-part]',
+    fill: ['[data-test-groceries-amount]', '150'],
+    then: '[data-test-add-part]',
+  },
+  {
+    name: 'split-entry',
+    path: '/expenses/entries/p1',
+    loggedIn: true,
+    api: {
+      'entries/p1': fish('waiting', {
+        can_confirm: true,
+        can_edit: true,
+        can_delete: true,
+      }),
+    },
+  },
+  {
+    name: 'split-edit',
+    path: '/expenses/entries/p1',
+    loggedIn: true,
+    height: 1200,
+    api: { 'entries/p1': fish('waiting', { can_edit: true }) },
+    click: '[data-test-edit-entry]',
+  },
+  {
+    name: 'split-part-edit',
+    path: '/expenses/entries/p1',
+    loggedIn: true,
+    api: {
+      'entries/p1': fish('confirmed', {
+        can_correct: true,
+        can_return: true,
+        can_delete: true,
+        spendable: { funds: STARTING_FUNDS, cash: [] },
+      }),
+    },
+    click: '[data-test-edit-entry]',
+  },
+  {
+    name: 'split-home',
+    path: '/',
+    loggedIn: true,
+    api: {
+      'entries/waiting': [fish('waiting', { can_confirm: true })],
+      'entries/updates': [
+        fish('confirmed', {
+          member: { id: 'm1', name: 'Rabbi Hasan' },
+          created_by: 'Maruf',
+          decided_by: 'Hijam Shusil',
+        }),
+      ],
+    },
+  },
+  // Phase 5, group 10: Expenses in one place, and its one form.
+  {
+    name: 'expenses-all',
+    path: '/expenses',
+    loggedIn: true,
+    api: spending(...ALL_SPENDING),
+  },
+  // Group 14: a month with more expenses than one page.
+  {
+    name: 'expenses-long',
+    path: '/expenses',
+    loggedIn: true,
+    api: spending(...ALL_SPENDING, { next_cursor: 'more' }),
+  },
+  // Group 13: the cards follow the filters.
+  {
+    name: 'expenses-of-maruf',
+    path: '/expenses',
+    loggedIn: true,
+    api: spending('1600.00', '980.00', '620.00'),
+    select: ['[data-test-filter-member]', 'm3'],
+  },
+  {
+    name: 'expenses-rejected',
+    path: '/expenses',
+    loggedIn: true,
+    api: spending('1100.00', '1100.00', '0.00'),
+    select: ['[data-test-filter-status]', 'rejected'],
+  },
+  {
+    name: 'expenses-to-pay',
+    path: '/expenses?tab=to-pay',
+    loggedIn: true,
+    api: ADDS,
+  },
+  asMember('expenses-to-pay', '/expenses?tab=to-pay'),
+  // Group 18: saved from a tab that doesn't list it.
+  {
+    name: 'expenses-saved',
+    path: '/expenses?tab=groceries&add=household',
+    loggedIn: true,
+    api: {
+      ...ADDS,
+      ...spending(...ALL_SPENDING),
+      files: { id: 'f9', url: '/api/v1/storage', fields: {} },
+      storage: null,
+      'entries/bills': EXPENSES.entries.find(({ id }) => id === 'x2'),
+    },
+    save: {
+      fields: [
+        ['[data-test-expense-note]', 'LED bulbs, extension cord'],
+        ['[data-test-expense-amount]', '620'],
+      ],
+      button: '[data-test-save-expense]',
+    },
+  },
+  {
+    name: 'expense-groceries',
+    path: '/expenses?add=groceries',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+  },
+  {
+    name: 'expense-items',
+    path: '/expenses?add=groceries',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+    click: '[data-test-add-line]',
+    fill: ['[data-test-line-price]', '1240'],
+  },
+  {
+    name: 'expense-bill',
+    path: '/expenses?add=bill',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+  },
+  {
+    name: 'expense-new-bill',
+    path: '/expenses?add=bill',
+    loggedIn: true,
+    height: 1100,
+    api: ADDS,
+    select: ['[data-test-expense-bill]', 'another'],
+    then: '[data-test-expense-save-bill]',
+  },
+  {
+    name: 'expense-bill-unpaid',
+    path: '/expenses?add=bill',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+    select: ['[data-test-expense-bill]', 'b2'],
+    then: '[data-test-expense-paid="no"]',
+  },
+  {
+    name: 'expense-mark-paid',
+    path: '/expenses?tab=to-pay&add=bill&bill=bl1',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+    select: ['[data-test-expense-paid-from]', 'f2'],
+  },
+  {
+    name: 'expense-mark-estimated',
+    path: '/expenses?tab=to-pay&add=bill&bill=b6.2026-12-01',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+  },
+  {
+    ...asMember('expense-household', '/expenses?add=household'),
+    height: 1000,
+  },
+  // Phase 5, group 16: Paid to on every expense, and someone new.
+  {
+    name: 'expense-someone-new',
+    path: '/expenses?add=groceries',
+    loggedIn: true,
+    height: 1100,
+    api: ADDS,
+    select: ['[data-test-expense-paid-to]', 'new'],
+  },
+  // Phase 5, group 15: Something else, saved to our bills by the owner.
+  {
+    name: 'expense-other',
+    path: '/expenses?add=other',
+    loggedIn: true,
+    height: 1000,
+    api: ADDS,
+    fill: ['[data-test-expense-bill-name]', 'Eid party'],
+    then: '[data-test-expense-save-bill]',
+  },
+  {
+    ...asMember('expense-other', '/expenses?add=other'),
+    height: 1000,
+  },
   // Phase 4, group 2: Expenses' groceries, the reject dialog, and Meals'
   // cost per meal once groceries are confirmed.
   { name: 'expenses', path: '/expenses', loggedIn: true, height: 1000 },
@@ -1439,38 +2285,50 @@ const PAGES = [
   },
   { ...asMember('expenses', '/expenses'), height: 1000 },
   // Phase 4, group 3: who keeps each fund.
-  { name: 'funds', path: '/settings/funds', loggedIn: true },
-  asMember('funds', '/settings/funds'),
-  // Phase 4, group 4: the Grocery fund tab, and Add groceries paid from the
-  // fund and the pocket (a member's Home shows the "you hold" card).
+  { name: 'keepers', path: '/settings/funds', loggedIn: true },
+  asMember('keepers', '/settings/funds'),
+  // Phase 5, group 11: Funds, and Move money's Put money in; the grocery
+  // fund says what it is for, and Something else asks for the words.
+  { name: 'funds', path: '/funds', loggedIn: true, api: FUNDS_PAGE },
+  { ...asMember('funds', '/funds'), height: 1300 },
+  // Phase 5, group 17: a month with more moves than one page.
   {
-    name: 'expenses-funds',
-    path: '/expenses/funds',
+    name: 'funds-long',
+    path: '/funds',
     loggedIn: true,
-    height: 1300,
-  },
-  { ...asMember('expenses-funds', '/expenses/funds'), height: 1300 },
-  // Group 12: Put money in asks whose money it is, me first.
-  {
-    ...asMember('expenses-put-money-in', '/expenses/funds'),
-    click: '[data-test-put-money-in]',
+    api: {
+      ...FUNDS_PAGE,
+      'entries/moves': { ...FUNDS_PAGE['entries/moves'], next_cursor: 'more' },
+    },
   },
   {
-    ...asMember('expenses-fund-pocket', '/expenses'),
+    name: 'funds-put',
+    path: '/funds?move=put',
+    loggedIn: true,
+    api: FUNDS_PAGE,
+  },
+  asMember('funds-put', '/funds?move=put&fund=grocery'),
+  {
+    ...asMember('funds-put-other', '/funds?move=put&fund=home'),
+    click: '[data-test-payment-purpose="other"]',
+  },
+  // Phase 4, group 4: Add groceries paid from the fund and the pocket.
+  {
+    ...asMember('expense-fund-part', '/expenses?add=groceries'),
     height: 1000,
-    select: ['[data-test-groceries-paid-from]', 'grocery_fund+pocket'],
+    select: ['[data-test-groceries-paid-from]', 'f1'],
   },
-  // Phase 4, group 5: money given for groceries, on the Grocery fund tab,
-  // Give money and Home, for the keeper who gave it and the shopper.
+  // Phase 4, group 5: money given for groceries, on Funds, Give money and
+  // Home, for the keeper who gave it and the shopper.
   {
-    name: 'expenses-funds-given',
-    path: '/expenses/funds',
+    name: 'funds-given',
+    path: '/funds',
     loggedIn: true,
     height: 1400,
     api: { funds: GIVEN_FUNDS },
   },
   {
-    ...asMember('give', '/expenses/give'),
+    ...asMember('funds-give', '/funds?move=give'),
     api: { ...MEMBER, funds: GIVEN_FUNDS },
   },
   {
@@ -1484,36 +2342,172 @@ const PAGES = [
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
   },
   {
-    ...asMember('hand-back', '/'),
+    ...asMember('funds-hand-back', '/funds?move=hand&fund=grocery-given'),
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
-    click: '[data-test-hand-back]',
+  },
+  // Phase 5, group 4: money given for a bill, on Give money, Add expense
+  // and Maruf's Home.
+  {
+    name: 'funds-give-bill',
+    path: '/funds?move=give&bill=bl1',
+    loggedIn: true,
+    height: 1100,
+    api: { funds: BILL_FUNDS, 'bills/to-pay': BILLS_TO_PAY },
   },
   {
-    ...asMember('expenses-funds-shopper', '/expenses/funds'),
+    name: 'funds-give-new-bill',
+    path: '/funds?move=give&bill=bl1',
+    loggedIn: true,
+    height: 1100,
+    api: { funds: BILL_FUNDS, 'bills/to-pay': BILLS_TO_PAY },
+    select: ['[data-test-give-bill]', 'another'],
+    then: '[data-test-expense-save-bill]',
+  },
+  {
+    ...asMember(
+      'expense-pay-given',
+      '/expenses?add=bill&bill=bl2&from=home-given',
+    ),
+    height: 1000,
+    api: { ...MEMBER, funds: BILL_FUNDS },
+  },
+  {
+    ...asMember('home-given-bill', '/'),
+    height: 1200,
+    api: { ...MEMBER, 'entries/waiting': [], funds: BILL_FUNDS },
+  },
+  {
+    ...asMember('funds-shopper', '/funds'),
     height: 1300,
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
   },
   {
-    ...asMember('expenses-given-pocket', '/expenses'),
+    ...asMember('expense-given-part', '/expenses?add=groceries'),
     height: 1000,
     api: { ...MEMBER, 'entries/waiting': [], funds: SHOPPER_FUNDS },
-    select: ['[data-test-groceries-paid-from]', 'given+pocket'],
+    select: ['[data-test-groceries-paid-from]', 'f1-given'],
   },
   // Phase 4, group 6: Hand over cash, for a keeper and for the owner
   // moving cash between the funds; Home's home fund card and stat cards; a
-  // handover on the Grocery fund tab; and removing someone who still holds.
+  // handover on Funds; and removing someone who still holds.
   {
-    ...asMember('handover', '/expenses/handover?fund=home'),
+    ...asMember('funds-hand', '/funds?move=hand&fund=home'),
     api: { ...MEMBER, funds: HANDOVER_FUNDS },
-    click: '[data-test-handover-to="m1"]',
-    fill: ['[data-test-handover-amount]', '1000'],
+    fill: ['[data-test-hand-amount]', '1000'],
+    select: ['[data-test-hand-to]', 'm1'],
   },
   {
-    name: 'handover-move',
-    path: '/expenses/handover',
+    name: 'funds-hand-move',
+    path: '/funds?move=hand',
     loggedIn: true,
     api: { funds: HANDOVER_FUNDS },
-    click: '[data-test-handover-where="other"]',
+    click: '[data-test-hand-where="f1"]',
+  },
+  // Phase 5, group 21: a fund the home made, on Funds, Put money in, Hand
+  // over cash and Fund keepers, with its Rename and Close popups.
+  { name: 'new-fund', path: '/funds', loggedIn: true, api: SOFA_PAGE },
+  {
+    ...asMember('new-fund', '/funds?move=put'),
+    api: { ...MEMBER, ...SOFA_PAGE },
+  },
+  {
+    name: 'new-fund-put',
+    path: '/funds?move=put',
+    loggedIn: true,
+    api: SOFA_PAGE,
+    click: '[data-test-put-in-fund="new"]',
+    fill: ['[data-test-new-fund-name]', 'Trip to Sylhet'],
+  },
+  {
+    name: 'new-fund-hand',
+    path: '/funds?move=hand&fund=home',
+    loggedIn: true,
+    api: SOFA_PAGE,
+    click: '[data-test-hand-where="new"]',
+    fill: ['[data-test-new-fund-name]', 'Trip to Sylhet'],
+  },
+  {
+    name: 'new-fund-keepers',
+    path: '/settings/funds',
+    loggedIn: true,
+    api: SOFA_PAGE,
+  },
+  {
+    ...asMember('new-fund-keepers', '/settings/funds'),
+    api: { ...MEMBER, ...SOFA_PAGE },
+  },
+  {
+    name: 'new-fund-rename',
+    path: '/settings/funds',
+    loggedIn: true,
+    api: SOFA_PAGE,
+    click: '[data-test-rename-fund]',
+  },
+  {
+    name: 'new-fund-close',
+    path: '/settings/funds',
+    loggedIn: true,
+    api: SOFA_PAGE,
+    click: '[data-test-close-fund]',
+  },
+  // Phase 5, group 24: many funds, a line each, and one open.
+  { name: 'many-funds', path: '/funds', loggedIn: true, api: MANY_FUNDS },
+  {
+    name: 'many-funds-open',
+    path: '/funds',
+    loggedIn: true,
+    api: MANY_FUNDS,
+    click: '[data-test-fund-card="f3"] summary',
+  },
+  // Phase 5, group 23: money from any fund, on Give money, Home, Add expense
+  // and the page of an entry a closed fund paid.
+  {
+    name: 'any-fund-give',
+    path: '/funds?move=give',
+    loggedIn: true,
+    height: 1000,
+    api: ANY_FUND,
+  },
+  {
+    name: 'any-fund-give-other',
+    path: '/funds?move=give',
+    loggedIn: true,
+    height: 1000,
+    api: ANY_FUND,
+    click: '[data-test-give-for="other"]',
+  },
+  {
+    ...asMember('any-fund-home', '/'),
+    height: 1300,
+    api: { ...MEMBER, 'entries/waiting': [], ...ANY_FUND },
+  },
+  {
+    ...asMember(
+      'any-fund-pay',
+      '/expenses?add=bill&name=Curtains&from=f3-given',
+    ),
+    height: 1100,
+    api: { ...MEMBER, ...ANY_FUND },
+  },
+  {
+    name: 'any-fund-closed',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: {
+      'entries/e1': {
+        ...ENTRY_PAGE,
+        status: 'confirmed',
+        pocket_part: '0.00',
+        shared_part: '1240.00',
+        shared_from: 'held',
+        fund: SOFA,
+        can_withdraw: false,
+        can_edit: false,
+        can_delete: false,
+        spendable: null,
+        cant_change: "New sofa is closed, so what it paid for can't change.",
+      },
+    },
   },
   {
     ...asMember('home-handing', '/'),
@@ -1521,16 +2515,16 @@ const PAGES = [
     api: { ...MEMBER, funds: HANDING_FUNDS },
   },
   {
-    name: 'expenses-funds-handing',
-    path: '/expenses/funds',
+    name: 'funds-handing',
+    path: '/funds',
     loggedIn: true,
     height: 1400,
     api: { funds: HANDING_FUNDS },
   },
-  // Phase 4, group 15: whose turn it is on the Funds tab, and what a member
+  // Phase 4, group 15: whose turn it is on Funds, and what a member
   // is asked to confirm on Home.
   {
-    ...asMember('expenses-funds-waiting', '/expenses/funds'),
+    ...asMember('funds-waiting', '/funds'),
     height: 1400,
     api: { ...MEMBER, funds: WAITING_FUNDS },
   },
@@ -1552,7 +2546,7 @@ const PAGES = [
     click: '[data-test-deactivate="Maruf"]',
   },
   {
-    name: 'funds-holds',
+    name: 'keepers-holds',
     path: '/settings/funds',
     loggedIn: true,
     api: { funds: HANDOVER_FUNDS, members: MARUF_HOLDS },
@@ -1592,6 +2586,150 @@ const PAGES = [
     path: '/expenses/entries/e1',
     loggedIn: true,
     click: '[data-test-delete-entry]',
+  },
+  // Phase 5, group 5: a rejected entry has Fix and send again for its
+  // sender, opening its form with a new receipt required.
+  ...['entry-rejected', 'entry-fix'].map((name) => ({
+    name,
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    ...(name === 'entry-fix' ? { click: '[data-test-fix-entry]' } : {}),
+    api: { 'entries/e1': REJECTED_ENTRY },
+  })),
+  // Phase 5, group 6: an entry with a return, its Return or exchange
+  // (WebReturn.html) with something taken instead, and the return's page.
+  {
+    name: 'entry-returns',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: { 'entries/e1': RETURNED_ENTRY },
+  },
+  {
+    name: 'return-page',
+    path: '/expenses/entries/e1/return',
+    loggedIn: true,
+    click: '[data-test-return-took]',
+    api: { 'entries/e1': RETURNED_ENTRY },
+  },
+  {
+    name: 'entry-return',
+    path: '/expenses/entries/r1',
+    loggedIn: true,
+    api: { 'entries/r1': A_RETURN },
+  },
+  // Phase 5, group 7: a member's Send correction, its correction pending
+  // on the entry and in Expenses, the correction's own page, the replaced
+  // version, and the owner's Edit of a payment and a bill paid.
+  ...['entry-confirmed', 'entry-correct'].map((name) => ({
+    ...asMember(name, '/expenses/entries/e1'),
+    ...(name === 'entry-correct' ? { click: '[data-test-correct-entry]' } : {}),
+    api: { ...MEMBER, 'entries/e1': CORRECTABLE },
+  })),
+  {
+    ...asMember('entry-correction-pending', '/expenses/entries/e1'),
+    api: { ...MEMBER, 'entries/e1': CORRECTED },
+  },
+  {
+    name: 'expenses-correction-pending',
+    path: '/expenses',
+    loggedIn: true,
+    height: 1000,
+    api: {
+      entries: { ...API.entries, entries: [CORRECTED, ...GROCERIES.slice(1)] },
+    },
+  },
+  {
+    name: 'entry-correction',
+    path: '/expenses/entries/k1',
+    loggedIn: true,
+    api: { 'entries/k1': CORRECTION },
+  },
+  {
+    name: 'entry-replaced',
+    path: '/expenses/entries/e1',
+    loggedIn: true,
+    api: {
+      'entries/e1': { ...CORRECTED, status: 'replaced', replaced_by: 'k1' },
+    },
+  },
+  {
+    name: 'home-correction',
+    path: '/',
+    loggedIn: true,
+    api: { 'entries/waiting': [CORRECTION] },
+  },
+  {
+    ...asMember('home-corrected', '/'),
+    api: {
+      ...MEMBER,
+      'entries/updates': [
+        {
+          ...CORRECTION,
+          amount: '680.00',
+          previous_amount: '860.00',
+          status: 'confirmed',
+          created_by: 'Rabbi Hasan',
+        },
+      ],
+    },
+  },
+  {
+    name: 'entry-correct-payment',
+    path: '/expenses/entries/p1',
+    loggedIn: true,
+    click: '[data-test-edit-entry]',
+    api: { 'entries/p1': CORRECTABLE_PAYMENT },
+  },
+  {
+    name: 'entry-correct-bill',
+    path: '/expenses/entries/b1',
+    loggedIn: true,
+    click: '[data-test-edit-entry]',
+    api: { 'entries/b1': CORRECTABLE_BILL },
+  },
+  // Phase 5, group 8: Refund a member, over Funds' list with a refund
+  // waiting and one not received, and on the member's Home.
+  {
+    name: 'funds-refund',
+    path: '/funds?move=refund',
+    loggedIn: true,
+    api: {
+      funds: FUNDS_PAGE.funds,
+      entries: {
+        ...API.entries,
+        entries: [
+          REFUND,
+          CORRECTABLE_PAYMENT,
+          {
+            ...REFUND,
+            id: 'x2',
+            status: 'rejected',
+            waiting_for: null,
+            reject_reason: 'not_received',
+            can_withdraw: false,
+          },
+        ],
+      },
+    },
+  },
+  {
+    ...asMember('home-refund', '/'),
+    api: {
+      ...MEMBER,
+      'entries/waiting': [
+        { ...REFUND, can_confirm: true, can_withdraw: false },
+      ],
+    },
+  },
+  {
+    ...asMember('home-refund-not-received', '/'),
+    click: '[data-test-reject-entry="x1"]',
+    api: {
+      ...MEMBER,
+      'entries/waiting': [
+        { ...REFUND, can_confirm: true, can_withdraw: false },
+      ],
+    },
   },
   // Group 11: a PDF receipt shows as a tile.
   {
@@ -1634,13 +2772,13 @@ const PAGES = [
       },
     },
   },
-  // Phase 4, group 10: Home's Quick actions → Add groceries, and a
+  // Phase 4, group 10: Home's Quick actions → Add expense, and a
   // member's Your entries.
   {
     name: 'home-quick-add',
     path: '/',
     loggedIn: true,
-    click: '[data-test-quick-add-groceries]',
+    click: '[data-test-quick-add-expense]',
   },
   {
     name: 'member-home-updates',
@@ -2236,10 +3374,17 @@ function json(status, body) {
  */
 async function answerApi(page, loggedIn, overrides = {}) {
   const answers = { ...API, ...overrides };
+  const toPay = answers['bills/to-pay'];
+  const lines = [toPay, ...toPay.earlier].flatMap((each) => each.lines);
+  const to_pay = { total: toPay.total, count: lines.length };
+  answers['entries/summary'] = { ...answers['entries/summary'], to_pay };
   if (Array.isArray(answers.funds)) {
-    const spendable_by = spendableBy(answers.funds);
-    answers.entries = { ...answers.entries, spendable_by };
+    answers['entries/spendable'] = spendableBy(answers.funds);
   }
+  answers['entries/choices'] = choicesFrom(
+    answers.contacts,
+    answers['bill-categories'],
+  );
   await page.route('**/api/v1/**', (route) => {
     const url = new URL(route.request().url());
     const past = url.searchParams.get('status') === 'past' ? '?past' : '';
@@ -2284,6 +3429,15 @@ async function waitForServer() {
   throw new Error(`The web app did not start on ${BASE}`);
 }
 
+/**
+ * Wait for what a click opens: the network can be idle since before it, so
+ * give the page a moment to draw or to ask for something.
+ */
+async function settle(page) {
+  await page.waitForTimeout(100);
+  await page.waitForLoadState('networkidle');
+}
+
 async function main() {
   await mkdir(OUT, { recursive: true });
   const server = spawn(
@@ -2299,7 +3453,7 @@ async function main() {
     await waitForServer();
     for (const one of PAGES.filter(({ name }) => name.includes(ONLY))) {
       const { name, path, loggedIn, click, fill, then, api } = one;
-      const { pass, upload, select } = one;
+      const { pass, upload, select, save } = one;
       const { widths = WIDTHS, height = 900, fullPage = true } = one;
       for (const width of widths) {
         const page = await browser.newPage({ viewport: { width, height } });
@@ -2313,14 +3467,14 @@ async function main() {
         if (held) await page.waitForSelector('[data-test-loading]');
         if (click) {
           await page.click(click);
-          await page.waitForLoadState('networkidle');
+          await settle(page);
         }
         if (fill) await page.fill(...fill);
         if (select) await page.selectOption(...select);
         // A click after the fill, e.g. Send code once the phone is typed.
         if (then) {
           await page.click(then);
-          await page.waitForLoadState('networkidle');
+          await settle(page);
         }
         if (upload) {
           const [input, name] = upload;
@@ -2330,6 +3484,18 @@ async function main() {
             buffer: Buffer.from('%'),
           });
           await page.waitForSelector('[data-test-pending-document]');
+        }
+        // A form filled in, with a receipt, and saved.
+        if (save) {
+          for (const field of save.fields) await page.fill(...field);
+          await page.setInputFiles('[data-test-receipt] input', {
+            name: 'receipt.png',
+            mimeType: 'image/png',
+            buffer: Buffer.from('%'),
+          });
+          await page.waitForLoadState('networkidle');
+          await page.click(save.button);
+          await page.waitForSelector('[data-test-saved]');
         }
         if (pass) await page.clock.fastForward(pass);
         const file = `${OUT}/${name}-${width}.png`;

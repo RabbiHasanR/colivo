@@ -1,69 +1,40 @@
-import Component from '@glimmer/component';
-import { tracked } from '@glimmer/tracking';
-import { action } from '@ember/object';
-import { on } from '@ember/modifier';
-import { service } from '@ember/service';
-import type EntriesService from '../../services/entries';
-import type { EntriesMonth } from '../../services/entries';
-import type MembersService from '../../services/members';
-import type SessionService from '../../services/session';
-import AddGroceries from '../expenses/add-groceries';
+import type { TOC } from '@ember/component/template-only';
+import { hash } from '@ember/helper';
+import { LinkTo } from '@ember/routing';
 import Card from '../ui/card';
-import FormDialog from '../ui/form-dialog';
+
+const ACTION =
+  'inline-flex min-h-11 items-center justify-center rounded-field bg-primary-tint px-2 text-[13px] font-semibold text-primary';
 
 /**
- * Home's Quick actions (colivo-design/web/WebManagerHome.html): only Add
- * groceries in Phase 4, opening the Expenses form in a dialog (B43).
+ * Home's Quick actions (colivo-design/web/WebManagerHome.html), the same for
+ * everyone (Phase 5, B72): Add expense and Move money open their forms, on
+ * Expenses (B54) and Funds (B64), and To pay lists the bills (B60).
  */
-export default class QuickActions extends Component {
-  @service declare entries: EntriesService;
-  @service declare members: MembersService;
-  @service declare session: SessionService;
+const QuickActions: TOC<Record<string, never>> = <template>
+  <Card aria-label="Quick actions" data-test-quick-actions>
+    <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">Quick actions</h2>
+    <div class="grid grid-cols-2 gap-2 px-4 pb-4">
+      <LinkTo
+        @route="authenticated.expenses.index"
+        @query={{hash add="groceries" month=null}}
+        class={{ACTION}}
+        data-test-quick-add-expense
+      >Add expense</LinkTo>
+      <LinkTo
+        @route="authenticated.funds"
+        @query={{hash move="put" month=null}}
+        class={{ACTION}}
+        data-test-quick-move-money
+      >Move money</LinkTo>
+      <LinkTo
+        @route="authenticated.expenses.index"
+        @query={{hash tab="to-pay" month=null}}
+        class={{ACTION}}
+        data-test-quick-to-pay
+      >To pay</LinkTo>
+    </div>
+  </Card>
+</template>;
 
-  @tracked adding = false;
-
-  /** Bought by's choices: read on opening, for the owner and managers (B2). */
-  @tracked buyers: Array<{ id: string; name: string }> = [];
-
-  /** What each member can spend, for Paid from: read on opening (B60). */
-  @tracked spendableBy: EntriesMonth['spendable_by'] = [];
-
-  @action async open(): Promise<void> {
-    [this.spendableBy, this.buyers] = await Promise.all([
-      this.entries.spendableBy(),
-      this.session.isOwnerOrManager ? this.members.current() : [],
-    ]);
-    this.adding = true;
-  }
-
-  @action close(): void {
-    this.adding = false;
-  }
-
-  <template>
-    <Card aria-label="Quick actions" data-test-quick-actions>
-      <h2 class="px-4 pt-3.5 pb-1.5 text-base font-semibold">Quick actions</h2>
-      <div class="grid grid-cols-2 gap-2 px-4 pb-4">
-        <button
-          type="button"
-          class="min-h-11 rounded-field bg-primary-tint px-2 text-[13px] font-semibold text-primary"
-          data-test-quick-add-groceries
-          {{on "click" this.open}}
-        >Add groceries</button>
-      </div>
-    </Card>
-    {{#if this.adding}}
-      <FormDialog
-        @title="Add groceries"
-        @onClose={{this.close}}
-        data-test-add-groceries-dialog
-      >
-        <AddGroceries
-          @members={{this.buyers}}
-          @spendableBy={{this.spendableBy}}
-          @onSaved={{this.close}}
-        />
-      </FormDialog>
-    {{/if}}
-  </template>
-}
+export default QuickActions;

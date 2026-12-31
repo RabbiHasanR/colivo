@@ -327,9 +327,27 @@ After this phase, groceries are recorded with who paid and from where.
 - Each page of Expenses asks only for what it shows; Give money has a
   "‹ Funds" link; logging out asks nothing more.
 
-## Phase 5 — Bills, payments and confirmation ⏳ Not started
+## Phase 5 — Bills, payments and confirmation ✅ Complete
 
 `[backend] [web]`
+
+_As built (22–31 Dec 2026, `specs/2026-12-22-bills-and-payments/`): money is
+entered in two places with one form each. **Expenses** has what left the
+home, groceries, bills and household things, and what is still to pay,
+earlier months and estimates included, against the home fund's cash.
+**Funds** has what is still in someone's hands: money put in, given, handed
+over and refunded. The owner or a manager records a payment for anyone;
+whoever got the money confirms it. A bill or a purpose that isn't in the
+list is typed in, and the owner or a manager can save a new bill in the same
+save. Rejected entries are fixed and sent again, groceries are recorded for
+another member, purchases are returned or exchanged, and confirmed entries
+are corrected with every version kept. A refund counts once the member
+confirms it. Rabbi's I paid matches October 2026 to the paisa. The user's
+manual checks added the rest: the owner and managers make their own funds, and
+any fund gives, pays and refunds; one expense can be paid by several people;
+every expense can name whom it was paid to; long months come in pages; and a
+save is one request with no list read after it. Deposits wait for Phase 7,
+balances and month close for Phase 6._
 
 After this phase, every money movement is reported with proof and confirmed.
 
@@ -365,6 +383,23 @@ After this phase, every money movement is reported with proof and confirmed.
   at Phase 4's 20 Dec 2026 check; changes FR-75's "groceries they bought").
 - A **refund** to a member counts only after the member confirms receipt;
   "Not received" sends it back.
+
+### Expenses and Funds (added 24 Dec 2026)
+
+- **Expenses**: money that left the home. One list and one **Add expense**
+  form for groceries, bills and household things, with unpaid bills on **To
+  pay**.
+- **Funds**: money still in someone's hands. One list and one **Move money**
+  form to put money in, give it, hand it over or refund a member.
+- A bill that isn't in our bills is paid by name and, if wanted, saved to them
+  in the same save.
+- Replaces I paid, Bills to pay, Record a payment, Give money and Hand over
+  cash. Phase 10's mobile screens follow the same two places.
+- The owner and managers make **their own funds** ("New sofa"), and money is given
+  and spent **from any fund**, for groceries, a bill or anything else (added
+  30 Dec 2026).
+- **An expense paid by several people** or from several places is added once, with
+  one receipt and one confirmation (added 31 Dec 2026).
 
 ## Phase 6 — Statement and month close ⏳ Not started
 
@@ -527,8 +562,7 @@ split methods other than meal-based groceries (flatshare, bills-only, paying
 guest), payment gateway integration, transferring ownership, notification
 settings.
 
-Next version (after the MVP): **custom funds** (repair, festival). Chosen
-members pay in, either a set amount split equally or open contributions;
-spent like the home fund; kept off the monthly bill; carried over at close.
-The agreed shape is in `colivo-design/requirements.md → Phase 4`; the
-`fund.kind` column is already planned so nothing blocks it.
+Next version (after the MVP): **collecting for a custom fund** (repair,
+festival): chosen members pay in a set amount split equally. The funds
+themselves moved to Phase 5, group 21 (30 Dec 2026), where money put in counts
+as the home fund's does.

@@ -28,6 +28,8 @@ class ChangeEntity(StrEnum):
     ABSENCE = "absence"
     ENTRY = "entry"
     FUND_KEEPER = "fund_keeper"
+    BILL = "bill"
+    FUND = "fund"
 
 
 class ChangeAction(StrEnum):

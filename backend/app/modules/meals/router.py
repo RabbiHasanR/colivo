@@ -9,7 +9,7 @@ from app.core.clock import ClockDep
 from app.core.database import SessionDep
 from app.core.router import CoreRouter
 from app.core.utils import set_response_message
-from app.modules.homes.dates import home_today, month_start
+from app.modules.homes.dates import month_or_this
 from app.modules.meals import away, defaults, eating, requests, service
 from app.modules.meals.constants import NOT_YOUR_AWAY, NOT_YOUR_MEALS
 from app.modules.meals.schemas import (
@@ -84,7 +84,7 @@ def meal_month(
 ) -> MealMonthOut:
     """The meal grid for a month, by its 1st; this month when none (B12)."""
     now = clock()
-    chosen = month or month_start(home_today(session, membership.home_id, now))
+    chosen = month_or_this(session, membership.home_id, month, now)
     set_response_message(request, "Meals")
     response.status_code = 200
     return service.meal_month(session, membership, chosen, now)

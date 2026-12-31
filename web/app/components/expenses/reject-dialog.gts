@@ -5,12 +5,14 @@ import { fn } from '@ember/helper';
 import { on } from '@ember/modifier';
 import { service } from '@ember/service';
 import type EntriesService from '../../services/entries';
-import type { Entry, RejectReason } from '../../services/entries';
+import type { EntryRow, RejectReason } from '../../services/entries';
 import {
   REJECT_REASONS,
   firstRejectReason,
   waitingText,
 } from '../../utils/entries';
+import { formatTaka } from '../../utils/money';
+import { firstName } from '../../utils/names';
 import { refusalFrom, type Refusal } from '../../utils/refusal';
 import { eq } from '../../utils/template';
 import Button from '../ui/button';
@@ -33,7 +35,7 @@ const reasonClasses = (chosen: boolean): string =>
 
 interface RejectDialogSignature {
   Args: {
-    entry: Entry;
+    entry: EntryRow;
     onClose: () => void;
   };
 }
@@ -54,6 +56,19 @@ export default class RejectDialog extends Component<RejectDialogSignature> {
   /** Who recorded it, and so hears why it was rejected. */
   get sender(): string {
     return this.args.entry.created_by;
+  }
+
+  /** What is rejected: Needs you's words, but a refund's are a question. */
+  get what(): string {
+    const { entry } = this.args;
+    return entry.kind === 'refund'
+      ? `a refund of ${formatTaka(entry.amount)} from ${firstName(entry.created_by)}`
+      : waitingText(entry);
+  }
+
+  /** Groceries, a payment in or a bill paid can be fixed and sent again (B30). */
+  get canFix(): boolean {
+    return ['grocery', 'fund_in', 'bill'].includes(this.args.entry.kind);
   }
 
   @action choose(reason: RejectReason): void {
@@ -89,7 +104,8 @@ export default class RejectDialog extends Component<RejectDialogSignature> {
     >
       <form {{on "submit" this.send}}>
         <Stack>
-          <p class="text-sm text-muted">Rejecting {{waitingText @entry}}</p>
+          <p class="text-sm text-muted" data-test-rejecting>Rejecting
+            {{this.what}}</p>
           <div class="flex flex-wrap gap-2" role="radiogroup">
             {{#each this.reasons as |reason|}}
               <label
@@ -120,7 +136,11 @@ export default class RejectDialog extends Component<RejectDialogSignature> {
           <p class="text-[13px] text-muted" data-test-reject-line>Nothing is
             counted.
             {{this.sender}}
-            sees your reason on the entry.</p>
+            {{if
+              this.canFix
+              "sees your reason and can fix it and send it again."
+              "sees your reason on the entry."
+            }}</p>
           {{#if this.refusal.message}}
             <FormError>{{this.refusal.message}}</FormError>
           {{/if}}

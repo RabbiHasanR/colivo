@@ -22,6 +22,8 @@ import { roomsApi } from 'colivo-web/tests/helpers/rooms';
 import {
   ENTRY_ID,
   entry,
+  spendableApi,
+  spends,
   waitingEntriesApi,
 } from 'colivo-web/tests/helpers/entries';
 import {
@@ -39,7 +41,7 @@ import {
   homeFund,
   keeper,
 } from 'colivo-web/tests/helpers/funds';
-import { owner, publicMembersApi } from 'colivo-web/tests/helpers/members';
+import { owner } from 'colivo-web/tests/helpers/members';
 
 module('Acceptance | choose a home', function (hooks) {
   setupApplicationTest(hooks);
@@ -254,11 +256,11 @@ module('Acceptance | choose a home', function (hooks) {
   test("choosing a home where he holds the grocery fund lists that home's members in Whose money", async function (assert) {
     // GIVEN Rabbi is a member of Green House, where he holds ৳140 of the
     //       grocery fund and Maruf lives too, and owns Our Flat
-    // WHEN  he chooses Green House, presses + Money put in and says he got it
-    // THEN  Whose money lists him first, then Maruf
+    // WHEN  he chooses Green House and presses + Money put in
+    // THEN  Whose money is it? lists his first, then Maruf's
     worker.use(
       ...homesApi(undefined, { loggedIn: true }),
-      publicMembersApi([owner, MARUF]),
+      spendableApi([spends(owner), spends(MARUF)]),
       ...fundsApi([
         groceryFund({
           keepers: [keeper(owner)],
@@ -271,13 +273,12 @@ module('Acceptance | choose a home', function (hooks) {
     await click('[data-test-home-choice="Green House"]');
 
     await click('[data-test-money-put-in]');
-    await click(`[data-test-who-got-it="${owner.id}"]`);
 
     assert.deepEqual(
       findAll('[data-test-whose-money] option').map((each) =>
         each.textContent?.trim(),
       ),
-      ['Rabbi Hasan', 'Maruf'],
+      ['Mine', 'Maruf'],
     );
   });
 });

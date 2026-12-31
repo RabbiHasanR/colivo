@@ -178,6 +178,26 @@ export default class Store extends BaseStore {
     this.cache.patch({ op: 'add', record: key, field: 'data', value, index });
   }
 
+  /**
+   * A record as a save answered it: the cached one takes it, and one that is
+   * new goes last in `list`, if that list was read (Phase 5, B127).
+   */
+  updateOrAddToList(
+    list: CachedRead,
+    type: string,
+    { id, ...attributes }: { id: string },
+  ): void {
+    const record = this.recordKey(type, id);
+    if (this.cache.peek(record)) {
+      this.updateIfRead(type, id, attributes);
+      return;
+    }
+    if (!this.cacheKeyManager.peekRequestKey(list)) return;
+    const value = { type, id, attributes };
+    this.cache.patch({ op: 'add', record, value });
+    this.addToList(list, type, id);
+  }
+
   /** Take a record out of a cached list, if that list was read (B72). */
   removeFromList(list: CachedRead, type: string, id: string): void {
     const key = this.cacheKeyManager.peekRequestKey(list);

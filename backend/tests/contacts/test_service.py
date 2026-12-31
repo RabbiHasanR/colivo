@@ -6,6 +6,7 @@ from sqlmodel import Session, col, select
 from starlette.exceptions import HTTPException
 
 from app.modules.accounts.models import Membership, Role
+from app.modules.bills.models import BillCategory, BillClass
 from app.modules.contacts import service
 from app.modules.contacts.models import (
     Contact,
@@ -16,6 +17,7 @@ from app.modules.contacts.models import (
 from app.modules.contacts.schemas import (
     ContactEndIn,
     ContactIn,
+    ContactOut,
     ContactPatch,
     ContactStatus,
     LandlordIn,
@@ -26,7 +28,7 @@ from app.modules.history.models import ChangeAction, ChangeEntity, ChangeLog
 from app.modules.homes import service as homes_service
 from app.modules.homes.schemas import HomeDetailsPatch
 from tests.accounts.test_api import member_of_old_fort
-from tests.conftest import MovableClock, a_file, new_member
+from tests.conftest import MovableClock, a_file, new_member, queries_of
 
 
 def methods_of(
@@ -759,3 +761,60 @@ def test_a_current_contact_cant_be_brought_back(
         "They haven't left.",
     )
     assert len(contact_changes(session, cook.id)) == 1
+
+
+def test_reading_the_contacts_takes_the_same_queries_however_many(
+    session: Session, owner: Membership, clock: MovableClock
+) -> None:
+    """
+    GIVEN Rahima Begum, the cook, with a phone, an email and a document, whom
+          a bill is paid to
+    WHEN  the home has 4 more contacts like her, and the owner reads them again
+    THEN  reading them takes as many queries as before, and each has their own
+          phone, bill and document
+    """
+    listed: list[ContactOut] = []
+
+    def read() -> None:
+        listed[:] = service.list_contacts(session, owner, ContactStatus.CURRENT)
+
+    def add(number: int) -> None:
+        phone = {"kind": "phone", "value": f"0191122330{number}"}
+        email = {"kind": "email", "value": f"payee{number}@example.com"}
+        contact = service.add_contact(
+            session, owner, rahima(name=f"P{number}", methods=[phone, email]), clock()
+        )
+        document = a_file(
+            session,
+            owner,
+            purpose=AttachmentPurpose.CONTACT_DOCUMENT,
+            filename=f"{number}.png",
+        )
+        service.add_contact_documents(
+            session, owner, contact.id, documents_in(document)
+        )
+        session.add(
+            BillCategory(
+                home_id=owner.home_id,
+                name=f"Bill {number}",
+                bill_class=BillClass.POSTPAID,
+                paid_to_contact_id=contact.id,
+            )
+        )
+        session.flush()
+
+    add(0)
+    before = queries_of(session, read)
+    for number in range(1, 5):
+        add(number)
+
+    after = queries_of(session, read)
+
+    assert [
+        (each.methods[0].shown, each.bills, [doc.filename for doc in each.documents])
+        for each in listed
+    ] == [
+        (f"01911-22330{number}", [f"Bill {number}"], [f"{number}.png"])
+        for number in range(5)
+    ]
+    assert after == before

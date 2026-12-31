@@ -6,7 +6,7 @@ import { setupClock } from 'colivo-web/tests/helpers/clock';
 import { setupMsw, worker } from 'colivo-web/tests/helpers/msw';
 import { requestLog } from 'colivo-web/tests/helpers/requests';
 import { loggedInAs, newHomeSetup } from 'colivo-web/tests/helpers/accounts';
-import { billsApi } from 'colivo-web/tests/helpers/bills';
+import { billCategoriesApi } from 'colivo-web/tests/helpers/bill-categories';
 import {
   contactsApi,
   homeDetails,
@@ -76,7 +76,7 @@ module('Acceptance | home & landlord', function (hooks) {
       loggedInAs('owner'),
       ...homeSavesApi(),
       ...contactsApi([rahima]),
-      ...billsApi(),
+      ...billCategoriesApi(),
     );
     await visit('/contacts');
     await visit('/settings/bills');

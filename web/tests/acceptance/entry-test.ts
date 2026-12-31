@@ -16,6 +16,8 @@ import {
   entryApi,
   entryUpdatesApi,
   historyRow,
+  MARUF,
+  spendable,
 } from 'colivo-web/tests/helpers/entries';
 
 module('Acceptance | entry page', function (hooks) {
@@ -43,17 +45,12 @@ module('Acceptance | entry page', function (hooks) {
       changes: [{ field: 'amount', old: '450.00', new: '400.00' }],
       note: 'typo',
     });
-    const spendable = {
-      grocery_fund: '0.00',
-      given: '0.00',
-      home_fund: '0.00',
-    };
     const edited = entry({
       ...waiting,
       amount: '400.00',
       pocket_part: '400.00',
       history: [editedRow, created],
-      spendable,
+      spendable: spendable(),
     });
     const edits: GroceryEditFields[] = [];
     const deletes: DeleteFields[] = [];
@@ -67,7 +64,7 @@ module('Acceptance | entry page', function (hooks) {
           data: entriesMonth({ entries: deletes.length ? [] : [waiting] }),
         }),
       ),
-      entryApi({ ...waiting, history: [created], spendable }),
+      entryApi({ ...waiting, history: [created], spendable: spendable() }),
       editEntryApi(edited, edits),
       deleteEntryApi(
         entry({
@@ -131,7 +128,7 @@ module('Acceptance | entry page', function (hooks) {
     });
     const photo = 'data:image/jpeg;base64,';
     worker.use(
-      loggedInAs('member'),
+      loggedInAs('member', { id: MARUF.id }),
       entryUpdatesApi([added]),
       entryApi({
         ...added,

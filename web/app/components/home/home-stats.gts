@@ -17,8 +17,8 @@ interface HomeStatsSignature {
 
 /**
  * Home's stat cards (colivo-design/web/WebHomeEmpty.html): the home fund,
- * the cost per meal, the month's groceries (B36) and what I paid (B58), as
- * the API's summary answers them; bills wait for Phase 5.
+ * the cost per meal, the month's groceries (B36), what I paid (B58) and the
+ * bills the home still owes (Phase 5 B13), as the API's summary answers them.
  */
 export default class HomeStats extends Component<HomeStatsSignature> {
   @service declare homeSummary: HomeSummaryService;
@@ -41,6 +41,10 @@ export default class HomeStats extends Component<HomeStatsSignature> {
 
   get groceries(): string {
     return this.homeSummary.shown?.groceries ?? '0';
+  }
+
+  get billsToPay(): string {
+    return this.homeSummary.shown?.bills_to_pay ?? '0';
   }
 
   get iPaid(): string {
@@ -105,9 +109,11 @@ export default class HomeStats extends Component<HomeStatsSignature> {
       />
       <StatCard
         @label="Bills to pay"
-        @value="৳0"
-        @note="Add bills in settings"
-        @empty={{true}}
+        @value={{formatTaka this.billsToPay}}
+        @note={{@month}}
+        @empty={{isNone this.billsToPay}}
+        @loading={{@loading}}
+        data-test-stat="bills-to-pay"
       />
     </div>
   </template>

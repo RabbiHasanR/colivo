@@ -108,6 +108,16 @@ Confirmation rules, give-money-first flows and deletion rules are in `requiremen
 
 ## Web pages
 
+Build Phase 5 (27 Dec 2026) put all money entry on two pages with one form each, so these screens are no longer
+separate pages on the web:
+
+- **Expenses** (Add expense) replaces 9, 13 and 17, and the groceries and bills of 10.
+- **Funds** (Move money) replaces 11, 12, 18 and 43, and the payments into a fund of 10.
+
+They stay here for their fields, colours and wording. What the new pages look like is in
+`specs/2026-12-22-bills-and-payments/requirements.md` → Screens. The mobile screens follow the same two places in
+build Phase 10.
+
 | Screen | File | Interactive |
 |---|---|---|
 | 1 · Log in / create a home | `WebAuth.html` | yes |

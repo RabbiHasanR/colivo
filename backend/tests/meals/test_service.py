@@ -36,7 +36,7 @@ from app.modules.meals.schemas import (
 )
 from tests.accounts.test_service import sign_up_with_new_code
 from tests.conftest import MovableClock, new_member
-from tests.ledger.test_service import a_receipt, groceries, holding
+from tests.ledger.test_service import a_receipt, a_return, groceries, holding
 from tests.meals.conftest import TODAY, Flat, Funds
 from tests.meals.test_api import away_row, old_fort_request
 
@@ -1560,6 +1560,38 @@ def test_meal_month_shows_the_cost_per_meal_from_the_months_confirmed_groceries(
         "Maruf": Decimal("333.33"),
     }
     assert grid.cost_total == Decimal("500.00")
+
+
+def test_meal_month_cost_per_meal_counts_groceries_less_their_returns(
+    session: Session, flat: Flat, clock: MovableClock
+) -> None:
+    """
+    GIVEN Maruf ate lunch and dinner today and Hijam lunch, all confirmed: 3
+          billable meals; Rabbi (owner) recorded ৳500 of groceries and gave
+          ৳200 of them back to the shop, both saved confirmed
+    WHEN  Rabbi reads November's grid
+    THEN  its groceries are ৳300 and the cost per meal ৳300 ÷ 3 = ৳100.00
+    """
+    for member, kind in [
+        (flat.maruf, "Lunch"),
+        (flat.maruf, "Dinner"),
+        (flat.hijam, "Lunch"),
+    ]:
+        service.save_meal_entry(session, flat.rabbi, meals(flat, member, kind), clock())
+    service.confirm_days(session, flat.hijam, confirm(flat, "Lunch", "Dinner"), clock())
+    bought, _ = ledger.record_groceries(
+        session,
+        flat.rabbi,
+        groceries(a_receipt(session, flat.rabbi), amount=Decimal(500)),
+        clock(),
+    )
+    ledger.record_return(
+        session, flat.rabbi, bought.id, a_return(session, flat.rabbi), clock()
+    )
+
+    grid = service.meal_month(session, flat.rabbi, date(2026, 11, 1), clock())
+
+    assert (grid.groceries, grid.cost_per_meal) == (Decimal(300), Decimal("100.00"))
 
 
 def sessions_in(flat: Flat, **changes: dict[str, object]) -> list[MealSessionIn]:

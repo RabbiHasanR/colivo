@@ -60,7 +60,7 @@ In scope:
   **owner** to confirm; confirmed money is never overwritten. Non-food
   **household** items are a bill, not groceries.
 - A **refund** to a member counts only once they confirm they received it.
-- A **manager** gives **home fund** money to a member to pay a **bill**.
+- A **manager** gives a member money from any **fund** they hold to pay a **bill**.
 - The **owner** or a **manager** changes **rent** for the home, a room or a
   member, from a chosen month.
 - Every **member** sees their **bill** by purpose; the **owner** or a
@@ -81,7 +81,8 @@ patterns, reminders, grocery shopping roster, Bangla and other languages,
 currencies other than ৳ (BDT), split methods other than meal-based groceries
 (flatshare, bills-only, paying guest), payment gateway integration (bKash and
 Nagad are recorded manually), transferring ownership, notification settings,
-custom funds (repair, festival; shape agreed 19 Nov 2026).
+collecting a set amount from chosen members for a custom fund (the funds
+themselves are in v1 since 30 Dec 2026).
 
 ## Who it's for
 

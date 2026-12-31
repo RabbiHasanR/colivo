@@ -5501,7 +5501,7 @@
           "Ledger"
         ],
         "summary": "Record Fund In",
-        "description": "Record money put in a fund, anyone's: 201, or 200 for a retry (B16, B54).",
+        "description": "Record money put in a fund, anyone's: 201, or 200 for a retry (B16, B54).\n\nOnly the owner or a manager makes a new fund with it (Phase 5, B127).",
         "operationId": "record_fund_in_api_v1_entries_fund_in_post",
         "parameters": [
           {
@@ -5556,13 +5556,239 @@
         }
       }
     },
+    "/api/v1/entries/bills": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Record Bill Payment",
+        "description": "Record a bill paid: 201, or 200 with the saved entry for a retry (B11, B16).\n\nA member records their own; the owner or a manager anyone's (B24), and\nonly they save a new bill with it (B59).",
+        "operationId": "record_bill_payment_api_v1_entries_bills_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillPaymentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_SavedEntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/{entry_id}/returns": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Record Return",
+        "description": "Record a return or exchange: 201, or 200 for a retry (Phase 5, B34).\n\nWho may record it depends on its entry: checked in the service.",
+        "operationId": "record_return_api_v1_entries__entry_id__returns_post",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_SavedEntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/{entry_id}/corrections": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Record Correction",
+        "description": "Correct a confirmed entry: 201, or 200 for a retry (Phase 5, B39).\n\nWho may correct it, and whether it waits, is checked in the service.",
+        "operationId": "record_correction_api_v1_entries__entry_id__corrections_post",
+        "parameters": [
+          {
+            "name": "entry_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entry Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/GroceryCorrectionIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FundInCorrectionIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BillCorrectionIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PartCorrectionIn"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "grocery": "#/components/schemas/GroceryCorrectionIn",
+                    "fund_in": "#/components/schemas/FundInCorrectionIn",
+                    "bill": "#/components/schemas/BillCorrectionIn",
+                    "part": "#/components/schemas/PartCorrectionIn"
+                  }
+                },
+                "title": "Data"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_SavedEntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/give": {
       "post": {
         "tags": [
           "Ledger"
         ],
         "summary": "Record Give",
-        "description": "Give a shopper grocery money: 201, or 200 for a retry (B25).\n\nWho holds the grocery fund is checked in the service: it depends on its\nkeepers.",
+        "description": "Give a member money of a fund: 201, or 200 for a retry (B25; Phase 5 B67).\n\nWho holds the fund is checked in the service: it depends on its keepers.\nOnly the owner or a manager saves a new bill with it (B69).",
         "operationId": "record_give_api_v1_entries_give_post",
         "parameters": [
           {
@@ -5617,13 +5843,74 @@
         }
       }
     },
+    "/api/v1/entries/refund": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Record Refund",
+        "description": "Pay a member back from a fund: 201, or 200 for a retry (B47, B125).",
+        "operationId": "record_refund_api_v1_entries_refund_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_SavedEntryOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/handover": {
       "post": {
         "tags": [
           "Ledger"
         ],
         "summary": "Record Handover",
-        "description": "Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30).\n\nOnly the owner or a manager moves cash between the funds (B31).",
+        "description": "Hand cash or money given to a holder: 201, or 200 for a retry (B28, B30).\n\nOnly the owner or a manager moves cash between the funds (B31), or into a\nnew one saved with it (Phase 5, B127).",
         "operationId": "record_handover_api_v1_entries_handover_post",
         "parameters": [
           {
@@ -5790,14 +6077,414 @@
         }
       }
     },
+    "/api/v1/entries/moves": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Month Moves",
+        "description": "A page of a month's money put in, given, handed over and refunded: Funds.\n\nThe latest the filters keep, or the ones after `cursor` (B76, B104,\nB105). By its 1st; this month's when none is asked for.",
+        "operationId": "month_moves_api_v1_entries_moves_get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "fund",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fund"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_MovesOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries": {
       "get": {
         "tags": [
           "Ledger"
         ],
         "summary": "Month Entries",
-        "description": "A month's entries, by its 1st, latest first; this month when none (B6).",
+        "description": "A page of a month's groceries and bills paid: Expenses (B6, B76, B82).\n\nThe latest the filters keep, or the ones after `cursor`. By its 1st; this\nmonth's when none is asked for.",
         "operationId": "month_entries_api_v1_entries_get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "grocery",
+                    "bill"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "name": "member_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Member Id"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pocket",
+                    "given"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source"
+            }
+          },
+          {
+            "name": "fund",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fund"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "waiting",
+                    "confirmed",
+                    "rejected",
+                    "withdrawn"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_EntriesOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/spendable": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Spendable By",
+        "description": "Who can pay and what each can spend now, for Add expense (B60, B147).",
+        "operationId": "spendable_by_api_v1_entries_spendable_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_WhoCanPayOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/choices": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Expense Choices",
+        "description": "Whom an expense can be paid to, and our bills, for Add expense (B107).",
+        "operationId": "expense_choices_api_v1_entries_choices_get",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_ChoicesOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/summary": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Month Summary",
+        "description": "Expenses' cards: what the month spent, and what is to pay (B84).\n\nBy its 1st; this month's when none is asked for.",
+        "operationId": "month_summary_api_v1_entries_summary_get",
         "parameters": [
           {
             "name": "month",
@@ -5840,7 +6527,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/StandardResponse_EntriesOut_"
+                  "$ref": "#/components/schemas/StandardResponse_SummaryOut_"
                 }
               }
             }
@@ -5922,9 +6609,9 @@
         "tags": [
           "Ledger"
         ],
-        "summary": "Edit Groceries",
-        "description": "Edit waiting groceries; they still wait (B41).\n\nWho may edit them is checked in the service: it depends on the entry.",
-        "operationId": "edit_groceries_api_v1_entries__entry_id__put",
+        "summary": "Edit Entry",
+        "description": "Edit waiting groceries, money put in or a bill paid (B41, B8, B28).\n\nWho may edit them is checked in the service: it depends on the entry.",
+        "operationId": "edit_entry_api_v1_entries__entry_id__put",
         "parameters": [
           {
             "name": "entry_id",
@@ -5959,7 +6646,26 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GroceryEditIn"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/GroceryEditIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FundInEditIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/BillPaymentEditIn"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "grocery": "#/components/schemas/GroceryEditIn",
+                    "fund_in": "#/components/schemas/FundInEditIn",
+                    "bill": "#/components/schemas/BillPaymentEditIn"
+                  }
+                },
+                "title": "Data"
               }
             }
           }
@@ -6268,26 +6974,9 @@
           "Ledger"
         ],
         "summary": "Funds",
-        "description": "The home's funds, grocery first, and a month's money in and out (B23).\n\nThis month when none is asked for.",
+        "description": "The home's open funds, grocery first: who has their cash now (B23).",
         "operationId": "funds_api_v1_funds_get",
         "parameters": [
-          {
-            "name": "month",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Month"
-            }
-          },
           {
             "name": "X-Colivo-Home",
             "in": "header",
@@ -6318,6 +7007,204 @@
                   },
                   "title": "Response Funds Api V1 Funds Get",
                   "$ref": "#/components/schemas/StandardResponse_list_FundOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/funds/{fund_id}/in-out": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Fund In Out",
+        "description": "This month's money in and out of a fund, for Home (Phase 5, B121).",
+        "operationId": "fund_in_out_api_v1_funds__fund_id__in_out_get",
+        "parameters": [
+          {
+            "name": "fund_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Fund Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InOutRowOut"
+                  },
+                  "title": "Response Fund In Out Api V1 Funds  Fund Id  In Out Get",
+                  "$ref": "#/components/schemas/StandardResponse_list_InOutRowOut__"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/funds/{fund_id}": {
+      "put": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Rename Fund",
+        "description": "Rename a fund the home made (Phase 5, B133).",
+        "operationId": "rename_fund_api_v1_funds__fund_id__put",
+        "parameters": [
+          {
+            "name": "fund_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Fund Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundNameIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_FundOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/funds/{fund_id}/close": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Close Fund",
+        "description": "Close a fund the home made, with ৳0 and nothing waiting (Phase 5, B134).",
+        "operationId": "close_fund_api_v1_funds__fund_id__close_post",
+        "parameters": [
+          {
+            "name": "fund_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Fund Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_FundOut_"
                 }
               }
             }
@@ -6389,6 +7276,336 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/StandardResponse_FundOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bills": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Add Bill",
+        "description": "Add a bill not paid yet: 201, or 200 for a retry (B10).",
+        "operationId": "add_bill_api_v1_bills_post",
+        "parameters": [
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_BillOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bills/{bill_id}": {
+      "put": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Edit Bill",
+        "description": "Change a bill's amount, due date or note (B18).",
+        "operationId": "edit_bill_api_v1_bills__bill_id__put",
+        "parameters": [
+          {
+            "name": "bill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bill Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillEditIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_BillOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Read Bill",
+        "description": "A bill the home owes, with its payments and history; everyone (B18).",
+        "operationId": "read_bill_api_v1_bills__bill_id__get",
+        "parameters": [
+          {
+            "name": "bill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bill Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_BillPageOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bills/{bill_id}/remove": {
+      "post": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Remove Bill",
+        "description": "Remove a bill while nothing is paid or waiting on it (B18).",
+        "operationId": "remove_bill_api_v1_bills__bill_id__remove_post",
+        "parameters": [
+          {
+            "name": "bill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Bill Id"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BillRemoveIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_BillOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bills/to-pay": {
+      "get": {
+        "tags": [
+          "Ledger"
+        ],
+        "summary": "Bills To Pay",
+        "description": "What the home still owes in a month, by its 1st; this month when none (B13).",
+        "operationId": "bills_to_pay_api_v1_bills_to_pay_get",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "name": "X-Colivo-Home",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Colivo-Home"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardResponse_BillsToPayOut_"
                 }
               }
             }
@@ -6794,6 +8011,16 @@
               }
             ]
           },
+          "starting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StartingBill"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "removable": {
             "type": "boolean",
             "title": "Removable"
@@ -6807,6 +8034,7 @@
           "split",
           "default_estimate",
           "paid_to",
+          "starting",
           "removable"
         ],
         "title": "BillCategoryOut",
@@ -6869,6 +8097,83 @@
         "title": "BillCategoryPatch",
         "description": "Changes to a bill; only the fields sent change.\n\n``default_estimate: null`` makes it \"Actual only\"; ``paid_to_contact_id:\nnull`` takes the contact off."
       },
+      "BillCategoryRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "bill_class": {
+            "$ref": "#/components/schemas/BillClass"
+          },
+          "starting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StartingBill"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "bill_class",
+          "starting"
+        ],
+        "title": "BillCategoryRef",
+        "description": "The bill category a bill or a bill paid is for."
+      },
+      "BillChoiceOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "starting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StartingBill"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PayeeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "starting",
+          "paid_to"
+        ],
+        "title": "BillChoiceOut",
+        "description": "One of our bills, as Add expense's Bill list needs it (Phase 5, B107)."
+      },
       "BillClass": {
         "type": "string",
         "enum": [
@@ -6879,6 +8184,591 @@
         ],
         "title": "BillClass",
         "description": "A bill's group (FR-05): how it is split and shown on the statement."
+      },
+      "BillCorrectionIn": {
+        "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket",
+            "default": false
+          },
+          "shared_part": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Part"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "bill",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          },
+          "bill_category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Category Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paid_from",
+          "occurred_on",
+          "receipt_id",
+          "kind",
+          "id",
+          "reason"
+        ],
+        "title": "BillCorrectionIn",
+        "description": "A correction of a confirmed bill paid: a new version (Phase 5, B39).\n\nOn the spot, it may name another bill category."
+      },
+      "BillEditIn": {
+        "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount"
+        ],
+        "title": "BillEditIn",
+        "description": "A bill the home owes as changed: never below what is paid or waiting (B18)."
+      },
+      "BillIn": {
+        "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "bill_category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Category Id"
+          },
+          "new_bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewBillIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "parts": {
+            "type": "null",
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "month",
+          "amount"
+        ],
+        "title": "BillIn",
+        "description": "A bill the home owes, not paid yet (Phase 5, B10)."
+      },
+      "BillOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "bill_category": {
+            "$ref": "#/components/schemas/BillCategoryRef"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillPaidToOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paid": {
+            "type": "string",
+            "title": "Paid"
+          },
+          "waiting": {
+            "type": "string",
+            "title": "Waiting"
+          },
+          "left": {
+            "type": "string",
+            "title": "Left"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BillStatus"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "removed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed At"
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "bill_category",
+          "month",
+          "amount",
+          "due_on",
+          "note",
+          "paid_to",
+          "paid",
+          "waiting",
+          "left",
+          "status",
+          "created_by",
+          "removed_at",
+          "can_edit"
+        ],
+        "title": "BillOut",
+        "description": "A bill the home owes, with what is paid, waiting and left (B12)."
+      },
+      "BillPageOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "bill_category": {
+            "$ref": "#/components/schemas/BillCategoryRef"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillPaidToOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paid": {
+            "type": "string",
+            "title": "Paid"
+          },
+          "waiting": {
+            "type": "string",
+            "title": "Waiting"
+          },
+          "left": {
+            "type": "string",
+            "title": "Left"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BillStatus"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "removed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed At"
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/EntryOut"
+            },
+            "type": "array",
+            "title": "Payments"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryOut"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "bill_category",
+          "month",
+          "amount",
+          "due_on",
+          "note",
+          "paid_to",
+          "paid",
+          "waiting",
+          "left",
+          "status",
+          "created_by",
+          "removed_at",
+          "can_edit",
+          "payments",
+          "history"
+        ],
+        "title": "BillPageOut",
+        "description": "A bill the home owes on its page: its payments and history (B18)."
       },
       "BillPaidToOut": {
         "properties": {
@@ -6922,6 +8812,436 @@
         "title": "BillPaidToOut",
         "description": "Whom a bill is paid to, as Bills to pay shows them (FR-111)."
       },
+      "BillPaymentEditIn": {
+        "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom",
+            "default": "pocket"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket",
+            "default": false
+          },
+          "shared_part": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Part"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartIn"
+                },
+                "type": "array",
+                "maxItems": 10,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          },
+          "kind": {
+            "type": "string",
+            "const": "bill",
+            "title": "Kind"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurred_on",
+          "receipt_id",
+          "kind"
+        ],
+        "title": "BillPaymentEditIn",
+        "description": "A bill paid as edited: its bill never changes (B28).\n\nNor does its payer with no parts; with them, whoever they name (B165)."
+      },
+      "BillPaymentIn": {
+        "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom",
+            "default": "pocket"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket",
+            "default": false
+          },
+          "shared_part": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Part"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartIn"
+                },
+                "type": "array",
+                "maxItems": 10,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id"
+          },
+          "bill_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Id"
+          },
+          "bill_category_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Category Id"
+          },
+          "new_bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewBillIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurred_on",
+          "receipt_id",
+          "id"
+        ],
+        "title": "BillPaymentIn",
+        "description": "A bill paid: on the spot, or toward a bill the home owes (B11, B16)."
+      },
+      "BillRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "month",
+          "due_on",
+          "note"
+        ],
+        "title": "BillRef",
+        "description": "The bill a bill paid pays, or money given is for (B16, B23)."
+      },
+      "BillRemoveIn": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "BillRemoveIn",
+        "description": "Why a bill the home owes is removed, for its history (B18)."
+      },
+      "BillStatus": {
+        "type": "string",
+        "enum": [
+          "not_paid",
+          "part_paid",
+          "paid"
+        ],
+        "title": "BillStatus",
+        "description": "How much of a bill the home owes is paid (B12)."
+      },
       "BillableOut": {
         "properties": {
           "membership_id": {
@@ -6942,6 +9262,73 @@
         "title": "BillableOut",
         "description": "A member's billable meals in a month (BR-2)."
       },
+      "BillsToPayOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "months": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ToPayLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "earlier": {
+            "items": {
+              "$ref": "#/components/schemas/EarlierMonthOut"
+            },
+            "type": "array",
+            "title": "Earlier"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "free_to_spend": {
+            "type": "string",
+            "title": "Free To Spend"
+          },
+          "short_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short By"
+          },
+          "can_pay": {
+            "type": "boolean",
+            "title": "Can Pay"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "months",
+          "lines",
+          "earlier",
+          "total",
+          "free_to_spend",
+          "short_by",
+          "can_pay"
+        ],
+        "title": "BillsToPayOut",
+        "description": "What the home still owes in a month, and what it can pay it with (B13–B15)."
+      },
       "ChangeOut": {
         "properties": {
           "field": {
@@ -6959,6 +9346,15 @@
                 "type": "array"
               },
               {
+                "items": {
+                  "$ref": "#/components/schemas/PartPaidOut"
+                },
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/PaidFromOut"
+              },
+              {
                 "type": "null"
               }
             ],
@@ -6974,6 +9370,15 @@
                   "$ref": "#/components/schemas/LineOut"
                 },
                 "type": "array"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartPaidOut"
+                },
+                "type": "array"
+              },
+              {
+                "$ref": "#/components/schemas/PaidFromOut"
               },
               {
                 "type": "null"
@@ -7122,6 +9527,31 @@
         ],
         "title": "Channel",
         "description": "How a message reaches a person."
+      },
+      "ChoicesOut": {
+        "properties": {
+          "payees": {
+            "items": {
+              "$ref": "#/components/schemas/PayeeOut"
+            },
+            "type": "array",
+            "title": "Payees"
+          },
+          "bills": {
+            "items": {
+              "$ref": "#/components/schemas/BillChoiceOut"
+            },
+            "type": "array",
+            "title": "Bills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "payees",
+          "bills"
+        ],
+        "title": "ChoicesOut",
+        "description": "What Add expense and the edit forms choose from, each A to Z (B107)."
       },
       "CodeErrorOut": {
         "properties": {
@@ -7931,6 +10361,29 @@
         "title": "DocumentsIn",
         "description": "Add documents, saved together: finished uploads (B112)."
       },
+      "EarlierMonthOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ToPayLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "lines"
+        ],
+        "title": "EarlierMonthOut",
+        "description": "An earlier month's bills with something left: \"From September\" (B13)."
+      },
       "EntriesOut": {
         "properties": {
           "month": {
@@ -7938,43 +10391,44 @@
             "format": "date",
             "title": "Month"
           },
-          "months": {
-            "items": {
-              "type": "string",
-              "format": "date"
-            },
-            "type": "array",
-            "title": "Months"
-          },
           "entries": {
             "items": {
-              "$ref": "#/components/schemas/EntryOut"
+              "$ref": "#/components/schemas/EntryRowOut"
             },
             "type": "array",
             "title": "Entries"
           },
-          "total": {
-            "type": "string",
-            "title": "Total"
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
           },
-          "spendable_by": {
-            "items": {
-              "$ref": "#/components/schemas/MemberSpendableOut"
-            },
-            "type": "array",
-            "title": "Spendable By"
+          "spent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
           "month",
-          "months",
           "entries",
-          "total",
-          "spendable_by"
+          "next_cursor",
+          "spent"
         ],
         "title": "EntriesOut",
-        "description": "A month's entries, latest first, and its confirmed groceries (B6)."
+        "description": "A page of a month's groceries and bills paid, latest first (B6, B82)."
       },
       "EntryField": {
         "type": "string",
@@ -7985,10 +10439,19 @@
           "lines",
           "receipt",
           "paid_from",
-          "shared_part"
+          "shared_part",
+          "parts",
+          "paid_for",
+          "method",
+          "transaction_ref",
+          "holder",
+          "paid_to",
+          "bill_category",
+          "due_on",
+          "note"
         ],
         "title": "EntryField",
-        "description": "A field of groceries an edit can change (B41)."
+        "description": "A field an edit changes: of groceries, money put in or a bill (B41, B8, B18)."
       },
       "EntryKind": {
         "type": "string",
@@ -7996,7 +10459,10 @@
           "grocery",
           "fund_in",
           "give",
-          "handover"
+          "handover",
+          "bill",
+          "return",
+          "refund"
         ],
         "title": "EntryKind",
         "description": "What an entry records."
@@ -8024,10 +10490,6 @@
             "type": "string",
             "title": "Pocket Part"
           },
-          "shared_part": {
-            "type": "string",
-            "title": "Shared Part"
-          },
           "shared_from": {
             "anyOf": [
               {
@@ -8041,7 +10503,7 @@
           "fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"
@@ -8051,7 +10513,7 @@
           "to_fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"
@@ -8090,6 +10552,156 @@
             "title": "Lines",
             "default": []
           },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatus"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RejectReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reject_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Note"
+          },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bill_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillCategoryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bill_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Name"
+          },
+          "bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "original_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Id"
+          },
+          "money_back": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Back"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_confirm": {
+            "type": "boolean",
+            "title": "Can Confirm"
+          },
+          "can_withdraw": {
+            "type": "boolean",
+            "title": "Can Withdraw"
+          },
+          "pending_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Amount"
+          },
+          "shared_part": {
+            "type": "string",
+            "title": "Shared Part"
+          },
           "receipt_id": {
             "anyOf": [
               {
@@ -8102,13 +10714,6 @@
             ],
             "title": "Receipt Id"
           },
-          "status": {
-            "$ref": "#/components/schemas/EntryStatus"
-          },
-          "created_by": {
-            "type": "string",
-            "title": "Created By"
-          },
           "created_by_role": {
             "$ref": "#/components/schemas/Role"
           },
@@ -8116,11 +10721,6 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
           },
           "decided_by": {
             "anyOf": [
@@ -8145,27 +10745,6 @@
             ],
             "title": "Decided At"
           },
-          "reject_reason": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RejectReason"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "reject_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reject Note"
-          },
           "delete_reason": {
             "anyOf": [
               {
@@ -8187,33 +10766,17 @@
             ],
             "title": "Delete Note"
           },
-          "waiting_for": {
+          "method": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MemberRef"
+                "$ref": "#/components/schemas/PaymentMethod"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "can_confirm": {
-            "type": "boolean",
-            "title": "Can Confirm"
-          },
-          "can_withdraw": {
-            "type": "boolean",
-            "title": "Can Withdraw"
-          },
-          "can_edit": {
-            "type": "boolean",
-            "title": "Can Edit"
-          },
-          "can_delete": {
-            "type": "boolean",
-            "title": "Can Delete"
-          },
-          "month_total": {
+          "transaction_ref": {
             "anyOf": [
               {
                 "type": "string"
@@ -8222,7 +10785,79 @@
                 "type": "null"
               }
             ],
-            "title": "Month Total"
+            "title": "Transaction Ref"
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidToRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "original_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "returned": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned"
+          },
+          "taken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken"
+          },
+          "taken_receipt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken Receipt Id"
+          },
+          "return_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReturnReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit"
+          },
+          "can_delete": {
+            "type": "boolean",
+            "title": "Can Delete"
           },
           "history": {
             "anyOf": [
@@ -8269,6 +10904,75 @@
               }
             ],
             "title": "Receipt Type"
+          },
+          "returns": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EntryOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returns"
+          },
+          "left_to_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left To Return"
+          },
+          "pocket_left": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pocket Left"
+          },
+          "can_return": {
+            "type": "boolean",
+            "title": "Can Return",
+            "default": false
+          },
+          "can_correct": {
+            "type": "boolean",
+            "title": "Can Correct",
+            "default": false
+          },
+          "cant_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cant Change"
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By"
           }
         },
         "type": "object",
@@ -8278,33 +10982,299 @@
           "occurred_on",
           "amount",
           "pocket_part",
-          "shared_part",
           "shared_from",
           "fund",
           "to_fund",
           "member",
           "holder",
           "note",
-          "receipt_id",
           "status",
           "created_by",
-          "created_by_role",
-          "created_at",
           "updated_at",
-          "decided_by",
-          "decided_at",
           "reject_reason",
           "reject_note",
-          "delete_reason",
-          "delete_note",
+          "paid_for",
+          "bill_category",
+          "bill_name",
+          "bill",
+          "original_id",
+          "money_back",
           "waiting_for",
           "can_confirm",
           "can_withdraw",
+          "shared_part",
+          "receipt_id",
+          "created_by_role",
+          "created_at",
+          "decided_by",
+          "decided_at",
+          "delete_reason",
+          "delete_note",
+          "method",
+          "transaction_ref",
+          "paid_to",
+          "original_kind",
+          "returned",
+          "taken",
+          "taken_receipt_id",
+          "return_reason",
           "can_edit",
           "can_delete"
         ],
         "title": "EntryOut",
-        "description": "One entry, as everyone in the home sees it."
+        "description": "One entry in full, as everyone in the home sees it on its page."
+      },
+      "EntryRowOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "pocket_part": {
+            "type": "string",
+            "title": "Pocket Part"
+          },
+          "shared_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharedFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineOut"
+            },
+            "type": "array",
+            "title": "Lines",
+            "default": []
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatus"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RejectReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reject_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Note"
+          },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bill_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillCategoryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bill_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Name"
+          },
+          "bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "original_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Id"
+          },
+          "money_back": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Back"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_confirm": {
+            "type": "boolean",
+            "title": "Can Confirm"
+          },
+          "can_withdraw": {
+            "type": "boolean",
+            "title": "Can Withdraw"
+          },
+          "pending_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "occurred_on",
+          "amount",
+          "pocket_part",
+          "shared_from",
+          "fund",
+          "to_fund",
+          "member",
+          "holder",
+          "note",
+          "status",
+          "created_by",
+          "updated_at",
+          "reject_reason",
+          "reject_note",
+          "paid_for",
+          "bill_category",
+          "bill_name",
+          "bill",
+          "original_id",
+          "money_back",
+          "waiting_for",
+          "can_confirm",
+          "can_withdraw"
+        ],
+        "title": "EntryRowOut",
+        "description": "An entry in a month's list: what its row shows and acts on (Phase 5, B75)."
       },
       "EntryStatus": {
         "type": "string",
@@ -8313,10 +11283,36 @@
           "confirmed",
           "rejected",
           "withdrawn",
-          "deleted"
+          "deleted",
+          "replaced"
         ],
         "title": "EntryStatus",
         "description": "Where an entry is: only `confirmed` counts (FR-75)."
+      },
+      "FundCashOut": {
+        "properties": {
+          "fund_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Fund Id"
+          },
+          "held": {
+            "type": "string",
+            "title": "Held"
+          },
+          "given": {
+            "type": "string",
+            "title": "Given"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fund_id",
+          "held",
+          "given"
+        ],
+        "title": "FundCashOut",
+        "description": "What a payer can spend of one fund: held, and given to them (B144, B145)."
       },
       "FundHolderOut": {
         "properties": {
@@ -8337,17 +11333,312 @@
         "title": "FundHolderOut",
         "description": "Someone who holds the home fund, for its card on Home (B58)."
       },
+      "FundInCorrectionIn": {
+        "properties": {
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
+          "kind": {
+            "type": "string",
+            "const": "fund_in",
+            "title": "Kind"
+          },
+          "holder_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Holder Id"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurred_on",
+          "amount",
+          "receipt_id",
+          "kind",
+          "holder_id",
+          "id",
+          "reason"
+        ],
+        "title": "FundInCorrectionIn",
+        "description": "A correction of confirmed money put in: a new version (Phase 5, B39)."
+      },
+      "FundInEditIn": {
+        "properties": {
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
+          "kind": {
+            "type": "string",
+            "const": "fund_in",
+            "title": "Kind"
+          },
+          "holder_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Holder Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "occurred_on",
+          "amount",
+          "receipt_id",
+          "kind",
+          "holder_id"
+        ],
+        "title": "FundInEditIn",
+        "description": "Waiting money put in as edited: whose money it is never changes (B8)."
+      },
       "FundInIn": {
         "properties": {
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
             "title": "Id"
           },
           "fund_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Fund Id"
+          },
+          "new_fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundNameIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "member_id": {
             "anyOf": [
@@ -8372,40 +11663,17 @@
               }
             ],
             "title": "Holder Id"
-          },
-          "occurred_on": {
-            "type": "string",
-            "format": "date",
-            "title": "Occurred On"
-          },
-          "amount": {
-            "anyOf": [
-              {
-                "type": "number",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "title": "Amount"
-          },
-          "receipt_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Receipt Id"
           }
         },
         "type": "object",
         "required": [
-          "id",
-          "fund_id",
           "occurred_on",
           "amount",
-          "receipt_id"
+          "receipt_id",
+          "id"
         ],
         "title": "FundInIn",
-        "description": "Money a member put into a fund, received by a holder (FR-68)."
+        "description": "Money a member put into a fund, received by a holder (FR-68).\n\nInto one of the home's funds, or a new one saved with it (Phase 5, B127)."
       },
       "FundKind": {
         "type": "string",
@@ -8415,7 +11683,23 @@
           "custom"
         ],
         "title": "FundKind",
-        "description": "Which pot of shared cash: every home has one grocery and one home fund."
+        "description": "Which pot of shared cash: every home has one grocery and one home fund.\n\nThe owner and managers make the others, with a name (Phase 5, B127)."
+      },
+      "FundNameIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "FundNameIn",
+        "description": "A new fund's name: \"New sofa\" (Phase 5, B127, B133)."
       },
       "FundOut": {
         "properties": {
@@ -8426,6 +11710,10 @@
           },
           "kind": {
             "$ref": "#/components/schemas/FundKind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
           },
           "keepers": {
             "items": {
@@ -8438,13 +11726,13 @@
             "type": "string",
             "title": "Total"
           },
-          "held": {
-            "type": "string",
-            "title": "Held"
-          },
           "with_shoppers_total": {
             "type": "string",
             "title": "With Shoppers Total"
+          },
+          "running_low": {
+            "type": "boolean",
+            "title": "Running Low"
           },
           "holders": {
             "items": {
@@ -8452,32 +11740,6 @@
             },
             "type": "array",
             "title": "Holders"
-          },
-          "put_in": {
-            "items": {
-              "$ref": "#/components/schemas/EntryOut"
-            },
-            "type": "array",
-            "title": "Put In"
-          },
-          "put_in_total": {
-            "type": "string",
-            "title": "Put In Total"
-          },
-          "spent": {
-            "items": {
-              "$ref": "#/components/schemas/EntryOut"
-            },
-            "type": "array",
-            "title": "Spent"
-          },
-          "spent_total": {
-            "type": "string",
-            "title": "Spent Total"
-          },
-          "running_low": {
-            "type": "boolean",
-            "title": "Running Low"
           },
           "with_shoppers": {
             "items": {
@@ -8488,7 +11750,7 @@
           },
           "waiting": {
             "items": {
-              "$ref": "#/components/schemas/EntryOut"
+              "$ref": "#/components/schemas/WaitingRowOut"
             },
             "type": "array",
             "title": "Waiting"
@@ -8498,21 +11760,76 @@
         "required": [
           "id",
           "kind",
+          "name",
           "keepers",
           "total",
-          "held",
           "with_shoppers_total",
-          "holders",
-          "put_in",
-          "put_in_total",
-          "spent",
-          "spent_total",
           "running_low",
+          "holders",
           "with_shoppers",
           "waiting"
         ],
         "title": "FundOut",
-        "description": "A fund, its keepers and its holders' cash now, A to Z (B12, B13, B23)."
+        "description": "A fund, its keepers and who has its cash now (B12, B13; Phase 5, B118)."
+      },
+      "FundRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FundKind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "title": "FundRef",
+        "description": "A fund as an answer names it (Phase 5, B131)."
+      },
+      "FundTotalsOut": {
+        "properties": {
+          "fund_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Fund Id"
+          },
+          "put_in": {
+            "type": "string",
+            "title": "Put In"
+          },
+          "spent": {
+            "type": "string",
+            "title": "Spent"
+          },
+          "refunded": {
+            "type": "string",
+            "title": "Refunded"
+          },
+          "moved": {
+            "type": "string",
+            "title": "Moved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fund_id",
+          "put_in",
+          "spent",
+          "refunded",
+          "moved"
+        ],
+        "title": "FundTotalsOut",
+        "description": "What a fund took in, spent and refunded in a month (Phase 5, B120)."
       },
       "GiveIn": {
         "properties": {
@@ -8547,6 +11864,41 @@
               }
             ],
             "title": "Amount"
+          },
+          "bill_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "new_bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewBillIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -8558,7 +11910,7 @@
           "amount"
         ],
         "title": "GiveIn",
-        "description": "Grocery money a holder gives a shopper, from the cash they hold (FR-69)."
+        "description": "Money a holder gives a member from the cash they hold (FR-69, FR-71).\n\nAny fund's, for a bill the home owes, for something else in the giver's own\nwords, or naming nothing, for groceries (Phase 5, B143)."
       },
       "GridAwayOut": {
         "properties": {
@@ -8727,12 +12079,29 @@
         "title": "GridSessionOut",
         "description": "A column group of the meal grid: a session on, or with meals."
       },
-      "GroceryEditIn": {
+      "GroceryCorrectionIn": {
         "properties": {
-          "occurred_on": {
-            "type": "string",
-            "format": "date",
-            "title": "Occurred On"
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "amount": {
             "anyOf": [
@@ -8748,19 +12117,6 @@
               }
             ],
             "title": "Amount"
-          },
-          "items": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 200,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Items"
           },
           "lines": {
             "anyOf": [
@@ -8778,13 +12134,20 @@
             ],
             "title": "Lines"
           },
-          "receipt_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Receipt Id"
-          },
           "paid_from": {
             "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
           },
           "with_pocket": {
             "type": "boolean",
@@ -8805,6 +12168,193 @@
               }
             ],
             "title": "Shared Part"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "kind": {
+            "type": "string",
+            "const": "grocery",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paid_from",
+          "occurred_on",
+          "receipt_id",
+          "kind",
+          "id",
+          "reason"
+        ],
+        "title": "GroceryCorrectionIn",
+        "description": "A correction of confirmed groceries: a new version (Phase 5, B39, B42)."
+      },
+      "GroceryEditIn": {
+        "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom",
+            "default": "pocket"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket",
+            "default": false
+          },
+          "shared_part": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Part"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartIn"
+                },
+                "type": "array",
+                "maxItems": 10,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
+          },
+          "kind": {
+            "type": "string",
+            "const": "grocery",
+            "title": "Kind"
           },
           "reason": {
             "anyOf": [
@@ -8824,17 +12374,34 @@
         "required": [
           "occurred_on",
           "receipt_id",
-          "paid_from"
+          "kind"
         ],
         "title": "GroceryEditIn",
-        "description": "Waiting groceries as edited: the buyer never changes (B41, FR-103)."
+        "description": "Waiting groceries as edited (B41, FR-103).\n\nWith no parts the buyer stays; with them, whoever they name (Phase 5, B165)."
       },
       "GroceryIn": {
         "properties": {
-          "occurred_on": {
-            "type": "string",
-            "format": "date",
-            "title": "Occurred On"
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "amount": {
             "anyOf": [
@@ -8850,19 +12417,6 @@
               }
             ],
             "title": "Amount"
-          },
-          "items": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 200,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Items"
           },
           "lines": {
             "anyOf": [
@@ -8880,13 +12434,21 @@
             ],
             "title": "Lines"
           },
-          "receipt_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Receipt Id"
-          },
           "paid_from": {
-            "$ref": "#/components/schemas/PaidFrom"
+            "$ref": "#/components/schemas/PaidFrom",
+            "default": "pocket"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
           },
           "with_pocket": {
             "type": "boolean",
@@ -8907,6 +12469,45 @@
               }
             ],
             "title": "Shared Part"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PartIn"
+                },
+                "type": "array",
+                "maxItems": 10,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parts"
           },
           "id": {
             "type": "string",
@@ -8930,7 +12531,6 @@
         "required": [
           "occurred_on",
           "receipt_id",
-          "paid_from",
           "id"
         ],
         "title": "GroceryIn",
@@ -8981,6 +12581,16 @@
               }
             ],
             "title": "To Fund Id"
+          },
+          "new_fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundNameIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "holder_id": {
             "type": "string",
@@ -9054,10 +12664,13 @@
         "enum": [
           "created",
           "edited",
+          "sent_again",
+          "corrected",
           "confirmed",
           "rejected",
           "withdrawn",
-          "deleted"
+          "deleted",
+          "removed"
         ],
         "title": "HistoryAction",
         "description": "What happened to an entry, in its history (B40)."
@@ -9715,6 +13328,10 @@
           },
           "i_paid": {
             "$ref": "#/components/schemas/PaidOut"
+          },
+          "bills_to_pay": {
+            "type": "string",
+            "title": "Bills To Pay"
           }
         },
         "type": "object",
@@ -9723,7 +13340,8 @@
           "cost_per_meal",
           "billable_meals",
           "groceries",
-          "i_paid"
+          "i_paid",
+          "bills_to_pay"
         ],
         "title": "HomeSummaryOut",
         "description": "The numbers on Home's cards: this month's, and the home fund's now (B58)."
@@ -9824,6 +13442,75 @@
         ],
         "title": "IdDocumentOut",
         "description": "A member's current ID document, with 5-minute links to its images."
+      },
+      "InOutKind": {
+        "type": "string",
+        "enum": [
+          "put_in",
+          "spent",
+          "given"
+        ],
+        "title": "InOutKind",
+        "description": "What a row of a fund's in and out is (Phase 5, B121)."
+      },
+      "InOutRowOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/InOutKind"
+          },
+          "what": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What"
+          },
+          "who": {
+            "type": "string",
+            "title": "Who"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "left": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "occurred_on",
+          "kind",
+          "what",
+          "who",
+          "amount",
+          "left"
+        ],
+        "title": "InOutRowOut",
+        "description": "A row of Home's \"Grocery fund in and out\" (B24; Phase 5, B121)."
       },
       "KeepersIn": {
         "properties": {
@@ -11269,33 +14956,31 @@
       },
       "MemberSpendableOut": {
         "properties": {
-          "member_id": {
+          "id": {
             "type": "string",
             "format": "uuid",
-            "title": "Member Id"
+            "title": "Id"
           },
-          "grocery_fund": {
+          "name": {
             "type": "string",
-            "title": "Grocery Fund"
+            "title": "Name"
           },
-          "given": {
-            "type": "string",
-            "title": "Given"
-          },
-          "home_fund": {
-            "type": "string",
-            "title": "Home Fund"
+          "cash": {
+            "items": {
+              "$ref": "#/components/schemas/FundCashOut"
+            },
+            "type": "array",
+            "title": "Cash"
           }
         },
         "type": "object",
         "required": [
-          "member_id",
-          "grocery_fund",
-          "given",
-          "home_fund"
+          "id",
+          "name",
+          "cash"
         ],
         "title": "MemberSpendableOut",
-        "description": "What a member can spend now of each shared source (B60).\n\nCash locked in a handover isn't counted."
+        "description": "Someone who can pay, and what they can spend (B60; Phase 5, B147)."
       },
       "MemberUpdateIn": {
         "properties": {
@@ -11413,6 +15098,64 @@
         "title": "MonthChangeOut",
         "description": "What a plan or an undo changed in a month's grid (B82)."
       },
+      "MovesOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/EntryRowOut"
+            },
+            "type": "array",
+            "title": "Entries"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "type": "array",
+            "title": "People"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FundTotalsOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Totals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "entries",
+          "next_cursor",
+          "people",
+          "totals"
+        ],
+        "title": "MovesOut",
+        "description": "A page of a month's money put in, given, handed over and refunded.\n\nLatest first (Phase 5, B76, B104)."
+      },
       "MyDefaultsIn": {
         "properties": {
           "uses_home_default": {
@@ -11434,6 +15177,32 @@
         ],
         "title": "MyDefaultsIn",
         "description": "A member's own defaults, all of them, and whether the home's count (B46)."
+      },
+      "NewBillIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "bill_class": {
+            "type": "string",
+            "enum": [
+              "prepaid",
+              "postpaid",
+              "other"
+            ],
+            "title": "Bill Class"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "bill_class"
+        ],
+        "title": "NewBillIn",
+        "description": "A bill saved to our bills with what is paid or owed for it (Phase 5, B58)."
       },
       "NewMealSessionIn": {
         "properties": {
@@ -11471,16 +15240,82 @@
         "title": "NewMealSessionIn",
         "description": "A session the owner or a manager adds on Home rules (B50)."
       },
+      "NewPaidToIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "NewPaidToIn",
+        "description": "Someone new to pay, saved to Contacts as Other (Phase 5, B101)."
+      },
+      "PaidFor": {
+        "type": "string",
+        "enum": [
+          "rent",
+          "prepaid",
+          "postpaid",
+          "general"
+        ],
+        "title": "PaidFor",
+        "description": "What a payment into the home fund is for (FR-75, FR-16)."
+      },
       "PaidFrom": {
         "type": "string",
         "enum": [
           "pocket",
-          "grocery_fund",
-          "given",
-          "home_fund"
+          "held",
+          "given"
         ],
         "title": "PaidFrom",
-        "description": "Where groceries were paid from."
+        "description": "Whose money paid an expense: the last two are a fund's (Phase 5, B145)."
+      },
+      "PaidFromOut": {
+        "properties": {
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paid_from",
+          "fund",
+          "with_pocket"
+        ],
+        "title": "PaidFromOut",
+        "description": "What an expense was paid from, before or after a change (Phase 5, B152)."
       },
       "PaidOut": {
         "properties": {
@@ -11510,6 +15345,355 @@
         ],
         "title": "PaidOut",
         "description": "What a member paid for the home in a month: their own money (B58)."
+      },
+      "PaidToRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PaidToRef",
+        "description": "Whom a bill was paid to (FR-111)."
+      },
+      "PartCorrectionIn": {
+        "properties": {
+          "paid_to_contact_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Contact Id"
+          },
+          "new_paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NewPaidToIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/LineIn"
+                },
+                "type": "array",
+                "maxItems": 50,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lines"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
+          "with_pocket": {
+            "type": "boolean",
+            "title": "With Pocket",
+            "default": false
+          },
+          "shared_part": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Part"
+          },
+          "kind": {
+            "type": "string",
+            "const": "part",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paid_from",
+          "kind",
+          "id",
+          "receipt_id",
+          "reason"
+        ],
+        "title": "PartCorrectionIn",
+        "description": "A correction of one part of an expense in parts (Phase 5, B169).\n\nThe date, the name, the items, Paid to and the bill are the whole expense's."
+      },
+      "PartIn": {
+        "properties": {
+          "member_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Id"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fund Id"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "paid_from",
+          "amount"
+        ],
+        "title": "PartIn",
+        "description": "What one person paid of an expense, from one place (Phase 5, B157)."
+      },
+      "PartOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "pocket_part": {
+            "type": "string",
+            "title": "Pocket Part"
+          },
+          "shared_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharedFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "money_back": {
+            "type": "string",
+            "title": "Money Back"
+          },
+          "pending_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "member",
+          "amount",
+          "pocket_part",
+          "shared_from",
+          "fund",
+          "money_back",
+          "pending_correction"
+        ],
+        "title": "PartOut",
+        "description": "One part of an expense paid by several people (Phase 5, B167)."
+      },
+      "PartPaidOut": {
+        "properties": {
+          "member": {
+            "type": "string",
+            "title": "Member"
+          },
+          "paid_from": {
+            "$ref": "#/components/schemas/PaidFrom"
+          },
+          "fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "member",
+          "paid_from",
+          "fund",
+          "amount"
+        ],
+        "title": "PartPaidOut",
+        "description": "One part of an expense, before or after a change (Phase 5, B165)."
+      },
+      "PayeeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HomeContactKind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind"
+        ],
+        "title": "PayeeOut",
+        "description": "Whom an expense can be paid to: only what a drop-down shows (B107)."
+      },
+      "PaymentMethod": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "bkash",
+          "nagad",
+          "bank"
+        ],
+        "title": "PaymentMethod",
+        "description": "How money was paid to a holder (FR-16)."
+      },
+      "PendingCorrectionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "amount"
+        ],
+        "title": "PendingCorrectionOut",
+        "description": "A correction of an entry that waits, for \"Correction pending · ৳430\"."
       },
       "PhotoIn": {
         "properties": {
@@ -11664,6 +15848,75 @@
         ],
         "title": "ReactivateIn",
         "description": "Reactivate a member from the date charges start again (FR-92)."
+      },
+      "RefundIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "fund_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Fund Id"
+          },
+          "member_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Member Id"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Amount"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "transaction_ref": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transaction Ref"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "fund_id",
+          "member_id",
+          "occurred_on",
+          "amount",
+          "method",
+          "receipt_id"
+        ],
+        "title": "RefundIn",
+        "description": "Money the home pays a member back, from the payer's cash of a fund (FR-17)."
       },
       "RejectIn": {
         "properties": {
@@ -11891,6 +16144,99 @@
         ],
         "title": "RequestStatus",
         "description": "Where a change request is: waiting, or decided (B40, B41)."
+      },
+      "ReturnIn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "returned": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Returned"
+          },
+          "taken": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Taken",
+            "default": "0"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "taken_receipt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken Receipt Id"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReturnReason"
+          },
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Receipt Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "occurred_on",
+          "returned",
+          "reason",
+          "receipt_id"
+        ],
+        "title": "ReturnIn",
+        "description": "Something bought given back to the shop, perhaps for something else (FR-102)."
+      },
+      "ReturnReason": {
+        "type": "string",
+        "enum": [
+          "not_needed",
+          "wrong_item",
+          "damaged",
+          "other"
+        ],
+        "title": "ReturnReason",
+        "description": "Why something went back to the shop (FR-102)."
       },
       "Role": {
         "type": "string",
@@ -12373,10 +16719,6 @@
             "type": "string",
             "title": "Pocket Part"
           },
-          "shared_part": {
-            "type": "string",
-            "title": "Shared Part"
-          },
           "shared_from": {
             "anyOf": [
               {
@@ -12390,7 +16732,7 @@
           "fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"
@@ -12400,7 +16742,7 @@
           "to_fund": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/FundKind"
+                "$ref": "#/components/schemas/FundRef"
               },
               {
                 "type": "null"
@@ -12439,6 +16781,156 @@
             "title": "Lines",
             "default": []
           },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatus"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RejectReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reject_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Note"
+          },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bill_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillCategoryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bill_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Name"
+          },
+          "bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "original_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Id"
+          },
+          "money_back": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Back"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_confirm": {
+            "type": "boolean",
+            "title": "Can Confirm"
+          },
+          "can_withdraw": {
+            "type": "boolean",
+            "title": "Can Withdraw"
+          },
+          "pending_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Amount"
+          },
+          "shared_part": {
+            "type": "string",
+            "title": "Shared Part"
+          },
           "receipt_id": {
             "anyOf": [
               {
@@ -12451,13 +16943,6 @@
             ],
             "title": "Receipt Id"
           },
-          "status": {
-            "$ref": "#/components/schemas/EntryStatus"
-          },
-          "created_by": {
-            "type": "string",
-            "title": "Created By"
-          },
           "created_by_role": {
             "$ref": "#/components/schemas/Role"
           },
@@ -12465,11 +16950,6 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
           },
           "decided_by": {
             "anyOf": [
@@ -12494,27 +16974,6 @@
             ],
             "title": "Decided At"
           },
-          "reject_reason": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RejectReason"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "reject_note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reject Note"
-          },
           "delete_reason": {
             "anyOf": [
               {
@@ -12536,33 +16995,17 @@
             ],
             "title": "Delete Note"
           },
-          "waiting_for": {
+          "method": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MemberRef"
+                "$ref": "#/components/schemas/PaymentMethod"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "can_confirm": {
-            "type": "boolean",
-            "title": "Can Confirm"
-          },
-          "can_withdraw": {
-            "type": "boolean",
-            "title": "Can Withdraw"
-          },
-          "can_edit": {
-            "type": "boolean",
-            "title": "Can Edit"
-          },
-          "can_delete": {
-            "type": "boolean",
-            "title": "Can Delete"
-          },
-          "month_total": {
+          "transaction_ref": {
             "anyOf": [
               {
                 "type": "string"
@@ -12571,7 +17014,79 @@
                 "type": "null"
               }
             ],
-            "title": "Month Total"
+            "title": "Transaction Ref"
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidToRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "original_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EntryKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "returned": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned"
+          },
+          "taken": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken"
+          },
+          "taken_receipt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Taken Receipt Id"
+          },
+          "return_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReturnReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_edit": {
+            "type": "boolean",
+            "title": "Can Edit"
+          },
+          "can_delete": {
+            "type": "boolean",
+            "title": "Can Delete"
           },
           "history": {
             "anyOf": [
@@ -12619,6 +17134,75 @@
             ],
             "title": "Receipt Type"
           },
+          "returns": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EntryOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returns"
+          },
+          "left_to_return": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left To Return"
+          },
+          "pocket_left": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pocket Left"
+          },
+          "can_return": {
+            "type": "boolean",
+            "title": "Can Return",
+            "default": false
+          },
+          "can_correct": {
+            "type": "boolean",
+            "title": "Can Correct",
+            "default": false
+          },
+          "cant_change": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cant Change"
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By"
+          },
           "funds": {
             "anyOf": [
               {
@@ -12633,11 +17217,11 @@
             ],
             "title": "Funds"
           },
-          "spendable_by": {
+          "totals": {
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/MemberSpendableOut"
+                  "$ref": "#/components/schemas/FundTotalsOut"
                 },
                 "type": "array"
               },
@@ -12645,7 +17229,27 @@
                 "type": "null"
               }
             ],
-            "title": "Spendable By"
+            "title": "Totals"
+          },
+          "spent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_pay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToPaySummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -12655,32 +17259,48 @@
           "occurred_on",
           "amount",
           "pocket_part",
-          "shared_part",
           "shared_from",
           "fund",
           "to_fund",
           "member",
           "holder",
           "note",
-          "receipt_id",
           "status",
           "created_by",
-          "created_by_role",
-          "created_at",
           "updated_at",
-          "decided_by",
-          "decided_at",
           "reject_reason",
           "reject_note",
-          "delete_reason",
-          "delete_note",
+          "paid_for",
+          "bill_category",
+          "bill_name",
+          "bill",
+          "original_id",
+          "money_back",
           "waiting_for",
           "can_confirm",
           "can_withdraw",
+          "shared_part",
+          "receipt_id",
+          "created_by_role",
+          "created_at",
+          "decided_by",
+          "decided_at",
+          "delete_reason",
+          "delete_note",
+          "method",
+          "transaction_ref",
+          "paid_to",
+          "original_kind",
+          "returned",
+          "taken",
+          "taken_receipt_id",
+          "return_reason",
           "can_edit",
           "can_delete",
           "funds",
-          "spendable_by"
+          "totals",
+          "spent",
+          "to_pay"
         ],
         "title": "SavedEntryOut",
         "description": "An entry just saved or decided, and what it changed (B61).\n\nSo the page shows the new cash without reading the funds again."
@@ -12848,29 +17468,30 @@
             "type": "string",
             "title": "Name"
           },
-          "given": {
-            "type": "string",
-            "title": "Given"
-          },
-          "given_on": {
+          "bill": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date"
+                "$ref": "#/components/schemas/BillRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "given_for": {
+            "anyOf": [
+              {
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Given On"
+            "title": "Given For"
           },
-          "spent": {
-            "type": "string",
-            "title": "Spent"
-          },
-          "spent_waiting": {
+          "not_spent": {
             "type": "boolean",
-            "title": "Spent Waiting"
+            "title": "Not Spent"
           },
           "left": {
             "type": "string",
@@ -12889,16 +17510,15 @@
         "required": [
           "id",
           "name",
-          "given",
-          "given_on",
-          "spent",
-          "spent_waiting",
+          "bill",
+          "given_for",
+          "not_spent",
           "left",
           "handing_back",
           "can_spend"
         ],
         "title": "ShopperOut",
-        "description": "Grocery money given to a shopper: the month's and what is left now (B29)."
+        "description": "A member with money given to them left: grocery money, or for bills (B27)."
       },
       "SignUpIn": {
         "properties": {
@@ -13002,27 +17622,79 @@
       },
       "SpendableOut": {
         "properties": {
-          "grocery_fund": {
-            "type": "string",
-            "title": "Grocery Fund"
+          "funds": {
+            "items": {
+              "$ref": "#/components/schemas/FundRef"
+            },
+            "type": "array",
+            "title": "Funds"
           },
-          "given": {
-            "type": "string",
-            "title": "Given"
-          },
-          "home_fund": {
-            "type": "string",
-            "title": "Home Fund"
+          "cash": {
+            "items": {
+              "$ref": "#/components/schemas/FundCashOut"
+            },
+            "type": "array",
+            "title": "Cash"
           }
         },
         "type": "object",
         "required": [
-          "grocery_fund",
-          "given",
-          "home_fund"
+          "funds",
+          "cash"
         ],
         "title": "SpendableOut",
-        "description": "What a buyer can spend of each shared source on groceries they edit (B41).\n\nThe groceries' own shared part counts as not spent."
+        "description": "What a payer can spend on an expense they change (B41; Phase 5, B147).\n\nThe expense's own shared part counts as not spent."
+      },
+      "SpentOut": {
+        "properties": {
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "groceries": {
+            "type": "string",
+            "title": "Groceries"
+          },
+          "bills": {
+            "type": "string",
+            "title": "Bills"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "groceries",
+          "bills"
+        ],
+        "title": "SpentOut",
+        "description": "What the home spent in a month: confirmed, less returns (Phase 5, B53)."
+      },
+      "SplitOut": {
+        "properties": {
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "kept": {
+            "type": "string",
+            "title": "Kept"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/PartOut"
+            },
+            "type": "array",
+            "title": "Parts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount",
+          "kept",
+          "parts"
+        ],
+        "title": "SplitOut",
+        "description": "An expense paid by several people, all of it (Phase 5, B167, B168)."
       },
       "StandardResponse_AwayChangedOut_": {
         "properties": {
@@ -13150,6 +17822,132 @@
         ],
         "title": "StandardResponse[BillCategoryOut]"
       },
+      "StandardResponse_BillOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[BillOut]"
+      },
+      "StandardResponse_BillPageOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillPageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[BillPageOut]"
+      },
+      "StandardResponse_BillsToPayOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillsToPayOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[BillsToPayOut]"
+      },
       "StandardResponse_ChangeRequestOut_": {
         "properties": {
           "success": {
@@ -13191,6 +17989,48 @@
           "message"
         ],
         "title": "StandardResponse[ChangeRequestOut]"
+      },
+      "StandardResponse_ChoicesOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChoicesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[ChoicesOut]"
       },
       "StandardResponse_CodeErrorOut_": {
         "properties": {
@@ -14074,6 +18914,48 @@
         ],
         "title": "StandardResponse[MemberOut]"
       },
+      "StandardResponse_MovesOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MovesOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[MovesOut]"
+      },
       "StandardResponse_RequestDecidedOut_": {
         "properties": {
           "success": {
@@ -14367,6 +19249,48 @@
           "message"
         ],
         "title": "StandardResponse[StaysOut]"
+      },
+      "StandardResponse_SummaryOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SummaryOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[SummaryOut]"
       },
       "StandardResponse_TodaysMealsOut_": {
         "properties": {
@@ -14686,6 +19610,48 @@
         ],
         "title": "StandardResponse[UploadOut]"
       },
+      "StandardResponse_WhoCanPayOut_": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WhoCanPayOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[WhoCanPayOut]"
+      },
       "StandardResponse_list_AwayOut__": {
         "properties": {
           "success": {
@@ -14962,6 +19928,52 @@
         ],
         "title": "StandardResponse[list[HomeChoiceOut]]"
       },
+      "StandardResponse_list_InOutRowOut__": {
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "title": "Success"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/InOutRowOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data"
+          },
+          "errors": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "success",
+          "message"
+        ],
+        "title": "StandardResponse[list[InOutRowOut]]"
+      },
       "StandardResponse_list_MealDayOut__": {
         "properties": {
           "success": {
@@ -15099,6 +20111,15 @@
           "message"
         ],
         "title": "StandardResponse[list[PlannedOut]]"
+      },
+      "StartingBill": {
+        "type": "string",
+        "enum": [
+          "household",
+          "landlord_rent"
+        ],
+        "title": "StartingBill",
+        "description": "The two bills every home starts with (FR-05)."
       },
       "StayChangeIn": {
         "properties": {
@@ -15297,6 +20318,147 @@
         ],
         "title": "StaysOut",
         "description": "A member's stays, latest first, and whether the viewer may change them."
+      },
+      "SummaryOut": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "spent": {
+            "$ref": "#/components/schemas/SpentOut"
+          },
+          "to_pay": {
+            "$ref": "#/components/schemas/ToPaySummaryOut"
+          },
+          "payers": {
+            "items": {
+              "$ref": "#/components/schemas/MemberRef"
+            },
+            "type": "array",
+            "title": "Payers"
+          },
+          "funds": {
+            "items": {
+              "$ref": "#/components/schemas/FundRef"
+            },
+            "type": "array",
+            "title": "Funds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "spent",
+          "to_pay",
+          "payers",
+          "funds"
+        ],
+        "title": "SummaryOut",
+        "description": "Expenses' cards, and who its Who paid filter lists (Phase 5, B84)."
+      },
+      "ToPayLine": {
+        "properties": {
+          "bill_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "bill_category": {
+            "$ref": "#/components/schemas/BillCategoryRef"
+          },
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "due_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due On"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "paid_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillPaidToOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "estimated": {
+            "type": "boolean",
+            "title": "Estimated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bill_id",
+          "name",
+          "bill_category",
+          "month",
+          "due_on",
+          "note",
+          "paid_to",
+          "amount",
+          "estimated"
+        ],
+        "title": "ToPayLine",
+        "description": "One line of Bills to pay: a bill with something left, or worked out (B13, B14).\n\nA worked-out line (Landlord rent from the home's rent, or a default\nestimate) has no bill until it is entered or paid."
+      },
+      "ToPaySummaryOut": {
+        "properties": {
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "count"
+        ],
+        "title": "ToPaySummaryOut",
+        "description": "How much a month still has to pay, and how many bills (Phase 5, B74)."
       },
       "TodayAwayOut": {
         "properties": {
@@ -15667,6 +20829,294 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "WaitingRowOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EntryKind"
+          },
+          "occurred_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Occurred On"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "pocket_part": {
+            "type": "string",
+            "title": "Pocket Part"
+          },
+          "shared_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SharedFrom"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to_fund": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FundRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "member": {
+            "$ref": "#/components/schemas/MemberRef"
+          },
+          "holder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/LineOut"
+            },
+            "type": "array",
+            "title": "Lines",
+            "default": []
+          },
+          "status": {
+            "$ref": "#/components/schemas/EntryStatus"
+          },
+          "created_by": {
+            "type": "string",
+            "title": "Created By"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "reject_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RejectReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reject_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject Note"
+          },
+          "paid_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidFor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bill_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillCategoryRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "bill_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bill Name"
+          },
+          "bill": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BillRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "original_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Id"
+          },
+          "money_back": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Money Back"
+          },
+          "waiting_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemberRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_confirm": {
+            "type": "boolean",
+            "title": "Can Confirm"
+          },
+          "can_withdraw": {
+            "type": "boolean",
+            "title": "Can Withdraw"
+          },
+          "pending_correction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingCorrectionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "split": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SplitOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "occurred_on",
+          "amount",
+          "pocket_part",
+          "shared_from",
+          "fund",
+          "to_fund",
+          "member",
+          "holder",
+          "note",
+          "status",
+          "created_by",
+          "updated_at",
+          "reject_reason",
+          "reject_note",
+          "paid_for",
+          "bill_category",
+          "bill_name",
+          "bill",
+          "original_id",
+          "money_back",
+          "waiting_for",
+          "can_confirm",
+          "can_withdraw"
+        ],
+        "title": "WaitingRowOut",
+        "description": "A row that waits, among a fund's (Phase 5, B118)."
+      },
+      "WhoCanPayOut": {
+        "properties": {
+          "funds": {
+            "items": {
+              "$ref": "#/components/schemas/FundRef"
+            },
+            "type": "array",
+            "title": "Funds"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/MemberSpendableOut"
+            },
+            "type": "array",
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "funds",
+          "members"
+        ],
+        "title": "WhoCanPayOut",
+        "description": "Who can pay an expense, and from what (Phase 5, B147)."
       },
       "WrittenMealOut": {
         "properties": {

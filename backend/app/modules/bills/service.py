@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 
 from sqlmodel import Session, col, func, select
@@ -20,9 +21,15 @@ from app.modules.bills.schemas import (
     BillCategoryOut,
     BillCategoryPatch,
     BillPaidToOut,
+    NewBillIn,
 )
 from app.modules.contacts import service as contacts_service
-from app.modules.contacts.models import Contact, HomeContactKind, MethodKind
+from app.modules.contacts.models import (
+    Contact,
+    ContactMethod,
+    HomeContactKind,
+    MethodKind,
+)
 from app.modules.history import service as history
 from app.modules.history.models import ChangeAction, ChangeEntity
 from app.modules.homes.models import Home
@@ -104,16 +111,30 @@ def check_paid_to(
         raise HTTPException(400, PAID_TO_LEFT.format(name=contact.name))
 
 
-def add_bill(
-    session: Session, editor: Membership, data: BillCategoryIn, now: datetime
+def usual_payee(session: Session, contact_id: uuid.UUID | None) -> uuid.UUID | None:
+    """Whom a bill starts being paid to (Phase 5, B100, B102).
+
+    Args:
+        session: The database session.
+        contact_id: Its usual contact, or whom a bill not paid yet is owed to.
+
+    Returns:
+        The same contact, or None once they left.
+    """
+    if contact_id is None or session.get_one(Contact, contact_id).ended_on is not None:
+        return None
+    return contact_id
+
+
+def create_bill(
+    session: Session, editor: Membership, data: BillCategoryIn
 ) -> BillCategory:
-    """Add a bill the home pays (FR-05), kept in the history.
+    """Create a bill the home pays, kept in the history (not committed).
 
     Args:
         session: The database session.
         editor: The owner or manager adding it.
         data: Its name, group, estimate every month and whom it is paid to.
-        now: The current time.
 
     Returns:
         The new bill.
@@ -142,29 +163,97 @@ def add_bill(
         action=ChangeAction.CREATE,
         new_values=data.model_dump(mode="json"),
     )
+    return bill
+
+
+def save_new_bill(
+    session: Session,
+    editor: Membership,
+    new_bill: NewBillIn,
+    paid_to_contact_id: uuid.UUID | None = None,
+) -> BillCategory:
+    """Save a bill to our bills with what is paid, owed or given for it (B58, B69).
+
+    Not committed: it is saved with that, or not at all.
+
+    Args:
+        session: The database session.
+        editor: The owner or manager saving it.
+        new_bill: Its name and group.
+        paid_to_contact_id: Whom it was paid, or is owed, to: its usual
+            contact from now on (B103).
+
+    Returns:
+        The new bill.
+
+    Raises:
+        HTTPException: 409 for a name the home already uses.
+    """
+    return create_bill(
+        session,
+        editor,
+        BillCategoryIn(**dict(new_bill), paid_to_contact_id=paid_to_contact_id),
+    )
+
+
+def add_bill(
+    session: Session, editor: Membership, data: BillCategoryIn, now: datetime
+) -> BillCategory:
+    """Add a bill the home pays (FR-05).
+
+    Args:
+        session: The database session.
+        editor: The owner or manager adding it.
+        data: Its name, group, estimate every month and whom it is paid to.
+        now: The current time.
+
+    Returns:
+        The new bill.
+
+    Raises:
+        HTTPException: 409 for a name the home already uses; 404 for another
+            home's contact; 400 for a contact who left.
+    """
+    bill = create_bill(session, editor, data)
     session.commit()
     session.refresh(bill)
     return bill
 
 
-def paid_to_out(session: Session, contact_id: uuid.UUID | None) -> BillPaidToOut | None:
-    """Describe whom a bill is paid to: name, primary phone, and if they left.
+def payees_out(
+    session: Session, contact_ids: Iterable[uuid.UUID | None]
+) -> dict[uuid.UUID, BillPaidToOut]:
+    """Describe whom bills are paid to: name, primary phone, and if they left.
+
+    Two queries, whatever the number of bills (Phase 5, B117), or none when
+    they name no one.
 
     Args:
         session: The database session.
-        contact_id: The bill's Paid to contact, if any.
+        contact_ids: The bills' Paid to contacts, None for a bill with none.
 
     Returns:
-        The contact as Bills & categories shows them, or None.
+        The contacts as Bills & categories shows them, by id.
     """
-    if contact_id is None:
-        return None
-    contact = session.get_one(Contact, contact_id)
-    phones = [
-        method
-        for method in contacts_service.methods_of(session, contact.id)
-        if method.kind == MethodKind.PHONE
-    ]
+    ids = {each for each in contact_ids if each is not None}
+    if not ids:
+        return {}
+    methods = contacts_service.methods_by_contact(session, ids)
+    contacts = session.exec(select(Contact).where(col(Contact.id).in_(ids)))
+    return {each.id: payee_out(each, methods[each.id]) for each in contacts}
+
+
+def payee_out(contact: Contact, methods: list[ContactMethod]) -> BillPaidToOut:
+    """Describe one contact a bill is paid to.
+
+    Args:
+        contact: The contact.
+        methods: Their phones and emails.
+
+    Returns:
+        The contact as Bills & categories shows them.
+    """
+    phones = [each for each in methods if each.kind == MethodKind.PHONE]
     primary = next((each for each in phones if each.is_primary), None)
     return BillPaidToOut(
         id=contact.id,
@@ -175,26 +264,64 @@ def paid_to_out(session: Session, contact_id: uuid.UUID | None) -> BillPaidToOut
     )
 
 
+def visible_paid_to(
+    paid_to: BillPaidToOut | None, viewer: Membership
+) -> BillPaidToOut | None:
+    """Whom a bill is paid to, as ``viewer`` may see them (B82, FR-112).
+
+    Args:
+        paid_to: Whom it is paid to, if anyone.
+        viewer: Who is reading it.
+
+    Returns:
+        The same contact; a member gets no phone of the landlord or of a
+        contact who left, as on Contacts.
+    """
+    if paid_to is None or viewer.role in STAFF:
+        return paid_to
+    if paid_to.left or paid_to.kind == HomeContactKind.LANDLORD:
+        return paid_to.model_copy(update={"phone": None})
+    return paid_to
+
+
 def bill_out(session: Session, bill: BillCategory) -> BillCategoryOut:
-    """Describe a bill for Bills & categories.
+    """Describe a bill for Bills & categories, as ``bills_out`` does.
 
     Args:
         session: The database session.
         bill: The bill.
 
     Returns:
-        Its name, group, split, estimate, whom it is paid to, and whether it
-        can be removed.
+        The bill as shown.
     """
-    return BillCategoryOut(
-        id=bill.id,
-        name=bill.name,
-        bill_class=bill.bill_class,
-        split="by_room" if bill.bill_class == BillClass.RENT else "equal",
-        default_estimate=bill.default_estimate,
-        paid_to=paid_to_out(session, bill.paid_to_contact_id),
-        removable=bill.starting is None,
-    )
+    return bills_out(session, [bill])[0]
+
+
+def bills_out(session: Session, bills: Sequence[BillCategory]) -> list[BillCategoryOut]:
+    """Describe bills for Bills & categories, in the same order.
+
+    Args:
+        session: The database session.
+        bills: The bills.
+
+    Returns:
+        Each one's name, group, split, estimate, whom it is paid to, and
+        whether it can be removed.
+    """
+    payees = payees_out(session, [bill.paid_to_contact_id for bill in bills])
+    return [
+        BillCategoryOut(
+            id=bill.id,
+            name=bill.name,
+            bill_class=bill.bill_class,
+            split="by_room" if bill.bill_class == BillClass.RENT else "equal",
+            default_estimate=bill.default_estimate,
+            paid_to=bill.paid_to_contact_id and payees[bill.paid_to_contact_id],
+            starting=bill.starting,
+            removable=bill.starting is None,
+        )
+        for bill in bills
+    ]
 
 
 def list_bills(session: Session, home_id: uuid.UUID) -> list[BillCategoryOut]:
@@ -212,7 +339,7 @@ def list_bills(session: Session, home_id: uuid.UUID) -> list[BillCategoryOut]:
         .where(BillCategory.home_id == home_id, col(BillCategory.archived_at).is_(None))
         .order_by(func.lower(BillCategory.name))
     ).all()
-    return [bill_out(session, bill) for bill in bills]
+    return bills_out(session, bills)
 
 
 def list_bills_for(session: Session, viewer: Membership) -> list[BillCategoryOut]:
@@ -223,16 +350,11 @@ def list_bills_for(session: Session, viewer: Membership) -> list[BillCategoryOut
         viewer: Who is reading them.
 
     Returns:
-        Each active bill. A member gets no phone of the landlord or of a
-        contact who left, as on Contacts (FR-112).
+        Each active bill.
     """
     bills = list_bills(session, viewer.home_id)
-    if viewer.role in STAFF:
-        return bills
     for bill in bills:
-        paid_to = bill.paid_to
-        if paid_to and (paid_to.left or paid_to.kind == HomeContactKind.LANDLORD):
-            paid_to.phone = None
+        bill.paid_to = visible_paid_to(bill.paid_to, viewer)
     return bills
 
 

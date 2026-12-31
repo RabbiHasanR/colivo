@@ -1,6 +1,15 @@
 import { http, HttpResponse } from 'msw';
 import type { components } from 'colivo-web/data/types/api.generated';
-import { entriesMonth } from './entries';
+import { startingBills } from './bill-categories';
+import { choices } from './choices';
+import { billsToPay } from './bills';
+import {
+  entriesMonth,
+  monthSummary,
+  movesMonth,
+  spends,
+  whoCanPay,
+} from './entries';
 import { viewUrl } from './files';
 import { homeSummary } from './home-summary';
 import { mealDefaults, mealMonth, onlyRabbiToday } from './meals';
@@ -109,12 +118,18 @@ export function loggedInAs(
  * groceries (Home's stat cards) and none of my entries rejected or deleted
  * (Home's Your entries); since group 12, the members, only Rabbi
  * (Expenses' Whose money); since group 13, the summary with everything at
- * ৳0 (Home's stat cards); since group 14, no entries (Home's Add groceries).
+ * ৳0 (Home's stat cards); since group 14, no entries (Home's Add groceries);
+ * since Phase 5's group 10, nothing to pay (Expenses), the two bills every
+ * home starts with and no contacts (Add expense); since its group 12, no
+ * money moved (Funds); since its group 14, nothing spent (Expenses' cards)
+ * and only Rabbi to pay, with nothing to spend (Add expense); since its
+ * group 18, those two bills and no contacts as Add expense's choices; since
+ * its group 19, nothing in or out of the grocery fund (a keeper's Home).
  * One handler, so every test that starts with it
  * keeps working.
  */
 export const newHomeSetup = http.get(
-  /\/api\/v1\/(home\/setup|home\/summary|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries|entries\/waiting|entries\/updates|funds|members)$/,
+  /\/api\/v1\/(bill-categories|contacts|home\/setup|home\/summary|meals\/today|meals|meal-change-requests|meal-defaults|away-days\/requests|entries|entries\/choices|entries\/moves|entries\/spendable|entries\/summary|entries\/waiting|entries\/updates|bills\/to-pay|funds|funds\/[^/]+\/in-out|members)$/,
   ({ request }) => {
     const path = new URL(request.url).pathname;
     if (path.endsWith('/home/summary')) {
@@ -131,6 +146,34 @@ export const newHomeSetup = http.get(
         data: entriesMonth(),
       });
     }
+    if (path.endsWith('/entries/summary')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Entries',
+        data: monthSummary(),
+      });
+    }
+    if (path.endsWith('/entries/choices')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Choices',
+        data: choices(),
+      });
+    }
+    if (path.endsWith('/entries/spendable')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Entries',
+        data: whoCanPay([spends(owner)]),
+      });
+    }
+    if (path.endsWith('/entries/moves')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Money moved',
+        data: movesMonth(),
+      });
+    }
     if (path.endsWith('/entries/updates')) {
       return HttpResponse.json({
         success: true,
@@ -145,7 +188,28 @@ export const newHomeSetup = http.get(
         data: [],
       });
     }
-    if (path.endsWith('/funds')) {
+    if (path.endsWith('/bill-categories')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Bills',
+        data: startingBills,
+      });
+    }
+    if (path.endsWith('/contacts')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Contacts',
+        data: [],
+      });
+    }
+    if (path.endsWith('/bills/to-pay')) {
+      return HttpResponse.json({
+        success: true,
+        message: 'Bills to pay',
+        data: billsToPay(),
+      });
+    }
+    if (path.endsWith('/funds') || path.endsWith('/in-out')) {
       return HttpResponse.json({ success: true, message: 'Funds', data: [] });
     }
     if (path.endsWith('/members')) {

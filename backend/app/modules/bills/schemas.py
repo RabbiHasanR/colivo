@@ -6,7 +6,7 @@ from pydantic import BaseModel, StringConstraints
 
 from app.core.schemas import Money
 from app.modules.bills.constants import BILL_NAME_MAX
-from app.modules.bills.models import BillClass
+from app.modules.bills.models import BillClass, StartingBill
 
 BillName = Annotated[
     str,
@@ -21,6 +21,14 @@ class BillCategoryIn(BaseModel):
     bill_class: BillClass
     default_estimate: Money | None = None
     paid_to_contact_id: uuid.UUID | None = None
+
+
+class NewBillIn(BaseModel):
+    """A bill saved to our bills with what is paid or owed for it (Phase 5, B58)."""
+
+    name: BillName
+    # The home already has the rent it pays: Landlord rent.
+    bill_class: Literal[BillClass.PREPAID, BillClass.POSTPAID, BillClass.OTHER]
 
 
 class BillCategoryPatch(BaseModel):
@@ -58,5 +66,7 @@ class BillCategoryOut(BaseModel):
     split: Literal["by_room", "equal"]
     default_estimate: Decimal | None
     paid_to: BillPaidToOut | None
-    # Household and Landlord rent are bills every home keeps.
+    # Household or Landlord rent, whatever the home calls them: every home
+    # keeps those.
+    starting: StartingBill | None
     removable: bool

@@ -1,4 +1,6 @@
+import { dayMonth } from './dates';
 import { formatTaka } from './money';
+import { monthName } from './months';
 
 /** A bill's group as the design says it, and its tag's colour. */
 const CLASSES: Record<
@@ -37,4 +39,111 @@ export function paidToText(
   if (!paidTo) return '—';
   if (paidTo.left) return `${paidTo.name} (left)`;
   return paidTo.phone ? `${paidTo.name} · ${paidTo.phone}` : paidTo.name;
+}
+
+const STATUSES: Record<string, string> = {
+  not_paid: 'Not paid',
+  part_paid: 'Part paid',
+  paid: 'Paid',
+};
+
+/** How much of a bill the home owes is paid: Not paid, Part paid or Paid. */
+export function billStatusText(status: string): string {
+  return STATUSES[status] ?? status;
+}
+
+/** How much of a bill the home owes is paid: "Paid ৳1,000 of ৳2,500". */
+export function billPaidText(bill: { paid: string; amount: string }): string {
+  return `Paid ${formatTaka(bill.paid)} of ${formatTaka(bill.amount)}`;
+}
+
+/** A bill's note and due date, as Bills to pay says them: "December salary · 31 Dec". */
+export function dueText(line: {
+  note: string | null;
+  due_on: string | null;
+}): string {
+  const parts = [line.note, line.due_on ? dayMonth(line.due_on) : null];
+  return parts.filter(Boolean).join(' · ') || '—';
+}
+
+const STATUS_TONES: Record<string, 'brown' | 'amber' | 'teal'> = {
+  not_paid: 'brown',
+  part_paid: 'amber',
+  paid: 'teal',
+};
+
+/** A bill's status tag colour: brown not paid, amber part paid, teal paid. */
+export function billStatusTone(status: string): 'brown' | 'amber' | 'teal' {
+  return STATUS_TONES[status] ?? 'brown';
+}
+
+/** Which bill?'s last choice: one that isn't in our bills (B57, B67). */
+export const ANOTHER_BILL = { value: 'another', label: '+ Another bill' };
+
+/**
+ * After "Plumber ৳800 is saved.": a bill saved to our bills with it is one
+ * of ours from now on (B58, B69).
+ */
+export function nowOursText(newBill: string | undefined): string {
+  return newBill ? ` ${newBill} is now in our bills.` : '';
+}
+
+interface BillLine {
+  bill_id: string | null;
+  name: string;
+  bill_category: { id: string; bill_class: string };
+  month: string;
+  amount: string;
+}
+
+/** What the home still owes: this month's bills, then earlier months'. */
+export function linesLeft<T>(toPay: {
+  lines: readonly T[];
+  earlier: ReadonlyArray<{ lines: readonly T[] }>;
+}): T[] {
+  return [...toPay.lines, ...toPay.earlier.flatMap((each) => each.lines)];
+}
+
+/**
+ * The bills money can be given for or paid toward (B23, B24): those with
+ * something left. An Estimated line has no bill yet: it is there only when
+ * the form opened on it, by its `lineId` (B60, B96).
+ */
+export function billsToChoose<T extends BillLine>(
+  toPay: Parameters<typeof linesLeft<T>>[0],
+  openedOn?: string | null,
+): T[] {
+  return linesLeft(toPay).filter(
+    (line) => line.bill_id !== null || lineId(line) === openedOn,
+  );
+}
+
+/**
+ * What Mark paid and Give money open on (Phase 5, B60, B96): the line's
+ * bill, or for an Estimated one, which has none yet, its bill category and
+ * month.
+ */
+export function lineId(line: {
+  bill_id: string | null;
+  bill_category: { id: string };
+  month: string;
+}): string {
+  return line.bill_id ?? `${line.bill_category.id}.${line.month}`;
+}
+
+/**
+ * A bill to pay to choose, in Add expense or Give money: "Electricity · ৳1,840 to pay",
+ * "Gas · Estimated ৳1,080", or "Cook · ৳300 to pay · From November" for an
+ * earlier month's (Phase 5, B54).
+ */
+export function toPayChoiceText(
+  line: { name: string; month: string; amount: string; estimated: boolean },
+  month: string,
+): string {
+  const amount = formatTaka(line.amount);
+  return [
+    line.name,
+    line.estimated ? `Estimated ${amount}` : `${amount} to pay`,
+    ...(line.month === month ? [] : [`From ${monthName(line.month)}`]),
+  ].join(' · ');
 }

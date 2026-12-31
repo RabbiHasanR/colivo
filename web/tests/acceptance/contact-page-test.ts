@@ -180,11 +180,13 @@ module('Acceptance | a contact', function (hooks) {
 
     assert.dom('[data-test-document]').exists({ count: 1 });
     assert.dom('[data-test-document="note.pdf"]').exists();
+    // Both upload at once, so either can be stored first.
+    const nid = files.started.find(({ filename }) => filename === 'nid.pdf')!;
     assert.deepEqual(
       (await log.sent()).filter((each) => !each.includes('attachments')),
       [
         `POST contacts/${rahima.id}/documents`,
-        `DELETE contacts/${rahima.id}/documents/${files.uploaded[0]}`,
+        `DELETE contacts/${rahima.id}/documents/${nid.id}`,
       ],
     );
   });

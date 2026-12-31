@@ -180,8 +180,13 @@ def is_contact_document(session: Session, attachment_id: uuid.UUID) -> bool:
 
 
 def is_receipt(session: Session, attachment_id: uuid.UUID) -> bool:
-    """Whether a file is an entry's receipt (Phase 4, B7)."""
-    query = select(Entry.id).where(Entry.receipt_id == attachment_id)
+    """Whether a file is an entry's receipt (Phase 4, B7).
+
+    Or the receipt of what a return took instead (Phase 5, B34).
+    """
+    query = select(Entry.id).where(
+        or_(Entry.receipt_id == attachment_id, Entry.taken_receipt_id == attachment_id)
+    )
     return session.exec(query).first() is not None
 
 
